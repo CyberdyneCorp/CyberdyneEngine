@@ -12,6 +12,8 @@
 #include <string_view>
 #include <vector>
 
+#include <cy/game_backend/play_interface.h>
+#include <cy/rendering/selection/highlight.h>
 #include <cy/scene/node.h>
 
 #include "yard.h"
@@ -496,4 +498,138 @@ CY_TEST_CASE("a project's tables that cannot be read are refused, not replaced b
                        server, allocator(), cy::Span<const cy::u8>{torn, sizeof(torn)})
                        .has_value());
     CY_CHECK_EQ(server.actions().count(), 0U);
+}
+
+namespace {
+
+constexpr std::string_view kMarked = "  component 2\n    field 4 \"Marked\"\n";
+constexpr u32 kMark = 1;
+
+/// Ground, one marked object with one below it, and one that is not.
+[[nodiscard]] std::string marked_yard() {
+    return std::string(kTypes) + node(0, "Ground", "0 1 0", kTerrain) +
+           node(1, "Marked", "5 2 5", kMarked) + node(2, "Flag", "0 1 0", "", "1") +
+           node(3, "Crate", "9 3 9", kCrate);
+}
+
+/// The mouse at a share of the picture, as the editor sends it.
+[[nodiscard]] Batch pointed(f32 across, f32 down) {
+    Batch out{1};
+    word(out, 2);
+    for (const auto& [control, value] : {std::pair{std::string_view("mouse/positionX"), across},
+                                         std::pair{std::string_view("mouse/positionY"), down}}) {
+        word(out, static_cast<u32>(control.size()));
+        out.insert(out.end(), control.begin(), control.end());
+        word(out, std::bit_cast<u32>(value));
+    }
+    return out;
+}
+
+[[nodiscard]] f32 number(const Yard& yard_, const char* name) {
+    const auto value = yard_.game->read_export(yard_.world.nodes()[kMark].identity, name);
+    CY_REQUIRE(value.has_value());
+    return value->payload.as_f32;
+}
+
+/// An interface that is one widget over the left half of the window, which says so each frame.
+class HalfPanel final : public cy::game_backend::PlayInterface {
+public:
+    void bind(cy::abi::Host& /*host*/) noexcept override { ++bound; }
+    void clear() noexcept override { ++cleared; }
+    [[nodiscard]] Status frame(
+        f32 /*seconds*/, cy::Vec2 window, const CyInputPointer& pointer,
+        const std::function<void(const CyUiEvent&)>& deliver) noexcept override {
+        over = pointer.position[0] < window.x * 0.5F;
+        CyUiEvent event{};
+        event.struct_size = static_cast<u32>(sizeof(event));
+        event.owner = owner;
+        deliver(event);
+        return cy::ok();
+    }
+    [[nodiscard]] bool pointer_over() const noexcept override { return over; }
+
+    CyEntity owner = CY_ENTITY_NULL;
+    int bound = 0;
+    int cleared = 0;
+    bool over = false;
+};
+
+}  // namespace
+
+CY_TEST_CASE("a behaviour is told where the pointer is, in the picture's pixels") {
+    Yard yard_(marked_yard());
+    CY_REQUIRE(yard_.start().has_value());
+    yard_.game->set_viewport(800, 600);
+    cy::game_backend::RemoteInput remote(yard_.input);
+    remote.set_picture({800.0F, 600.0F});
+    CY_REQUIRE(remote.accept(1, span_of(kLetGo), yard_.now).has_value());
+    yard_.run(2);
+    // One that has not moved is nowhere, and not in the corner: an edge there would scroll.
+    CY_CHECK_EQ(yard_.count(kMark, "flags") & CY_INPUT_POINTER_IN_WINDOW, 0);
+
+    CY_REQUIRE(remote.accept(1, span_of(pointed(0.25F, 0.5F)), yard_.now).has_value());
+    yard_.run(1);
+    CY_CHECK_NEAR(number(yard_, "x"), 200.0F, 0.01F);
+    CY_CHECK_NEAR(number(yard_, "y"), 300.0F, 0.01F);
+    CY_CHECK((yard_.count(kMark, "flags") & CY_INPUT_POINTER_IN_WINDOW) != 0);
+    CY_CHECK_EQ(yard_.count(kMark, "flags") & CY_INPUT_POINTER_OVER_UI, 0);
+
+    CY_REQUIRE(remote.accept(1, span_of(pointed(1.5F, 0.5F)), yard_.now).has_value());
+    yard_.run(1);
+    CY_CHECK_EQ(yard_.count(kMark, "flags") & CY_INPUT_POINTER_IN_WINDOW, 0);
+}
+
+CY_TEST_CASE(
+    "a game's interface takes the pointer over it, and tells its owner in the same frame") {
+    HalfPanel panel;
+    Yard yard_(marked_yard());
+    yard_.game->set_interface(&panel);
+    CY_REQUIRE(yard_.start().has_value());
+    CY_CHECK_EQ(panel.bound, 1);
+    yard_.game->set_viewport(800, 600);
+    panel.owner = cy::abi::to_abi(yard_.session->entity_for(yard_.world.nodes()[kMark].identity));
+    cy::game_backend::RemoteInput remote(yard_.input);
+    remote.set_picture({800.0F, 600.0F});
+    CY_REQUIRE(remote.accept(1, span_of(pointed(0.25F, 0.5F)), yard_.now).has_value());
+    yard_.run(1);
+    CY_CHECK_EQ(yard_.count(kMark, "told"), 1);
+    CY_CHECK((yard_.count(kMark, "flags") & CY_INPUT_POINTER_OVER_UI) != 0);
+    CY_REQUIRE(remote.accept(1, span_of(pointed(0.75F, 0.5F)), yard_.now).has_value());
+    yard_.run(1);
+    CY_CHECK_EQ(yard_.count(kMark, "flags") & CY_INPUT_POINTER_OVER_UI, 0);
+    yard_.game->stop();
+    CY_CHECK_EQ(panel.cleared, 1);
+    yard_.game->set_interface(nullptr);
+}
+
+CY_TEST_CASE("what a behaviour marks is outlined with everything below it, and nothing else") {
+    Yard yard_(marked_yard());
+    cy::rendering::selection::HighlightSet marks(allocator());
+    CY_REQUIRE(yard_.game->gather_marks(marks).has_value());
+    CY_CHECK(marks.empty());
+    CY_REQUIRE(yard_.start().has_value());
+    yard_.run(2);
+    CY_REQUIRE(yard_.game->gather_marks(marks).has_value());
+    const auto* mark = marks.find(yard_.world.nodes()[kMark].identity);
+    CY_REQUIRE(mark != nullptr);
+    CY_CHECK_EQ(mark->colour.packed(), 0xFF00FF40U);
+    CY_CHECK(marks.find(yard_.world.nodes()[2].identity) != nullptr);
+    CY_CHECK(marks.find(yard_.world.nodes()[3].identity) == nullptr);
+    yard_.game->stop();
+    CY_REQUIRE(yard_.game->gather_marks(marks).has_value());
+    CY_CHECK(marks.empty());
+}
+
+CY_TEST_CASE("the solver has room for two bodies on each node, and the trees") {
+    std::string nodes(kTypes);
+    constexpr u32 kNodes = 1100;
+    for (u32 index = 0; index < kNodes; ++index) {
+        nodes += "node " + std::to_string(index) + " - \"test\" \"Crate\"\n";
+    }
+    ser::World large(allocator());
+    CY_REQUIRE(ser::read_world(nodes, "worlds/large.cyworld", large).has_value());
+    CY_REQUIRE_EQ(large.nodes().size(), kNodes);
+    CY_CHECK_EQ(cy::game_backend::play_body_capacity(large, {}), kNodes * 2U);
+    const ser::World none(allocator());
+    CY_CHECK_EQ(cy::game_backend::play_body_capacity(none, {}), 1024U);
 }

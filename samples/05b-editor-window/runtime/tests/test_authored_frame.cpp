@@ -1530,6 +1530,48 @@ void check_played_below_the_post(AuthoredFrame& frame, const ser::AuthoringSchem
 
 }  // namespace
 
+// REGRESSION. A packaged game showed the frame from the device and had all of it copied to the host
+// as well, every frame.
+CY_TEST_CASE("authored frame copies its picture back only for who looks at it") {
+    (void)rhi::null::register_null_backend();
+    rhi::DeviceDescription description;
+    description.application_name = "editor frame shown and not read";
+    rhi::BackendSelection selection;
+    auto device = rhi::create_device(allocator(), rhi::kNullBackendName, description, selection);
+    CY_REQUIRE(device.has_value());
+    {
+        AuthoredFrame frame(allocator(), **device);
+        CY_REQUIRE(frame.initialize(64, 64, CY_TEST_PROJECT));
+        ser::World empty(allocator());
+        CY_REQUIRE(ser::read_world(kEmpty, "worlds/empty.cyworld", empty).has_value());
+        const auto copies = [&device]() {
+            usize count = 0;
+            for (const auto& command : rhi::null::command_log(**device)) {
+                count +=
+                    static_cast<usize>(command.kind == rhi::null::CommandKind::CopyTextureToBuffer);
+            }
+            return count;
+        };
+        CY_REQUIRE(frame.render(empty, camera()));
+        CY_CHECK_EQ(frame.pixels().size(), 64U * 64U);
+        CY_CHECK_GT(frame.recorded().passes, 0U);
+        const usize kept = copies();
+        CY_CHECK_GT(kept, 0U);
+
+        frame.keep_pixels(false);
+        CY_REQUIRE(frame.render(empty, camera()));
+        CY_CHECK(frame.pixels().empty());
+        CY_CHECK_FALSE(frame.output().is_null());
+        CY_CHECK_EQ(copies(), kept);
+
+        frame.keep_pixels(true);
+        CY_REQUIRE(frame.render(empty, camera()));
+        CY_CHECK_EQ(frame.pixels().size(), 64U * 64U);
+        CY_CHECK_GT(copies(), kept);
+    }
+    rhi::destroy_device(allocator(), *device);
+}
+
 CY_TEST_CASE("authored frame draws what is below another object in one place, edited or played") {
     (void)rhi::null::register_null_backend();
     rhi::DeviceDescription description;

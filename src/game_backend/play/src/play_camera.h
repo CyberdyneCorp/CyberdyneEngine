@@ -19,7 +19,7 @@ public:
 
     [[nodiscard]] Status start(physics::PhysicsServer& server, physics::WorldHandle world) noexcept;
     void stop() noexcept;
-    void set_viewport(u32 width, u32 height) noexcept;
+    void set_viewport(const render::ViewportRect& picture) noexcept;
 
     /// Applies what the behaviours asked for since the last frame. `characters` are bodies the
     /// camera may stand in: the capsule it looks at is one.

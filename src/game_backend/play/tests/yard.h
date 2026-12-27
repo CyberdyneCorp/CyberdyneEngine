@@ -9,6 +9,7 @@
 #include <cy/game_backend/authored_play.h>
 #include <cy/game_backend/gameplay_input.h>
 #include <cy/game_backend/remote_input.h>
+#include <cy/game_backend/trunk_colliders.h>
 #include <cy/scene/serialization/authoring_schema.h>
 #include <cy/scene/serialization/worldfile.h>
 #include <cy/test/test.h>
@@ -169,6 +170,7 @@ public:
     [[nodiscard]] Status start() const {
         cy::gameplay::PlayConfiguration configuration;
         configuration.physics = solver;
+        configuration.body_capacity = cy::game_backend::play_body_capacity(world, {});
         configuration.gameplay_tick = [](void* user, cy::gameplay::PlaySession&, f32 dt) noexcept {
             return static_cast<AuthoredPlay*>(user)->tick(dt);
         };

@@ -227,9 +227,9 @@ class Report:
     # -- claims ------------------------------------------------------------------------------------
 
     def did(self, name: str, detail: str = "") -> None:
-        """A claim that was satisfied."""
+        """A claim that was satisfied, said at once: a run cut short by its time shows how far it got."""
         self.steps.append(Step(name, detail))
-        print(f"    ok    {name}" + (f" — {detail}" if detail else ""))
+        print(f"    ok    {name}" + (f" — {detail}" if detail else ""), flush=True)
 
     def gap(self, name: str, detail: str) -> None:
         """A claim that was NOT satisfied. The run can continue; it cannot pass."""

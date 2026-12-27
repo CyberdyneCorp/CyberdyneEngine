@@ -1,0 +1,5 @@
+# What the editor's bake of world 1 recorded. Written by `just author-rts`.
+scene.set-field entity=3111f051f34d5f7b4267f8668a3ea5c4 component=NavigationWorld field=bake_identity value=-4657206146248508767
+scene.set-field entity=3111f051f34d5f7b4267f8668a3ea5c4 component=NavigationWorld field=source_fingerprint value=1292964936052486977
+scene.set-field entity=3111f051f34d5f7b4267f8668a3ea5c4 component=NavigationWorld field=tile_count value=36
+scene.set-field entity=3111f051f34d5f7b4267f8668a3ea5c4 component=NavigationWorld field=sidecar value=navigation/bf5e47af57177aa1.cynavmesh

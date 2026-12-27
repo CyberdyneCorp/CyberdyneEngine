@@ -29,6 +29,7 @@
 #    include "play_animation.h"
 #endif
 #include "script_runtime.h"
+#include "viewport_interface.h"
 #include "world_cook.h"
 #include "world_package.h"
 
@@ -86,12 +87,17 @@ public:
     EditorPlay(cy::scene::serialization::World& world, const Arguments& arguments) noexcept
         : project_(arguments.project),
           sound_(allocator()),
+          interface_(allocator()),
           scripts_(allocator(), arguments.project.c_str(), arguments.module.c_str()),
 #if defined(CY_WORLD_HAS_ANIMATION)
           animation_(allocator(), arguments.project.c_str()),
 #endif
           session_(allocator(), world),
           world_(&world) {
+        // The viewport is the window's size, as a packaged game's picture is.
+        scripts_.set_picture(static_cast<cy::u32>(arguments.play.options.window_width),
+                             static_cast<cy::u32>(arguments.play.options.window_height));
+        scripts_.bind_interface(&interface_);
     }
 
     [[nodiscard]] Status start(cy::physics::PhysicsServer& solver,
@@ -99,7 +105,7 @@ public:
                                const cy::game_backend::TrunkStand& trunks) noexcept {
         cy::gameplay::PlayConfiguration configuration;
         configuration.physics = &solver;
-        configuration.body_capacity += trunks.bodies();
+        configuration.body_capacity = cy::game_backend::play_body_capacity(*world_, trunks);
         configuration.gameplay_tick = &tick_gameplay;
         configuration.gameplay_user = this;
         Status ready = sound_.initialize();
@@ -167,6 +173,7 @@ private:
 
     std::string project_;
     cy::game_backend::ProjectSound sound_;
+    cy::sample::editor_window::ViewportInterface interface_;
     cy::sample::editor_window::ScriptRuntime scripts_;
 #if defined(CY_WORLD_HAS_ANIMATION)
     cy::sample::editor_window::PlayAnimation animation_;

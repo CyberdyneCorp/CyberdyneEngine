@@ -136,6 +136,16 @@ fn read(project: &ProjectService) -> Result<InputMap> {
     InputMap::decode(&map, &manifest)
 }
 
+/// Whether the project's game leaves the cursor free from the start: what the context it begins with,
+/// its first, says. A project with no file of its own plays with the engine's, which hold it.
+pub(super) fn cursor_free(project: &ProjectService) -> bool {
+    read(project).is_ok_and(|map| {
+        map.contexts
+            .first()
+            .is_some_and(|context| context.cursor_free)
+    })
+}
+
 fn invoke(panels: &mut Panels<'_>, command: &str, arguments: &[(&str, &str)]) {
     let arguments = arguments
         .iter()

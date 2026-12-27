@@ -50,6 +50,11 @@ struct FlowFieldParams {
     f32 sample_height = 2.0f;
     AreaMask areas = kAllAreas;
     NavAreaCosts costs = NavAreaCosts::uniform();
+    /// A cell is walkable when its CENTRE is on the mesh, and a diagonal step needs both cells
+    /// beside it, so a route on the field is a walk on the mesh. A cell no larger than what an
+    /// agent keeps from a wall on both sides together (twice its radius) then never joins the two
+    /// sides of one. Off, any part of the mesh within half a cell makes a cell walkable.
+    bool centres_only = false;
 };
 
 /// What a build or a regeneration cost.
@@ -96,6 +101,10 @@ public:
     /// The integrated cost to the nearest destination, or infinity.
     [[nodiscard]] f32 cost_at(Vec3 position) const noexcept;
     [[nodiscard]] bool reachable_at(Vec3 position) const noexcept;
+    /// Whether every cell a straight walk between two positions crosses is reachable.
+    [[nodiscard]] bool clear_line(Vec3 from, Vec3 to) const noexcept;
+    /// The centre of the cell `position` is in, at the position's own height.
+    [[nodiscard]] Vec3 centre_at(Vec3 position) const noexcept;
 
     [[nodiscard]] i32 cell_x(f32 x) const noexcept;
     [[nodiscard]] i32 cell_z(f32 z) const noexcept;
@@ -118,6 +127,10 @@ public:
 
 private:
     [[nodiscard]] Status allocate() noexcept;
+    void sample_centres(const NavMesh& mesh, u32 from_x, u32 from_z, u32 to_x, u32 to_z) noexcept;
+    [[nodiscard]] bool passable(i32 x, i32 z) const noexcept;
+    /// Whether one step from a cell may be taken: `FlowFieldParams::centres_only`'s diagonals.
+    [[nodiscard]] bool step_open(i32 x, i32 z, i32 dx, i32 dz) const noexcept;
     void sample_costs(const NavMesh& mesh, u32 from_x, u32 from_z, u32 to_x, u32 to_z) noexcept;
     [[nodiscard]] Expected<FlowFieldUpdate, Error> integrate(Array<u32>& seeds, bool full) noexcept;
     void build_directions(u32 from_x, u32 from_z, u32 to_x, u32 to_z) noexcept;

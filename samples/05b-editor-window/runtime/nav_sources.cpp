@@ -313,7 +313,8 @@ Status NavigationSources::gather_node(const ser::World& authored, usize row, con
         return ok();
     }
     const LoadedMesh* loaded = mesh(reference);
-    if (loaded == nullptr) {
+    // A model posed by a skeleton is somebody, who walks away from where the author put them.
+    if (loaded == nullptr || !loaded->data.skin.empty()) {
         return ok();
     }
     author.add_mesh(row, loaded->authored);

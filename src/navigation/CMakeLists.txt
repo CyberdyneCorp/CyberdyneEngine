@@ -39,6 +39,7 @@ set(cy_navigation_sources
     src/debug.cpp
     src/determinism.cpp
     src/flow_field.cpp
+    src/group_move.cpp
     src/hierarchy.cpp
     src/navmesh.cpp
     src/navigation2d.cpp

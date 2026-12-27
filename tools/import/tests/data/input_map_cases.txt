@@ -151,6 +151,28 @@ action jump Digital
 action zoom Scalar
 action aim Axis3
 context gameplay priority 1.5
+=== accept : what the cursor does
+cyinput 1
+identity actions.cyinput-ids
+context gameplay priority -3 cursor free
+context menu cursor free
+context look cursor held
+=== refuse 3 : a cursor nobody has
+cyinput 1
+identity actions.cyinput-ids
+context gameplay cursor hidden
+=== refuse 3 : a cursor before the priority
+cyinput 1
+identity actions.cyinput-ids
+context gameplay cursor free priority 1
+=== refuse 3 : a cursor said twice
+cyinput 1
+identity actions.cyinput-ids
+context gameplay cursor free cursor held
+=== refuse 3 : an option with no value
+cyinput 1
+identity actions.cyinput-ids
+context gameplay cursor
 === refuse 7 : a priority with a plus
 cyinput 1
 identity actions.cyinput-ids

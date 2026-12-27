@@ -102,7 +102,7 @@ Status PlayCamera::start(physics::PhysicsServer& server, physics::WorldHandle wo
     physics::CollisionFilter solid;
     solid.mask = ~(1U << kTrunkLayer);
     collision_->set_filter(solid);
-    set_viewport(viewport_.width, viewport_.height);
+    set_viewport(viewport_);
     // Once before any behaviour runs: `Camera.active()` answers with an evaluated camera.
     return evaluate(0.0F, {});
 }
@@ -116,9 +116,8 @@ void PlayCamera::stop() noexcept {
     definition_ = camera::DefinitionHandle{};
 }
 
-void PlayCamera::set_viewport(u32 width, u32 height) noexcept {
-    viewport_.width = width;
-    viewport_.height = height;
+void PlayCamera::set_viewport(const render::ViewportRect& picture) noexcept {
+    viewport_ = picture;
     camera::RenderViewRequest request;
     request.viewport = viewport_;
     adapter_.set_primary_view(rig_, request);

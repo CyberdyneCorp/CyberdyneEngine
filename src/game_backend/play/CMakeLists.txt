@@ -18,6 +18,7 @@ cy_add_module(
         src/gameplay_input.cpp
         src/play_camera.cpp
         src/play_ground.cpp
+        src/play_marks.cpp
         src/play_navigation.cpp
         src/play_presence.cpp
         src/remote_input.cpp
@@ -32,6 +33,7 @@ cy_add_module(
         cy::gameplay-play
         cy::navigation
         cy::physics-bridge
+        cy::rendering-selection
         cy::scene
         cy::scene-serialization
         cy::servers-camera

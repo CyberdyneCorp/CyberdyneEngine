@@ -66,6 +66,8 @@ CyResult nav_poll_path(CyEngine engine, CyNavQuery query, float* out_points_xyz,
 CyResult nav_cancel_path(CyEngine engine, CyNavQuery query);
 CyResult nav_agent_configure(CyEngine engine, CyEntity entity, const CyNavAgentParams* params);
 CyResult nav_agent_move_to(CyEngine engine, CyEntity entity, const float* target_xyz);
+CyResult nav_group_move_to(CyEngine engine, const CyEntity* entities, uint32_t count,
+                           const float* target_xyz, float spacing);
 CyResult nav_agent_stop(CyEngine engine, CyEntity entity);
 CyResult nav_agent_state(CyEngine engine, CyEntity entity, CyNavAgentState* out_state);
 

@@ -548,6 +548,9 @@ ENTRIES: dict[str, Entry] = {
                                     doc="How many exported properties a behaviour type declares."),
     "behaviour_export": Entry(("behaviour", "index", "into"), result="fallible",
                               doc="Describe one exported property: name, type and range."),
+    "nav_group_move_to": Entry(("engine", "entities", "count", "target", "spacing"),
+                                result="fallible",
+                                doc="Send several crowd agents to one place along one flow field."),
 }
 
 RESULT_KINDS = frozenset({"value", "fallible"})

@@ -7,6 +7,7 @@
 #include <algorithm>
 
 #include "driven_camera.h"
+#include "letterbox.h"
 #include "play_bindings.h"
 
 namespace sample::authored {
@@ -135,6 +136,7 @@ Status WorldGame::start(const std::string& directory, const std::string& library
         return ready;
     }
     play_.game().set_viewport(width_, height_);
+    play_.game().set_interface(interface_ ? &*interface_ : nullptr);
     return play_.start(directory, library, detail);
 }
 
@@ -171,8 +173,23 @@ Status WorldGame::drain(cy::Nanoseconds now) noexcept {
     return cy::ok();
 }
 
+void WorldGame::place_picture(Vec2 window) noexcept {
+    if (window.x < 1.0F || window.y < 1.0F) {
+        return;
+    }
+    const cy::rhi::Rect2D box = cy::play::letterbox(width_, height_, static_cast<cy::u32>(window.x),
+                                                    static_cast<cy::u32>(window.y));
+    play_.game().set_viewport(
+        {static_cast<cy::u32>(box.x), static_cast<cy::u32>(box.y), box.width, box.height}, window);
+}
+
 Status WorldGame::frame(const cy::play::FrameClock& clock) noexcept {
     const auto seconds = static_cast<f32>(clock.seconds);
+    place_picture(clock.viewport);
+    if (ui_ != nullptr) {
+        (void)ui_->type(input_.text());
+        input_.clear_text();
+    }
     seconds_ += clock.paused ? 0.0F : seconds;
     if (Status framed = play_.frame({seconds, clock.interpolation, clock.paused}); !framed) {
         return framed;
@@ -191,6 +208,9 @@ Status WorldGame::frame(const cy::play::FrameClock& clock) noexcept {
 cy::Expected<cy::play::PresentSource, cy::Error> WorldGame::draw() noexcept {
     if (view_ == nullptr) {
         return cy::fail(cy::ErrorCode::Unavailable, "the world was started without a picture");
+    }
+    if (Status marked = play_.game().gather_marks(view_->marks()); !marked) {
+        return cy::make_unexpected(marked.error());
     }
     if (Status drawn = view_->draw(eye_, seconds_, play_.presence()); !drawn) {
         return cy::make_unexpected(drawn.error());

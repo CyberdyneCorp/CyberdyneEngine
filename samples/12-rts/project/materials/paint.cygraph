@@ -1,0 +1,37 @@
+cygraph 1
+graph "paint" version 1
+capability
+deterministic true
+node 1 "material.parameter" v1 {
+    prop "default" : "vec4" = (0.620000005, 0.239999995, 0.0799999982, 0, 0)
+    prop "symbol" : "name" = "paint"
+    prop "type" : "name" = "float3"
+}
+node 2 "material.parameter" v1 {
+    prop "default" : "vec4" = (0.449999988, 0, 0, 0, 0)
+    prop "symbol" : "name" = "roughness"
+    prop "type" : "name" = "float"
+}
+node 3 "material.diffuse" v1 {
+}
+node 4 "material.specular" v1 {
+}
+node 5 "material.constant" v1 {
+    prop "type" : "name" = "float3"
+    prop "value" : "vec4" = (0.0500000007, 0.0500000007, 0.0500000007, 0, 0)
+}
+node 6 "material.add_closures" v1 {
+}
+node 7 "material.constant" v1 {
+    prop "type" : "name" = "float"
+    prop "value" : "vec4" = (1, 0, 0, 0, 0)
+}
+node 8 "material.output" v1 {
+}
+link 1 "out" -> 3 "colour"
+link 5 "out" -> 4 "colour"
+link 2 "out" -> 4 "roughness"
+link 3 "out" -> 6 "a"
+link 4 "out" -> 6 "b"
+link 7 "out" -> 8 "opacity"
+link 6 "out" -> 8 "surface"

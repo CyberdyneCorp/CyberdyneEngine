@@ -1,0 +1,25 @@
+cyinput 1
+identity actions.cyinput-ids
+
+# What the commander reads by name. The pointer, its buttons and the wheel are read as they are.
+action pan Axis2
+action turn Scalar
+action everyone Digital
+
+# The cursor is free: the player points with it.
+context command priority 0 cursor free
+binding pan Axis2D schemes KeyboardMouse
+  control keyboard/a -1 0
+  control keyboard/d 1 0
+  control keyboard/s 0 -1
+  control keyboard/w 0 1
+binding pan Axis2D schemes KeyboardMouse
+  control keyboard/left -1 0
+  control keyboard/right 1 0
+  control keyboard/down 0 -1
+  control keyboard/up 0 1
+binding turn Axis1D schemes KeyboardMouse
+  control keyboard/q -1 0
+  control keyboard/e 1 0
+binding everyone Simple schemes KeyboardMouse
+  control keyboard/f

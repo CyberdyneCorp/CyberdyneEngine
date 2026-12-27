@@ -22,9 +22,6 @@ using cy::Allocator;
 using cy::f32;
 using cy::Status;
 
-/// Bodies beyond the world's own: the terrain, and a character for every node that asks for one.
-constexpr cy::u32 kFewestBodies = 1024;
-
 [[nodiscard]] cy::Expected<cy::physics::PhysicsServer*, cy::Error> make_solver(
     Allocator& allocator) noexcept {
 #if defined(CY_PHYSICS)
@@ -110,9 +107,7 @@ Status WorldPlay::start(const std::string& directory, const std::string& library
     }
     cy::gameplay::PlayConfiguration configuration;
     configuration.physics = physics_;
-    configuration.body_capacity =
-        std::max(kFewestBodies, static_cast<cy::u32>(world_->world.nodes().size()) * 2U) +
-        trunks.bodies();
+    configuration.body_capacity = cy::game_backend::play_body_capacity(world_->world, trunks);
     configuration.gameplay_tick = [](void* user, cy::gameplay::PlaySession&, f32 dt) noexcept {
         return static_cast<WorldPlay*>(user)->gameplay_tick(dt);
     };

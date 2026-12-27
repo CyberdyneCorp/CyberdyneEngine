@@ -235,6 +235,10 @@ add_subdirectory(16-menus)
 # and the objects an author placed and draws them with the viewport's frame, without the editor.
 add_subdirectory(17-authored-world)
 
+# The strategy game: an editor project that 17-authored-world's program plays, and nothing else. Only
+# its test is declared here, after the program and the module fixture it uses.
+add_subdirectory(12-rts)
+
 # THE FIXTURE'S SHAPE, CHECKED AGAINST THE CONFIGURED TREE. Every entry that drives the editor must
 # require `cy_editor` and pass no `--build`, or the editor's cold build is back inside a session's
 # smoke budget — which is how `agent` and `authorable` timed out. Declared here, after every sample

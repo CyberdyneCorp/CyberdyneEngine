@@ -112,6 +112,7 @@ Status ScriptRuntime::start_input() noexcept {
     std::destroy_at(&input_);
     std::construct_at(&input_, *allocator_);
     remote_ = game_backend::RemoteInput(input_);
+    remote_.set_picture(picture_);
 
     Array<u8> cooked(*allocator_);
     std::string detail;
@@ -124,6 +125,12 @@ Status ScriptRuntime::start_input() noexcept {
     }
     input_ready_ = true;
     return ok();
+}
+
+void ScriptRuntime::set_picture(u32 width, u32 height) noexcept {
+    picture_ = Vec2{static_cast<f32>(width), static_cast<f32>(height)};
+    remote_.set_picture(picture_);
+    running_.set_viewport(width, height);
 }
 
 std::string ScriptRuntime::module_library() const {

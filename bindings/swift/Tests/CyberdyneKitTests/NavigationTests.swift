@@ -19,6 +19,8 @@ private enum Nav {
     nonisolated(unsafe) static var params = CyNavAgentParams()
     nonisolated(unsafe) static var target: [Float] = []
     nonisolated(unsafe) static var entity: CyEntity = 0
+    nonisolated(unsafe) static var group: [CyEntity] = []
+    nonisolated(unsafe) static var spacing: Float = -1
     nonisolated(unsafe) static var points: UInt32 = 3
     nonisolated(unsafe) static var calls = 0
     nonisolated(unsafe) static var ready = false
@@ -180,6 +182,22 @@ final class NavigationTests: XCTestCase {
                     .permissionDenied,
                     message: "nav_request_path may not be called during frame update"))
         }
+    }
+
+    func testAGroupIsSentInOneCall() throws {
+        FakeEngine.install { table in
+            table.nav_group_move_to = { _, entities, count, target, spacing in
+                Nav.group = (0..<Int(count)).map { entities![$0] }
+                Nav.target = [target![0], target![1], target![2]]
+                Nav.spacing = spacing
+                return CY_RESULT_OK
+            }
+        }
+        let group = [4, 9, 2].map { NavAgent(Entity(bits: $0)) }
+        try NavAgent.move(group, to: Vec3(x: 1, y: 2, z: 3), spacing: 1.5)
+        XCTAssertEqual(Nav.group, [4, 9, 2])
+        XCTAssertEqual(Nav.target, [1, 2, 3])
+        XCTAssertEqual(Nav.spacing, 1.5)
     }
 
     func testAnAgentIsConfiguredMovedStoppedAndRead() throws {

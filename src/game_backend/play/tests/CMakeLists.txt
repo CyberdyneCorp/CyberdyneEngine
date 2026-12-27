@@ -32,7 +32,7 @@ function(cy_authored_play_declare_tests)
         NAME authored_play
         KIND integration
         SOURCES "${tests_dir}/test_authored_play.cpp"
-        DEPENDENCIES cy::game-backend-play cy::physics-jolt
+        DEPENDENCIES cy::game-backend-play cy::physics-jolt cy::rendering-selection
         DEFINITIONS "CY_PLAYERS_MODULE=\"$<TARGET_FILE:cy_authored_play_players>\""
                     "CY_GAME_INPUT_WIRE=\"${tests_dir}/data/game_input_v1.wire\"")
     cy_add_test(

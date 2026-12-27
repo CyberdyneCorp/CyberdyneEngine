@@ -27,6 +27,7 @@ const DEFAULT_IDENTITY: &str = include_str!("input_map/default.cyinput-ids");
 const MAX_CONTROLS: usize = 4;
 const MAX_PROCESSORS: usize = 6;
 const MAX_NAME: usize = 64;
+const CONTEXT_LINE: &str = "a context line is `context <name> [priority <n>] [cursor held|free]`";
 
 /// Every control there is a name for, by device. `src/servers/input/src/types.cpp`.
 pub const CONTROLS: [(&str, &[&str]); 4] = [
@@ -293,6 +294,8 @@ pub struct Context {
     pub name: String,
     /// Its bindings, in the file's order.
     pub bindings: Vec<Binding>,
+    /// Whether the cursor is shown and free while it is in effect, for a game that points at things.
+    pub cursor_free: bool,
     line: usize,
 }
 
@@ -526,15 +529,25 @@ impl InputMap {
     }
 
     fn context_line(&mut self, index: usize, line: &[&str]) -> Parsed<()> {
-        match line {
-            [_, _] => {}
-            [_, _, "priority", priority] if whole::<i32>(priority).is_some() => {}
-            [_, _, "priority", _] => return Err("a context's priority is an integer"),
-            _ => return Err("a context line is `context <name> [priority <n>]`"),
-        }
+        let options = match line {
+            [_, _, "priority", priority, rest @ ..] => {
+                if whole::<i32>(priority).is_none() {
+                    return Err("a context's priority is an integer");
+                }
+                rest
+            }
+            [_, _, rest @ ..] => rest,
+            _ => return Err(CONTEXT_LINE),
+        };
+        let cursor_free = match options {
+            [] | ["cursor", "held"] => false,
+            ["cursor", "free"] => true,
+            _ => return Err(CONTEXT_LINE),
+        };
         self.contexts.push(Context {
             name: line[1].to_owned(),
             bindings: Vec::new(),
+            cursor_free,
             line: index,
         });
         Ok(())

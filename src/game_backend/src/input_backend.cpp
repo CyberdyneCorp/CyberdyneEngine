@@ -164,6 +164,10 @@ void InputAdapter::observe(const cy::input::DeviceEvent& event, u32 user) noexce
             // position is in. A mouse pushed away is a negative delta here.
             edges.delta[1] -= event.value;
             break;
+        case MouseControl::PositionX:
+        case MouseControl::PositionY:
+            track.placed = true;
+            break;
         case MouseControl::WheelX:
             edges.wheel[0] += event.value;
             break;

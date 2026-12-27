@@ -392,6 +392,8 @@ private:
         Aabb bounds;
         Array<Vec3> vertices;
         Array<NavPoly> polys;
+        /// What `find_nearest` passes over a polygon by, one per polygon.
+        Array<Aabb> poly_bounds;
         Array<u32> corners;
         Array<PolyRef> neighbours;
         Array<LinkId> links;
@@ -405,6 +407,7 @@ private:
         explicit Tile(Allocator& allocator) noexcept
             : vertices(allocator),
               polys(allocator),
+              poly_bounds(allocator),
               corners(allocator),
               neighbours(allocator),
               links(allocator),
@@ -429,6 +432,7 @@ private:
 
     [[nodiscard]] const Tile* resident_tile(u32 slot) const noexcept;
     [[nodiscard]] Expected<u32, Error> acquire_slot(TileCoord coord) noexcept;
+    [[nodiscard]] static Status bound_polys(Tile& tile) noexcept;
     void disconnect_tile(u32 slot) noexcept;
     [[nodiscard]] Status connect_tile(u32 slot, u32& internal_edges, u32& border_edges) noexcept;
     /// The two halves of `connect_tile`: adjacency inside one tile, by welded vertex index, and

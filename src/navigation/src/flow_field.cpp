@@ -51,6 +51,37 @@ struct WorseFirst {
     }
 };
 
+/// A polygon seen from above.
+struct Footprint {
+    explicit Footprint(Span<const Vec3> polygon) noexcept
+        : corners(polygon), lo{polygon[0].x, polygon[0].z}, hi{polygon[0].x, polygon[0].z} {
+        for (const Vec3& corner : polygon) {
+            lo = Vec2{std::min(lo.x, corner.x), std::min(lo.y, corner.z)};
+            hi = Vec2{std::max(hi.x, corner.x), std::max(hi.y, corner.z)};
+            height += corner.y / static_cast<f32>(polygon.size());
+        }
+    }
+
+    /// Whether `point` is over it, its edges included, whichever way it is wound.
+    [[nodiscard]] bool covers(Vec3 point) const noexcept {
+        bool left = false;
+        bool right = false;
+        for (usize index = 0; index < corners.size(); ++index) {
+            const Vec3& a = corners[index];
+            const Vec3& b = corners[(index + 1) % corners.size()];
+            const f32 side = ((b.x - a.x) * (point.z - a.z)) - ((b.z - a.z) * (point.x - a.x));
+            left |= side > 0.0f;
+            right |= side < 0.0f;
+        }
+        return !(left && right);
+    }
+
+    Span<const Vec3> corners;
+    Vec2 lo;
+    Vec2 hi;
+    f32 height = 0.0f;
+};
+
 }  // namespace
 
 FlowField::FlowField(Allocator& allocator, const FlowFieldParams& params) noexcept
@@ -96,6 +127,10 @@ Vec3 FlowField::cell_centre(u32 index) const noexcept {
 
 void FlowField::sample_costs(const NavMesh& mesh, u32 from_x, u32 from_z, u32 to_x,
                              u32 to_z) noexcept {
+    if (params_.centres_only) {
+        sample_centres(mesh, from_x, from_z, to_x, to_z);
+        return;
+    }
     const Vec3 extents{params_.cell_size * 0.5f, params_.sample_height, params_.cell_size * 0.5f};
     for (u32 z = from_z; z < to_z; ++z) {
         for (u32 x = from_x; x < to_x; ++x) {
@@ -116,6 +151,64 @@ void FlowField::sample_costs(const NavMesh& mesh, u32 from_x, u32 from_z, u32 to
             cell_cost_[index] = params_.costs.of(area) * poly->cost;
         }
     }
+}
+
+void FlowField::sample_centres(const NavMesh& mesh, u32 from_x, u32 from_z, u32 to_x,
+                               u32 to_z) noexcept {
+    // Polygon by polygon rather than cell by cell: each cell is then looked at once for each
+    // polygon over it, instead of every polygon of its tile being looked at for each cell.
+    const f32 middle = (params_.region.min.y + params_.region.max.y) * 0.5f;
+    for (u32 z = from_z; z < to_z; ++z) {
+        for (u32 x = from_x; x < to_x; ++x) {
+            cell_cost_[(z * width_) + x] = kUnreachable;
+        }
+    }
+    // How far from the middle the polygon that gave a cell its cost is: the nearest one does.
+    Array<f32> taken(cell_cost_.allocator());
+    if (!taken.resize(cell_count())) {
+        return;  // every cell unreachable: an order here fails rather than walking through a wall
+    }
+    std::ranges::fill(taken, math::kInfinity);
+    for (u32 slot = 0; slot < mesh.tile_capacity(); ++slot) {
+        for (u32 index = 0; index < mesh.tile_poly_count(slot); ++index) {
+            const PolyRef ref = mesh.tile_poly(slot, index);
+            const AreaType area = mesh.effective_area(ref);
+            Vec3 corners[kMaxPolyVertices];
+            const u32 count = mesh.poly_vertices(ref, corners, kMaxPolyVertices);
+            if (count < 3 || (area_bit(area) & params_.areas) == 0) {
+                continue;
+            }
+            const Footprint footprint({corners, count});
+            const f32 away = std::fabs(footprint.height - middle);
+            if (away > params_.sample_height) {
+                continue;
+            }
+            const f32 cost = params_.costs.of(area) * mesh.poly(ref)->cost;
+            const i32 lo_x = std::max(cell_x(footprint.lo.x), static_cast<i32>(from_x));
+            const i32 lo_z = std::max(cell_z(footprint.lo.y), static_cast<i32>(from_z));
+            const i32 hi_x = std::min(cell_x(footprint.hi.x), static_cast<i32>(to_x) - 1);
+            const i32 hi_z = std::min(cell_z(footprint.hi.y), static_cast<i32>(to_z) - 1);
+            for (i32 z = lo_z; z <= hi_z; ++z) {
+                for (i32 x = lo_x; x <= hi_x; ++x) {
+                    const u32 cell = (static_cast<u32>(z) * width_) + static_cast<u32>(x);
+                    if (away < taken[cell] && footprint.covers(cell_centre(cell))) {
+                        taken[cell] = away;
+                        cell_cost_[cell] = cost;
+                    }
+                }
+            }
+        }
+    }
+}
+
+bool FlowField::passable(i32 x, i32 z) const noexcept {
+    return !outside(x, z, width_, depth_) &&
+           cell_cost_[(static_cast<u32>(z) * width_) + static_cast<u32>(x)] < kUnreachable;
+}
+
+bool FlowField::step_open(i32 x, i32 z, i32 dx, i32 dz) const noexcept {
+    return !params_.centres_only || dx == 0 || dz == 0 ||
+           (passable(x + dx, z) && passable(x, z + dz));
 }
 
 Expected<FlowFieldUpdate, Error> FlowField::integrate(Array<u32>& seeds, bool full) noexcept {
@@ -146,7 +239,7 @@ Expected<FlowFieldUpdate, Error> FlowField::integrate(Array<u32>& seeds, bool fu
             }
             const u32 neighbour = (static_cast<u32>(nz) * width_) + static_cast<u32>(nx);
             const f32 cost = cell_cost_[neighbour];
-            if (cost >= kUnreachable) {
+            if (cost >= kUnreachable || !step_open(x, z, step.dx, step.dz)) {
                 continue;
             }
             const f32 candidate = here + (step.length * params_.cell_size * cost);
@@ -183,7 +276,8 @@ void FlowField::build_directions(u32 from_x, u32 from_z, u32 to_x, u32 to_z) noe
             for (const Step& step : kSteps) {
                 const i32 nx = static_cast<i32>(x) + step.dx;
                 const i32 nz = static_cast<i32>(z) + step.dz;
-                if (outside(nx, nz, width_, depth_)) {
+                if (outside(nx, nz, width_, depth_) ||
+                    !step_open(static_cast<i32>(x), static_cast<i32>(z), step.dx, step.dz)) {
                     continue;
                 }
                 const u32 neighbour = (static_cast<u32>(nz) * width_) + static_cast<u32>(nx);
@@ -364,6 +458,54 @@ f32 FlowField::cost_at(Vec3 position) const noexcept {
 
 bool FlowField::reachable_at(Vec3 position) const noexcept {
     return cost_at(position) < kUnreachable;
+}
+
+Vec3 FlowField::centre_at(Vec3 position) const noexcept {
+    const Vec3 corner = params_.region.min;
+    return Vec3{corner.x + ((static_cast<f32>(cell_x(position.x)) + 0.5f) * params_.cell_size),
+                position.y,
+                corner.z + ((static_cast<f32>(cell_z(position.z)) + 0.5f) * params_.cell_size)};
+}
+
+bool FlowField::clear_line(Vec3 from, Vec3 to) const noexcept {
+    // Cell to cell across the grid, by which edge the line leaves each through first.
+    const i32 last_x = cell_x(to.x);
+    const i32 last_z = cell_z(to.z);
+    i32 x = cell_x(from.x);
+    i32 z = cell_z(from.z);
+    const i32 step_x = last_x > x ? 1 : -1;
+    const i32 step_z = last_z > z ? 1 : -1;
+    const f32 across = std::fabs(to.x - from.x);
+    const f32 along = std::fabs(to.z - from.z);
+    const Vec3 centre = centre_at(from);
+    const f32 half = params_.cell_size * 0.5f;
+    // How much of the line is behind the next edge on each axis.
+    const f32 whole_x = across > 0.0f ? params_.cell_size / across : math::kInfinity;
+    const f32 whole_z = along > 0.0f ? params_.cell_size / along : math::kInfinity;
+    const f32 to_edge_x = half + ((centre.x - from.x) * static_cast<f32>(step_x));
+    const f32 to_edge_z = half + ((centre.z - from.z) * static_cast<f32>(step_z));
+    f32 next_x = across > 0.0f ? to_edge_x / across : math::kInfinity;
+    f32 next_z = along > 0.0f ? to_edge_z / along : math::kInfinity;
+    const auto reachable = [this](i32 cx, i32 cz) noexcept {
+        return passable(cx, cz) &&
+               integration_[(static_cast<u32>(cz) * width_) + static_cast<u32>(cx)] < kUnreachable;
+    };
+    if (!reachable(x, z)) {
+        return false;
+    }
+    i32 left = std::abs(last_x - x) + std::abs(last_z - z);
+    for (; left > 0; --left) {
+        // Out of steps on one axis: rounding must not carry the walk past the last cell.
+        const bool sideways = z == last_z || (x != last_x && next_x < next_z);
+        x += sideways ? step_x : 0;
+        z += sideways ? 0 : step_z;
+        next_x += sideways ? whole_x : 0.0f;
+        next_z += sideways ? 0.0f : whole_z;
+        if (!reachable(x, z)) {
+            return false;
+        }
+    }
+    return true;
 }
 
 // --- The cache -----------------------------------------------------------------------------------

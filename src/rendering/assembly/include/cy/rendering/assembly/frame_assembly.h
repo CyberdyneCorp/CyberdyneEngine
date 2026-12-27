@@ -670,6 +670,12 @@ public:
     /// was. Nothing `initialize` created depends on it.
     void set_fog_of_war(bool enabled) noexcept { description_.fog_of_war = enabled; }
 
+    /// Turn the frame's `SelectionOutlines` stage on or off from the next `assemble`: a frame with
+    /// nothing marked is the frame it always was. Nothing `initialize` created depends on it.
+    void set_selection_outlines(bool enabled) noexcept {
+        description_.selection_outlines = enabled;
+    }
+
     /// Make the stochastic many-light path the frame's, or the clustered path again: what the
     /// lighting path selection decides each frame (`LightingPathSelector`).
     void set_many_lights(bool enabled) noexcept { description_.many_lights = enabled; }
