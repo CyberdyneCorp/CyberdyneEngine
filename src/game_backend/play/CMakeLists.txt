@@ -21,6 +21,7 @@ cy_add_module(
         src/play_marks.cpp
         src/play_navigation.cpp
         src/play_presence.cpp
+        src/play_spawn.cpp
         src/remote_input.cpp
         src/painted_strokes.cpp
         src/script_component.cpp

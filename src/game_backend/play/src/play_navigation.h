@@ -13,7 +13,9 @@
 #include <cy/game_backend/navigation_backend.h>
 #include <cy/gameplay/play/session.h>
 #include <cy/navigation/components.h>
+#include <cy/navigation/navmesh.h>
 #include <cy/navigation/query.h>
+#include <cy/scene/node.h>
 #include <cy/scene/serialization/worldfile.h>
 
 #include <memory>
@@ -39,16 +41,31 @@ public:
     /// a behaviour that asks for a path on it is told.
     [[nodiscard]] Status start(abi::Host& host, const scene::serialization::World& authored,
                                const std::string& directory, std::string& problem);
+    /// The obstacle the node at `row` authors, if it does. It is one for as long as the node is
+    /// there and enabled, and goes where the node goes.
+    [[nodiscard]] Status watch(const scene::serialization::World& authored, u32 row);
     /// After the step's behaviours, before the characters are placed.
     [[nodiscard]] Status update(f32 dt) noexcept;
 
 private:
     struct Level;
     class Motion;
+    /// A node that is in the way of a mesh, and what it has marked on it now.
+    struct Obstacle {
+        ecs::Entity entity;
+        Level* level = nullptr;
+        /// About the node's place.
+        navigation::NavObstacleShape shape;
+        Vec3 at;
+        navigation::ObstacleId placed = navigation::kInvalidObstacle;
+    };
 
     [[nodiscard]] Status open(const scene::serialization::World& authored,
                               const std::string& directory, const NavigationWorldRecord& record,
                               std::string& problem);
+    [[nodiscard]] Status settle_obstacles() noexcept;
+    [[nodiscard]] static Status settle_obstacle(Obstacle& obstacle,
+                                                const scene::Node& node) noexcept;
 
     Allocator* allocator_;
     gameplay::PlaySession* session_;
@@ -56,6 +73,7 @@ private:
     navigation::NavWorlds worlds_;
     /// Before the adapter, which borrows them.
     std::vector<std::unique_ptr<Level>> levels_;
+    std::vector<Obstacle> obstacles_;
     std::unique_ptr<Motion> motion_;
     std::unique_ptr<NavigationAdapter> adapter_;
 };

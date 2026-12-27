@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: MIT */
-/* A game module in C for the authored-play suites: five behaviours that ask for what a game asks
+/* A game module in C for the authored-play suites: six behaviours that ask for what a game asks
  * for.
  *
  *   Mover   at `ready`, a character where its node stands; then walks by the "move" action, and
@@ -17,6 +17,9 @@
  *           exports: speed (0..10), character (as Visitor's), arrived, failed (events)
  *   Marked  outlines itself, and keeps where each frame's update found the pointer
  *           exports: x, y (window pixels), flags (CY_INPUT_POINTER_*), told (interface events)
+ *   Maker   on tick `at` makes `many` copies of its sibling "Pattern", 1.2 m apart from where it
+ *           stands itself, east; and on tick `until` (0: never) destroys them all
+ *           exports: many (0..64), at, until (0..1000), made, refused (copies)
  */
 #include <cy/abi/cy_abi.h>
 
@@ -50,6 +53,10 @@ typedef struct Player {
     float y;
     int64_t flags;
     int64_t told;
+    float until;
+    int64_t made;
+    int64_t refused;
+    CyEntity copies[64];
 } Player;
 
 /* Where a node is: under its parent, and in the world as of the last tick. The reflected fields of
@@ -480,6 +487,75 @@ static int32_t marked_set(CyInstance instance, uint32_t index, const CyVar* valu
     return CY_RESULT_INVALID_ARGUMENT;
 }
 
+static void make_copies(Player* self) {
+    CyEntity pattern = CY_ENTITY_NULL;
+    CyPrefab prefab = CY_PREFAB_NULL;
+    CySpawnParams params;
+    float at[3] = {0.0f, 0.0f, 0.0f};
+    int index = 0;
+    (void)g_interface->node_find(self->engine, self->entity, "../Pattern", &pattern);
+    if (g_interface->spawn_prefab_of(self->engine, pattern, &prefab) != CY_RESULT_OK) {
+        self->refused += 1;
+        return;
+    }
+    read_position(self, self->entity, kInWorld, at);
+    for (index = 0; index < (int)self->act; ++index) {
+        memset(&params, 0, sizeof(params));
+        params.struct_size = (uint32_t)sizeof(params);
+        params.pose.position[0] = at[0] + 1.2f * (float)index;
+        params.pose.position[1] = at[1];
+        params.pose.position[2] = at[2];
+        if (g_interface->spawn_instantiate(self->engine, prefab, &params, &self->copies[index]) ==
+            CY_RESULT_OK) {
+            self->made += 1;
+        } else {
+            self->refused += 1;
+        }
+    }
+}
+
+static void maker_fixed_update(CyInstance instance, float dt, void* user_data) {
+    Player* self = (Player*)instance;
+    int64_t index = 0;
+    (void)dt;
+    (void)user_data;
+    self->ticks += 1;
+    if (self->ticks == (int64_t)self->at) {
+        make_copies(self);
+    }
+    if (self->ticks == (int64_t)self->until) {
+        for (index = 0; index < self->made; ++index) {
+            (void)g_interface->spawn_destroy(self->engine, self->copies[index]);
+        }
+    }
+}
+
+static int32_t maker_get(CyInstance instance, uint32_t index, CyVar* out, void* user_data) {
+    const Player* self = (const Player*)instance;
+    const float authored[] = {self->act, self->at, self->until};
+    (void)user_data;
+    memset(out, 0, sizeof(*out));
+    if (index < 3) {
+        out->type = CY_VAR_F32;
+        out->payload.as_f32 = authored[index];
+    } else {
+        out->type = CY_VAR_I64;
+        out->payload.as_i64 = index == 3 ? self->made : self->refused;
+    }
+    return CY_RESULT_OK;
+}
+
+static int32_t maker_set(CyInstance instance, uint32_t index, const CyVar* value, void* user_data) {
+    Player* self = (Player*)instance;
+    float* const authored[] = {&self->act, &self->at, &self->until};
+    (void)user_data;
+    if (index >= 3) {
+        return CY_RESULT_INVALID_ARGUMENT;
+    }
+    *authored[index] = value->payload.as_f32;
+    return CY_RESULT_OK;
+}
+
 static CyExportDesc export_of(const char* name, uint32_t type, double most) {
     CyExportDesc desc;
     memset(&desc, 0, sizeof(desc));
@@ -508,6 +584,10 @@ static void module_initialize(CyEngine engine, CyInitLevel level, void* user_dat
     const CyExportDesc marked[] = {export_of("x", CY_VAR_F32, 0.0), export_of("y", CY_VAR_F32, 0.0),
                                    export_of("flags", CY_VAR_I64, 0.0),
                                    export_of("told", CY_VAR_I64, 0.0)};
+    const CyExportDesc maker[] = {
+        export_of("many", CY_VAR_F32, 64.0), export_of("at", CY_VAR_F32, 1000.0),
+        export_of("until", CY_VAR_F32, 1000.0), export_of("made", CY_VAR_I64, 0.0),
+        export_of("refused", CY_VAR_I64, 0.0)};
     (void)user_data;
     if (level != CY_INIT_LEVEL_SCENE) {
         return;
@@ -565,6 +645,16 @@ static void module_initialize(CyEngine engine, CyInitLevel level, void* user_dat
     vtable.get_export = &marked_get;
     vtable.set_export = &marked_set;
     (void)g_interface->register_behaviour(engine, "Marked", &vtable);
+
+    vtable.fixed_update = &maker_fixed_update;
+    vtable.frame_update = NULL;
+    vtable.ready = NULL;
+    vtable.ui_event = NULL;
+    vtable.export_count = 5;
+    vtable.exports = maker;
+    vtable.get_export = &maker_get;
+    vtable.set_export = &maker_set;
+    (void)g_interface->register_behaviour(engine, "Maker", &vtable);
 }
 
 static void module_shutdown(CyEngine engine, CyInitLevel level, void* user_data) {

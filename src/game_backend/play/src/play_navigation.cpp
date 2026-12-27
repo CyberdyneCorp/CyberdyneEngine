@@ -24,18 +24,11 @@ constexpr Vec3 kLinkSnap{1.0F, 2.0F, 1.0F};
 /// How far under a node its mesh is looked for.
 constexpr Vec3 kStandingReach{0.5F, 4.0F, 0.5F};
 
-[[nodiscard]] Status place_obstacles(const ser::World& authored, u32 world, Allocator& allocator,
-                                     nav::NavMesh& mesh) noexcept {
-    Array<nav::NavObstacleShape> shapes(allocator);
-    if (Status read = gather_navigation(authored, world, navigation_obstacle, shapes); !read) {
-        return read;
-    }
-    for (const nav::NavObstacleShape& shape : shapes) {
-        if (const auto placed = nav::place_obstacle(mesh, shape); !placed) {
-            return make_unexpected(placed.error());
-        }
-    }
-    return ok();
+/// `shape`, which is about its node's place, with the node at `at`.
+[[nodiscard]] nav::NavObstacleShape shape_at(nav::NavObstacleShape shape, Vec3 at) noexcept {
+    shape.centre = shape.centre + at;
+    shape.bounds = Aabb::from_min_max(shape.bounds.min + at, shape.bounds.max + at);
+    return shape;
 }
 
 /// A link whose ends are not on the mesh is left out, as the editor leaves it out.
@@ -57,12 +50,14 @@ constexpr Vec3 kStandingReach{0.5F, 4.0F, 0.5F};
 }  // namespace
 
 struct PlayNavigation::Level {
-    Level(Allocator& allocator, f32 tile_size) noexcept
-        : mesh(allocator, Name::intern("play.agent"), tile_size),
+    Level(Allocator& allocator, u32 number, f32 tile_size) noexcept
+        : world(number),
+          mesh(allocator, Name::intern("play.agent"), tile_size),
           queue(allocator, mesh, kPathLatency) {
         queue.set_update_budget(kSearchPerStep);
     }
 
+    u32 world;
     nav::NavMesh mesh;
     nav::PathQueue queue;
 };
@@ -203,6 +198,58 @@ Status PlayNavigation::start(abi::Host& host, const ser::World& authored,
                                                    worlds_, host.game.clock, config);
     adapter_->set_motion(motion_.get());
     bind(host, adapter_.get());
+    for (u32 row = 0; row < authored.nodes().size(); ++row) {
+        if (Status watched = watch(authored, row); !watched) {
+            return watched;
+        }
+    }
+    return settle_obstacles();
+}
+
+Status PlayNavigation::watch(const ser::World& authored, u32 row) {
+    const auto obstacle = navigation_obstacle(authored, authored.nodes()[row], Mat4::identity());
+    if (!obstacle) {
+        return ok();
+    }
+    const auto level = std::ranges::find_if(
+        levels_, [&obstacle](const auto& each) { return each->world == obstacle->world; });
+    if (level != levels_.end()) {
+        obstacles_.push_back({session_->entity_at(row), level->get(), obstacle->value, {}});
+    }
+    return ok();
+}
+
+Status PlayNavigation::settle_obstacles() noexcept {
+    for (Obstacle& obstacle : obstacles_) {
+        if (Status settled = settle_obstacle(obstacle, session_->tree()->node(obstacle.entity));
+            !settled) {
+            return settled;
+        }
+    }
+    std::erase_if(obstacles_, [this](const Obstacle& obstacle) {
+        return !session_->tree()->node(obstacle.entity).valid();
+    });
+    return ok();
+}
+
+Status PlayNavigation::settle_obstacle(Obstacle& obstacle, const scene::Node& node) noexcept {
+    const bool stands = node.valid() && node.effective_enabled();
+    const Vec3 at = stands ? node.world_transform().translation : obstacle.at;
+    if (obstacle.placed != nav::kInvalidObstacle && (!stands || at != obstacle.at)) {
+        if (Status removed = obstacle.level->mesh.remove_obstacle(obstacle.placed); !removed) {
+            return removed;
+        }
+        obstacle.placed = nav::kInvalidObstacle;
+    }
+    if (!stands || obstacle.placed != nav::kInvalidObstacle) {
+        return ok();
+    }
+    const auto placed = obstacle.level->mesh.add_obstacle(shape_at(obstacle.shape, at));
+    if (!placed) {
+        return make_unexpected(placed.error());
+    }
+    obstacle.placed = *placed;
+    obstacle.at = at;
     return ok();
 }
 
@@ -213,14 +260,13 @@ Status PlayNavigation::open(const ser::World& authored, const std::string& direc
         return make_unexpected(asset.error());
     }
     const nav::NavBakeSettings settings = asset->settings;
-    auto level = std::make_unique<Level>(*allocator_, settings.tile_size);
+    auto level = std::make_unique<Level>(*allocator_, record.world, settings.tile_size);
     level->mesh.set_profile(nav::agent_profile(settings, Name::intern("play.agent")));
     if (Status installed = nav::install_nav_bake(std::move(*asset), level->mesh); !installed) {
         return installed;
     }
     Array<nav::NavAreaVolume> areas(*allocator_);
     Status ready = gather_navigation(authored, record.world, navigation_area, areas);
-    ready = ready ? place_obstacles(authored, record.world, *allocator_, level->mesh) : ready;
     ready = ready ? add_links(authored, record.world, *allocator_, level->mesh) : ready;
     ready = ready ? worlds_.bind(record.world, level->mesh, level->queue) : ready;
     ready = ready ? worlds_.set_costs(record.world, nav::area_costs(areas.span())) : ready;
@@ -231,6 +277,9 @@ Status PlayNavigation::open(const ser::World& authored, const std::string& direc
 Status PlayNavigation::update(f32 dt) noexcept {
     if (!adapter_) {
         return ok();
+    }
+    if (Status settled = settle_obstacles(); !settled) {
+        return settled;
     }
     const Status updated = adapter_->update(dt);
     motion_->settle();

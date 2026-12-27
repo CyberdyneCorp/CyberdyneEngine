@@ -23,6 +23,7 @@
 #include "play_marks.h"
 #include "play_navigation.h"
 #include "play_presence.h"
+#include "play_spawn.h"
 #include "script_component.h"
 
 namespace cy::game_backend {
@@ -121,6 +122,15 @@ void append_animator(std::string& out, const abi::game::AnimationBackend* animat
     return node.live ? script_class(world, script_component(world, node)) : std::string();
 }
 
+/// Whether a node and everything above it is enabled now. The scene carries that down once a tick,
+/// which is too late for a node made or enabled in this one.
+[[nodiscard]] bool there(scene::Node node) noexcept {
+    while (node.valid() && node.enabled()) {
+        node = node.parent();
+    }
+    return !node.valid();
+}
+
 }  // namespace
 
 bool has_behaviours(const ser::World& world) {
@@ -135,7 +145,8 @@ u32 play_body_capacity(const ser::World& world, const TrunkStand& trunks) noexce
 }
 
 struct AuthoredPlay::Running {
-    Running(Allocator& allocator, gameplay::PlaySession& session, const ser::World& world) noexcept
+    Running(Allocator& allocator, gameplay::PlaySession& session, const ser::World& world,
+            PlaySpawn::Populate populate, void* user) noexcept
         : play(&session),
           authored(&world),
           binding(allocator, *session.world()),
@@ -145,7 +156,8 @@ struct AuthoredPlay::Running {
           forces(*session.physics_server(), bodies),
           navigation(allocator, session, characters),
           camera(allocator),
-          marks(allocator) {}
+          marks(allocator),
+          spawn(allocator, session, populate, user) {}
 
     gameplay::PlaySession* play;
     const ser::World* authored;
@@ -160,6 +172,7 @@ struct AuthoredPlay::Running {
     PlayCamera camera;
     PlayPresence presence;
     PlayMarks marks;
+    PlaySpawn spawn;
     /// Made once the module is loaded, and gone before the runtime it calls.
     std::unique_ptr<ScriptSceneBridge> nodes;
     std::vector<camera::TargetSample> targets;
@@ -191,7 +204,12 @@ Status AuthoredPlay::start(gameplay::PlaySession& session, const ser::World& aut
         problem_ = "the world is not simulating";
         return fail(ErrorCode::InvalidArgument, "play the world before starting its behaviours");
     }
-    running_ = std::make_unique<Running>(*allocator_, session, authored);
+    running_ = std::make_unique<Running>(
+        *allocator_, session, authored,
+        [](void* self, const gameplay::CopiedNode& copy) noexcept {
+            return static_cast<AuthoredPlay*>(self)->populate(copy);
+        },
+        this);
     Status started = start_services(what);
     started = started ? start_scripts(what) : started;
     if (!started) {
@@ -244,6 +262,7 @@ Status AuthoredPlay::start_services(const AuthoredPlayStart& what) noexcept {
     bind(host_, &running_->queries);
     bind_bodies(host_, &running_->forces);
     bind_characters(host_, &running_->characters);
+    host_.game.spawn = &running_->spawn;
     host_.game.clock = abi::game::GameClock{};
     if (interface_ != nullptr) {
         interface_->bind(host_);
@@ -292,27 +311,40 @@ Status AuthoredPlay::start_trunks(const TrunkStand& stand) noexcept {
 }
 
 Status AuthoredPlay::start_scripts(const AuthoredPlayStart& what) noexcept {
-    struct Wanted {
-        const ser::WorldNode* node;
-        std::string type;
-    };
-    std::vector<Wanted> wanted;
     const ser::World& world = *running_->authored;
-    for (const ser::WorldNode& node : world.nodes()) {
-        std::string type = class_of(world, node);
-        if (!type.empty()) {
-            wanted.push_back({&node, std::move(type)});
-        }
+    // Of these: a behaviour may copy others from its `onCreate`, and those have theirs by then.
+    const auto rows = static_cast<u32>(world.nodes().size());
+    u32 first = 0;
+    while (first < rows && class_of(world, world.nodes()[first]).empty()) {
+        ++first;
     }
-    if (wanted.empty()) {
+    if (first == rows) {
         return ok();
     }
     if (what.library.empty()) {
-        problem_ = "the world runs " + wanted.front().type + " on " +
-                   shown_name(world, *wanted.front().node) + ", and there is no built Swift module";
+        problem_ = "the world runs " + class_of(world, world.nodes()[first]) + " on " +
+                   shown_name(world, world.nodes()[first]) + ", and there is no built Swift module";
         return fail(ErrorCode::Unavailable,
                     "scene scripts need a built Swift module; run project.build first");
     }
+    if (Status loaded = load_module(what); !loaded) {
+        return loaded;
+    }
+    for (u32 row = first; row < rows; ++row) {
+        if (Status attached = attach(row); !attached) {
+            problem_ = "the behaviour " + class_of(world, world.nodes()[row]) + " on " +
+                       shown_name(world, world.nodes()[row]) + " was refused: ";
+            if (!refused_override_.empty()) {
+                problem_ += refused_override_ + ": ";
+            }
+            problem_ += attached.error().message;
+            return attached;
+        }
+    }
+    return place_characters();
+}
+
+Status AuthoredPlay::load_module(const AuthoredPlayStart& what) noexcept {
     auto runtime = make_unique<abi::BehaviourRuntime>(*allocator_, *allocator_, host_);
     if (!runtime) {
         return make_unexpected(runtime.error());
@@ -326,27 +358,27 @@ Status AuthoredPlay::start_scripts(const AuthoredPlayStart& what) noexcept {
     running_->nodes =
         std::make_unique<ScriptSceneBridge>(*allocator_, *running_->play->tree(), host_, *runtime_);
     bind_scene(host_, running_->nodes.get());
-    if (const auto synced = running_->nodes->sync_types(); !synced) {
-        return make_unexpected(synced.error());
+    const auto synced = running_->nodes->sync_types();
+    return synced ? ok() : Status{make_unexpected(synced.error())};
+}
+
+Status AuthoredPlay::attach(u32 row) noexcept {
+    const std::string type = class_of(*running_->authored, running_->authored->nodes()[row]);
+    if (type.empty()) {
+        return ok();
     }
-    for (const Wanted& each : wanted) {
-        if (Status attached = attach(*each.node, each.type); !attached) {
-            problem_ = "the behaviour " + each.type + " on " + shown_name(world, *each.node) +
-                       " was refused: ";
-            if (!refused_override_.empty()) {
-                problem_ += refused_override_ + ": ";
-            }
-            problem_ += attached.error().message;
-            return attached;
-        }
+    const scene::Node node = running_->play->tree()->node(running_->play->entity_at(row));
+    if (node.valid() && !there(node)) {
+        dormant_.push_back(row);
+        return ok();
     }
-    return place_characters();
+    return attach(row, type);
 }
 
 // One node's behaviour, made on its entity and given its authored exports. Its `onReady` comes at
-// the first tick, when every other node has its own.
-Status AuthoredPlay::attach(const ser::WorldNode& node, const std::string& type) noexcept {
-    const ecs::Entity entity = running_->play->entity_for(node.identity);
+// the next tick, when every other node has its own.
+Status AuthoredPlay::attach(u32 row, const std::string& type) noexcept {
+    const ecs::Entity entity = running_->play->entity_at(row);
     if (!entity.valid()) {
         return fail(ErrorCode::NotFound, "scripted scene node has no Play entity");
     }
@@ -359,11 +391,52 @@ Status AuthoredPlay::attach(const ser::WorldNode& node, const std::string& type)
         return attached;
     }
     const u32 slot = running_->nodes->slot_of(abi::to_abi(entity));
-    if (Status applied = apply_overrides(slot, node); !applied) {
+    if (Status applied = apply_overrides(slot, row); !applied) {
         return applied;
     }
-    scripts_.push_back(Script{node.identity, entity, slot, type});
+    scripts_.push_back(Script{row, entity, slot, type});
     return ok();
+}
+
+Status AuthoredPlay::populate(const gameplay::CopiedNode& copy) noexcept {
+    for (u32 row = copy.row; row < copy.row + copy.count; ++row) {
+        running_->presence.note_row(*running_->play, row);
+        if (Status watched = running_->navigation.watch(*running_->authored, row); !watched) {
+            return watched;
+        }
+    }
+    for (u32 row = copy.row; row < copy.row + copy.count; ++row) {
+        if (Status attached = attach(row); !attached) {
+            return attached;
+        }
+    }
+    return ok();
+}
+
+Status AuthoredPlay::wake() noexcept {
+    // By index: a behaviour may copy others from its `onCreate`, which adds to these.
+    for (usize index = 0; index < dormant_.size();) {
+        const u32 row = dormant_[index];
+        const scene::Node node = running_->play->tree()->node(running_->play->entity_at(row));
+        if (node.valid() && !there(node)) {
+            ++index;
+            continue;
+        }
+        dormant_.erase(dormant_.begin() + static_cast<std::ptrdiff_t>(index));
+        if (!node.valid()) {
+            continue;
+        }
+        if (Status attached = attach(row); !attached) {
+            return attached;
+        }
+    }
+    return ok();
+}
+
+void AuthoredPlay::prune() noexcept {
+    scene::SceneTree& tree = *running_->play->tree();
+    std::erase_if(scripts_,
+                  [&tree](const Script& script) { return !tree.node(script.entity).valid(); });
 }
 
 // Every field of the node's ScriptBehaviour but `class` is an override of the export it is named
@@ -371,9 +444,9 @@ Status AuthoredPlay::attach(const ser::WorldNode& node, const std::string& type)
 // against the declared range BEFORE the instance sees it, so a stale or hand-edited world is
 // refused by name rather than half-applied. A field the behaviour no longer exports is refused the
 // same way, which is how a renamed property surfaces instead of silently reverting.
-Status AuthoredPlay::apply_overrides(u32 slot, const ser::WorldNode& node) noexcept {
+Status AuthoredPlay::apply_overrides(u32 slot, u32 row) noexcept {
     const ser::World& world = *running_->authored;
-    const ScriptComponent script = script_component(world, node);
+    const ScriptComponent script = script_component(world, world.nodes()[row]);
     for (const ser::WorldFieldDecl& field : script.type->fields()) {
         const std::string name(world.text(field.name));
         const ser::WorldField* held = script.component->find(field.file_field);
@@ -398,6 +471,7 @@ void AuthoredPlay::stop() noexcept {
     host_.game = abi::game::GameServices{};
     host_.bind_vfx_effects(nullptr);
     scripts_.clear();
+    dormant_.clear();
     if (running_) {
         running_->nodes.reset();
     }
@@ -430,6 +504,10 @@ Status AuthoredPlay::tick(f32 dt) noexcept {
     host_.game.clock.tick = session.clock().tick();
     host_.game.clock.fixed_delta = static_cast<f64>(dt);
     // `onEnterTree` and `onReady`, before a behaviour's first step.
+    prune();
+    if (Status woken = wake(); !woken) {
+        return woken;
+    }
     if (Status pumped = session.tree()->pump(); !pumped) {
         return pumped;
     }
@@ -446,11 +524,9 @@ Status AuthoredPlay::tick(f32 dt) noexcept {
     if (Status placed = place_characters(); !placed) {
         return placed;
     }
+    prune();
     for (const Script& script : scripts_) {
-        const scene::Node node = session.tree()->node(session.entity_for(script.identity));
-        if (!node.valid()) {
-            continue;
-        }
+        const scene::Node node = session.tree()->node(script.entity);
         if (Status changed = node.mark_transform_changed(); !changed) {
             return changed;
         }
@@ -563,11 +639,19 @@ const camera::EvaluatedCamera* AuthoredPlay::camera() const noexcept {
 
 Expected<CyVar, Error> AuthoredPlay::read_export(u64 identity, const char* name) const noexcept {
     for (const Script& script : scripts_) {
-        if (script.identity == identity) {
+        if (running_->authored->nodes()[script.row].identity == identity) {
             return runtime_->get_export(script.slot, name);
         }
     }
     return fail(ErrorCode::NotFound, "no scripted node with that identity is playing");
+}
+
+std::string AuthoredPlay::name_of(u32 row) const {
+    const ser::World& world = *running_->authored;
+    if (running_->play->origin_of(row) == row) {
+        return shown_name(world, world.nodes()[row]);
+    }
+    return running_->play->tree()->node(running_->play->entity_at(row)).name().c_str();
 }
 
 std::string AuthoredPlay::describe() const {
@@ -575,21 +659,21 @@ std::string AuthoredPlay::describe() const {
     if (!running_) {
         return out;
     }
-    const ser::World& world = *running_->authored;
-    for (const ser::WorldNode& node : world.nodes()) {
-        const ecs::Entity entity =
-            node.live ? running_->play->entity_for(node.identity) : ecs::Entity{};
+    const auto rows = static_cast<u32>(running_->authored->nodes().size());
+    for (u32 row = 0; row < rows; ++row) {
+        const ecs::Entity entity = running_->play->entity_at(row);
         const scene::Node simulated = running_->play->tree()->node(entity);
         if (!simulated.valid()) {
             continue;
         }
         const Transform placed = simulated.world_transform();
-        out += "node " + shown_name(world, node);
+        const std::string name = name_of(row);
+        out += "node " + name;
         append_bits(out,
                     {placed.translation.x, placed.translation.y, placed.translation.z,
                      placed.rotation.x, placed.rotation.y, placed.rotation.z, placed.rotation.w});
         out += "\n";
-        append_animator(out, host_.game.animation, entity, shown_name(world, node));
+        append_animator(out, host_.game.animation, entity, name);
     }
     for (const Script& script : scripts_) {
         const auto exports = runtime_->exports(script.type.c_str());

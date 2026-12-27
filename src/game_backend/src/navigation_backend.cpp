@@ -725,7 +725,8 @@ void NavigationAdapter::refresh_path(Agent& agent, NavAgent& component, u32 tick
     }
     const Aabb changed = mesh->changed_since(component.corridor_version);
     component.corridor_version = mesh->version();
-    if (crosses(component.position, agent.path.span().subspan(component.path_cursor), changed)) {
+    if (agent.partial ||
+        crosses(component.position, agent.path.span().subspan(component.path_cursor), changed)) {
         walk_alone(agent, component, navigation::kInvalidQuery, tick);
     }
 }
@@ -761,6 +762,7 @@ void NavigationAdapter::take_paths() noexcept {
         component->query = navigation::kInvalidQuery;
         agent.waiting = navigation::kInvalidQuery;
         CyNavPathResult described{};
+        agent.partial = result.partial;
         const Status made = straighten_into(*mesh, corridor, result, component->position,
                                             component->target, agent.path, described);
         if (!made || agent.path.empty()) {

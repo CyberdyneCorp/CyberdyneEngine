@@ -48,7 +48,7 @@
 //      (c) every group's field is brought up to date where the change could reach; a slot that is
 //      cut off is dropped and whoever had it gets another; a group whose target is covered goes to
 //      the nearest place that is not. An agent on a path of its own asks for a new one when the
-//      change lies across what is left of it.
+//      change lies across what is left of it, or when that did not go all the way.
 //
 //      The adapter is THE agent system for the entities it configured: a host that also runs
 //      `NavWorlds::update` over them would re-path idle agents behind its back. It does call
@@ -164,6 +164,8 @@ private:
         u32 group = 0;
         /// The path query it waits for, so that it can be taken back when its entity is gone.
         navigation::QueryId waiting = navigation::kInvalidQuery;
+        /// Whether its path stops short of its target, for want of a way.
+        bool partial = false;
         /// The nearest it has been to its slot and the shortest walk it has had left, and for how
         /// long neither has got less. Round a wall only the walk does; past the target, only the
         /// line to the slot.

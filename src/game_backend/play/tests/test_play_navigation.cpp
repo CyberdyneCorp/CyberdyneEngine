@@ -275,6 +275,24 @@ CY_TEST_CASE("an authored obstacle closes the way, and an area's cost turns an a
     CY_CHECK(widest(mud("20")) > 2.0F);
 }
 
+CY_TEST_CASE("an obstacle made while playing closes the way, and opens it again when it is gone") {
+    const auto played = [](u32 until) {
+        Yard yard_(walled(
+            node(kSeeker, "Seeker", "3 1.9 15", seeker("4", true)) +
+            node(4, "Pattern", "1 9 1",
+                 "  component 8\n    field 23 3.2 2 1\n    field 28 1\n" + std::string(kOff)) +
+            node(5, "Maker", "17 1.5 10", maker(1, 30, until))));
+        yard_.what.navigation = kProject;
+        CY_REQUIRE(yard_.start().has_value());
+        const Walk walk = follow(yard_, 700);
+        CY_CHECK_EQ(yard_.count(5, "made"), 1);
+        CY_CHECK_EQ(yard_.count(kSeeker, "failed"), 0);
+        return walk;
+    };
+    CY_CHECK(played(0).end.z > kWallZ);
+    CY_CHECK_NEAR(played(50).end.z, 6.0F, 0.5F);
+}
+
 CY_TEST_CASE("a mesh that is missing, damaged or another bake's is refused by name") {
     const Bake whole = bake();
     const std::string rest = node(kSeeker, "Seeker", "3 1.9 15", seeker("4", true));
