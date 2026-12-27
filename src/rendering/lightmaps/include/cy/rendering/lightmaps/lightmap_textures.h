@@ -72,7 +72,7 @@ public:
     void initialize(rhi::Device& device, Allocator& allocator) noexcept;
     void shutdown() noexcept;
 
-    /// Copy the lightmap's planes to the device, in a device frame of its own: call it OUTSIDE the
+    /// Copy the lightmap's planes to the device, in a submission of its own: call it OUTSIDE the
     /// host's `begin_frame`/`end_frame`, as `ProbeVolumeTexture::upload` is. Recreates the textures
     /// when the atlas's size or encoding changed; copies nothing when `lightmap` is the one it last
     /// copied, unchanged. KNOWING THAT IS NOT FREE: it hashes every texel of every level of every

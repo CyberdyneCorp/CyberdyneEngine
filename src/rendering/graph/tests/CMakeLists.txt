@@ -10,6 +10,10 @@
 #                       plan with no device at all — the derivation makes no device calls, which is
 #                       what makes these cases cheap enough to be unit tests.
 #
+#   table_uploads       a table a module uploads between two of the host's frames leaves the frame ring
+#                       alone (`execute_between_frames`), for every module that uploads one, on the
+#                       null device. The retirements are `smoke.vulkan_frame`'s half.
+#
 #   render_graph_scale  the two suites whose cases do not fit a millisecond, measured rather than
 #                       guessed:
 #
@@ -65,6 +69,16 @@ function(cy_render_graph_declare_tests)
             "${cy_graph_tests_dir}/test_execution.cpp"
             "${cy_graph_tests_dir}/test_multiview.cpp"
         DEPENDENCIES cy::rendering-graph cy::rhi-null)
+
+    # Every module that uploads a table between two of the host's frames, held to the ring it must
+    # leave alone. Here and not in each: the rule is `execute_between_frames`', this module's.
+    cy_add_test(
+        NAME table_uploads
+        KIND integration
+        SOURCES "${cy_graph_tests_dir}/test_table_uploads.cpp"
+        DEPENDENCIES cy::rendering-decals cy::rendering-grading cy::rendering-graph
+                     cy::rendering-light-probes cy::rendering-lightmaps cy::rendering-lights-gpu
+                     cy::rendering-pipeline cy::servers-render cy::rhi-null)
 
     # The Vulkan suite exists only when the Vulkan backend does. `smoke`, because a case here
     # creates a real device, submits real work and waits for the GPU: `testing-and-quality` puts

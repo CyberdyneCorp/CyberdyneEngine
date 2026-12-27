@@ -16,6 +16,7 @@
 
 #include <cy/rendering/gi/bake.h>
 #include <cy/rendering/gi_gpu/gpu_budget.h>
+#include <cy/rendering/gi_gpu/gpu_frame.h>
 
 #include "resolve_support.h"
 
@@ -549,5 +550,34 @@ CY_TEST_CASE("what each gather costs for a 3840x2160 output, native and through 
         {"screen probes every 8 px", 2560, 1440, true, gi::GiGather::ScreenProbes, 8, 0},
     };
     (void)cost_runs(gpu, {runs, std::size(runs)}, hardware);
+    CY_CHECK_EQ(gpu.fixture.validation_errors(), 0U);
+}
+
+CY_TEST_CASE("the hardware tier's structures are built without a device frame of their own") {
+    // `GpuGiFrame::create` runs between two of the host's frames — an editor turns the GI on, a
+    // preview is rebuilt — and leaves the frame ring to the host (cy/rendering/graph/upload.h).
+    Gpu gpu(true, kSuite);
+    if (!gpu.available() || !gpu.ray_queries()) {
+        return;
+    }
+    gi_support::ScreenScene host;
+    gi_support::make_room(host, 64, 36, true, false);
+    std::unique_ptr<QuadTriangles> triangles;
+    declare_triangles(host, triangles);
+    (void)host.system.acceleration().update();
+    rendering::gi_gpu::GpuGiFrame frame;
+    rendering::gi_gpu::GpuGiFrameDescription description;
+    description.width = 64;
+    description.height = 36;
+    description.hardware = true;
+    description.scene = scene_description();
+    const rhi::DeviceStatistics& counted = gpu.device().statistics();
+    const u64 begun = counted.frames_begun;
+    const u64 submissions = counted.submissions;
+    CY_REQUIRE(frame.create(allocator(), gpu.device(), host.system, description).has_value());
+    CY_REQUIRE(frame.hardware());
+    CY_CHECK(counted.submissions > submissions);
+    CY_CHECK_EQ(counted.frames_begun, begun);
+    frame.destroy();
     CY_CHECK_EQ(gpu.fixture.validation_errors(), 0U);
 }

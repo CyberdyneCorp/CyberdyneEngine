@@ -50,7 +50,7 @@ public:
     void initialize(rhi::Device& device, Allocator& allocator) noexcept;
     void shutdown() noexcept;
 
-    /// Copy `table` to the device in a device frame of its own: call it OUTSIDE the host's
+    /// Copy `table` to the device in a submission of its own: call it OUTSIDE the host's
     /// `begin_frame`/`end_frame`, as `DecalTableTexture::upload` is. Refuses an unbuilt table.
     [[nodiscard]] Status upload(const LtcTable& table) noexcept;
 

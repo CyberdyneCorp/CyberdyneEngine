@@ -190,7 +190,7 @@ public:
     void initialize(rhi::Device& device, Allocator& allocator) noexcept;
     void shutdown() noexcept;
 
-    /// Copy `words` to the device in a device frame of its own: call it OUTSIDE the host's
+    /// Copy `words` to the device in a submission of its own: call it OUTSIDE the host's
     /// `begin_frame`/`end_frame`, as `MaterialTextureTable::upload` and
     /// `ProbeVolumeTexture::upload` are.
     [[nodiscard]] Status upload(Span<const u32> words) noexcept;

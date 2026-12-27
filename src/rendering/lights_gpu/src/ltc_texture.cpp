@@ -3,8 +3,8 @@
 
 #include <cy/backends/rhi/access.h>
 #include <cy/backends/rhi/command_buffer.h>
-#include <cy/rendering/graph/executor.h>
 #include <cy/rendering/graph/graph.h>
+#include <cy/rendering/graph/upload.h>
 #include <cy/rendering/lights_gpu/ltc_texture.h>
 
 #include <cstring>
@@ -49,24 +49,7 @@ void record_upload(const PassContext& context, void* user) noexcept {
     if (Status declared = graph.status(); !declared) {
         return declared;
     }
-    const Expected<u32, Error> began = device.begin_frame();
-    if (!began.has_value()) {
-        return make_unexpected(began.error());
-    }
-    Status executed = ok();
-    {
-        GraphExecutor executor(allocator, device);
-        if (auto result = executor.execute(graph, CompileOptions{}, ExecuteOptions{}); !result) {
-            executed = make_unexpected(result.error());
-        } else {
-            executed = device.wait_idle();
-        }
-        executor.release();
-    }
-    if (Status ended = device.end_frame(); !ended && executed) {
-        executed = ended;
-    }
-    return executed;
+    return execute_between_frames(graph, allocator, device);
 }
 
 }  // namespace

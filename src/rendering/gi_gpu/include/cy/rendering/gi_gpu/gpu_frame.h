@@ -128,8 +128,8 @@ public:
 
     /// Create the device half over `system`, which is borrowed, configured, and outlives this (or
     /// `destroy` comes first). With ray queries, the system's acceleration structures are mirrored
-    /// and built on the device before this returns, in a device frame of its own: call it outside
-    /// the host's `begin_frame`/`end_frame`.
+    /// and built on the device before this returns, in a submission of its own: call it outside the
+    /// host's `begin_frame`/`end_frame`.
     [[nodiscard]] Status create(Allocator& allocator, rhi::Device& device,
                                 gi::IlluminationSystem& system,
                                 const GpuGiFrameDescription& desc) noexcept;
