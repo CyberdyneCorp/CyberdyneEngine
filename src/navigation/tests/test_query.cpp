@@ -514,25 +514,26 @@ CY_TEST_CASE("a queue forgets the queries that are done with, and only those") {
     // whose agents are sent somewhere all the time got slower for as long as it ran.
     NavMesh mesh = two_tile_mesh();
     PathQueue queue(allocator(), mesh, 1);
-    const Vec3 at{1.0F, 0.0F, 1.0F};
-    const Vec3 near{2.0F, 0.0F, 1.0F};
+    // Off the mesh, where a search ends as it begins: this is about the queue.
+    const Vec3 at{500.0F, 0.0F, 500.0F};
+    const Vec3 near{501.0F, 0.0F, 500.0F};
     PathCorridor corridor(allocator());
     PathResult result;
     QueryId held = cy::navigation::kInvalidQuery;
-    for (u32 tick = 0; tick < 1000; ++tick) {
+    for (u32 tick = 0; tick < 5U * PathQueue::kForgetBatch; ++tick) {
         const Expected<QueryId, Error> id =
             queue.submit(tick, at, near, Vec3{2.0F, 2.0F, 2.0F}, PathFilter{}, tick);
         CY_REQUIRE(id.has_value());
         CY_REQUIRE_EQ(*id, tick);
         CY_REQUIRE_EQ(queue.update(tick + 1U), 1U);
         CY_REQUIRE_EQ(queue.owner(queue.completed()[0]), cy::u64{tick});
-        if (tick == 900U) {
+        if (tick == (9U * PathQueue::kForgetBatch) / 2U) {
             held = *id;
             continue;
         }
         CY_REQUIRE(queue.consume(*id, corridor, result));
     }
-    CY_CHECK_LT(queue.remembered(), 4U * PathQueue::kForgetBatch);
+    CY_CHECK_LE(queue.remembered(), 2U * PathQueue::kForgetBatch);
     // One that is ready and not taken is kept, however many came after it.
     CY_CHECK_EQ(queue.state(held), QueryState::Ready);
     CY_CHECK(queue.consume(held, corridor, result));
