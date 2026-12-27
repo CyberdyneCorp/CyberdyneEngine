@@ -390,7 +390,7 @@ regeneration needs them, and `just generate-check` is what notices.
 - **Upstream**: https://gitlab.com/libeigen/eigen
 - **Pinned at**: `e7248b26a1ed53fa030c5c459f7ea095dfd276ac` (`3.4-e7248b2`)
 - **Licence**: MPL-2.0
-- **Why this licence is accepted**: MPL-2.0 is file-level copyleft: it asks for the source of changed Eigen files and nothing of the program that links them. The engine changes none, and ONNX Runtime compiles Eigen with EIGEN_MPL2_ONLY. It arrives only with CY_ML_ONNXRUNTIME, which is off by default.
+- **Why this licence is accepted**: MPL-2.0 is file-level copyleft: it asks for the source of changed Eigen files and nothing of the program that links them. The engine changes none, and ONNX Runtime compiles Eigen with EIGEN_MPL2_ONLY. It arrives only with CY_ML_ONNXRUNTIME, which is off by default. Accepted by the project's owner on 2026-12-27.
 - **Licence text**: [`COPYING.MPL2`](https://gitlab.com/libeigen/eigen/blob/e7248b26a1ed53fa030c5c459f7ea095dfd276ac/COPYING.MPL2), in the fetched source of any configured build tree, and in the
   notices of every game that links it
 - **Behind**: none of the engine's own: it is ONNX Runtime's linear-algebra library, reached only from inside src/ml/src/onnxruntime_backend.cpp's dependency, and no engine header names an Eigen type

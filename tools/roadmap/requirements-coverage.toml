@@ -4267,7 +4267,7 @@ note = "A next-bar transition holds until the bar boundary in samples and then c
 [[coverage]]
 row = "audio"
 requirement = "Optional middleware backends"
-evidence = "exempt:m11e"
+evidence = "exempt:m14"
 note = "No FMOD or Wwise code, dependency entry or plugin exists, so the default build fetches none, but nothing checks this and no document lists features unavailable under a middleware backend. Re-enter with a dependency-manifest check that fails on proprietary audio middleware in a default configuration, plus the documented feature table."
 
 [[coverage]]
@@ -4441,7 +4441,13 @@ note = "deps/manifest.toml pins every fetch (row_evidence's 'no CMake file carri
 row = "build-system-and-platforms"
 requirement = "Swift toolchain integration"
 evidence = "exempt:m11e"
-note = "The overlay regenerates from the ABI description and CI verifies it (`swift-api` gate, `integration.swift_overlay`), and the engine links no Swift runtime (`integration.swift_no_runtime`). The Swift pin is now declared in deps/host-tools.toml (6.0.3), held to the justfile by `check_host_tool_pins`, and `just env-doctor` reports a mismatched swiftc with the pinned version and the correction (`tools/ci/test_env_doctor.py`, gate `rust-toolchain`). Missing: game packages build only as dynamic libraries — a Shipping game links its module with the Swift runtime statically (`--static-stdlib`, issue #87) but no shipping static ARCHIVE of the game package exists — and `CY_SCRIPTING` is not the switch the Swift checks hang on (bindings/swift/README.md). Re-enter with a shipping static-archive build of a game package linked by the runtime."
+note = "The overlay regenerates from the ABI description and CI verifies it (`swift-api` gate, `integration.swift_overlay`), and the engine links no Swift runtime (`integration.swift_no_runtime`). The Swift pin is now declared in deps/host-tools.toml (6.0.3), held to the justfile by `check_host_tool_pins`, and `just env-doctor` reports a mismatched swiftc with the pinned version and the correction (`tools/ci/test_env_doctor.py`, gate `rust-toolchain`). A game's package builds to a dynamic library the runtime loads; the shipping archive is `Precompiled game Swift packages`, deferred. Missing: `CY_SCRIPTING` is not the switch the Swift checks hang on (bindings/swift/README.md). Re-enter with a configure with `CY_SCRIPTING` off, on a machine whose Swift toolchain is hidden, that registers no Swift target and builds."
+
+[[coverage]]
+row = "build-system-and-platforms"
+requirement = "Precompiled game Swift packages"
+evidence = "exempt:m14"
+note = "`integration.swift_static` links a fixture's behaviours as a static archive and brings them up with no library opened. A packaged game is not built that way: `tools/ship/package.py` compiles its Swift with the runtime inside (`--static-stdlib`) into a module the game opens. Re-enter with a package whose executable holds the behaviours and which carries no module, launched by smoke.ship_games."
 
 [[coverage]]
 row = "build-system-and-platforms"
@@ -4483,7 +4489,19 @@ note = "HALF BUILT. `m11e:release-recipes-produce-artefacts` produces the editor
 row = "build-system-and-platforms"
 requirement = "Continuous integration"
 evidence = "exempt:m11e"
-note = "CI builds and tests linux-x86_64, linux-arm64, macos-arm64 and windows-x86_64, runs format, lint, ABI, generated-code and licence checks, and nightly runs sanitizers and the milestone ledger; `workflows` keeps it aligned with gates.toml. Missing: macOS x86-64 and Windows ARM64 legs, a Shipping build per platform on every pull request, and nightly benchmark regression detection reporting a commit range. Re-enter with those legs and a benchmark job that compares against history and names the commit range."
+note = "CI builds and tests linux-x86_64, linux-arm64, macos-arm64 and windows-x86_64, runs format, lint, ABI, generated-code and licence checks, and nightly runs sanitizers and the milestone ledger; `workflows` keeps it aligned with gates.toml. Missing: a Shipping build per platform on every pull request; the `profiles` job builds `release` on Linux only. macOS x86-64 and Windows ARM64, and benchmarks, are two requirements of their own, deferred. Re-enter with a Shipping build on each of the four legs."
+
+[[coverage]]
+row = "build-system-and-platforms"
+requirement = "Continuous integration of the remaining desktop targets"
+evidence = "exempt:m14"
+note = "ci.yml has no macOS x86-64 and no Windows ARM64 leg. Answered together with core-platform-abstraction's `Supported platforms`."
+
+[[coverage]]
+row = "build-system-and-platforms"
+requirement = "Continuous integration of benchmarks"
+evidence = "exempt:m14"
+note = "No scheduled job runs `just test-bench`. Answered together with testing-and-quality's `Scheduled benchmark runs`."
 
 [[coverage]]
 row = "build-system-and-platforms"
@@ -5132,7 +5150,7 @@ note = "Nothing in src/core/platform or platform/ exposes an accessibility tree;
 [[coverage]]
 row = "core-platform-abstraction"
 requirement = "Supported platforms"
-evidence = "exempt:m11e"
+evidence = "exempt:m14"
 note = "`integration.stub_platform`'s 'stub platform: the runtime starts and runs frames with no desktop beneath it' drives `Runtime::tick()` from the caller, and `m11d:port-touches-no-engine-layer` proves a port without engine-layer changes. Missing: CI builds linux-x86_64, linux-arm64, macos-arm64 and windows-x86_64 only, so macOS x86-64 and Windows ARM64 are not built. Re-enter when all six desktop targets build and test in CI."
 
 # --- core-type-system -----------------------------------------------------------------------------
@@ -5404,7 +5422,13 @@ note = "`tools/ci/test_env_doctor.py` runs `just env-doctor` against broken envi
 row = "developer-workflow-and-just"
 requirement = "Reproducible environments"
 evidence = "exempt:m11e"
-note = "Pins exist: `rust-toolchain.toml`, the LLVM pin enforced by env-doctor, `deps/host-tools.toml`, and `check_workflows.py`'s `pin_drift`, which makes CI install the pinned LLVM. Missing: no containerised or isolated environment, and no check that a clean checkout reproduces CI's artefacts. Re-enter with a container definition used by a CI job and a comparison of a clean-checkout build's artefact digests with that job's."
+note = "Pins exist: `rust-toolchain.toml`, the LLVM pin enforced by env-doctor, `deps/host-tools.toml`, and `check_workflows.py`'s `pin_drift`, which makes CI install the pinned LLVM. Missing: no check that a clean checkout reproduces CI's artefacts. Re-enter with a comparison of a clean-checkout build's artefact digests with those of a CI job. The ready-made environment is `Isolated build environments`, deferred."
+
+[[coverage]]
+row = "developer-workflow-and-just"
+requirement = "Isolated build environments"
+evidence = "exempt:m14"
+note = "No container or other isolated environment definition is in the tree. Re-enter with a definition that takes its versions from the pins and a CI job that builds in it."
 
 [[coverage]]
 row = "developer-workflow-and-just"
@@ -5427,8 +5451,8 @@ note = "`check_workflows.py`'s shard rule fails a workflow that runs the full le
 [[coverage]]
 row = "developer-workflow-and-just"
 requirement = "Cross-platform and cross-compilation"
-evidence = "exempt:m11e"
-note = "`just env-targets` reports what this host can build and why not (`tools/workflow/targets.py`, with a selftest), and recipes resolve `--platform` through `just/targets.toml`. Missing: `deploy-device` refuses because there is no device transport (`just/deploy.just`), so deployment does not produce a runtime the editor can host remotely, and the targets selftest is run by no gate or criterion. Re-enter with a device deploy recipe that hosts a remote play session, and the targets selftest under a declared gate."
+evidence = "exempt:m14"
+note = "`just env-targets` reports what this host can build and why not, its selftest runs in the gate `rust-toolchain`, and recipes resolve `--platform` through `just/targets.toml`. Missing: `deploy-device` refuses because there is no device transport (`just/deploy.just`), so deployment does not produce a runtime the editor can host remotely. Re-enter with a device deploy recipe that hosts a remote play session."
 
 [[coverage]]
 row = "developer-workflow-and-just"
@@ -5515,7 +5539,7 @@ note = "Three participants activate abilities and some activations are rejected;
 [[coverage]]
 row = "diagnostics-profiling-and-crash"
 requirement = "Assertions and health"
-evidence = "exempt:m11e"
+evidence = "exempt:m14"
 note = "The assertion half is done: `kAssertionBehaviour` in `assert.h` declares what each level does in each configuration, and `integration.diagnostics_assertions` (`assertions: each level does what this configuration's row declares`) fails one assertion of each level in a real process and compares, in every profile. The health model works on what it is told (`capture: a health condition going critical triggers a capture, and the model reports the worst level and since when`). Missing: nothing in the engine tells it. Outside its own tests no code opens the rolling buffer or calls `health_report()`, so a session that behaves badly is reported nominal. Re-enter with the runtime reporting frame and tick budgets, and memory pressure, streaming, networking, jobs, determinism and the GPU reporting theirs, each shown by a case in the subsystem that knows."
 
 [[coverage]]
@@ -8239,7 +8263,13 @@ note = "This is review policy. Many fixes carry a regression case (for example i
 row = "testing-and-quality"
 requirement = "Golden-image rendering tests"
 evidence = "exempt:m11e"
-note = "render.golden compares fixed scenes with committed references, render.golden_backends' 'render.golden_backends: every enabled backend is judged, and the answer names it' records the backend for each result, and rendering-gi's converged mode reports its distance from convergence. The comparison is a per-channel threshold (kChannelTolerance = 2), not a perceptual metric, no visual diff is attached to CI, no case fails a GI capture that has not converged within its frame cap, and there is no path-traced reference error report. Re-enter with a perceptual comparison that emits a diff artefact, a convergence-cap failure case, and a tracked approximation-error report against the offline path tracer."
+note = "render.golden compares fixed scenes with committed references, render.golden_backends' 'render.golden_backends: every enabled backend is judged, and the answer names it' records the backend for each result, and rendering-gi's converged mode reports its distance from convergence. The comparison is a per-channel threshold (kChannelTolerance = 2); a perceptual one is `Perceptual image comparison`, deferred. Missing: no visual diff is attached to CI, no case fails a GI capture that has not converged within its frame cap, and there is no path-traced reference error report. Re-enter with a comparison that emits a diff artefact, a convergence-cap failure case, and a tracked approximation-error report against the offline path tracer."
+
+[[coverage]]
+row = "testing-and-quality"
+requirement = "Perceptual image comparison"
+evidence = "exempt:m14"
+note = "Goldens are compared channel by channel. Re-enter with a perceptual metric, one pair of images whose difference is large and invisible and passes, and one whose difference is small and visible and fails."
 
 [[coverage]]
 row = "testing-and-quality"
@@ -8252,7 +8282,13 @@ note = "The committed golden session replays in CI against committed per-tick ha
 row = "testing-and-quality"
 requirement = "Performance benchmarks"
 evidence = "exempt:m11e"
-note = "The acceptance scenarios exist and m11d:acceptance-scenarios is proven: strategy stress measures the framework's share of a tick against a committed ceiling, control handover asserts what survives the handover, and the headless server's closure is checked. benchmarks/ (ECS, gameplay, save) has per-benchmark descriptions and baseline.json thresholds, but only `just test-bench-jobs` runs in CI, nothing records results over time, and strategy stress does not exercise streaming or network authority. Re-enter when a scheduled CI job runs `just test-bench` against baseline.json and fails a regression with the commit range, proven red by a deliberate slowdown in one ECS benchmark."
+note = "The acceptance scenarios exist and m11d:acceptance-scenarios is proven: strategy stress measures the framework's share of a tick against a committed ceiling, control handover asserts what survives the handover, and the headless server's closure is checked. benchmarks/ (ECS, gameplay, save, movement, deterministic math) has per-benchmark descriptions and baseline.json thresholds, and `just test-bench` fails a run beyond them (`benchmarks/tools/compare.py --selftest`). Missing: no benchmark of culling, draw submission and render-graph compilation, physics at defined body counts, asset load and cook, or Swift calls across the ABI, and strategy stress does not exercise streaming or network authority. Re-enter with those benchmarks in baseline.json and the two parts of the scenario. Running them on a schedule is `Scheduled benchmark runs`, deferred."
+
+[[coverage]]
+row = "testing-and-quality"
+requirement = "Scheduled benchmark runs"
+evidence = "exempt:m14"
+note = "Only `just test-bench-jobs` runs in CI, and nothing records results over time. Re-enter when a scheduled job on hardware of known speed runs `just test-bench` against baseline.json and fails a regression with the commit range, proven red by a deliberate slowdown in one ECS benchmark."
 
 [[coverage]]
 row = "testing-and-quality"
@@ -8361,13 +8397,13 @@ note = "The font importer cooks Noto Sans with the Latin range pre-rendered: eve
 row = "thirdparty-dependencies"
 requirement = "Dependency policy"
 evidence = "gate:generated-code"
-note = "`tools/deps/policy.py`, run by `just maintenance-deps-check`, refuses a runtime entry under GPL, LGPL or AGPL whatever it states, any other licence outside the permissive set with no stated exception, and an entry whose `adopted_by` OpenSpec change is missing or never names it; `tools/deps/selftest.py` holds an input each rule must refuse. Isolation is `gate:layering`: `layercheck.py`'s thirdparty check reads every entry's `headers` and refuses one included outside its owning module or in any public header (fixture `thirdparty-above-backends`). NOT CLAIMED: whether a problem is differentiating, a library mature or its cost acceptable is argued in the change, which the check only requires to exist. Eigen is MPL-2.0 behind an optional feature, with its exception stated."
+note = "`tools/deps/policy.py`, run by `just maintenance-deps-check`, refuses a runtime entry under GPL, LGPL or AGPL whatever it states, any other licence outside the permissive set with no stated exception, and an entry whose `adopted_by` OpenSpec change is missing or never names it; `tools/deps/selftest.py` holds an input each rule must refuse. Isolation is `gate:layering`: `layercheck.py`'s thirdparty check reads every entry's `headers` and refuses one included outside its owning module or in any public header (fixture `thirdparty-above-backends`). NOT CLAIMED: whether a problem is differentiating, a library mature or its cost acceptable is argued in the change, which the check only requires to exist. Eigen is MPL-2.0 behind an optional feature that is off by default; the owner accepted it for 1.0 on 2026-12-27, the manifest says so, and the policy refuses MPL-2.0 for a dependency that is not optional."
 
 [[coverage]]
 row = "thirdparty-dependencies"
 requirement = "Intended dependency set"
 evidence = "exempt:m11e"
-note = "`deps/manifest.toml` integrates Jolt, miniaudio, Slang, volk, Vulkan-Headers, VMA, xatlas, Recast, ONNX Runtime, and since issue #86 HarfBuzz, FreeType, msdfgen and ICU behind cy::text::TextBackend (ICU as the data-free bidirectional algorithm; src/backends/text-complete/README.md records the empty data subset). Steam Audio is declared but `SteamAudioBackend::simulate` returns `NotImplemented`. Missing: SPIRV-Cross, SPIRV-Tools/Reflect and meshoptimizer (#85). Re-enter when each is integrated behind its engine interface or recorded as a decided removal from this list."
+note = "`deps/manifest.toml` integrates Jolt, miniaudio, Slang, volk, Vulkan-Headers, VMA, xatlas, Recast, ONNX Runtime, and since issue #86 HarfBuzz, FreeType, msdfgen and ICU behind cy::text::TextBackend (ICU as the data-free bidirectional algorithm; src/backends/text-complete/README.md records the empty data subset). Steam Audio is declared but `SteamAudioBackend::simulate` returns `NotImplemented`. Missing: SPIRV-Cross, SPIRV-Tools/Reflect and meshoptimizer (#85). Re-enter when each is integrated behind its engine interface or recorded as a decided removal from this list. Eigen (MPL-2.0), which ONNX Runtime brings, is not part of what is open: the owner accepted it on 2026-12-27."
 [[coverage]]
 row = "thirdparty-dependencies"
 requirement = "What the engine builds itself"
@@ -8383,7 +8419,7 @@ note = "`maintenance-deps-check` loads `deps/manifest.toml`, `deps/host-tools.to
 [[coverage]]
 row = "thirdparty-dependencies"
 requirement = "Vendoring and patching"
-evidence = "exempt:m11e"
+evidence = "exempt:m14"
 note = "Every dependency is fetched by pinned commit, and nothing is vendored. Missing: there is no patch directory or mechanism; the one patch the manifest discusses, Steam Audio's `find_package(PFFFT)` line, is described in a comment and not committed as a file with a rationale. Re-enter with a patch-file mechanism in `cmake/dependencies.cmake` and a check that every patch carries a rationale and an upstream link."
 
 [[coverage]]
@@ -8401,8 +8437,8 @@ note = "`cy::attribution::notices()` returns the licence texts generated from th
 [[coverage]]
 row = "thirdparty-dependencies"
 requirement = "Optional proprietary middleware"
-evidence = "exempt:m11e"
-note = "`tools/deps/test_gating.py` proves a disabled feature fetches, builds and links nothing, but its ON phase fails on Steam Audio's unfetched upstream dependencies, and `m11a:thirdparty-dependencies-at-working`, which runs it, has no proof in `falsifiability.toml`. No proprietary backend is loaded through the plugin mechanism. Re-enter with the gating proof green in both phases, plus a fixture plugin that implements an engine interface outside the manifest and loads without engine changes."
+evidence = "exempt:m14"
+note = "The manifest requires no proprietary library, and `tools/deps/policy.py` refuses an entry outside the permissive set that states no exception. `tools/deps/test_gating.py` proves a disabled feature fetches, builds and links nothing; its ON phase fails on Steam Audio's unfetched upstream dependencies, which is `Intended dependency set`. Missing: no proprietary backend is loaded through the plugin mechanism. Re-enter with a fixture plugin that implements an engine interface outside the manifest and loads without engine changes."
 
 [[coverage]]
 row = "thirdparty-dependencies"
