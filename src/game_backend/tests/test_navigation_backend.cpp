@@ -774,6 +774,36 @@ CY_TEST_CASE("an agent that stands is walked round as one that stands") {
     CY_CHECK_GT(nearest, 0.2F);
 }
 
+CY_TEST_CASE("one that yields to nobody passes through a crowd that stands across its way") {
+    // The ordinary one avoids each who stands, finds no gap, and stays before them.
+    for (const bool yields : {true, false}) {
+        Level level;
+        for (u32 row = 0; row < 16U; ++row) {
+            (void)level.agent(Vec3{8.0F, 0.0F, 0.5F + static_cast<f32>(row)});
+            (void)level.agent(Vec3{9.0F, 0.0F, 0.5F + static_cast<f32>(row)});
+        }
+        const CyEntity walker = level.agent(Vec3{3.0F, 0.0F, 8.0F});
+        CyNavAgentParams params{};
+        params.struct_size = sizeof(CyNavAgentParams);
+        params.max_speed = 4.0F;
+        params.arrival_distance = 0.25F;
+        params.priority = yields ? 0U : CY_NAV_PRIORITY_UNYIELDING;
+        CY_REQUIRE(table().nav_agent_configure(level.engine(), walker, &params) == CY_RESULT_OK);
+        level.tick([&] { move_to(level, walker, Vec3{13.0F, 0.0F, 8.0F}); });
+        for (u32 tick = 0; tick < 240U; ++tick) {
+            level.tick();
+        }
+        const CyNavAgentState state = level.state(walker);
+        CY_CHECK_EQ(state.status == static_cast<u32>(CY_NAV_PATH_STATUS_ARRIVED), !yields);
+        // And it may be made one that yields again.
+        params.priority = 0;
+        CY_REQUIRE(table().nav_agent_configure(level.engine(), walker, &params) == CY_RESULT_OK);
+        CY_CHECK_EQ(level.world.get<NavAgent>(ecs::Entity::from_bits(walker), level.components.agent)
+                        ->avoidance.max_neighbours,
+                    navigation::AvoidanceParams{}.max_neighbours);
+    }
+}
+
 // --- A mesh that changes under them
 // ------------------------------------------------------------------------------
 

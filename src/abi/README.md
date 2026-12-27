@@ -608,9 +608,11 @@ A project's world holds no prefab assets, so a game played from one had nothing 
 | Addition | Notes |
 |---|---|
 | `spawn_prefab_of` | the prefab an authored node is, for the `spawn_*` entries of 1.3 to make more of. A lookup, so callable in every phase. `SpawnBackend::prefab_of` has a default that answers UNAVAILABLE, so a host with only named prefabs is unchanged |
+| `CY_NAV_PRIORITY_UNYIELDING` | a `CyNavAgentParams::priority` for one that steers round nobody. A worker with a load was stopped by the first army that stood across its way: avoidance finds no gap, and the mesh does not know of who stands |
 
-Tests: `unit.abi` (the phases, the refusals, the table's order), `integration.authored_play` (what a copy is), and
-`CyberdyneKitTests.SpawnTests`.
+Tests: `unit.abi` (the phases, the refusals, the table's order), `integration.authored_play` (what a copy is),
+`integration.game_backend_navigation` (one that yields to nobody), and `CyberdyneKitTests`' `SpawnTests` and
+`NavigationTests`.
 
 ## Reload while the runtime is live
 

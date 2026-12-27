@@ -181,6 +181,9 @@ void apply_params(const CyNavAgentParams& params, NavAgent& value) noexcept {
     value.avoidance.max_speed = pick(params.max_speed, defaults.max_speed);
     value.avoidance.max_acceleration = pick(params.max_acceleration, defaults.max_acceleration);
     value.avoidance.priority = static_cast<u8>(std::min(params.priority, kMaxPriority));
+    // With no neighbours it steers by its path alone.
+    value.avoidance.max_neighbours =
+        params.priority == CY_NAV_PRIORITY_UNYIELDING ? 0U : defaults.max_neighbours;
     value.arrival_distance = pick(params.arrival_distance, NavAgent{}.arrival_distance);
     value.areas = areas_of(params.area_mask);
     value.capabilities = capabilities_of(params.capabilities);

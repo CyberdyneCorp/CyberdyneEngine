@@ -867,10 +867,14 @@ typedef struct CyNavAgentParams {
     float max_speed;
     float max_acceleration;
     float arrival_distance;
-    uint32_t priority; /* higher yields less */
+    uint32_t priority; /* higher yields less; CY_NAV_PRIORITY_UNYIELDING keeps to its path */
     uint64_t area_mask;
     uint64_t capabilities;
 } CyNavAgentParams;
+
+/* 1.24. The priority of an agent that steers round nobody and passes through whoever is in its way.
+ * The others still steer round it. */
+#define CY_NAV_PRIORITY_UNYIELDING 0xFFFFFFFFu
 
 /* Set for the one tick after the agent arrived or failed. */
 #define CY_NAV_AGENT_EVENT 0x1u
