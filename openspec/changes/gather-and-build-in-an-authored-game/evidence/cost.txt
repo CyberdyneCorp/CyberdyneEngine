@@ -1,0 +1,40 @@
+What two hundred soldiers and an economy cost. samples/12-rts packaged, played by play/found-a-barracks.input (its
+pointer scaled to the window), 2026-12-27.
+
+i9-12900K, GeForce RTX 5060 (580.95.05), Linux; dev profile (-O1, asserts on); 1920x1080 full screen, no vsync, fixed
+clock, one tick a frame. Alone on the device, one run after another; the processor was shared, load average 15 to 18 of
+24 threads. Budget 16.7 ms.
+
+Frames 250 to 2900, milliseconds: thirty workers gather, ten build a barracks and a storehouse, three soldiers are
+trained and sent, and the two hundred stand in view. "Fast" is kept to the processor's fast cores (taskset -c 0-15),
+the others are as the system schedules them.
+
+              run 1         run 2         run 3         fast 1        fast 2        fast 3
+              p50   p99     p50   p99     p50   p99     p50   p99     p50   p99     p50   p99
+  simulate    2.1   4.1     2.0   3.8     1.9   4.1     1.9   2.7     1.9   2.7     1.9   2.7
+  draw        6.0  12.4     5.3  11.0     4.9  10.4     5.1   7.1     5.0   7.1     5.1   7.2
+  frame       9.0  16.7     8.0  15.2     7.4  14.3     7.5  10.6     7.4  10.6     7.6  10.4
+  over 16.7   26            14            11            2             2             3
+
+The same, and the two hundred sent across the map in frame 1410 while the workers go on:
+
+              run 1         run 2         fast 1        fast 2
+              p50   p99     p50   p99     p50   p99     p50   p99
+  simulate    2.1   5.4     2.1   5.4     2.0   4.3     2.1   4.2
+  frame       8.0  14.9     7.7  14.8     7.8  11.7     8.2  11.8
+  over 16.7   11            9             3             5
+
+What is over the budget on the fast cores
+  frame 2514   23 to 30 ms   three soldiers are ordered as a group: one flow field over the whole map, 57,600 cells,
+                             17 ms in this profile. So is frame 1412 with the two hundred, 20 and 26 ms
+  frame 566    18 to 19 ms   the barracks is placed: its obstacle is cut into the mesh, its nodes are made, and paths
+                             are searched for. 10 to 13 ms of simulation
+  the others are not at the same frame in every run
+
+  Placing the barracks took 105 ms before a tile's edges were joined by sorting, and a pile that ran out 45 ms.
+
+Nothing grows
+  simulate, frames 250 to 1300 and 1300 to 2900, p50: 1.9 and 1.9, 1.8 and 1.9, 1.8 and 2.0 ms (fast 1 to 3)
+  without a window, 3,000, 6,000 and 12,000 ticks take 6.7, 13.5 and 25.9 s and 110 MB at the most, all three
+
+Not measured: a release build, a quiet machine, another system.
