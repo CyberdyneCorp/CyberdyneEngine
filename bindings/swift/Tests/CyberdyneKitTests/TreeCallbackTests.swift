@@ -85,12 +85,14 @@ final class TreeCallbackTests: XCTestCase {
             }
             table.component_get_var = { _, _, component, field, out in
                 guard component == 13, field < 2 else { return CY_RESULT_NOT_FOUND }
-                out?.pointee.type = CY_VAR_BOOL
+                out?.pointee.type = CY_VAR_BOOL.rawValue
                 out?.pointee.payload.as_bool = Seen.flags[Int(field)]
                 return CY_RESULT_OK
             }
+            table.var_release = { _ in }
             table.component_set_var = { _, _, component, field, value in
-                guard component == 13, field < 2, let value, value.pointee.type == CY_VAR_BOOL
+                guard component == 13, field < 2, let value,
+                    value.pointee.type == CY_VAR_BOOL.rawValue
                 else { return CY_RESULT_NOT_FOUND }
                 Seen.flags[Int(field)] = value.pointee.payload.as_bool
                 return CY_RESULT_OK
