@@ -12,6 +12,7 @@ cy_add_module(
     LAYER core
     ALIAS cy::core-platform
     SOURCES
+        src/core_classes.cpp
         src/display_server.cpp
         src/display_support.cpp
         src/platform.cpp
