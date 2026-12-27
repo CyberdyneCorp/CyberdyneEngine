@@ -102,6 +102,44 @@ def print_tail(report: str, heading: str, label: str, limit: int) -> None:
         print(f"    {line.strip()}")
 
 
+def graphics_of(report: str) -> dict[str, list[str]]:
+    """The lost device's section: each of its fields, with the lines indented under it."""
+    fields: dict[str, list[str]] = {}
+    if "\n[graphics]" not in report:
+        return fields
+    current: list[str] = []
+    for line in section_of(report, "\n[graphics]").splitlines():
+        if line.startswith("gpu_"):
+            key, _, value = line.partition(":")
+            current = fields.setdefault(key, [])
+            current.append(value.strip())
+        elif line.strip():
+            current.append(line.rstrip())
+    return fields
+
+
+def print_graphics(report: str, limit: int = 24) -> None:
+    """What the device was doing when it was lost: the diagnosis, every queue, and the passes that
+    had not completed. The whole of it, with each pass's resources and barriers, is in the report."""
+    fields = graphics_of(report)
+    for key, (value, *lines) in fields.items():
+        if key in ("gpu_passes", "gpu_graph", "gpu_queues"):
+            continue
+        print(f"  {key:<20} {value}")
+        for line in lines:
+            print(f"  {line}")
+    for line in fields.get("gpu_queues", [""])[1:]:
+        print(f"  {line}")
+    listed = fields.get("gpu_passes", [""])[1:]
+    unfinished = [line for line in listed if not line.lstrip().startswith("completed")]
+    if listed:
+        print(f"  gpu_passes           {len(unfinished)} not completed, of {len(listed)}")
+    for line in unfinished[:limit]:
+        print(f"  {line}")
+    if len(unfinished) > limit:
+        print(f"    and {len(unfinished) - limit} more")
+
+
 def print_report(path: Path, report: str) -> int:
     fields = read_fields(report)
     print(f"{path}")
@@ -110,6 +148,8 @@ def print_report(path: Path, report: str) -> int:
                 "code", "address", "last_frame", "detail", "site", "message"):
         if key in fields:
             print(f"  {key:<20} {fields[key]}")
+
+    print_graphics(report)
 
     # Up to the NEXT section rather than up to [backtrace]: [reproduction] and [modules] sit between
     # them, and splitting on the far one printed both of those as breadcrumbs.
