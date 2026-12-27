@@ -1,0 +1,86 @@
+# worlds/ridge.cyworld played for its economy, in a window of 1280 by 720: gold and wood gathered, a barracks and a
+# storehouse built, and three soldiers trained and sent. See tools/ship/test_rts_economy.py.
+# The pointer to the middle, off the edges, which pan the camera, and the camera over the base.
+5    mouse to 640 360
+10   key s down
+38   key s up
+# A box round the fifteen workers on the left, and a right click on the nearest gold.
+50   mouse to 626 292
+51   mouse left down
+54   mouse to 696 395
+56   mouse left up
+60   mouse to 569 570
+61   mouse right down
+63   mouse right up
+# Fifteen more, and a right click on a pile of 60 timber: it runs out, and they go on to the next.
+70   mouse to 684 292
+71   mouse left down
+74   mouse to 758 395
+76   mouse left up
+80   mouse to 271 266
+81   mouse right down
+83   mouse right up
+# The last ten. B takes a barracks in hand and a click asks for it where they stand: refused.
+90   mouse to 742 292
+91   mouse left down
+94   mouse to 800 395
+96   mouse left up
+100  key b down
+101  key b up
+104  mouse to 677 362
+105  mouse left down
+107  mouse left up
+# Escape lets go of it. They step aside.
+112  key escape down
+113  key escape up
+120  mouse to 907 279
+121  mouse right down
+123  mouse right up
+# H, and a click: the storehouse is paid for.
+430  key h down
+431  key h up
+434  mouse to 1049 462
+435  mouse left down
+437  mouse left up
+# B, and a click: so is the barracks, and all ten go and build it. A second one cannot be paid for.
+560  key b down
+561  key b up
+564  mouse to 677 362
+565  mouse left down
+567  mouse left up
+574  key b down
+575  key b up
+578  mouse to 402 191
+579  mouse left down
+581  mouse left up
+588  mouse to 402 191
+589  mouse right down
+591  mouse right up
+# The barracks stands. They build the storehouse.
+1330 mouse to 1072 443
+1331 mouse right down
+1333 mouse right up
+# The barracks selected, its soldiers sent to a place beside the army, and three trained: T twice, and the button.
+1340 mouse to 680 328
+1341 mouse left down
+1343 mouse left up
+1350 mouse to 842 172
+1351 mouse right down
+1353 mouse right up
+1360 key t down
+1361 key t up
+1366 key t down
+1367 key t up
+1374 mouse to 276 668
+1375 mouse left down
+1377 mouse left up
+1380 mouse to 640 360
+# A box round the three, and an order.
+2500 mouse to 797 111
+2501 mouse left down
+2504 mouse to 915 211
+2506 mouse left up
+2512 mouse to 815 75
+2513 mouse right down
+2515 mouse right up
+2520 mouse to 640 360

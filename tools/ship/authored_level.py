@@ -130,7 +130,7 @@ def made_files(level: Level, world: package.AuthoredWorld) -> list[tuple[Path, P
     """Everything the script and the export write, and where the sample keeps it."""
     shapes = sorted((world.project / "assets").rglob("*.cyprim"))
     shapes += sorted((world.project / ".cy" / "cooked").glob("*.cyasset"))
-    shapes += sorted(path for folder in ("textures", "characters")
+    shapes += sorted(path for folder in ("textures", "characters", "models")
                      for path in (world.project / folder).glob("*.import"))
     shapes += sorted(path for path in (world.project / ".cy/cooked/animation").rglob("*")
                      if path.is_file())

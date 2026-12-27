@@ -220,11 +220,12 @@ def act_flown(game: Game, report: Report) -> None:
     report.did("the wheel zooms it and Q turns it", f"{ratio:.2f} of the way, {angle:.0f} degrees")
 
 
-def in_play_mode(build: package.Build, world: package.AuthoredWorld, scratch: Path, frames: int) -> str:
-    """The march in the editor's Play mode, over the export and module the package was made of."""
+def in_play_mode(build: package.Build, world: package.AuthoredWorld, scratch: Path, frames: int,
+                 hand: Path = MARCH) -> str:
+    """`hand` in the editor's Play mode, over the export and module the package was made of."""
     module = build.directory / "world-module" / "out" / package.MODULE
     return played([play_reference(build), "--source", world.export, "--project", world.project, "--module",
-                   module], scratch, f"editor-play-{frames}", MARCH, frames=frames)[0]
+                   module], scratch, f"editor-play-{frames}", hand, frames=frames)[0]
 
 
 def update(editor: Path, build_dir: Path, arguments: argparse.Namespace, scratch: Path,
