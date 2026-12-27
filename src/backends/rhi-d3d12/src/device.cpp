@@ -567,7 +567,8 @@ D3D12Device::D3D12Device(Allocator& allocator, const DeviceDescription& desc) no
       command_buffers_(MemoryDomain::Gpu, "rhi.d3d12.command-buffers"),
       swapchains_(MemoryDomain::Gpu, "rhi.d3d12.swapchains"),
       bindless_free_(allocator),
-      barriers_(this) {}
+      barriers_(this),
+      journal_(allocator) {}
 
 D3D12Device::~D3D12Device() {
     (void)wait_idle();
@@ -602,6 +603,8 @@ Status D3D12Device::initialize() noexcept {
     if (!adapter_) {
         return fail(ErrorCode::Unavailable, "D3D12 found no usable adapter or WARP");
     }
+    software_adapter_ = identity.classification == AdapterClass::Software;
+    ask_for_page_faults();
     if (FAILED(D3D12CreateDevice(adapter_.Get(), D3D_FEATURE_LEVEL_12_0, IID_PPV_ARGS(&device_)))) {
         return fail(ErrorCode::Unavailable, "D3D12CreateDevice failed at feature level 12_0");
     }
@@ -615,6 +618,9 @@ Status D3D12Device::initialize() noexcept {
         return status;
     }
     if (Status status = create_queues(); !status) {
+        return status;
+    }
+    if (Status status = create_markers(); !status) {
         return status;
     }
     if (Status status = create_descriptor_heaps(); !status) {
@@ -1768,8 +1774,11 @@ Expected<GraphicsPipelineHandle, Error> D3D12Device::create_graphics_pipeline(
         pipeline.vertex_strides[index] = desc.vertex_bindings[index].stride;
     }
     if (FAILED(device_->CreateGraphicsPipelineState(&native, IID_PPV_ARGS(&pipeline.pipeline)))) {
-        return fail(ErrorCode::InvalidArgument, "D3D12 graphics pipeline creation failed");
+        return failed(ErrorCode::InvalidArgument, "D3D12 graphics pipeline creation failed",
+                      "CreateGraphicsPipelineState");
     }
+    pipeline.journal = journal_pipeline(desc.name, shaders_.resolve(desc.vertex_shader),
+                                        shaders_.resolve(desc.fragment_shader));
     return graphics_pipelines_.create(std::move(pipeline));
 }
 
@@ -1792,8 +1801,10 @@ Expected<ComputePipelineHandle, Error> D3D12Device::create_compute_pipeline(
     D3D12ComputePipeline pipeline;
     pipeline.layout = desc.layout;
     if (FAILED(device_->CreateComputePipelineState(&native, IID_PPV_ARGS(&pipeline.pipeline)))) {
-        return fail(ErrorCode::InvalidArgument, "D3D12 compute pipeline creation failed");
+        return failed(ErrorCode::InvalidArgument, "D3D12 compute pipeline creation failed",
+                      "CreateComputePipelineState");
     }
+    pipeline.journal = journal_pipeline(desc.name, shader, nullptr);
     return compute_pipelines_.create(std::move(pipeline));
 }
 
@@ -1933,6 +1944,7 @@ Expected<CommandBufferHandle, Error> D3D12Device::acquire_command_buffer(QueueKi
         (void)command_buffers_.destroy(*handle);
         return fail(ErrorCode::OutOfMemory, "D3D12 could not allocate a command list");
     }
+    attach_markers(*command);
     (void)command->list->Close();
     if (!live_commands_.push_back(*handle)) {
         (void)command_buffers_.destroy(*handle);
@@ -1955,7 +1967,7 @@ Status D3D12Device::begin_command_buffer(CommandBufferHandle handle) {
     }
     if (FAILED(command->allocator->Reset()) ||
         FAILED(command->list->Reset(command->allocator.Get(), nullptr))) {
-        return fail(ErrorCode::Unavailable, "D3D12 could not reset a command list");
+        return failed(ErrorCode::Unavailable, "D3D12 could not reset a command list", "Reset");
     }
     command->set_recording(true);
     ++stats_.command_buffers_recorded;
@@ -1968,7 +1980,7 @@ Status D3D12Device::end_command_buffer(CommandBufferHandle handle) {
         return fail(ErrorCode::InvalidArgument, "D3D12 command buffer is not recording");
     }
     if (FAILED(command->list->Close())) {
-        return fail(ErrorCode::Unavailable, "D3D12 could not close a command list");
+        return failed(ErrorCode::Unavailable, "D3D12 could not close a command list", "Close");
     }
     command->set_recording(false);
     return ok();
@@ -1980,6 +1992,9 @@ Status D3D12Device::execute_secondary(CommandBufferHandle, Span<const CommandBuf
 }
 
 Expected<u64, Error> D3D12Device::submit(const SubmitInfo& info) {
+    if (journal_.lost()) {
+        return make_unexpected(device_lost_error());
+    }
     const u32 queue_index = static_cast<u32>(info.queue);
     if (queue_index >= kQueueKindCount || !queues_[queue_index]) {
         return fail(ErrorCode::Unsupported, "D3D12 submit queue is unavailable");
@@ -1991,7 +2006,7 @@ Expected<u64, Error> D3D12Device::submit(const SubmitInfo& info) {
                         "D3D12 timeline wait names an unavailable queue");
         }
         if (FAILED(queues_[queue_index]->Wait(timelines_[wait_index].Get(), wait.value))) {
-            return fail(ErrorCode::Unavailable, "D3D12 queue timeline wait failed");
+            return failed(ErrorCode::Unavailable, "D3D12 queue timeline wait failed", "Wait");
         }
         ++stats_.semaphore_waits;
     }
@@ -2001,7 +2016,7 @@ Expected<u64, Error> D3D12Device::submit(const SubmitInfo& info) {
             return fail(ErrorCode::NotFound, "D3D12 wait semaphore is stale");
         }
         if (FAILED(queues_[queue_index]->Wait(semaphore->fence.Get(), semaphore->next_wait++))) {
-            return fail(ErrorCode::Unavailable, "D3D12 binary semaphore wait failed");
+            return failed(ErrorCode::Unavailable, "D3D12 binary semaphore wait failed", "Wait");
         }
     }
     ID3D12CommandList* lists[64]{};
@@ -2016,13 +2031,16 @@ Expected<u64, Error> D3D12Device::submit(const SubmitInfo& info) {
         }
         lists[index] = command->raw();
     }
+    if (journal_submission(info.command_buffers, timeline_values_[queue_index] + 1)) {
+        return make_unexpected(device_lost_error());
+    }
     if (!info.command_buffers.empty()) {
         queues_[queue_index]->ExecuteCommandLists(static_cast<UINT>(info.command_buffers.size()),
                                                   lists);
     }
     const u64 value = ++timeline_values_[queue_index];
     if (FAILED(queues_[queue_index]->Signal(timelines_[queue_index].Get(), value))) {
-        return fail(ErrorCode::Unavailable, "D3D12 queue timeline signal failed");
+        return failed(ErrorCode::Unavailable, "D3D12 queue timeline signal failed", "Signal");
     }
     if (!info.signal_binary.is_null()) {
         D3D12Semaphore* semaphore = semaphores_.resolve(info.signal_binary);
@@ -2031,7 +2049,7 @@ Expected<u64, Error> D3D12Device::submit(const SubmitInfo& info) {
         }
         if (FAILED(
                 queues_[queue_index]->Signal(semaphore->fence.Get(), semaphore->next_signal++))) {
-            return fail(ErrorCode::Unavailable, "D3D12 binary semaphore signal failed");
+            return failed(ErrorCode::Unavailable, "D3D12 binary semaphore signal failed", "Signal");
         }
     }
     if (!info.signal_fence.is_null()) {
@@ -2040,7 +2058,7 @@ Expected<u64, Error> D3D12Device::submit(const SubmitInfo& info) {
             return fail(ErrorCode::NotFound, "D3D12 signal fence is stale");
         }
         if (FAILED(queues_[queue_index]->Signal(fence->fence.Get(), fence->value))) {
-            return fail(ErrorCode::Unavailable, "D3D12 fence signal failed");
+            return failed(ErrorCode::Unavailable, "D3D12 fence signal failed", "Signal");
         }
     }
     ++stats_.submissions;
@@ -2058,28 +2076,21 @@ Status D3D12Device::wait_timeline(QueueKind queue, u64 value, u64 timeout_ns) {
     if (index >= kQueueKindCount || !timelines_[index]) {
         return fail(ErrorCode::Unsupported, "D3D12 timeline queue is unavailable");
     }
-    if (timelines_[index]->GetCompletedValue() >= value) {
-        return ok();
-    }
-    if (FAILED(timelines_[index]->SetEventOnCompletion(value, timeline_events_[index]))) {
-        return fail(ErrorCode::Unavailable, "D3D12 timeline wait could not arm its event");
-    }
-    const DWORD timeout =
-        timeout_ns == ~0ULL ? INFINITE : static_cast<DWORD>(timeout_ns / 1'000'000ULL);
-    if (WaitForSingleObject(timeline_events_[index], timeout) != WAIT_OBJECT_0) {
-        return fail(ErrorCode::Timeout, "D3D12 timeline wait timed out");
-    }
-    return ok();
+    return wait_bounded(timelines_[index].Get(), value, timeline_events_[index], timeout_ns,
+                        "a timeline wait");
 }
 
 Status D3D12Device::wait_idle() {
+    if (journal_.lost()) {
+        return make_unexpected(device_lost_error());
+    }
     for (u32 index = 0; index < kQueueKindCount; ++index) {
         if (!queues_[index]) {
             continue;
         }
         const u64 value = ++timeline_values_[index];
         if (FAILED(queues_[index]->Signal(timelines_[index].Get(), value))) {
-            return fail(ErrorCode::Unavailable, "D3D12 idle signal failed");
+            return failed(ErrorCode::Unavailable, "D3D12 idle signal failed", "Signal");
         }
         if (Status waited = wait_timeline(static_cast<QueueKind>(index), value, ~0ULL); !waited) {
             return waited;
@@ -2116,18 +2127,7 @@ Status D3D12Device::wait_fence(FenceHandle handle, u64 timeout_ns) {
     if (fence == nullptr) {
         return fail(ErrorCode::NotFound, "D3D12 fence is stale");
     }
-    if (fence->fence->GetCompletedValue() >= fence->value) {
-        return ok();
-    }
-    if (FAILED(fence->fence->SetEventOnCompletion(fence->value, fence->event))) {
-        return fail(ErrorCode::Unavailable, "D3D12 fence wait could not arm its event");
-    }
-    const DWORD timeout =
-        timeout_ns == ~0ULL ? INFINITE : static_cast<DWORD>(timeout_ns / 1'000'000ULL);
-    if (WaitForSingleObject(fence->event, timeout) != WAIT_OBJECT_0) {
-        return fail(ErrorCode::Timeout, "D3D12 fence wait timed out");
-    }
-    return ok();
+    return wait_bounded(fence->fence.Get(), fence->value, fence->event, timeout_ns, "a fence wait");
 }
 
 Status D3D12Device::reset_fence(FenceHandle handle) {
@@ -2188,6 +2188,7 @@ Expected<SwapchainHandle, Error> D3D12Device::create_swapchain(const SwapchainDe
     }
     swapchain.info.format = desc.preferred_format;
     swapchain.info.extent = desc.extent;
+    journal_.note_resolution(desc.extent);
     swapchain.info.image_count = image_count;
     swapchain.info.present_mode = desc.present_mode;
     for (u32 index = 0; index < image_count; ++index) {
@@ -2263,9 +2264,11 @@ Status D3D12Device::resize_swapchain(SwapchainHandle handle, Extent2D extent) {
     if (FAILED(swapchain->swapchain->GetDesc(&native)) ||
         FAILED(swapchain->swapchain->ResizeBuffers(count, extent.width, extent.height,
                                                    native.BufferDesc.Format, native.Flags))) {
-        return fail(ErrorCode::Unavailable, "DXGI could not resize the swapchain");
+        return failed(ErrorCode::Unavailable, "DXGI could not resize the swapchain",
+                      "ResizeBuffers");
     }
     swapchain->info.extent = extent;
+    journal_.note_resolution(extent);
     for (u32 index = 0; index < count; ++index) {
         D3D12Texture texture;
         texture.desc.name = "D3D12 swapchain image";
@@ -2305,13 +2308,17 @@ Expected<u32, Error> D3D12Device::acquire_next_image(SwapchainHandle handle, Sem
     if (swapchain == nullptr) {
         return fail(ErrorCode::NotFound, "D3D12 swapchain is stale");
     }
+    if (journal_.lost()) {
+        return make_unexpected(device_lost_error());
+    }
     if (!signal.is_null()) {
         D3D12Semaphore* semaphore = semaphores_.resolve(signal);
         if (semaphore == nullptr) {
             return fail(ErrorCode::NotFound, "D3D12 acquire semaphore is stale");
         }
         if (FAILED(queues_[0]->Signal(semaphore->fence.Get(), semaphore->next_signal++))) {
-            return fail(ErrorCode::Unavailable, "D3D12 acquire semaphore signal failed");
+            return failed(ErrorCode::Unavailable, "D3D12 acquire semaphore signal failed",
+                          "Signal");
         }
     }
     return swapchain->swapchain->GetCurrentBackBufferIndex();
@@ -2334,20 +2341,23 @@ Status D3D12Device::present(SwapchainHandle handle, u32 image_index, SemaphoreHa
     if (swapchain == nullptr || image_index >= swapchain->info.image_count) {
         return fail(ErrorCode::OutOfRange, "D3D12 present image is invalid");
     }
+    if (journal_.lost()) {
+        return make_unexpected(device_lost_error());
+    }
     if (!wait.is_null()) {
         D3D12Semaphore* semaphore = semaphores_.resolve(wait);
         if (semaphore == nullptr) {
             return fail(ErrorCode::NotFound, "D3D12 present semaphore is stale");
         }
         if (FAILED(queues_[0]->Wait(semaphore->fence.Get(), semaphore->next_wait++))) {
-            return fail(ErrorCode::Unavailable, "D3D12 present semaphore wait failed");
+            return failed(ErrorCode::Unavailable, "D3D12 present semaphore wait failed", "Wait");
         }
     }
     const UINT sync = swapchain->info.present_mode == PresentMode::Immediate ? 0 : 1;
     const UINT flags =
         swapchain->info.present_mode == PresentMode::Immediate ? DXGI_PRESENT_ALLOW_TEARING : 0;
     if (FAILED(swapchain->swapchain->Present(sync, flags))) {
-        return fail(ErrorCode::Unavailable, "DXGI present failed");
+        return failed(ErrorCode::Unavailable, "DXGI present failed", "Present");
     }
     return ok();
 }
