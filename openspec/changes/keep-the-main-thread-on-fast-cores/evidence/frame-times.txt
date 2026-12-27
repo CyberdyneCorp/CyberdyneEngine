@@ -113,3 +113,14 @@ after another, with the graphics card to themselves. "any" is --any-core, "fast"
 
 8. The threads of samples/12-rts playing with its sound on, by the processors they may run on
   the main thread 0-15; 28 job workers and others of the game, SDL's, the audio device's and the driver's: 0-23
+
+9. Again with nothing else running (load 0.6 to 3.7), dev profile, 1920x1080, order changed every round. Medians of the runs.
+
+  samples/12-rts, the march, 12 pairs   p50 5.35 and 5.33, p99 7.9 and 6.9, worst 13.0 and 11.6 (left alone, placed)
+    p99 left alone 6.7 7.2 6.3 8.0 8.6 8.4 7.8 8.5 8.2 6.3 9.0 6.8
+    p99 placed     6.9 6.8 8.6 7.0 7.8 6.5 6.3 8.5 6.5 7.6 7.3 6.4   lower in 8 of 12
+  samples/13-rts-api, the stress battle, 8 rounds of three
+    main b2f0fb78, whose idle workers spin   p50 8.89  p99 14.4  worst 20.0  processor time 13.7 s
+    idle workers sleep, left alone           p50 8.89  p99 13.7  worst 17.7  processor time 12.9 s
+    idle workers sleep, placed               p50 8.87  p99 13.6  worst 18.1  processor time 12.8 s
+    placed against left alone: p99 lower in 5 of 8

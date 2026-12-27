@@ -10,6 +10,10 @@
 | samples/13-rts-api, the stress battle | 19 | 7 | 13.7 and 14.9 ms |
 | the battle beside a build's sixteen threads | 10 | 5 | 16.1 and 15.8 ms |
 
+That machine was busy with other work. With nothing else running (`evidence/frame-times.txt`, 9) the march's p99 is 7.9
+and 6.9 ms, lower in 8 pairs of 12, and the battle's 13.7 and 13.6 ms, lower in 5 of 8: little or nothing. So it is
+worth having for the player who runs something beside the game, and costs nothing measurable otherwise.
+
 The march gains. The battle does not, and may lose a little; why is not known. The median frame is the
 same in all. A good part of what the march was losing was its own idle job workers, which
 `let-idle-workers-sleep` puts right: with it the march left alone has a p99 of 7 to 22 ms with a median of 10.5, and had 14 to
