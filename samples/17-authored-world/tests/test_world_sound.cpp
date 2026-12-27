@@ -275,18 +275,25 @@ CY_TEST_CASE("world sound: what a world can play is carried, the same bytes each
     CY_CHECK(detail.ends_with("sounds/mill.wav"));
 }
 
-CY_TEST_CASE("world sound: a sound a game cannot play is refused by the object's name") {
-    const Project project("refused");
+// One file a case: each refusal is a cook, and five of them are past a debug build's time.
+CY_TEST_CASE("world sound: a clip a game cannot play is refused by the object's name") {
+    const Project project("refused-clip");
     spill(project.at("sounds/mill.wav"), wav(22050));
     CY_CHECK_EQ(project.refused(), std::string("'Mill', sounds/mill.wav"));
     files::remove(project.at("sounds/mill.wav"));
     CY_CHECK_EQ(project.refused(), std::string("'Mill', sounds/mill.wav"));
+}
 
+CY_TEST_CASE("world sound: a cue a game cannot play is refused by the object's name") {
+    const Project project("refused-cue");
     spill(project.at("sounds/mill.cycue"), "cycue 1\nclip tone:440:1\nbus Voices\n");
     CY_CHECK_EQ(project.refused(), std::string("'Mill', sounds/mill.cycue"));
     files::remove(project.at("sounds/mill.cycue"));
     CY_CHECK_EQ(project.refused(), std::string("'Mill', sounds/mill.cycue"));
+}
 
+CY_TEST_CASE("world sound: a mixer without the cue's bus is refused by its name") {
+    const Project project("refused-mixer");
     spill(project.at("sounds/mill.cycue"), "cycue 1\nclip tone:440:1\n");
     spill(project.at("game/audio/mixer.cymixer"), "cymixer 1\nbus SFX Master 1 0 0 0\n");
     CY_CHECK_EQ(project.refused(), std::string("game/audio/mixer.cymixer"));

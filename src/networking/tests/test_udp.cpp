@@ -116,7 +116,9 @@ CY_TEST_CASE("networking: two sockets on the loopback exchange reliable and unre
 
     u32 reliable = 0;
     u32 unreliable = 0;
-    for (u64 now = 0; now <= 400 && reliable < 8; now += 10) {
+    // Wall-clock time passes with the simulated: a busy machine delivers on the loopback after the
+    // send has returned, and polls that follow each other at once are over before it does.
+    for (u64 now = 0; now <= 2'000 && (reliable < 8 || unreliable < 8); ++now) {
         client.advance(now);
         server.advance(now);
         Datagram datagram;
@@ -132,6 +134,7 @@ CY_TEST_CASE("networking: two sockets on the loopback exchange reliable and unre
         Datagram back;
         while (client.receive(back)) {
         }
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
     }
 
     // Reliable arrives in full; unreliable arrives on the loopback, where nothing is lost. The two

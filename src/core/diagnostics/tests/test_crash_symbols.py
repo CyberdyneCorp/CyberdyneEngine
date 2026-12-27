@@ -47,8 +47,10 @@ def fault_line(source: Path) -> int:
 
 def crash(binary: Path, work: Path) -> tuple[int, str, Path | None]:
     reports = work / "reports"
-    # An empty environment: no debugger's, no editor's, and none of this build's own variables.
-    finished = run([binary, reports, "segv"], cwd=work, env={})
+    # An empty environment: no debugger's, no editor's, and none of this build's own variables. Only a
+    # sanitized build reads these: a player's dies of the fault, where a sanitizer takes it and exits.
+    alone = {f"{name}_OPTIONS": "handle_segv=0" for name in ("ASAN", "TSAN")}
+    finished = run([binary, reports, "segv"], cwd=work, env=alone)
     lines = finished.stdout.split()
     if "mode-not-available" in lines:
         return finished.returncode, "mode-not-available", None
