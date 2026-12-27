@@ -1,0 +1,13 @@
+Each fault put in once, the check run, and the fault taken out.
+
+m11d:demoted-rows-move-past-one-point-oh   `capability = "testing-and-quality"` deleted from
+                                           deferrals.toml: red (just roadmap-falsify prove m11d)
+m11d:core-rows-move-to-m11e                `engine-architecture = "complete"` deleted from m11e.toml:
+                                           red. Before it read deferrals it was red on this change:
+                                           m11e no longer expects core-platform-abstraction
+m14:every-deferral-has-one-consumer        a consumer's line deleted from M14's proposal: red
+tools/deps/policy.py                       the MPL-2.0 rule switched off: tools/deps/selftest.py fails
+                                           "a file-level copyleft runtime dependency that is not
+                                           optional is refused"
+tools/roadmap/one_zero.py check            `Perceptual image comparison` taken out of its deferral: the
+                                           check names it and counts 129
