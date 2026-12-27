@@ -154,7 +154,63 @@ NavMesh::NavMesh(Allocator& allocator, Name name, f32 tile_size) noexcept
       tiles_(allocator),
       tile_coords_(allocator),
       obstacles_(allocator),
-      links_(allocator) {}
+      links_(allocator),
+      changes_(allocator) {}
+
+// --- What changed
+// ------------------------------------------------------------------------------------------
+
+Aabb NavMesh::whole_bounds() const noexcept {
+    Aabb bounds = Aabb::empty();
+    for (const Tile& tile : tiles_.span()) {
+        if (tile.resident) {
+            bounds.grow(tile.bounds);
+        }
+    }
+    return bounds;
+}
+
+Aabb NavMesh::footprint_of(const NavObstacleShape& shape) const noexcept {
+    Aabb bounds = shape.extent();
+    for (const Tile& tile : tiles_.span()) {
+        if (!tile.resident || !tile.bounds.intersects(shape.extent())) {
+            continue;
+        }
+        for (usize index = 0; index < tile.polys.size(); ++index) {
+            // It marks the whole of a polygon whose centre it covers.
+            if (shape.contains(tile.polys[index].centre)) {
+                bounds.grow(tile.poly_bounds[index]);
+            }
+        }
+    }
+    return bounds;
+}
+
+void NavMesh::changed(const Aabb& where) noexcept {
+    ++version_;
+    if (changes_.size() == kChangesKept) {
+        changes_.erase(0);
+    }
+    if (!changes_.push_back(Change{version_, where})) {
+        changes_.clear();  // it cannot say, so `changed_since` answers with all of it
+    }
+}
+
+Aabb NavMesh::changed_since(u32 version) const noexcept {
+    if (version == version_) {
+        return Aabb::empty();
+    }
+    if (changes_.empty() || changes_[0].version > version + 1U) {
+        return whole_bounds();
+    }
+    Aabb bounds = Aabb::empty();
+    for (const Change& change : changes_.span()) {
+        if (change.version > version) {
+            bounds.grow(change.where);
+        }
+    }
+    return bounds;
+}
 
 // --- Tiles
 // ------------------------------------------------------------------------------------------
@@ -382,6 +438,11 @@ Expected<TileChange, Error> NavMesh::add_tile(NavTileData&& data) noexcept {
     }
 
     Tile& tile = tiles_[index];
+    // What was there and what is.
+    Aabb replaced = data.bounds;
+    if (change.replaced_existing) {
+        replaced.grow(tile.bounds);
+    }
     tile.coord = data.coord;
     tile.bounds = data.bounds;
     tile.vertices.clear();
@@ -435,7 +496,7 @@ Expected<TileChange, Error> NavMesh::add_tile(NavTileData&& data) noexcept {
     change.polys = static_cast<u32>(tiles_[index].polys.size());
     change.internal_edges = internal_edges;
     change.border_edges = border_edges;
-    ++version_;
+    changed(replaced);
     return change;
 }
 
@@ -476,7 +537,7 @@ Status NavMesh::remove_tile(TileCoord coord) noexcept {
     tile.obstacle_area.clear();
     --live_tiles_;
     ++tile_removals_;
-    ++version_;
+    changed(tile.bounds);
     return ok();
 }
 
@@ -687,7 +748,7 @@ Expected<ObstacleId, Error> NavMesh::add_obstacle(const NavObstacleShape& shape)
     for (usize slot = 0; slot < tiles_.size(); ++slot) {
         reapply_obstacles(static_cast<u32>(slot));
     }
-    ++version_;
+    changed(footprint_of(shape));
     return id;
 }
 
@@ -699,7 +760,7 @@ Status NavMesh::remove_obstacle(ObstacleId id) noexcept {
     for (usize slot = 0; slot < tiles_.size(); ++slot) {
         reapply_obstacles(static_cast<u32>(slot));
     }
-    ++version_;
+    changed(footprint_of(obstacles_[id].shape));
     return ok();
 }
 
@@ -834,7 +895,7 @@ Expected<LinkId, Error> NavMesh::add_link(const NavLink& link, Vec3 snap) noexce
             }
         }
     }
-    ++version_;
+    changed(whole_bounds());
     return id;
 }
 
@@ -850,7 +911,7 @@ Status NavMesh::remove_link(LinkId id) noexcept {
             }
         }
     }
-    ++version_;
+    changed(whole_bounds());
     return ok();
 }
 

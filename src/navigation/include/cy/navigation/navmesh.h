@@ -290,6 +290,9 @@ public:
     /// Advanced by every publication and every removal. `navigation`'s "the navigation mesh version
     /// changes and an agent's corridor is invalidated" is a comparison against this.
     [[nodiscard]] u32 version() const noexcept { return version_; }
+    /// The box round everything that changed after `version`: a tile, an obstacle's footprint. The
+    /// whole mesh when that is too long ago to say. Empty when nothing did.
+    [[nodiscard]] Aabb changed_since(u32 version) const noexcept;
 
     // --- Tiles
     // ------------------------------------------------------------------------------------
@@ -444,6 +447,17 @@ private:
                                       Vec3 a0, Vec3 a1) noexcept;
     [[nodiscard]] Status rebuild_links(u32 slot) noexcept;
     void reapply_obstacles(u32 slot) noexcept;
+    [[nodiscard]] Aabb whole_bounds() const noexcept;
+    /// What an obstacle marks: its own box and that of every polygon it marks.
+    [[nodiscard]] Aabb footprint_of(const NavObstacleShape& shape) const noexcept;
+    /// Advance the version, for a change within `where`.
+    void changed(const Aabb& where) noexcept;
+
+    struct Change {
+        u32 version = 0;
+        Aabb where;
+    };
+    static constexpr u32 kChangesKept = 64;
 
     Name name_;
     f32 tile_size_ = 32.0f;
@@ -452,6 +466,8 @@ private:
     Array<TileCoord> tile_coords_;  ///< parallel to tiles_, for the linear coordinate lookup
     Array<ObstacleEntry> obstacles_;
     Array<LinkEntry> links_;
+    /// The last changes, one for each version, the newest last.
+    Array<Change> changes_;
     u32 version_ = 1;
     u32 live_tiles_ = 0;
     u32 tile_builds_ = 0;

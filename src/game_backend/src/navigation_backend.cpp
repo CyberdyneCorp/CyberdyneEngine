@@ -115,6 +115,32 @@ void copy_points(Span<const PathPoint> points, Span<f32> out) noexcept {
     }
 }
 
+/// Narrow `from`..`to`, a stretch of the segment in 0..1, to where it is between `low` and `high`
+/// along one axis. False when it never is.
+bool within(f32 start, f32 end, f32 low, f32 high, f32& from, f32& to) noexcept {
+    const f32 along = end - start;
+    if (along == 0.0F) {
+        return start >= low && start <= high;
+    }
+    const f32 a = (low - start) / along;
+    const f32 b = (high - start) / along;
+    from = std::max(from, std::min(a, b));
+    to = std::min(to, std::max(a, b));
+    return from <= to;
+}
+
+/// Whether the walk from `position` along `path` goes over `box`, seen from above.
+bool crosses(Vec3 position, Span<const PathPoint> path, const Aabb& box) noexcept {
+    Vec3 start = position;
+    return std::ranges::any_of(path, [&](const PathPoint& point) {
+        const Vec3 begin = std::exchange(start, point.position);
+        f32 from = 0.0F;
+        f32 to = 1.0F;
+        return within(begin.x, point.position.x, box.min.x, box.max.x, from, to) &&
+               within(begin.z, point.position.z, box.min.z, box.max.z, from, to);
+    });
+}
+
 /// Where `key` goes in `sorted`, ordered by `projection`.
 template <class T, class Key, class Projection>
 usize sorted_index(const Array<T>& sorted, const Key& key, Projection projection) noexcept {
@@ -565,6 +591,9 @@ void NavigationAdapter::remove_agent(usize index) noexcept {
     if (navigation::Crowd* crowd = find_crowd(agents_[index].world); crowd != nullptr) {
         (void)crowd->remove(agents_[index].crowd);
     }
+    if (navigation::PathQueue* queue = worlds_->queue(agents_[index].world); queue != nullptr) {
+        (void)queue->cancel(agents_[index].waiting);
+    }
     leave_group(agents_[index]);
     agents_.erase(index);
 }
@@ -668,9 +697,37 @@ void NavigationAdapter::walk_alone(Agent& agent, NavAgent& component, QueryId wa
         return;
     }
     ++agent_paths_;
+    agent.waiting = *issued;
     component.query = *issued;
     component.status = NavPathStatus::Computing;
     component.last_repath_tick = tick;
+}
+
+void NavigationAdapter::follow_mesh(u32 tick) noexcept {
+    for (Group& group : groups_.span()) {
+        const navigation::NavMesh* mesh = worlds_->mesh(group.world);
+        if (group.formed && mesh != nullptr && mesh->version() != group.field.mesh_version()) {
+            refresh_group(group, *mesh);
+        }
+    }
+    for (Agent& agent : agents_.span()) {
+        NavAgent& component = component_of(agent);
+        if (agent.group == 0 && component.status == NavPathStatus::Following) {
+            refresh_path(agent, component, tick);
+        }
+    }
+}
+
+void NavigationAdapter::refresh_path(Agent& agent, NavAgent& component, u32 tick) noexcept {
+    const navigation::NavMesh* mesh = worlds_->mesh(agent.world);
+    if (mesh == nullptr || mesh->version() == component.corridor_version) {
+        return;
+    }
+    const Aabb changed = mesh->changed_since(component.corridor_version);
+    component.corridor_version = mesh->version();
+    if (crosses(component.position, agent.path.span().subspan(component.path_cursor), changed)) {
+        walk_alone(agent, component, navigation::kInvalidQuery, tick);
+    }
 }
 
 void NavigationAdapter::advance_queues(u32 tick) noexcept {
@@ -702,6 +759,7 @@ void NavigationAdapter::take_paths() noexcept {
         navigation::PathResult result;
         (void)queue->consume(component->query, corridor, result);
         component->query = navigation::kInvalidQuery;
+        agent.waiting = navigation::kInvalidQuery;
         CyNavPathResult described{};
         const Status made = straighten_into(*mesh, corridor, result, component->position,
                                             component->target, agent.path, described);
@@ -783,7 +841,7 @@ void NavigationAdapter::move(f32 dt) noexcept {
 Status NavigationAdapter::update(f32 dt) noexcept {
     const auto tick = static_cast<u32>(clock_->tick);
     prune_and_refresh();
-    refresh_fields();
+    follow_mesh(tick);
     apply_orders(tick);
     advance_queues(tick);
     take_paths();

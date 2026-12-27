@@ -156,6 +156,8 @@ public:
     /// What a search is charged besides the polygons it expands: finding its two ends on the mesh
     /// takes about as long as expanding this many.
     static constexpr u32 kSearchCharge = 512;
+    /// How many done with at the front of the queue are forgotten at once, at least.
+    static constexpr u32 kForgetBatch = 64;
 
     PathQueue(Allocator& allocator, const NavMesh& mesh, u32 latency_ticks) noexcept;
 
@@ -195,9 +197,13 @@ public:
     /// The queries that completed on the last `update`, in the order they were submitted.
     [[nodiscard]] Span<const QueryId> completed() const noexcept { return completed_.span(); }
 
+    /// `Cancelled` for one the queue does not know, or no longer: `update` forgets the oldest once
+    /// they are consumed or cancelled.
     [[nodiscard]] QueryState state(QueryId id) const noexcept;
     [[nodiscard]] u64 owner(QueryId id) const noexcept;
     [[nodiscard]] u32 pending() const noexcept;
+    /// How many queries it still knows. Bounded by those not yet consumed or cancelled, and a few.
+    [[nodiscard]] u32 remembered() const noexcept { return static_cast<u32>(entries_.size()); }
 
 private:
     struct Entry {
@@ -214,8 +220,15 @@ private:
         explicit Entry(Allocator& allocator) noexcept : corridor(allocator) {}
     };
 
+    [[nodiscard]] Entry* find(QueryId id) noexcept;
+    [[nodiscard]] const Entry* find(QueryId id) const noexcept;
+    /// Forget the oldest queries nobody can ask about again, a batch at a time.
+    void forget_oldest() noexcept;
+
     const NavMesh* mesh_;
+    /// In submission order; `entries_[0]` is the query `first_`.
     Array<Entry> entries_;
+    QueryId first_ = 0;
     Array<QueryId> completed_;
     u32 latency_ = 1;
     u32 update_budget_ = 0;

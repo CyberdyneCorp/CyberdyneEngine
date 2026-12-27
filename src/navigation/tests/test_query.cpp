@@ -508,3 +508,34 @@ CY_TEST_CASE("a query replaced while it waits keeps its turn") {
     CY_CHECK_FALSE(queue.replace(first, near, near, near, PathFilter{}));
     CY_CHECK_FALSE(queue.replace(cy::navigation::kInvalidQuery, near, near, near, PathFilter{}));
 }
+
+CY_TEST_CASE("a queue forgets the queries that are done with, and only those") {
+    // REGRESSION. It kept every query there had ever been, and `update` walked them all: a world
+    // whose agents are sent somewhere all the time got slower for as long as it ran.
+    NavMesh mesh = two_tile_mesh();
+    PathQueue queue(allocator(), mesh, 1);
+    const Vec3 at{1.0F, 0.0F, 1.0F};
+    const Vec3 near{2.0F, 0.0F, 1.0F};
+    PathCorridor corridor(allocator());
+    PathResult result;
+    QueryId held = cy::navigation::kInvalidQuery;
+    for (u32 tick = 0; tick < 1000; ++tick) {
+        const Expected<QueryId, Error> id =
+            queue.submit(tick, at, near, Vec3{2.0F, 2.0F, 2.0F}, PathFilter{}, tick);
+        CY_REQUIRE(id.has_value());
+        CY_REQUIRE_EQ(*id, tick);
+        CY_REQUIRE_EQ(queue.update(tick + 1U), 1U);
+        CY_REQUIRE_EQ(queue.owner(queue.completed()[0]), cy::u64{tick});
+        if (tick == 900U) {
+            held = *id;
+            continue;
+        }
+        CY_REQUIRE(queue.consume(*id, corridor, result));
+    }
+    CY_CHECK_LT(queue.remembered(), 4U * PathQueue::kForgetBatch);
+    // One that is ready and not taken is kept, however many came after it.
+    CY_CHECK_EQ(queue.state(held), QueryState::Ready);
+    CY_CHECK(queue.consume(held, corridor, result));
+    CY_CHECK_EQ(queue.state(0), QueryState::Cancelled);
+    CY_CHECK_FALSE(queue.cancel(0).has_value());
+}

@@ -23,6 +23,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstring>
+#include <span>
 
 namespace {
 
@@ -771,4 +772,127 @@ CY_TEST_CASE("an agent that stands is walked round as one that stands") {
                                                still.position[2] - walker.position[2]));
     }
     CY_CHECK_GT(nearest, 0.2F);
+}
+
+// --- A mesh that changes under them
+// ------------------------------------------------------------------------------
+
+namespace {
+
+/// Two columns of the mesh, up to its last row but one: a wall with a way round its end.
+NavObstacleShape barrier() noexcept {
+    NavObstacleShape shape;
+    shape.bounds = Aabb::from_min_max(Vec3{6.0F, -1.0F, -1.0F}, Vec3{10.0F, 3.0F, 12.0F});
+    return shape;
+}
+
+/// By more than half a cell of a group's field, which is as near as a member walks past a corner.
+bool inside(const NavObstacleShape& shape, const float (&at)[3]) noexcept {
+    return shape.bounds.expanded(-0.4F).contains(Vec3{at[0], 0.0F, at[2]});
+}
+
+/// Ticks until everybody stands, up to `most`. `entered` when one of them was ever in `shape`.
+u32 walk_all(Level& level, std::span<const CyEntity> walkers, const NavObstacleShape& shape,
+             u32 most, bool& entered) noexcept {
+    entered = false;
+    for (u32 tick = 0; tick < most; ++tick) {
+        level.tick();
+        bool walking = false;
+        for (const CyEntity walker : walkers) {
+            const CyNavAgentState state = level.state(walker);
+            CY_REQUIRE(state.status != static_cast<u32>(CY_NAV_PATH_STATUS_FAILED));
+            walking |= state.status != static_cast<u32>(CY_NAV_PATH_STATUS_ARRIVED);
+            entered |= inside(shape, state.position);
+        }
+        if (!walking) {
+            return tick;
+        }
+    }
+    return most;
+}
+
+}  // namespace
+
+CY_TEST_CASE("one on its way goes round an obstacle put across its path") {
+    // REGRESSION. An agent on a path of its own never looked at the mesh again.
+    Level level;
+    const CyEntity walker = level.agent(Vec3{2.0F, 0.0F, 3.0F}, 0.3F);
+    level.tick([&] { move_to(level, walker, Vec3{14.0F, 0.0F, 3.0F}); });
+    for (u32 tick = 0; tick < 30; ++tick) {
+        level.tick();
+    }
+    CY_REQUIRE(level.state(walker).position[0] < 5.0F);
+    const Expected<ObstacleId, Error> placed = level.mesh.add_obstacle(barrier());
+    CY_REQUIRE(placed.has_value());
+    bool entered = false;
+    CY_CHECK_LT(walk_all(level, {&walker, 1}, barrier(), 900U, entered), 900U);
+    CY_CHECK_FALSE(entered);
+    CY_CHECK_NEAR(level.state(walker).position[0], 14.0F, 0.5F);
+    CY_CHECK_EQ(level.adapter->agent_paths(), 2U);
+
+    // Taken away again, the way back is straight: twelve metres at four a second.
+    CY_REQUIRE(level.mesh.remove_obstacle(*placed).has_value());
+    level.tick([&] { move_to(level, walker, Vec3{2.0F, 0.0F, 3.0F}); });
+    CY_CHECK_LT(walk_all(level, {&walker, 1}, barrier(), 900U, entered), 240U);
+    CY_CHECK(entered);
+}
+
+CY_TEST_CASE("an obstacle that is not in the way asks nobody for a new path") {
+    Level level;
+    const CyEntity walker = level.agent(Vec3{2.0F, 0.0F, 3.0F}, 0.3F);
+    level.tick([&] { move_to(level, walker, Vec3{14.0F, 0.0F, 3.0F}); });
+    for (u32 tick = 0; tick < 30; ++tick) {
+        level.tick();
+    }
+    NavObstacleShape aside;
+    aside.bounds = Aabb::from_min_max(Vec3{6.0F, -1.0F, 10.0F}, Vec3{10.0F, 3.0F, 14.0F});
+    CY_REQUIRE(level.mesh.add_obstacle(aside).has_value());
+    level.tick();
+    CY_CHECK_EQ(level.adapter->agent_paths(), 1U);
+    CY_CHECK_EQ(level.state(walker).status, static_cast<u32>(CY_NAV_PATH_STATUS_FOLLOWING));
+}
+
+CY_TEST_CASE("a group on its way goes round an obstacle, and one put on its target beside it") {
+    // REGRESSION. The field was built again to the same place, and with that covered it led
+    // nowhere: everybody stopped where they were, or walked into it alone.
+    Level level;
+    CyEntity walkers[6] = {};
+    for (u32 index = 0; index < 6U; ++index) {
+        walkers[index] = level.agent(
+            Vec3{1.5F + static_cast<f32>(index % 2U), 0.0F, 2.0F + static_cast<f32>(index / 2U)},
+            0.3F);
+    }
+    const float target[3] = {13.0F, 0.0F, 3.0F};
+    level.tick();
+    level.tick([&] {
+        CY_REQUIRE(table().nav_group_move_to(level.engine(), walkers, 6U, target, 1.0F) ==
+                   CY_RESULT_OK);
+    });
+    for (u32 tick = 0; tick < 20; ++tick) {
+        level.tick();
+    }
+    CY_REQUIRE(level.mesh.add_obstacle(barrier()).has_value());
+    NavObstacleShape house;
+    house.bounds = Aabb::from_min_max(Vec3{12.0F, -1.0F, 2.0F}, Vec3{14.0F, 3.0F, 4.0F});
+    CY_REQUIRE(level.mesh.add_obstacle(house).has_value());
+    bool entered = false;
+    CY_CHECK_LT(walk_all(level, walkers, barrier(), 1500U, entered), 1500U);
+    CY_CHECK_FALSE(entered);
+    for (const CyEntity walker : walkers) {
+        const CyNavAgentState state = level.state(walker);
+        CY_CHECK_FALSE(inside(house, state.position));
+        CY_CHECK_GT(state.position[0], 10.0F);
+    }
+    // On one field, and nobody was given a path of their own for it.
+    CY_CHECK_EQ(level.adapter->agent_paths(), 0U);
+}
+
+CY_TEST_CASE("the query of an agent that is gone is taken back") {
+    Level level;
+    const CyEntity walker = level.agent(Vec3{2.0F, 0.0F, 3.0F}, 0.3F);
+    level.tick([&] { move_to(level, walker, Vec3{14.0F, 0.0F, 3.0F}); });
+    CY_REQUIRE_EQ(level.queue.pending(), 1U);
+    CY_REQUIRE(level.world.destroy(ecs::Entity::from_bits(walker)).has_value());
+    level.tick();
+    CY_CHECK_EQ(level.queue.pending(), 0U);
 }

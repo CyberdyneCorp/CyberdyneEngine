@@ -263,13 +263,30 @@ Status NavigationAdapter::form_group(Group& group, u32 tick) noexcept {
     return ok();
 }
 
-void NavigationAdapter::refresh_fields() noexcept {
-    for (Group& group : groups_.span()) {
-        const navigation::NavMesh* mesh = worlds_->mesh(group.world);
-        if (!group.formed || mesh == nullptr || mesh->version() == group.field.mesh_version()) {
+void NavigationAdapter::refresh_group(Group& group, const navigation::NavMesh& mesh) noexcept {
+    const auto updated =
+        group.field.regenerate(mesh, mesh.changed_since(group.field.mesh_version()));
+    if (!updated || !group.field.reachable_at(group.target)) {
+        // Where it was going is covered. Formed again, it goes to the nearest place that is not.
+        group.formed = false;
+        return;
+    }
+    for (usize index = group.slots.size(); index > 0; --index) {
+        if (!group.field.clear_line(group.target, group.slots[index - 1U])) {
+            group.slots.erase(index - 1U);
+        }
+    }
+    for (Agent& agent : agents_.span()) {
+        if (agent.group != group.id) {
             continue;
         }
-        (void)group.field.build(*mesh, {&group.target, 1});
+        NavAgent& component = component_of(agent);
+        if (group.field.clear_line(group.target, component.target)) {
+            continue;
+        }
+        if (!take_nearest_place(agent, component, group)) {
+            component.target = group.target;
+        }
     }
 }
 
