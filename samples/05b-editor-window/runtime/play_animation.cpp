@@ -38,9 +38,10 @@ Span<const AnimatedNode> PlayAnimation::posed(const scene::serialization::World&
     if (play_ == nullptr || animation_.rigs().empty()) {
         return {};
     }
-    for (const scene::serialization::WorldNode& node : world.nodes()) {
+    for (u32 row = 0; row < world.nodes().size(); ++row) {
+        const scene::serialization::WorldNode& node = world.nodes()[row];
         game_backend::AnimatedPose pose;
-        if (!node.live || !animation_.pose_of(play_->entity_for(node.identity), pose) ||
+        if (!node.shown() || !animation_.pose_of(play_->entity_at(row), pose) ||
             pose.mesh.is_nil()) {
             continue;
         }

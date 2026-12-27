@@ -24,6 +24,10 @@
 
 namespace cy::sample::editor_window {
 
+/// Whether the node at `row` is there when the world is played: neither it nor anything above it is
+/// disabled. A house that is only a pattern for a game to copy is in nobody's way.
+[[nodiscard]] bool is_enabled(const scene::serialization::World& world, u32 row) noexcept;
+
 class NavigationAuthor;
 struct AuthoredMesh;
 

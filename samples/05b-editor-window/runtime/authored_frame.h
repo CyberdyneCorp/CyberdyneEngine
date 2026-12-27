@@ -194,6 +194,10 @@ public:
     /// Name the camera the next frames look through. A new name is a camera cut: the frame after it
     /// takes nothing from the frames before.
     void look_through(u64 identity) noexcept { view_identity_ = identity; }
+    /// The world is being played, so its objects come, go and change colour as a matter of course.
+    /// While it is authored each of those drops the history, so that an edit is seen at once; in a
+    /// game that would shake the whole picture each time a soldier is trained.
+    void set_playing(bool playing) noexcept { playing_ = playing; }
     /// Whether the last frame took nothing from the ones before it, for whatever reason. A still
     /// view must not, or it shows the anti-aliasing's camera jitter as a shake.
     [[nodiscard]] bool history_dropped() const noexcept { return history_dropped_; }
@@ -340,6 +344,14 @@ private:
                                          bool editor_lighting = true) noexcept;
     /// Drop the history when the objects drawn are not the last frame's.
     [[nodiscard]] Status cut_on_changed_objects(Vec3 eye) noexcept;
+    /// The light `node` is, and the markers of a light or a camera.
+    [[nodiscard]] Status append_lights(const scene::serialization::World& world,
+                                       const scene::serialization::WorldNode& node,
+                                       const Mat4& matrix) noexcept;
+    /// Reads the materials of a node that is not shown, so that the first copy a game makes of it
+    /// is drawn without a wait.
+    void prepare_hidden(const scene::serialization::World& world,
+                        const scene::serialization::WorldNode& node) noexcept;
     [[nodiscard]] Status append_instance(const scene::serialization::World& world,
                                          const scene::serialization::WorldNode& node,
                                          const Mat4& matrix, Vec3 eye,
@@ -405,6 +417,16 @@ private:
     void sign_shading(const T& value) noexcept {
         history_.sign(&value, sizeof(value));
     }
+    /// Something about one object, which a world that is played changes all the time.
+    void sign_object(const void* data, usize size) noexcept {
+        if (!playing_) {
+            sign_shading(data, size);
+        }
+    }
+    template <class T>
+    void sign_object(const T& value) noexcept {
+        sign_object(&value, sizeof(value));
+    }
 
     static Span<const rendering::DrawSurface> surfaces(const rendering::VisibleInstance& instance,
                                                        void* user) noexcept;
@@ -429,6 +451,7 @@ private:
     f32 previous_frame_time_ = 0.0F;
     bool has_frame_time_ = false;
     FrameHistory history_;
+    bool playing_ = false;
     u64 view_identity_ = 0;
     bool history_dropped_ = false;
     Vec3 previous_eye_;

@@ -1160,6 +1160,33 @@ CY_TEST_CASE("editor runtime: what the solver moves is not baked as ground") {
     CY_CHECK_EQ(triangles() + 12, with_crate);
 }
 
+CY_TEST_CASE("editor runtime: what its author disabled is not baked as ground") {
+    // REGRESSION. A house that is only a pattern for the game to copy left its hole in the mesh.
+    Runtime runtime;
+    const auto triangles = [&runtime] {
+        NavSourceBuffers sources(allocator());
+        CY_REQUIRE(runtime.source.gather(kMapWorld, sources).has_value());
+        return sources.indices.size() / 3;
+    };
+    const auto meshes = [&runtime] {
+        std::vector<NavNodeState> nodes;
+        CY_REQUIRE(runtime.source.describe(nodes).has_value());
+        return std::ranges::count(nodes, NavRole::Mesh, &NavNodeState::role);
+    };
+    const usize with_crate = triangles();
+    const auto known = meshes();
+    std::string text = edited(runtime.text, "node 0 ",
+                              "type 9 runtime \"NodeFlags\"\n  field 90 bool \"enabled\" \"\"\n"
+                              "node 0 ");
+    text = edited(std::move(text), "    field 4 \"nav_crate.cyprim\"\n    field 5 \"\"\n",
+                  "    field 4 \"nav_crate.cyprim\"\n    field 5 \"\"\n"
+                  "  component 9\n    field 90 false\n");
+    runtime.reload(text);
+    CY_CHECK_EQ(triangles() + 12, with_crate);
+    // And a bake made with it there is known to be stale.
+    CY_CHECK_EQ(meshes() + 1, known);
+}
+
 namespace {
 
 [[nodiscard]] u64 known_by(Runtime& runtime) {

@@ -1328,6 +1328,43 @@ void check_world_edits(AuthoredFrame& frame, const ser::AuthoringSchema& schema)
     }
 }
 
+/// A game trains a soldier, shows a load, colours a marker: none of it may shake the picture, and
+/// what it hid or destroyed is not drawn.
+void check_played_edits(AuthoredFrame& frame, const ser::AuthoringSchema& schema) {
+    ser::World base(allocator());
+    read_resolved(tinted_scene("1 1 1"), schema, base);
+    frame.set_playing(true);
+    CY_CHECK_EQ(dropped_over(frame, base, camera(), 3).substr(1), std::string(".."));
+    for (const WorldEdit& edit : world_edits()) {
+        CY_TEST_INFO(edit.what);
+        const std::string_view what = edit.what;
+        ser::World changed(allocator());
+        read_resolved(edit.text, schema, changed);
+        const std::string dropped =
+            what == "a tint" || what == "an object gone" ? "..." : edit.dropped;
+        CY_CHECK_EQ(dropped_over(frame, changed, camera(), 3), dropped);
+        CY_CHECK_EQ(dropped_over(frame, base, camera(), 3), dropped);
+    }
+    const auto drawn = [&] {
+        static_cast<void>(dropped_over(frame, base, camera(), 1));
+        Array<render::GpuInstance> instances(allocator());
+        Array<render::DrawItem> draws(allocator());
+        CY_REQUIRE(frame.publish(camera(), instances, draws));
+        return instances.size();
+    };
+    const usize all = drawn();
+    for (ser::WorldNode& node : base.nodes()) {
+        node.absent = true;
+        CY_CHECK_LE(drawn(), all);
+    }
+    CY_CHECK_EQ(drawn(), 0U);
+    for (ser::WorldNode& node : base.nodes()) {
+        node.absent = false;
+    }
+    CY_CHECK_EQ(drawn(), all);
+    frame.set_playing(false);
+}
+
 void check_camera_changes(AuthoredFrame& frame, const ser::AuthoringSchema& schema) {
     ser::World world(allocator());
     read_resolved(tinted_scene("1 1 1"), schema, world);
@@ -1377,6 +1414,7 @@ CY_TEST_CASE("authored frame drops its history when the picture changes and only
         AuthoredFrame frame(allocator(), **device);
         CY_REQUIRE(frame.initialize(64, 64, CY_TEST_PROJECT));
         check_world_edits(frame, schema);
+        check_played_edits(frame, schema);
         check_camera_changes(frame, schema);
     }
     rhi::destroy_device(allocator(), *device);

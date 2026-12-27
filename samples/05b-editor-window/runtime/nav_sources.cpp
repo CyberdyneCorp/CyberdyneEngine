@@ -192,6 +192,17 @@ enum class MeshAuthor : u8 { Primitive = 1, Import, Cooked };
 
 }  // namespace
 
+bool is_enabled(const ser::World& world, u32 row) noexcept {
+    while (row != ser::WorldNode::kNoParent) {
+        const ser::WorldNode& node = world.nodes()[row];
+        if (!ComponentReader(world, node, "NodeFlags").flag("enabled", true)) {
+            return false;
+        }
+        row = ser::parent_row(world, node);
+    }
+    return true;
+}
+
 struct NavigationSources::LoadedMesh {
     import::MeshData data;
     Aabb bounds;
@@ -309,7 +320,8 @@ Status NavigationSources::gather_node(const ser::World& authored, usize row, con
         return ok();
     }
     const std::string reference = ComponentReader(authored, node, "MeshRenderer").text("mesh");
-    if (reference.empty() || !node.live || is_moved_by_the_solver(authored, node)) {
+    if (reference.empty() || !node.live || is_moved_by_the_solver(authored, node) ||
+        !is_enabled(authored, static_cast<u32>(row))) {
         return ok();
     }
     const LoadedMesh* loaded = mesh(reference);

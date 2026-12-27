@@ -1341,9 +1341,9 @@ Expected<u32, Error> AuthoredFrame::graph_material_slot(const ser::World& world,
             colour = Vec3{value->lanes[0], value->lanes[1], value->lanes[2]};
         }
     }
-    sign_shading(key.data(), key.size());
-    sign_shading(active.text.data(), active.text.size());
-    sign_shading(colour);
+    sign_object(key.data(), key.size());
+    sign_object(active.text.data(), active.text.size());
+    sign_object(colour);
     const StandardParameters ids;
     if (Status status =
             assembly_.materials().set_color(material_program_, slot, ids.base_color_factor,
@@ -1493,7 +1493,7 @@ Status AuthoredFrame::write_material_block(const MaterialVariant& variant,
         std::memcpy(block + texture.offset, &held, sizeof(held));
     }
     std::memcpy(device_->buffer_mapped_pointer(variant.parameters), block, sizeof(block));
-    sign_shading(block, sizeof(block));
+    sign_object(block, sizeof(block));
     return ok();
 }
 
@@ -2382,44 +2382,28 @@ Status AuthoredFrame::build_instances(const ser::World& world, Vec3 eye,
     std::vector<const AnimatedNode*> posed_by(animated_.empty() ? 0U : nodes.size());
     for (usize row = 0; row < nodes.size(); ++row) {
         const ser::WorldNode& node = nodes[row];
-        const Mat4 matrix = stands[row].to_matrix();
         const AnimatedNode* animated = nullptr;
         if (!posed_by.empty() && node.live) {
             animated = animated_by(node, row, posed_by);
         }
-        if (node.live) {
-            const bool light_source = has_light_source(world, node);
-            authored_light_present |= light_source;
-            const u32 parent = ser::parent_row(world, node);
-            const Quat above =
-                parent == ser::WorldNode::kNoParent ? Quat::identity() : stands[parent].rotation;
-            Transform own;
-            standing_.push_back({node.identity,
-                                 {stands[row].translation, stands[row].rotation, above},
-                                 ser::transform_of(world, node, own)});
-            if (!append_light(world, node, matrix, lights_)) {
-                return fail(ErrorCode::OutOfMemory, "authored frame: cannot append light");
-            }
-            if (light_source) {
-                const ser::WorldValue* kind = field_value(world, node, "LightSource", "kind");
-                if (kind != nullptr && kind->kind == ser::WorldValueKind::Int &&
-                    kind->integer >= 0 &&
-                    kind->integer < static_cast<i64>(render::LightKind::Count)) {
-                    const Vec3 origin = point(matrix, Vec3{});
-                    const Vec3 forward = normalize(point(matrix, Vec3{0, 0, -1}) - origin);
-                    light_markers_.push_back(
-                        LightMarker{node.identity, static_cast<render::LightKind>(kind->integer),
-                                    origin, forward});
-                }
-            }
-            if (field_value(world, node, "Camera", "projection.fov_y") != nullptr) {
-                const Vec3 origin = point(matrix, Vec3{});
-                const Vec3 forward = normalize(point(matrix, Vec3{0, 0, -1}) - origin);
-                camera_markers_.push_back(CameraMarker{node.identity, origin, forward});
-            }
-            if (Status status = append_instance(world, node, matrix, eye, animated); !status) {
-                return status;
-            }
+        if (!node.shown()) {
+            prepare_hidden(world, node);
+            continue;
+        }
+        const Mat4 matrix = stands[row].to_matrix();
+        const u32 parent = ser::parent_row(world, node);
+        const Quat above =
+            parent == ser::WorldNode::kNoParent ? Quat::identity() : stands[parent].rotation;
+        Transform own;
+        standing_.push_back({node.identity,
+                             {stands[row].translation, stands[row].rotation, above},
+                             ser::transform_of(world, node, own)});
+        authored_light_present |= has_light_source(world, node);
+        if (Status status = append_lights(world, node, matrix); !status) {
+            return status;
+        }
+        if (Status status = append_instance(world, node, matrix, eye, animated); !status) {
+            return status;
         }
     }
     if (Status status = characters_->finish(); !status) {
@@ -2448,9 +2432,42 @@ Status AuthoredFrame::build_instances(const ser::World& world, Vec3 eye,
     return ok();
 }
 
+Status AuthoredFrame::append_lights(const ser::World& world, const ser::WorldNode& node,
+                                    const Mat4& matrix) noexcept {
+    if (!append_light(world, node, matrix, lights_)) {
+        return fail(ErrorCode::OutOfMemory, "authored frame: cannot append light");
+    }
+    const Vec3 origin = point(matrix, Vec3{});
+    const Vec3 forward = normalize(point(matrix, Vec3{0, 0, -1}) - origin);
+    const ser::WorldValue* kind =
+        has_light_source(world, node) ? field_value(world, node, "LightSource", "kind") : nullptr;
+    if (kind != nullptr && kind->kind == ser::WorldValueKind::Int && kind->integer >= 0 &&
+        kind->integer < static_cast<i64>(render::LightKind::Count)) {
+        light_markers_.push_back(LightMarker{
+            node.identity, static_cast<render::LightKind>(kind->integer), origin, forward});
+    }
+    if (field_value(world, node, "Camera", "projection.fov_y") != nullptr) {
+        camera_markers_.push_back(CameraMarker{node.identity, origin, forward});
+    }
+    return ok();
+}
+
+void AuthoredFrame::prepare_hidden(const ser::World& world, const ser::WorldNode& node) noexcept {
+    if (!node.live) {
+        return;
+    }
+    const std::string reference = mesh_reference(world, node);
+    const auto found = std::ranges::find_if(
+        meshes_, [&reference](const auto& mesh) { return mesh->reference == reference; });
+    if (!reference.empty() && found != meshes_.end()) {
+        (void)section_materials(world, node, **found, false);
+    }
+}
+
 Status AuthoredFrame::cut_on_changed_objects(Vec3 eye) noexcept {
     // Only a complete list compares with the last frame's: the animation preview is in both.
-    if (std::ranges::equal(current_models_, previous_models_, {}, &std::pair<u64, Mat4>::first,
+    if (playing_ ||
+        std::ranges::equal(current_models_, previous_models_, {}, &std::pair<u64, Mat4>::first,
                            &std::pair<u64, Mat4>::first)) {
         return ok();
     }
@@ -2595,14 +2612,14 @@ Status AuthoredFrame::append_instance(const ser::World& world, const ser::WorldN
         }
     }
     const Instance& placed = instances_.back();
-    sign_shading(placed.identity);
-    sign_shading(placed.mesh);
-    sign_shading(placed.materials.data(), placed.materials.size() * sizeof(u32));
+    sign_object(placed.identity);
+    sign_object(placed.mesh);
+    sign_object(placed.materials.data(), placed.materials.size() * sizeof(u32));
     // Whether it is posed, not how: its motion vectors follow a pose, but not a rig that came or
     // went.
-    sign_shading(placed.character.has_value());
+    sign_object(placed.character.has_value());
     for (u32 channel = 0; channel < 3; ++channel) {
-        sign_shading(transformed.tint[channel]);
+        sign_object(transformed.tint[channel]);
     }
     return transforms_.push_back(transformed);
 }

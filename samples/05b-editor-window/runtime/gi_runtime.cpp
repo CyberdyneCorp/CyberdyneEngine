@@ -275,7 +275,7 @@ Status AuthoredIllumination::gather() noexcept {
     const Span<const ser::WorldNode> nodes = world_->nodes().span();
     for (usize row = 0; row < nodes.size(); ++row) {
         const ser::WorldNode& node = nodes[row];
-        if (!node.live) {
+        if (!node.shown()) {
             continue;
         }
         const Mat4 matrix = stands[row].to_matrix();
@@ -600,7 +600,7 @@ Status AuthoredIllumination::volumes(std::vector<GiVolumeBox>& out) const noexce
     const Span<const ser::WorldNode> nodes = world_->nodes().span();
     for (usize row = 0; row < nodes.size(); ++row) {
         const ComponentReader volume(*world_, nodes[row], kVolumeType);
-        if (nodes[row].live && volume.present()) {
+        if (nodes[row].shown() && volume.present()) {
             out.push_back(GiVolumeBox{nodes[row].identity,
                                       read_volume(volume, stands[row].to_matrix(), 0).bounds});
         }

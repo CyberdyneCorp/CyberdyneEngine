@@ -49,6 +49,7 @@ Status WorldView::start(const AuthoredWorld& world, const std::string& directory
     world_ = &world;
     project_ = directory + "/" + kProjectName;
     studio_light_ = !has_light(world.world);
+    frame_.set_playing(true);
     frame_.use_engine_content(directory, directory + "/" + kPlantsName);
     if (Status ready = frame_.initialize(width, height, project_.c_str()); !ready) {
         return ready;

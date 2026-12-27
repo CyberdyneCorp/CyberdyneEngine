@@ -1716,6 +1716,8 @@ void report_material_problems(Host& host) {
             host.play_animation != nullptr ? host.play_animation->posed(host.view_world->world())
                                            : Span<const AnimatedNode>());
 #endif
+        host.authored_frame->set_playing(host.play != nullptr &&
+                                         host.play->state() != gameplay::PlayState::Editing);
         const editor::TerrainPreview* terrain =
             editor::MaterialService::terrain_preview(host.material_session);
         if (Status drawn = host.authored_frame->set_terrain(
