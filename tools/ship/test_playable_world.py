@@ -60,7 +60,8 @@ sys.path.insert(0, str(ROOT / "samples" / "05b-editor-window"))
 import package  # noqa: E402
 from artefact import Failed, Report, expect  # noqa: E402
 from authored_level import (  # noqa: E402
-    Level, act_author, act_current, act_package, floats, keep, play_reference, played, rebake, whole)
+    Level, act_author, act_current, act_package, floats, keep, one_colour, packageable, play_reference, played,
+    rebake, whole)
 from test_packaged_world import GAME, built_editor, run  # noqa: E402
 from test_ship_games import clean_environment, executable_of, strace  # noqa: E402
 
@@ -91,34 +92,6 @@ CHASING = (640, 645)
 FIRE_EYE, GUARD_EYE = ("22,1.9,28", "-0.18,-0.2,-1"), ("35,1.4,15.8", "0,0.1,-1")
 #: Where its pictures, 320 by 180, have them.
 EMBERS, GUARD_BOX = (65, 20, 135, 120), (100, 90, 220, 180)
-
-
-def one_colour(world: package.AuthoredWorld, project: Path) -> package.AuthoredWorld:
-    """A copy of `world` in which every graph is the level's one of a single colour, which no shader
-    has to be compiled for."""
-    shutil.copytree(world.project, project)
-    for graph in (project / "materials").glob("*.cygraph"):
-        shutil.copyfile(world.project / "materials" / "signal.cygraph", graph)
-    return package.AuthoredWorld(project, project / world.export.relative_to(world.project))
-
-
-def packageable(build: package.Build, world: package.AuthoredWorld, scratch: Path,
-                report: Report) -> package.AuthoredWorld:
-    """`world` where this build has a shader compiler. Where it has none, the level is refused, and
-    this is its copy in one colour."""
-    target = package.host_target()
-    if package.cook_says(package.cook_in(build.directory, target)).get("compiler") != "none":
-        return world
-    nowhere = scratch / "no-builds"
-    nowhere.mkdir()
-    try:
-        package.cook_world(build, world, scratch / "uncompiled", target, trees=nowhere)
-    except package.PackageError as refusal:
-        expect("shader compiler" in str(refusal), f"the level was refused otherwise: {refusal}")
-        report.did("with no shader compiler the level's own materials are refused")
-    else:
-        raise Failed("a build with no shader compiler packaged the level's materials")
-    return one_colour(world, scratch / "one-colour")
 
 
 def act_play(root: Path, world: package.AuthoredWorld, scratch: Path, report: Report) -> str:
@@ -265,7 +238,8 @@ def act_drawn(root: Path, scratch: Path, report: Report) -> None:
         return Image.open(picture[0]).convert("RGB")
 
     glowing = [warm(read(picture), EMBERS) for picture in (fire[0], fire[-1])]
-    expect(glowing[0] == 0 and glowing[1] > 15, f"the embers' pixels went from {glowing[0]} to "
+    # What they add: a copy in one colour has walls as warm as they are.
+    expect(glowing[1] - glowing[0] > 15, f"the embers' pixels went from {glowing[0]} to "
            f"{glowing[1]}: they are not in the picture")
     before, after = (armour(read(picture), GUARD_BOX) for picture in post)
     expect(min(len(before), len(after)) > 1000,

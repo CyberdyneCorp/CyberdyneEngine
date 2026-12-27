@@ -4,7 +4,8 @@
 
   1. AUTHORED    the editor makes the map from nothing, by its script, and the committed world and
                  export are what that gives.
-  2. PACKAGED    its Swift is compiled into the artefact, which holds no source and no compiler.
+  2. PACKAGED    its Swift is compiled into the artefact, which holds no source and no compiler. A build
+                 with no shader compiler refuses the map, and packages a copy in one colour.
   3. PLAYED      unpacked outside the checkout, with a recorded hand: a box round the army selects all two
                  hundred, a right click sends them through the pass, and every one arrives. Nobody is
                  inside a wall on the way, and at the end no two stand in one place. Twice, with the same
@@ -22,10 +23,13 @@ from __future__ import annotations
 
 import argparse
 import math
+import os
 import re
 import subprocess
 import sys
 import tempfile
+from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -35,7 +39,8 @@ sys.path.insert(0, str(ROOT / "tools" / "ship"))
 import package  # noqa: E402
 from artefact import Failed, Report, expect  # noqa: E402
 from authored_level import (  # noqa: E402
-    Level, act_author, act_current, act_package, floats, keep, play_reference, played, rebake, whole)
+    Level, act_author, act_current, act_package, floats, keep, packageable, play_reference, played, rebake,
+    whole)
 from test_packaged_world import GAME, built_editor  # noqa: E402
 from test_ship_games import clean_environment, executable_of  # noqa: E402
 
@@ -62,16 +67,27 @@ EXTENT, MARGIN, START = 96.0, 6.0, (30.0, 64.0)
 FIRST, SECOND, GRASS = (417, 446), (836, 450), (300, 330)
 
 
+#: How many games are played at once. An unoptimised one keeps about one core busy.
+AT_ONCE = min(4, os.cpu_count() or 1)
+
+
+def together(*plays: Callable) -> list:
+    """What each of `plays` gives, in their order. They are games of their own, so they need not wait
+    for each other: one after another they take an unoptimised build past a test's time."""
+    with ThreadPoolExecutor(AT_ONCE) as pool:
+        return [running.result() for running in [pool.submit(play) for play in plays]]
+
+
 class Game:
     """The game as it is unpacked, played with a hand written for the purpose."""
 
     def __init__(self, root: Path, scratch: Path) -> None:
         self.command = [executable_of(root, RIDGE)]
         self.scratch = scratch
-        self.environment = clean_environment(scratch / "user", traced=False)
 
     def play(self, name: str, script: Path, frames: int) -> tuple[str, str]:
-        state, result = played(self.command, self.scratch, name, script, None, self.environment,
+        environment = clean_environment(self.scratch / "users" / name, traced=False)
+        state, result = played(self.command, self.scratch, name, script, None, environment,
                                frames=frames)
         return state, result.stdout
 
@@ -110,12 +126,16 @@ def inside_a_wall(at: tuple[float, float]) -> bool:
 
 def act_march(game: Game, report: Report) -> tuple[str, int]:
     """The state at the end of the march, and after how many frames that is."""
+    def march(name: str, frames: int) -> Callable:
+        return lambda: game.play(name, MARCH, frames)
+
     frames = THERE
-    first, said = game.play("first", MARCH, frames)
+    (first, said), (second, _), *way = together(
+        march("first", frames), march("second", frames),
+        *(march(f"way-{frame}", frame) for frame in ON_THE_WAY))
     if whole(first, "export Commander.arrived") < ARMY:
         frames = LONGEST
-        first, said = game.play("longer", MARCH, frames)
-    second, _ = game.play("second", MARCH, frames)
+        (first, said), (second, _) = together(march("longer", frames), march("longer-second", frames))
     expect(first == second, "the same hand gave two different runs")
     counts = {name: whole(first, f"export Commander.{name}")
               for name in ("soldiers", "selected", "orders", "arrived")}
@@ -132,8 +152,8 @@ def act_march(game: Game, report: Report) -> tuple[str, int]:
                f"nearest two {nearest:.2f} m, farthest {farthest:.1f} m from the banner")
     report.did("the same hand gives the same digest twice, and the cursor is left free",
                first.splitlines()[0])
-    for frame in ON_THE_WAY:
-        within = [at for at in soldiers(game.play(f"way-{frame}", MARCH, frame)[0]) if inside_a_wall(at)]
+    for frame, (state, _) in zip(ON_THE_WAY, way):
+        within = [at for at in soldiers(state) if inside_a_wall(at)]
         expect(not within, f"at frame {frame} soldiers are inside a wall: {within}")
     report.did("nobody goes through a wall on the way", f"looked at frames {ON_THE_WAY}")
     return first, frames
@@ -147,16 +167,18 @@ def act_picked(game: Game, report: Report) -> None:
     def selected(name: str, lines: list[str], frames: int) -> int:
         return whole(game.hand(name, lines, frames), "export Commander.selected")
 
-    before = soldiers(game.hand("before", ["1 mouse to 640 360"], 30))
-    state = game.hand("one", [*click(30, FIRST), *click(40, GRASS, "right")], 300)
+    shift = [*click(30, FIRST), "38 key leftShift down", *click(40, SECOND)]
+    before, state, *counts = together(
+        lambda: soldiers(game.hand("before", ["1 mouse to 640 360"], 30)),
+        lambda: game.hand("one", [*click(30, FIRST), *click(40, GRASS, "right")], 300),
+        lambda: selected("two", shift, 50),
+        lambda: selected("let-go", [*shift, *click(50, SECOND)], 60),
+        lambda: selected("everyone", [*shift, "50 key f down", "52 key f up"], 60),
+        lambda: selected("nobody", [*click(30, FIRST), *click(40, GRASS)], 50))
     expect(whole(state, "export Commander.selected") == 1, "a click did not select one soldier")
     moved = [index for index, (then, now) in enumerate(zip(before, soldiers(state)))
              if math.dist(then, now) > 1.5]
     expect(len(moved) == 1, f"one soldier was sent and {len(moved)} went")
-    shift = [*click(30, FIRST), "38 key leftShift down", *click(40, SECOND)]
-    counts = [selected("two", shift, 50), selected("let-go", [*shift, *click(50, SECOND)], 60),
-              selected("everyone", [*shift, "50 key f down", "52 key f up"], 60),
-              selected("nobody", [*click(30, FIRST), *click(40, GRASS)], 50)]
     expect(counts == [2, 1, ARMY, 0], f"Shift, Shift again, F and the ground selected {counts}")
     report.did("a click selects one soldier, Shift adds and lets go, F takes all, the ground none")
 
@@ -165,21 +187,23 @@ def act_flown(game: Game, report: Report) -> None:
     def near(one: tuple, other: tuple, within: float = 0.6) -> bool:
         return math.dist(one, other) < within
 
-    start = game.looks_at("start", [], 10)
+    start, corner, edge, aside, closer, turned = together(
+        lambda: game.looks_at("start", [], 10),
+        lambda: game.looks_at("corner", ["10 key w down", "10 key d down", "600 key w up", "600 key d up"],
+                              610),
+        lambda: game.looks_at("edge", ["10 mouse to 1 360"], 60),
+        lambda: game.looks_at("aside", [], 10, ASIDE),
+        lambda: game.looks_at("closer", ["5 mouse to 640 360",
+                                         *[f"{10 + n} mouse wheel 1" for n in range(4)]], 20, ASIDE),
+        lambda: game.looks_at("turned", ["10 key q down", "69 key q up"], 75, ASIDE))
     expect(near(start, START), f"the camera starts over {start}, not {START}")
-    corner = game.looks_at("corner", ["10 key w down", "10 key d down", "600 key w up", "600 key d up"], 610)
     expect(near(corner, (EXTENT - MARGIN, MARGIN), 1.5), f"held forward and right it looks at {corner}")
-    edge = game.looks_at("edge", ["10 mouse to 1 360"], 60)
     expect(edge[0] < start[0] - 3 and abs(edge[1] - start[1]) < 0.6,
            f"the pointer at the left edge took the camera from {start} to {edge}")
     report.did("the keys and the picture's edges pan the camera, no further than the map",
                f"stopped at {corner[0]:.1f}, {corner[1]:.1f}")
-    aside = game.looks_at("aside", [], 10, ASIDE)
-    closer = game.looks_at("closer", ["5 mouse to 640 360", *[f"{10 + n} mouse wheel 1" for n in range(4)]],
-                           20, ASIDE)
     ratio = (closer[0] - start[0]) / (aside[0] - start[0])
     expect(abs(ratio - 0.88 ** 4) < 0.05, f"four notches of the wheel left {ratio:.2f} of the distance")
-    turned = game.looks_at("turned", ["10 key q down", "69 key q up"], 75, ASIDE)
     reach, swung = math.dist(start, aside), math.dist(start, turned)
     angle = math.degrees(math.atan2(-(turned[1] - start[1]), turned[0] - start[0]))
     expect(abs(swung - reach) < 1.5 and 85 < abs(angle) < 100,
@@ -208,6 +232,7 @@ def update(editor: Path, build_dir: Path, arguments: argparse.Namespace, scratch
 def play_through(editor: Path, build: package.Build, scratch: Path, report: Report) -> None:
     world = act_author(LEVEL, editor, build.directory, scratch, report)
     act_current(LEVEL, world, report)
+    world = packageable(build, world, scratch, report)
     game = Game(act_package(build, world, scratch, report), scratch)
     packaged, frames = act_march(game, report)
     act_picked(game, report)

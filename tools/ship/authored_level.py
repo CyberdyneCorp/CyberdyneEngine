@@ -22,12 +22,14 @@ sys.path.insert(0, str(ROOT / "tools" / "ship"))
 sys.path.insert(0, str(ROOT / "samples" / "05b-editor-window"))
 
 import package  # noqa: E402
-from artefact import Report, expect  # noqa: E402
+from artefact import Failed, Report, expect  # noqa: E402
 from test_packaged_world import GAME, run  # noqa: E402
 from test_ship_games import unpack  # noqa: E402
 
 #: The kinds of machine the levels are made on, as `platform.machine()` names them.
 MADE_ON = ("x86_64", "AMD64")
+#: A material graph of a single colour.
+ONE_COLOUR = ROOT / "samples" / "17-authored-world" / "playable" / "materials" / "signal.cygraph"
 
 
 @dataclass(frozen=True)
@@ -60,6 +62,33 @@ def bake_rigs(build_dir: Path, project: Path, scratch: Path) -> None:
         baked = run([baker, project, graph.relative_to(project),
                      graph.with_suffix(".glb").relative_to(project)], scratch)
         expect(baked.returncode == 0, f"{graph.name} was not baked: {baked.stdout}{baked.stderr}")
+
+
+def one_colour(world: package.AuthoredWorld, project: Path) -> package.AuthoredWorld:
+    """A copy of `world` in which every graph is ONE_COLOUR, which no shader has to be compiled for."""
+    shutil.copytree(world.project, project)
+    for graph in (project / "materials").glob("*.cygraph"):
+        shutil.copyfile(ONE_COLOUR, graph)
+    return package.AuthoredWorld(project, project / world.export.relative_to(world.project))
+
+
+def packageable(build: package.Build, world: package.AuthoredWorld, scratch: Path,
+                report: Report) -> package.AuthoredWorld:
+    """`world` where this build has a shader compiler. Where it has none, the level is refused, and
+    this is its copy in one colour."""
+    target = package.host_target()
+    if package.cook_says(package.cook_in(build.directory, target)).get("compiler") != "none":
+        return world
+    nowhere = scratch / "no-builds"
+    nowhere.mkdir()
+    try:
+        package.cook_world(build, world, scratch / "uncompiled", target, trees=nowhere)
+    except package.PackageError as refusal:
+        expect("shader compiler" in str(refusal), f"the level was refused otherwise: {refusal}")
+        report.did("with no shader compiler the level's own materials are refused")
+    else:
+        raise Failed("a build with no shader compiler packaged the level's materials")
+    return one_colour(world, scratch / "one-colour")
 
 
 def act_author(level: Level, editor: Path, build_dir: Path, scratch: Path, report: Report,
