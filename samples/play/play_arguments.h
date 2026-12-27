@@ -22,10 +22,13 @@
 //                                the platform's device, a headless or scripted one on none
 //   --capture <dir>              every --capture-every <n>-th presented frame as a PNG there
 //   --validation                 the graphics API's validation layer (off when playing)
+//   --any-core                   the main thread wherever the system puts it
+//   --fast-cores                 the main thread on a hybrid processor's fast cores even with no
+//                                picture; with one that is the default (thread_placement.h)
 //   --frame-log <file>           every frame's phases and the game's scopes, as CSV (frame_log.h)
 //
-// The report is one `play` line a test reads: what the loop did, what paused it, and the frame
-// times at the window's size.
+// The report is the `play` lines a test reads: what the loop did, what paused it, the frame times
+// at the window's size, the sound, and which cores the main thread was kept on.
 
 #include <cy/core/base/types.h>
 
@@ -63,7 +66,7 @@ void finish_play_arguments(PlayArguments& out, const char* application,
 /// Whether `--play` is on the command line, before anything else is parsed.
 [[nodiscard]] bool wants_play(int argc, char** argv) noexcept;
 
-/// The `play` report line.
+/// The `play` report lines.
 void print_play_report(const PlayReport& report) noexcept;
 
 }  // namespace cy::play

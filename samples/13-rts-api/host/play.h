@@ -15,6 +15,9 @@
 //       --paced                    sixty frames a second even with a written hand (a capture)
 //       --stress                   the strategy-stress armies: two hundred blue units
 //       --frame-log <file>         every timed frame's costs, the game's and the renderer's
+//       --any-core                 the main thread wherever the system puts it; with a window it is
+//                                  kept on a hybrid processor's fast cores
+//                                  (cy/platform/thread_placement.h)
 //       --headless                 no window and no device: SDL's events alone (the tests)
 //       --settings <file>          the player's settings (samples/play/player_settings.h); a
 //                                  person's --play keeps them in the user's configuration directory
@@ -44,6 +47,7 @@
 
 #include <cy/core/base/expected.h>
 #include <cy/core/base/types.h>
+#include <cy/platform/thread_placement.h>
 
 #include <string>
 
@@ -87,6 +91,8 @@ struct PlayOptions {
     cy::u64 ticks = 0;
     /// Sixty frames a second whatever drives the hand: a written hand's capture in real time.
     bool paced = false;
+    /// With a window, the main thread on a hybrid processor's fast cores.
+    bool fast_cores = true;
     /// `--frame-log`: every timed frame's costs written here when the session ends
     /// (frame_timing.h); empty writes none. The summary is reported either way.
     std::string frame_log;
@@ -128,6 +134,8 @@ struct PlayReport {
     cy::play::PlayAudioReport audio;
     cy::play::SettingsSource settings_source = cy::play::SettingsSource::Missing;
     cy::u32 settings_saves = 0;
+    /// Where the main thread ran, or why nothing was changed.
+    cy::PlacementReport cores;
 };
 
 /// Run `host` — started with `HostOptions::skirmish` and `platform_input` — as a person's session.

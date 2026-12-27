@@ -62,6 +62,10 @@ A script also turns the wheel: `45 mouse wheel -1` is one notch towards the pers
 gamepads are not read, so a scripted run repeats with somebody at the mouse. `turned_away` in the
 `play loop` line counts them.
 
+**The main thread's cores.** `play_host.cpp` keeps its thread on a hybrid processor's fast cores while
+it draws (`cy/platform/thread_placement.h`); `--any-core` leaves it to the system, `--fast-cores` asks
+for it in a run with no picture, and the `play cores` line says what was done and why not.
+
 **Interpolated presentation.** A frame between two ticks is drawn at its own time:
 `CyTime::interpolation` is how far past the last tick it is, and each moving thing is carried
 forward from the last tick by its motion over it — the props, the targets and the hero by their

@@ -522,6 +522,11 @@ Status PlayHost::frame() noexcept {
     return ok();
 }
 
+bool PlayHost::wants_fast_cores() const noexcept {
+    return options_.cores == MainThreadCores::Fast ||
+           (options_.cores == MainThreadCores::WhenDrawing && options_.draw);
+}
+
 Expected<PlayReport, Error> PlayHost::run() noexcept {
     if (!open_ || game_ == nullptr) {
         return fail(ErrorCode::InvalidArgument, "open the play host and attach a game first");
@@ -532,14 +537,23 @@ Expected<PlayReport, Error> PlayHost::run() noexcept {
     if (audio_ != nullptr) {
         audio_->release();
     }
-    const HostLoopResult ran = run_host_loop(platform_->process, loop, [this] {
+    // Last, so that the game's workers and the device's threads were made by a thread that had the
+    // whole machine.
+    MainThreadPlacement cores;
+    if (wants_fast_cores()) {
+        (void)cores.place();
+    }
+    const HostLoopResult ran = run_host_loop(platform_->process, loop, [this, &cores] {
         if (failure_) {
             failure_ = frame();
         }
         if (!failure_) {
             platform_->process.request_exit(1);
         }
+        cores.tick(last_);
     });
+    cores.release();
+    report_.cores = cores.report();
     write_settings();
     if (audio_ != nullptr) {
         report_.audio = audio_->report();
