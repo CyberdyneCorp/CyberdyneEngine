@@ -1,0 +1,17 @@
+# CyberdyneEngine import record. Committed beside its source.
+# The ids below survive re-import: a sub-asset keeps the id its name already had.
+import_version = 1
+importer = "gltf"
+importer_version = 3
+source_hash = "679ef77450ece13193ea8c733b0f7a4b62006523b7a6eb99dfaa567e729f03a0"
+sub_asset."material/stone" = "b8bb2b1e2e82e63bc56e091ad5c86e45"
+sub_asset."material/plaster" = "f1f721dfafd0f2f1e628186ea537c49c"
+sub_asset."material/timber" = "08ff114fa2bedab1b752c3b0b39800f9"
+sub_asset."material/roof" = "43c4605f756cb62597f1c0e8db016b92"
+sub_asset."material/dark" = "98c25707518368f34dd037f5a7fee391"
+sub_asset."material/boards" = "08801ca7cff6e59c9fa98c0cb2fa5229"
+sub_asset."material/iron" = "614d14d0f8ad41de62b29f5e0f348b0c"
+sub_asset."material/gold" = "1db4dda56defc66ff453e25e9570ed59"
+sub_asset."material/cloth" = "b8a1b98762ec4c910d4d1811bb1a36ab"
+sub_asset."mesh/barracks" = "49a30c500a29915d89506ae39012d49f"
+sub_asset."prefab" = "2d242feb43fb9d7a4504fc8a083d90b2"
