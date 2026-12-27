@@ -242,3 +242,43 @@ CY_TEST_CASE("log: with no trace open the crash report holds the newest lines of
     CY_CHECK_MESSAGE(has("[trace] 64 of last 64"), "the trace tail holds the same session");
     CY_CHECK_MESSAGE(!has("tail.verbose"), "without the volume a closed trace exists to avoid");
 }
+
+CY_TEST_CASE("log: a subsystem's own report takes its own file, and its section leaks no path") {
+    CrashConfig config;
+    config.directory = "cy_diag_log_crash";
+    CY_REQUIRE(install_crash_handler(config).has_value());
+    const auto read = [](const char* path) {
+        std::ostringstream text;
+        text << std::ifstream(path).rdbuf();
+        return text.str();
+    };
+    CrashSection sections[2];
+    sections[0].name = "graphics";
+    sections[0].text = "gpu_pass: \"/home/somebody/secret/shadows.slang\"\n[not a heading]\nlast";
+    sections[1].name = "secret";
+    sections[1].text = "a credential\n";
+    sections[1].privacy = cy::Privacy::Secret;
+    CrashSignal lost;
+    lost.description = "graphics device lost";
+    lost.sections = sections;
+    lost.section_count = 2;
+    lost.suffix = "graphics";
+    CY_REQUIRE(write_crash_report(lost).has_value());
+    const std::string first = last_crash_report_path();
+    const std::string report = read(first.c_str());
+
+    // A crash later in the same process still has the file prepared for it.
+    CrashSignal later;
+    later.description = "and then it crashed";
+    CY_REQUIRE(write_crash_report(later).has_value());
+    CY_CHECK_EQ(std::string(last_crash_report_path()), std::string(crash_report_path()));
+    CY_CHECK_NE(first, std::string(crash_report_path()));
+    CY_CHECK_EQ(read(first.c_str()), report);
+    uninstall_crash_handler();
+
+    CY_CHECK(first.ends_with("-graphics.txt"));
+    CY_CHECK_NE(report.find("\n[graphics]\ngpu_pass: \"shadows.slang\"\n [not a heading]\nlast\n"),
+                std::string::npos);
+    CY_CHECK_EQ(report.find("somebody"), std::string::npos);
+    CY_CHECK_EQ(report.find("a credential"), std::string::npos);
+}
