@@ -1,0 +1,51 @@
+// SPDX-License-Identifier: MIT
+#include "play_marks.h"
+
+#include <cy/rendering/selection/selection_component.h>
+
+#include <vector>
+
+namespace cy::game_backend {
+
+Status PlayMarks::start(ecs::World& world) noexcept {
+    const auto registered = rendering::selection::register_selection_highlight(world);
+    if (!registered) {
+        return make_unexpected(registered.error());
+    }
+    component_ = *registered;
+    return ok();
+}
+
+Status PlayMarks::gather(const gameplay::PlaySession& session, ecs::World& world,
+                         const scene::serialization::World& authored,
+                         rendering::selection::HighlightSet& out) noexcept {
+    out.clear();
+    if (const auto found = rendering::selection::gather_highlights(world, component_, by_entity_);
+        !found) {
+        return make_unexpected(found.error());
+    }
+    if (by_entity_.empty()) {
+        return ok();
+    }
+    // A node is before those below it, so its mark is known when theirs is asked for.
+    std::vector<const rendering::selection::HighlightMark*> marked(authored.nodes().size());
+    for (usize row = 0; row < marked.size(); ++row) {
+        const scene::serialization::WorldNode& node = authored.nodes()[row];
+        if (!node.live) {
+            continue;
+        }
+        marked[row] = by_entity_.find(session.entity_for(node.identity).bits());
+        if (marked[row] == nullptr && node.parent < row) {
+            marked[row] = marked[node.parent];
+        }
+        if (marked[row] == nullptr) {
+            continue;
+        }
+        if (Status kept = out.mark(node.identity, marked[row]->kind, marked[row]->colour); !kept) {
+            return kept;
+        }
+    }
+    return ok();
+}
+
+}  // namespace cy::game_backend

@@ -1,0 +1,7 @@
+{
+  "name": "Ridge",
+  "version": "0.1.0",
+  "icon": "icon.png",
+  "engine": "CyberEngine",
+  "worlds": "worlds"
+}

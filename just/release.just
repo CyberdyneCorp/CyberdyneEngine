@@ -75,6 +75,18 @@ author-playable-world *args:
     just build-editor --profile "${profile}"
     python3 tools/ship/test_playable_world.py --profile "${profile}" --update
 
+# Rewrite samples/12-rts's map from its script, with an editor built first, and bake its navigation in
+# the editor's window. Usage: just author-rts [--profile <name>]
+#
+# Rewrite samples/12-rts's map from its script. Usage: just author-rts [--profile <name>]
+author-rts *args:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    cd "{{root}}"
+    IFS=$'\t' read -r profile _rest <<< "$(just _split --profile dev {{args}})"
+    just build-editor --profile "${profile}"
+    python3 tools/ship/test_rts_game.py --profile "${profile}" --update
+
 # Every game this host built, packaged from the release profile into dist/releases/<version>/games,
 # and refused when the tree is not the release profile.
 # Package every game for this host as a release. Usage: just release-games [--key <file>]

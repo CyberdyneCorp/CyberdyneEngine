@@ -186,17 +186,34 @@ struct SourceState {
     return state.tables->actions.push_back(action);
 }
 
+constexpr const char* kContextLine =
+    "a context line is `context <name> [priority <n>] [cursor held|free]`";
+
+/// The option at `at` and its value. Each may be said once, the priority first.
+[[nodiscard]] Status parse_context_option(const Words& w, usize at, input::CookedContext& context) {
+    const std::string_view value = at + 1 < w.size() ? w[at + 1] : std::string_view();
+    if (at == 2 && w[at] == "priority" && !value.empty()) {
+        const auto [end, error] =
+            std::from_chars(value.data(), value.data() + value.size(), context.priority);
+        return error == std::errc{} && end == value.data() + value.size()
+                   ? ok()
+                   : fail(ErrorCode::InvalidArgument, "a context's priority is an integer");
+    }
+    if (at + 2 == w.size() && w[at] == "cursor" && (value == "held" || value == "free")) {
+        context.cursor = value == "free" ? input::CursorMode::Free : input::CursorMode::Held;
+        return ok();
+    }
+    return fail(ErrorCode::InvalidArgument, kContextLine);
+}
+
 [[nodiscard]] Status parse_context(SourceState& state, const Words& w) {
     input::CookedContext context;
-    if (w.size() != 2 && (w.size() != 4 || w[2] != "priority")) {
-        return fail(ErrorCode::InvalidArgument,
-                    "a context line is `context <name> [priority <n>]`");
+    if (w.size() < 2) {
+        return fail(ErrorCode::InvalidArgument, kContextLine);
     }
-    if (w.size() == 4) {
-        const auto [end, error] =
-            std::from_chars(w[3].data(), w[3].data() + w[3].size(), context.priority);
-        if (error != std::errc{} || end != w[3].data() + w[3].size()) {
-            return fail(ErrorCode::InvalidArgument, "a context's priority is an integer");
+    for (usize at = 2; at < w.size(); at += 2) {
+        if (Status read = parse_context_option(w, at, context); !read) {
+            return read;
         }
     }
     context.name = Name::intern(w[1]);
@@ -611,7 +628,7 @@ Status cook_input_source(std::string_view source, const InputIdentityManifest& m
 ImporterInfo InputImporter::info() const noexcept {
     ImporterInfo info;
     info.name = "input";
-    info.version = 1;
+    info.version = 2;
     info.extensions = Span<const std::string_view>(kExtensions);
     info.produces = Span<const assets::AssetKind>(kProduces);
     info.description =

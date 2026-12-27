@@ -42,7 +42,7 @@ namespace cy::input {
 class InputServer;
 
 /// The payload's version. Moved whenever the layout below changes; a reader refuses another one.
-inline constexpr u32 kCookedInputVersion = 1;
+inline constexpr u32 kCookedInputVersion = 2;
 
 /// One action, as cooked.
 struct CookedAction {
@@ -58,6 +58,7 @@ struct CookedAction {
 struct CookedContext {
     Name name;
     i32 priority = 0;
+    CursorMode cursor = CursorMode::Held;
     u32 first_binding = 0;
     u32 binding_count = 0;
 };

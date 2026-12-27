@@ -26,6 +26,7 @@
 #include "animated_node.h"
 #include "authored_gi.h"
 #include "frame_history.h"
+#include "frame_overlay.h"
 #include "ground_materials.h"
 #include "scene.h"
 #include "terrain_detail.h"
@@ -131,6 +132,8 @@ public:
     void use_engine_content(const std::string& root, std::string plants);
     [[nodiscard]] Status initialize(u32 width, u32 height, const char* project,
                                     bool temporal = true, bool capture_motion = false) noexcept;
+    /// Something drawn over every frame from the next, in the order added; borrowed.
+    [[nodiscard]] Status add_overlay(FrameOverlay& overlay) noexcept;
     [[nodiscard]] Status prepare_world(const scene::serialization::World& world) noexcept;
     /// The terrain the editor is authoring, as the engine's terrain module meshed it for
     /// `terrain.evaluate`, `metres` along an edge, drawn at every node carrying `TerrainAuthoring`.
@@ -213,7 +216,15 @@ public:
         return vfx_records_.span();
     }
 #endif
+    /// The last frame in the host's memory; empty when `keep_pixels(false)`.
     [[nodiscard]] Span<const u32> pixels() const noexcept { return pixels_.span(); }
+    /// Whether the next frames are copied back for `pixels()`, as they are by default. What only
+    /// shows `output()` has no use for the copy.
+    void keep_pixels(bool kept) noexcept { pixels_kept_ = kept; }
+    /// What the last frame recorded: draws, draw calls and passes.
+    [[nodiscard]] const rendering::pipeline::RecorderReport& recorded() const noexcept {
+        return recorder_.report();
+    }
     /// The last frame on the device, sRGB, left as a `TransferSource`: what a window presents.
     [[nodiscard]] rhi::TextureHandle output() const noexcept { return output_; }
     /// Packed RG16 motion values from the prepass when temporal rendering is enabled.
@@ -359,6 +370,8 @@ private:
                                  const first_light::Camera& camera, bool editor_lighting,
                                  std::optional<f32> time_seconds) noexcept;
     void record_motion_capture(Readback& motion) noexcept;
+    void record_pixel_capture(Readback& read) noexcept;
+    [[nodiscard]] Status copy_pixels() noexcept;
     [[nodiscard]] Status copy_motion_readback(const Readback& motion) noexcept;
 #if defined(CY_EDITOR_WINDOW_HAS_VFX)
     [[nodiscard]] Status prepare_vfx(u32 slot, const vfx::SimulationWorld* preview,
@@ -442,6 +455,7 @@ private:
     Array<u64> row_identities_;
     Array<render::LightDescription> lights_;
     Array<u32> pixels_;
+    bool pixels_kept_ = true;
     Array<u32> motion_texels_;
 
     std::vector<std::unique_ptr<Mesh>> meshes_;
@@ -451,6 +465,7 @@ private:
     std::vector<AnimatedNode> animated_;
     /// What the passes that draw the skinned preview and the characters read.
     std::vector<rendering::ResourceId> skinned_reads_;
+    std::vector<FrameOverlay*> overlays_;
     u64 terrain_generation_ = 0;
     /// The terrain the layers shade: its row in the world and in `instances_`, and its corner.
     struct TerrainPlace {

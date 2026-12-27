@@ -37,6 +37,13 @@ public:
                                const terrain::RegionSnapshot* ground = nullptr,
                                const game_backend::TrunkStand* trunks = nullptr) noexcept;
     void stop() noexcept;
+    /// The size the viewport draws the game at: what its camera, its pointer and its interface
+    /// measure in.
+    void set_picture(u32 width, u32 height) noexcept;
+    /// What the behaviours draw their interface with, or null. Before `start`.
+    void bind_interface(game_backend::PlayInterface* interface) noexcept {
+        running_.set_interface(interface);
+    }
     /// One fixed step: the input since the last, then the game's.
     [[nodiscard]] Status tick(gameplay::PlaySession& play, f32 dt) noexcept;
     /// One frame. Play runs one per fixed tick, after the tick's animation, so a behaviour reads
@@ -103,6 +110,7 @@ private:
     /// The project's input file and what is wrong with it, when that is what `start` refused.
     std::string input_refused_;
     game_backend::RemoteInput remote_{input_};
+    Vec2 picture_{1280.0F, 720.0F};
     Nanoseconds now_ = 0;
     game_backend::AuthoredPlay running_;
     // The describing-only runtime `exports` loads outside Play. Dropped before Play loads the

@@ -9,7 +9,8 @@
 // so a player who clicked back into the window is not dropped into a fight mid-click.
 //
 // The mouse is HELD — relative mode, the cursor hidden and the motion raw — exactly while the game
-// runs and the window has the focus; any other time it is the desktop's or the pause menu's.
+// runs and the window has the focus; any other time it is the desktop's or the pause menu's. A game
+// whose input context leaves the cursor free (`input::CursorMode::Free`) never has it held.
 
 #include <cy/core/base/types.h>
 

@@ -274,6 +274,7 @@ set(authored_frame_sources
     "${authored_viewport}/ground_materials.cpp"
     "${authored_viewport}/ocean_preview.cpp"
     "${authored_viewport}/painted_plants.cpp"
+    "${authored_viewport}/selection_overlay.cpp"
     "${authored_viewport}/skinned_characters.cpp"
     "${authored_viewport}/surface_programs.cpp"
     "${authored_viewport}/terrain_detail.cpp"
@@ -293,6 +294,7 @@ set(authored_frame_dependencies
     cy::rendering-layered-surface
     cy::rendering-lightmaps
     cy::rendering-pipeline
+    cy::rendering-selection
     cy::rendering-skinning
     cy::rendering-sky-gpu
     cy::rhi-vulkan
@@ -350,6 +352,7 @@ if(CY_BUILD_TESTS AND TARGET cy::physics-jolt)
                 "${authored_viewport}/authored_components.cpp"
                 "${authored_viewport}/nav_author.cpp"
                 "${authored_viewport}/nav_sources.cpp" "${authored_viewport}/script_runtime.cpp"
+                "${authored_viewport}/viewport_interface.cpp"
         PRIVATE_DEPENDENCIES cy_sample_authored_world cy_world_material_cook cy_sample_plant_trunks
                              cy_sample_plants cy::editor-backend cy::import cy::game-backend-play
                              cy::physics-jolt cy::sample-play)
@@ -442,6 +445,8 @@ set_tests_properties(smoke.playable_world smoke.playable_world_faults PROPERTIES
                      LABELS "smoke" TIMEOUT "${authored_smoke_timeout}"
                      RESOURCE_LOCK cy_world_module)
 cy_sample_requires_editor("${authored_profile}" smoke.playable_world smoke.playable_world_faults)
+# Another project played by the same program asks what these two did (samples/12-rts).
+set_property(GLOBAL PROPERTY CY_PLAYABLE_WORLD_PROFILE "${authored_profile}")
 set_property(TEST smoke.playable_world smoke.playable_world_faults
              APPEND PROPERTY FIXTURES_REQUIRED cy_world_module)
 # The same level in the editor a person opens, where a painted terrain is drawn while it plays.

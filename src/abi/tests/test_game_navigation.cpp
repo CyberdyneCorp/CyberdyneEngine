@@ -43,6 +43,8 @@ public:
     CyNavPathRequest last_request{};
     CyNavAgentParams last_params{};
     float last_target[3] = {};
+    u32 last_group = 0;
+    float last_spacing = -1.0F;
 
     CyResult find_path(const CyNavPathRequest& request, cy::Span<cy::f32> out_points_xyz,
                        CyNavPathResult& out_result) noexcept override {
@@ -106,6 +108,16 @@ public:
         }
         std::memcpy(last_target, target_xyz, sizeof(last_target));
         return CY_RESULT_OK;
+    }
+
+    CyResult group_move_to(cy::Span<const CyEntity> entities, const cy::f32* target_xyz,
+                           cy::f32 spacing) noexcept override {
+        ++calls;
+        last_group = static_cast<u32>(entities.size());
+        last_spacing = spacing;
+        std::memcpy(last_target, target_xyz, sizeof(last_target));
+        return entities[0] == 7U ? CY_RESULT_OK
+                                 : cy::abi::report(CY_RESULT_NOT_FOUND, "not an agent");
     }
 
     CyResult agent_stop(CyEntity entity) noexcept override {
@@ -281,6 +293,35 @@ CY_TEST_CASE("the queue and the orders are fixed-update only; the reads answer e
     CY_CHECK_EQ(table().nav_agent_configure(fixture.engine(), 7, &params), CY_RESULT_OK);
 }
 
+CY_TEST_CASE("a group order is a fixed update's, checked before the backend, and all or nothing") {
+    Fixture fixture;
+    const CyEntity group[2] = {7, 8};
+    const CyEntity strangers[1] = {9};
+    const float target[3] = {4.0F, 0.0F, 6.0F};
+    const float nowhere[3] = {0.0F, std::numeric_limits<float>::quiet_NaN(), 0.0F};
+    const auto send = [&](const CyEntity* who, uint32_t count, const float* where, float spacing) {
+        return table().nav_group_move_to(fixture.engine(), who, count, where, spacing);
+    };
+    for (const CyPhase phase : {CY_PHASE_NONE, CY_PHASE_FRAME_UPDATE}) {
+        const PhaseScope scope(fixture.host.game.clock, phase);
+        CY_CHECK_EQ(send(group, 2, target, 1.0F), CY_RESULT_PERMISSION_DENIED);
+    }
+    const PhaseScope fixed(fixture.host.game.clock, CY_PHASE_FIXED_UPDATE);
+    CY_CHECK_EQ(send(nullptr, 2, target, 1.0F), CY_RESULT_INVALID_ARGUMENT);
+    CY_CHECK_EQ(send(group, 2, nullptr, 1.0F), CY_RESULT_INVALID_ARGUMENT);
+    CY_CHECK_EQ(send(group, 2, nowhere, 1.0F), CY_RESULT_INVALID_ARGUMENT);
+    CY_CHECK_EQ(send(group, 2, target, -1.0F), CY_RESULT_INVALID_ARGUMENT);
+    CY_CHECK_EQ(send(nullptr, 0, target, 1.0F), CY_RESULT_OK);
+    CY_CHECK_EQ(fixture.navigation.calls, 0U);
+
+    CY_CHECK_EQ(send(group, 2, target, 1.5F), CY_RESULT_OK);
+    CY_CHECK_EQ(fixture.navigation.last_group, 2U);
+    CY_CHECK_EQ(fixture.navigation.last_spacing, 1.5F);
+    CY_CHECK_EQ(fixture.navigation.last_target[2], 6.0F);
+    CY_CHECK_EQ(send(strangers, 1, target, 1.5F), CY_RESULT_NOT_FOUND);
+    cy::abi::clear_last_error();
+}
+
 CY_TEST_CASE("with no navigation backend bound every entry is UNAVAILABLE") {
     cy::abi::Host host(cy::system_allocator(cy::MemoryDomain::Scripting));
     const PhaseScope fixed(host.game.clock, CY_PHASE_FIXED_UPDATE);
@@ -298,6 +339,8 @@ CY_TEST_CASE("with no navigation backend bound every entry is UNAVAILABLE") {
     CY_CHECK_EQ(table().nav_agent_configure(&host, 7, &params), CY_RESULT_UNAVAILABLE);
     CY_CHECK_EQ(table().nav_agent_move_to(&host, 7, target), CY_RESULT_UNAVAILABLE);
     CY_CHECK_EQ(table().nav_agent_stop(&host, 7), CY_RESULT_UNAVAILABLE);
+    const CyEntity group[1] = {7};
+    CY_CHECK_EQ(table().nav_group_move_to(&host, group, 1, target, 0.0F), CY_RESULT_UNAVAILABLE);
     CY_CHECK_EQ(table().nav_agent_state(&host, 7, &state), CY_RESULT_UNAVAILABLE);
     CY_CHECK_EQ(table().nav_agent_stop(nullptr, 7), CY_RESULT_INVALID_ARGUMENT);
     cy::abi::clear_last_error();

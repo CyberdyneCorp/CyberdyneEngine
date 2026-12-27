@@ -51,6 +51,7 @@ the same code.
 | A character a behaviour creates | Walks the ground; its node is the capsule's centre |
 | A rig a behaviour attaches with `Animator` | Animated after the behaviours in each tick, and drawn as it is posed. Its events come with the next `onUpdate`, each once |
 | `cy::vfx::Effect` | Simulated after each tick where its node is, with the object's parameters, and drawn. A behaviour reads and sets them with `VfxEffects` |
+| `Input.pointer()`, `Widget` and `World.highlight` | The pointer in the picture, an interface over it, and outlines round what is selected. [`samples/12-rts`](../12-rts/README.md) is a game made of them |
 | `Camera.active()` | The view, from the first time a behaviour sets it; until then you fly |
 
 A behaviour reads these actions by name: `move`, `look`, `pointer`, `jump`, `sprint`, `interact` and `fire`

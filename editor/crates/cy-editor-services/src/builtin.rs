@@ -51,6 +51,7 @@ pub fn register(registry: &mut Registry) -> Result<()> {
     // an ordinary mesh instance. See `crate::primitives`.
     crate::primitives::register(registry)?;
     crate::scene_actors::register(registry)?;
+    crate::duplicate::register(registry)?;
     // Any component the world's schema declares, added, removed and set by name. See
     // `crate::components`.
     crate::components::register(registry)?;
@@ -171,7 +172,7 @@ fn reparent_entity() -> Command {
 }
 
 /// The document a command with no explicit target acts on, or a refusal that says what to do.
-fn active(context: &dyn CommandContext) -> Result<cy_editor_core::ids::DocumentId> {
+pub(crate) fn active(context: &dyn CommandContext) -> Result<cy_editor_core::ids::DocumentId> {
     context.active_document().ok_or_else(|| {
         Problem::new("run this command", "no document is open").with_remedy("open a document first")
     })
@@ -876,9 +877,12 @@ mod tests {
         // A project's input actions, in `crate::input_commands`: read, create and remove the map;
         // add, rename and remove an action; add, change and remove a binding.
         let input_actions = 9;
+        // `scene.duplicate-entity`.
+        let duplicate = 1;
         assert_eq!(
             registry.len(),
             earlier
+                + duplicate
                 + foliage
                 + world_export
                 + input_actions

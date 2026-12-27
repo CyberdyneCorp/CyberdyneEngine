@@ -3,6 +3,8 @@
 
 #include "presenter.h"
 
+#include "letterbox.h"
+
 #include "pipeline_store.h"
 
 #include <cy/backends/rhi/backend.h>
@@ -85,23 +87,6 @@ template <usize N>
         return make_unexpected(module.error());
     }
     return device.create_shader_module(*module);
-}
-
-/// The picture's rectangle in a target of `target_width` x `target_height`: as large as fits, its
-/// aspect kept, centred.
-[[nodiscard]] rhi::Rect2D letterbox(u32 picture_width, u32 picture_height, u32 target_width,
-                                    u32 target_height) noexcept {
-    const f64 scale_x = static_cast<f64>(target_width) / static_cast<f64>(picture_width);
-    const f64 scale_y = static_cast<f64>(target_height) / static_cast<f64>(picture_height);
-    const f64 scale = scale_x < scale_y ? scale_x : scale_y;
-    const auto width = static_cast<u32>(std::lround(static_cast<f64>(picture_width) * scale));
-    const auto height = static_cast<u32>(std::lround(static_cast<f64>(picture_height) * scale));
-    rhi::Rect2D rect;
-    rect.width = width < target_width ? width : target_width;
-    rect.height = height < target_height ? height : target_height;
-    rect.x = static_cast<i32>((target_width - rect.width) / 2U);
-    rect.y = static_cast<i32>((target_height - rect.height) / 2U);
-    return rect;
 }
 
 }  // namespace

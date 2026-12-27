@@ -78,6 +78,7 @@ cy_add_module(
         pick_wire.cpp
         ../../play/pipeline_store.cpp
         scene_audio.cpp
+        selection_overlay.cpp
         script_runtime.cpp
         service_queue.cpp
         ground_images.cpp
@@ -90,6 +91,7 @@ cy_add_module(
         world_view.cpp
     PRIVATE_DEPENDENCIES
         cy::rendering-pipeline
+        cy::rendering-selection
         cy::rendering-sky-gpu
         cy::rendering-skinning
         cy::weather
@@ -142,6 +144,13 @@ if(CY_AUDIO)
     target_link_libraries(cy_editor_window_runtime PRIVATE cy::backends-audio-miniaudio)
     target_compile_definitions(cy_editor_window_runtime PRIVATE
                                CY_EDITOR_WINDOW_HAS_DEVICE_AUDIO=1)
+endif()
+
+# The interface a game played here draws with, which is the one its window gives it (samples/play).
+if(CY_UI)
+    target_sources(cy_editor_window_runtime PRIVATE viewport_interface.cpp)
+    target_link_libraries(cy_editor_window_runtime PRIVATE cy::sample-play)
+    target_compile_definitions(cy_editor_window_runtime PRIVATE CY_EDITOR_WINDOW_HAS_INTERFACE=1)
 endif()
 
 if(CY_VFX)

@@ -135,6 +135,7 @@ CY_TEST_CASE("an input script reads every verb and refuses a line it does not kn
                           "30 mouse move 120 -40\n"
                           "31 mouse to 640 360\n"
                           "40 mouse left down\n"
+                          "45 mouse wheel -1\n"
                           "50 focus lost\n"
                           "51 focus gained\n"
                           "60 pad attach\n"
@@ -147,7 +148,7 @@ CY_TEST_CASE("an input script reads every verb and refuses a line it does not kn
                           "10 key space up\n"
                           "900 quit\n")
                    .has_value());
-    CY_CHECK_EQ(script.size(), 15U);
+    CY_CHECK_EQ(script.size(), 16U);
     // Without the platform it can still say when the run ends, and refuses to push anything.
     const auto early = script.run(9, cy::play::ScriptTarget{});
     CY_REQUIRE(early.has_value());

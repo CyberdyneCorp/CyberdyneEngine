@@ -1,0 +1,8 @@
+# CyberdyneEngine asset sidecar. Committed beside its source; the id is assigned once and
+# never changes, so moving or renaming the source does not break a reference to it.
+meta_version = 1
+id = "8b4a9e2d7e45499a188cb311c2b6d6fd"
+kind = "texture"
+source = "textures/masonry.png"
+source_hash = "a59c1c66ad4f6dc00372bcc5a08c810bec0da8ce1f2a6d88e8ee6bb8c5faa6d1"
+cooked_hash = "3e49dd7d17c20ad7bf69852f76dc7f3c4baf3217aeb63491397ab4592fc49418"

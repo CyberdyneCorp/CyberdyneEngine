@@ -66,6 +66,19 @@ public:
     /// user with a pointer is in the window and not over an interface.
     void set_pointer_focus(u32 user, bool in_window, bool over_ui) noexcept;
 
+    /// Every pointer as it was before its first event: a host that starts a game again on a new
+    /// input server.
+    void forget_pointers() noexcept {
+        for (PointerTrack& track : tracks_) {
+            track = PointerTrack{};
+        }
+    }
+
+    /// Whether the user's pointer has said where it is: a held mouse only says how far it moved.
+    [[nodiscard]] bool pointer_placed(u32 user) const noexcept {
+        return user < kMaxPointerUsers && tracks_[user].placed;
+    }
+
     [[nodiscard]] CyResult find_action(const char* name,
                                        CyInputAction& out_action) noexcept override;
     [[nodiscard]] CyResult action_state(u32 user, CyInputAction action,
@@ -114,6 +127,7 @@ private:
         bool level_known = false;
         bool in_window = true;
         bool over_ui = false;
+        bool placed = false;
     };
 
     [[nodiscard]] CyResult check_user(u32 user) const noexcept;

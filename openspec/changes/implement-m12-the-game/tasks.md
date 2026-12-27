@@ -14,7 +14,7 @@
 
 - [ ] 1.1 `samples/12-rts/` — one map, two factions, a win condition. **Art, balance and campaign are
       out of scope**; this is sized to exercise rows, not to be good
-- [ ] 1.2 **200 units selected and ordered across the map**, moving on `navigation`'s flow fields
+- [x] 1.2 **200 units selected and ordered across the map**, moving on `navigation`'s flow fields
       rather than 200 A* queries. The row's own header claims *"20,000 agents ordered to the same
       destination"* guided by one field — this is the first time anything has tested that sentence
 - [ ] 1.3 **Fog of war, an economy and a victory rule.** `gameplay-framework` is recorded **Complete**

@@ -1013,6 +1013,11 @@ public struct Engine: @unchecked Sendable {
     public func netMatchLeave() throws {
         try interface.netMatchLeave(engine: raw)
     }
+
+    @inlinable
+    public func navGroupMoveTo(entities: UnsafePointer<CyEntity>?, count: UInt32, target: UnsafePointer<Float>?, spacing: Float) throws {
+        try interface.navGroupMoveTo(engine: raw, entities: entities, count: count, target: target, spacing: spacing)
+    }
 }
 
 public struct World: @unchecked Sendable {

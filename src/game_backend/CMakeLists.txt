@@ -25,6 +25,7 @@ cy_add_module(
         src/camera_backend.cpp
         src/physics_backend.cpp
         src/navigation_backend.cpp
+        src/navigation_groups.cpp
         src/audio_backend.cpp
         src/spawn_backend.cpp
         src/graph_behaviours.cpp

@@ -42,6 +42,7 @@ pub mod bodies;
 pub mod builtin;
 pub mod components;
 pub mod documents;
+pub mod duplicate;
 pub mod editor;
 pub mod foliage;
 pub mod foliage_engine;

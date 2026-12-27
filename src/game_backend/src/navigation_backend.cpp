@@ -11,8 +11,9 @@
 #include <algorithm>
 #include <cmath>
 #include <functional>
-#include <iterator>
 #include <utility>
+
+#include "navigation_agents.h"
 
 namespace cy::game_backend {
 namespace {
@@ -47,10 +48,6 @@ void write3(f32* out, Vec3 value) noexcept {
     out[0] = value.x;
     out[1] = value.y;
     out[2] = value.z;
-}
-
-f32 horizontal_distance(Vec3 a, Vec3 b) noexcept {
-    return length(Vec3{b.x - a.x, 0.0F, b.z - a.z});
 }
 
 CyNavQuery pack_query(u32 world, QueryId id) noexcept {
@@ -147,15 +144,6 @@ navigation::PathFilter filter_of(const CyNavPathRequest& request,
     return filter;
 }
 
-/// What the world makes an area cost, times what the agent does.
-navigation::NavAreaCosts product(navigation::NavAreaCosts costs,
-                                 const navigation::NavAreaCosts& agents) noexcept {
-    for (usize area = 0; area < std::size(costs.multiplier); ++area) {
-        costs.multiplier[area] *= agents.multiplier[area];
-    }
-    return costs;
-}
-
 /// `CyNavAgentParams` onto an agent, zero fields taking the engine's defaults.
 void apply_params(const CyNavAgentParams& params, NavAgent& value) noexcept {
     const navigation::AvoidanceParams defaults;
@@ -170,11 +158,6 @@ void apply_params(const CyNavAgentParams& params, NavAgent& value) noexcept {
     value.arrival_distance = pick(params.arrival_distance, NavAgent{}.arrival_distance);
     value.areas = areas_of(params.area_mask);
     value.capabilities = capabilities_of(params.capabilities);
-}
-
-void raise_event(NavAgent& agent, NavPathStatus status) noexcept {
-    agent.status = status;
-    agent.event_pending = true;
 }
 
 }  // namespace
@@ -192,7 +175,8 @@ NavigationAdapter::NavigationAdapter(Allocator& allocator, ecs::World& world,
       agents_(allocator),
       queries_(allocator),
       used_worlds_(allocator),
-      crowds_(allocator) {}
+      crowds_(allocator),
+      groups_(allocator) {}
 
 NavigationAdapter::NavigationAdapter(Allocator& allocator, ecs::World& world,
                                      const navigation::NavComponents& components,
@@ -465,6 +449,7 @@ void NavigationAdapter::leave_world(Agent& agent, NavAgent& value) noexcept {
         (void)old->remove(agent.crowd);
     }
     agent.crowd = navigation::kInvalidCrowdAgent;
+    leave_group(agent);
     agent.path.clear();
     agent.order = Order::None;
     value.status = NavPathStatus::Idle;
@@ -559,7 +544,14 @@ CyResult NavigationAdapter::agent_state(CyEntity entity,
             remaining += length(agent->path[index].position - from);
             from = agent->path[index].position;
         }
-        out_state.remaining_distance = remaining;
+        // In a group the field knows the rest of the way, to within the group's own width.
+        const Group* group = find_group(agent->group);
+        out_state.remaining_distance =
+            group == nullptr ? remaining
+                             : std::max(horizontal_distance(component->position, component->target),
+                                        group->field.reachable_at(component->position)
+                                            ? group->field.cost_at(component->position)
+                                            : 0.0F);
     } else if (component->status == NavPathStatus::Computing) {
         out_state.remaining_distance = length(component->target - component->position);
     }
@@ -573,6 +565,7 @@ void NavigationAdapter::remove_agent(usize index) noexcept {
     if (navigation::Crowd* crowd = find_crowd(agents_[index].world); crowd != nullptr) {
         (void)crowd->remove(agents_[index].crowd);
     }
+    leave_group(agents_[index]);
     agents_.erase(index);
 }
 
@@ -601,63 +594,83 @@ void NavigationAdapter::prune_and_refresh() noexcept {
     }
 }
 
+navigation::NavAgent& NavigationAdapter::component_of(const Agent& agent) noexcept {
+    // `prune_and_refresh` has just dropped every agent without one.
+    return *world_->get_mut<NavAgent>(ecs::Entity::from_bits(agent.entity), components_.agent);
+}
+
 void NavigationAdapter::apply_orders(u32 tick) noexcept {
     for (Agent& agent : agents_.span()) {
-        if (agent.order == Order::None) {
-            continue;
+        if (agent.order != Order::None) {
+            apply_order(agent, component_of(agent), tick);
         }
-        auto* component =
-            world_->get_mut<NavAgent>(ecs::Entity::from_bits(agent.entity), components_.agent);
-        navigation::PathQueue* queue = worlds_->queue(agent.world);
-        const QueryId waiting = component->status == NavPathStatus::Computing
-                                    ? component->query
-                                    : navigation::kInvalidQuery;
-        component->query = navigation::kInvalidQuery;
-        component->path_cursor = 0;
-        agent.path.clear();
-        const Order order = agent.order;
-        agent.order = Order::None;
-
-        const bool here =
-            order == Order::Move && horizontal_distance(component->position, agent.order_target) <=
-                                        component->arrival_distance;
-        if ((order == Order::Stop || here) && queue != nullptr) {
-            (void)queue->cancel(waiting);
-        }
-        if (order == Order::Stop) {
-            component->status = NavPathStatus::Idle;
-            component->target = component->position;
-            continue;
-        }
-        component->target = agent.order_target;
-        if (here) {
-            raise_event(*component, NavPathStatus::Arrived);
-            continue;
-        }
-        if (queue == nullptr) {
-            raise_event(*component, NavPathStatus::Failed);
-            continue;
-        }
-        navigation::PathFilter filter;
-        filter.costs = product(worlds_->costs(agent.world), component->costs);
-        filter.areas = component->areas;
-        filter.capabilities = component->capabilities;
-        // An agent sent somewhere else while it waits keeps its turn, or one that follows
-        // something that moves would never get one.
-        const bool kept = queue->replace(waiting, component->position, component->target,
-                                         config_.default_extents, filter);
-        const Expected<QueryId, Error> issued =
-            kept ? Expected<QueryId, Error>(waiting)
-                 : queue->submit(agent.entity, component->position, component->target,
-                                 config_.default_extents, filter, tick);
-        if (!issued) {
-            raise_event(*component, NavPathStatus::Failed);
-            continue;
-        }
-        component->query = *issued;
-        component->status = NavPathStatus::Computing;
-        component->last_repath_tick = tick;
     }
+    form_groups(tick);
+}
+
+void NavigationAdapter::apply_order(Agent& agent, NavAgent& component, u32 tick) noexcept {
+    navigation::PathQueue* queue = worlds_->queue(agent.world);
+    const QueryId waiting =
+        component.status == NavPathStatus::Computing ? component.query : navigation::kInvalidQuery;
+    component.query = navigation::kInvalidQuery;
+    component.path_cursor = 0;
+    agent.path.clear();
+    leave_group(agent);
+    agent.stood_with = 0;
+    const Order order = agent.order;
+    agent.order = Order::None;
+
+    const bool here =
+        order == Order::Move &&
+        horizontal_distance(component.position, agent.order_target) <= component.arrival_distance;
+    if ((order != Order::Move || here) && queue != nullptr) {
+        (void)queue->cancel(waiting);
+    }
+    if (order == Order::Stop) {
+        component.status = NavPathStatus::Idle;
+        component.target = component.position;
+        return;
+    }
+    if (order == Order::Join) {
+        // `form_groups` sends it on its way once every member of the group is known.
+        agent.group = agent.order_group;
+        return;
+    }
+    component.target = agent.order_target;
+    if (here) {
+        raise_event(component, NavPathStatus::Arrived);
+        return;
+    }
+    walk_alone(agent, component, waiting, tick);
+}
+
+void NavigationAdapter::walk_alone(Agent& agent, NavAgent& component, QueryId waiting,
+                                   u32 tick) noexcept {
+    navigation::PathQueue* queue = worlds_->queue(agent.world);
+    if (queue == nullptr) {
+        raise_event(component, NavPathStatus::Failed);
+        return;
+    }
+    navigation::PathFilter filter;
+    filter.costs = product(worlds_->costs(agent.world), component.costs);
+    filter.areas = component.areas;
+    filter.capabilities = component.capabilities;
+    // An agent sent somewhere else while it waits keeps its turn, or one that follows
+    // something that moves would never get one.
+    const bool kept = queue->replace(waiting, component.position, component.target,
+                                     config_.default_extents, filter);
+    const Expected<QueryId, Error> issued =
+        kept ? Expected<QueryId, Error>(waiting)
+             : queue->submit(agent.entity, component.position, component.target,
+                             config_.default_extents, filter, tick);
+    if (!issued) {
+        raise_event(component, NavPathStatus::Failed);
+        return;
+    }
+    ++agent_paths_;
+    component.query = *issued;
+    component.status = NavPathStatus::Computing;
+    component.last_repath_tick = tick;
 }
 
 void NavigationAdapter::advance_queues(u32 tick) noexcept {
@@ -704,38 +717,38 @@ void NavigationAdapter::take_paths() noexcept {
 
 void NavigationAdapter::steer(f32 dt) noexcept {
     for (Agent& agent : agents_.span()) {
-        auto* component =
-            world_->get_mut<NavAgent>(ecs::Entity::from_bits(agent.entity), components_.agent);
-        if (component->status != NavPathStatus::Following) {
+        NavAgent& component = component_of(agent);
+        if (component.status != NavPathStatus::Following) {
             continue;
         }
-        const PathPoint& last = agent.path[agent.path.size() - 1U];
-        if (horizontal_distance(component->position, last.position) <=
-            component->arrival_distance) {
-            agent.path.clear();
-            component->path_cursor = 0;
-            raise_event(*component, NavPathStatus::Arrived);
-            continue;
-        }
-        u32 cursor = component->path_cursor;
-        Vec3 desired = navigation::follow_path(agent.path.span(), component->position,
-                                               component->avoidance.max_speed,
-                                               component->arrival_distance, cursor);
-        // Arrive rather than overshoot: on the last leg, no faster than reaches the point this
-        // tick.
-        const f32 to_end = horizontal_distance(component->position, last.position);
-        const f32 speed = length(desired);
-        if (dt > 0.0F && speed * dt > to_end && speed > 0.0F) {
-            desired = desired * (to_end / (speed * dt));
-        }
-        component->path_cursor = cursor;
-        if (navigation::Crowd* crowd = find_crowd(agent.world); crowd != nullptr) {
-            crowd->set_desired_velocity(agent.crowd, desired);
+        if (agent.group != 0) {
+            steer_in_group(agent, component, dt);
+        } else {
+            steer_along_path(agent, component, dt);
         }
     }
     for (WorldCrowd& entry : crowds_.span()) {
         navigation::CrowdReport report;
         (void)entry.crowd.step(dt, report);
+    }
+}
+
+void NavigationAdapter::steer_along_path(Agent& agent, NavAgent& component, f32 dt) noexcept {
+    const PathPoint& last = agent.path[agent.path.size() - 1U];
+    const f32 to_end = horizontal_distance(component.position, last.position);
+    if (to_end <= component.arrival_distance) {
+        agent.path.clear();
+        component.path_cursor = 0;
+        raise_event(component, NavPathStatus::Arrived);
+        return;
+    }
+    u32 cursor = component.path_cursor;
+    const Vec3 desired =
+        navigation::follow_path(agent.path.span(), component.position,
+                                component.avoidance.max_speed, component.arrival_distance, cursor);
+    component.path_cursor = cursor;
+    if (navigation::Crowd* crowd = find_crowd(agent.world); crowd != nullptr) {
+        crowd->set_desired_velocity(agent.crowd, no_further_than(desired, to_end, dt));
     }
 }
 
@@ -745,8 +758,18 @@ void NavigationAdapter::move(f32 dt) noexcept {
             world_->get_mut<NavAgent>(ecs::Entity::from_bits(agent.entity), components_.agent);
         navigation::Crowd* crowd = find_crowd(agent.world);
         navigation::CrowdAgent* member = crowd != nullptr ? crowd->agent(agent.crowd) : nullptr;
-        if (component->status != NavPathStatus::Following || member == nullptr) {
+        if (member == nullptr) {
             continue;
+        }
+        if (component->status != NavPathStatus::Following) {
+            // It stands, so the others must not avoid it as if it moved the way it is pushed.
+            member->velocity = Vec3{};
+            continue;
+        }
+        if (const Group* group = find_group(agent.group); group != nullptr && dt > 0.0F) {
+            member->velocity =
+                navigation::group_step(group->field, component->position, member->velocity * dt) *
+                (1.0F / dt);
         }
         const Vec3 velocity = member->velocity;
         const Vec3 moved = motion_ != nullptr
@@ -760,10 +783,12 @@ void NavigationAdapter::move(f32 dt) noexcept {
 Status NavigationAdapter::update(f32 dt) noexcept {
     const auto tick = static_cast<u32>(clock_->tick);
     prune_and_refresh();
+    refresh_fields();
     apply_orders(tick);
     advance_queues(tick);
     take_paths();
     steer(dt);
+    drop_empty_groups();
     move(dt);
     return ok();
 }

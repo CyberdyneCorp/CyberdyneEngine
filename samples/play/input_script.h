@@ -13,6 +13,7 @@
 //     30       mouse move 120 -40      relative motion, window pixels, +y down (SDL's)
 //     31       mouse to 640 360        the cursor to a point (a pause menu's button)
 //     40       mouse left down         a button: left, right, middle, extra1, extra2
+//     45       mouse wheel -1          the wheel, in notches: positive is away from the person
 //     50       focus lost              the window loses, or gains, the keyboard's focus
 //     55       window 1600 900         the window resized, as a person dragging its corner would
 //     60       pad attach              a virtual gamepad, then its axes and buttons by the input
@@ -50,6 +51,8 @@ enum class ScriptVerb : u8 {
     MouseMove,
     MouseTo,
     MouseButton,
+    /// `event.y` notches, away from the person positive.
+    MouseWheel,
     Focus,
     PadAttach,
     PadAxis,

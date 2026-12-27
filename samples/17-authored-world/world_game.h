@@ -6,6 +6,9 @@
 
 #include <cy/servers/input/server.h>
 
+#include <optional>
+
+#include "authored_ui.h"
 #include "play_host.h"
 #include "world_play.h"
 #include "world_view.h"
@@ -15,9 +18,10 @@ namespace sample::authored {
 class WorldGame final : public cy::play::PlayGame {
 public:
     /// `view` draws `width` by `height`, or is null in a run with no picture.
-    /// `device` is where it is heard, or null.
+    /// `device` is where it is heard, or null. `ui` is what its interface is made of, or null.
     WorldGame(cy::Allocator& allocator, AuthoredWorld& world, WorldView* view, const Eye& eye,
-              cy::u32 width, cy::u32 height, cy::audio::AudioBackend* device = nullptr) noexcept
+              cy::u32 width, cy::u32 height, cy::audio::AudioBackend* device = nullptr,
+              cy::play::PlayUi* ui = nullptr) noexcept
         : allocator_(&allocator),
           input_(allocator),
           world_(&world),
@@ -25,7 +29,12 @@ public:
           view_(view),
           eye_(eye),
           width_(width),
-          height_(height) {}
+          height_(height) {
+        if (ui != nullptr) {
+            interface_.emplace(*ui);
+            ui_ = ui;
+        }
+    }
 
     /// Declares the actions, a behaviour's and the fly-through's, and starts the world.
     [[nodiscard]] cy::Status start(const std::string& directory, const std::string& library,
@@ -49,10 +58,15 @@ private:
     [[nodiscard]] cy::Status push_flight() noexcept;
     [[nodiscard]] cy::Vec2 axis(cy::input::ActionId action) const noexcept;
     void fly() noexcept;
+    /// Where the picture is in a window of `window`, which it is as large in as its shape allows.
+    void place_picture(cy::Vec2 window) noexcept;
 
     cy::Allocator* allocator_;
     cy::input::InputServer input_;
     const AuthoredWorld* world_;
+    /// Outlives the behaviours, whose widgets are on it.
+    std::optional<cy::play::AuthoredUi> interface_;
+    cy::play::PlayUi* ui_ = nullptr;
     WorldPlay play_;
     WorldView* view_;
     Eye eye_;

@@ -5,6 +5,10 @@
 //! of the frame before egui reads them, so while the game has them no shortcut, text field or panel
 //! can act on a key meant for it. It also holds the cursor and gives it back.
 //!
+//! A game that points at things keeps the cursor: its input file says `cursor free` on the context
+//! it starts with. The cursor then stays shown, the game is told where it is on the picture, and a
+//! press beside the picture gives the input back and is the interface's.
+//!
 //! --- WHAT IS STILL HELD WHEN THE GAME LOSES THEM -----------------------------------------------------
 //!
 //! A person who presses `Escape` with `W` down is still holding `W`, and the operating system goes on
@@ -48,6 +52,10 @@ pub struct GameCapture {
     input: GameInput,
     /// What the panel says each frame it draws the Game view.
     pub view: GameView,
+    /// Where it drew the picture.
+    pub picture: Option<egui::Rect>,
+    /// Whether the game leaves the cursor free. Said with [`GameView::Clicked`].
+    pub cursor_free: bool,
     /// The keys pressed while the game had them and not yet released.
     keys: BTreeSet<egui::Key>,
     /// The same for the mouse's buttons.
@@ -97,13 +105,16 @@ impl GameCapture {
         } else if view == GameView::Clicked {
             self.pointer = ctx.input(|input| input.pointer.latest_pos());
             self.input.begin();
+            if let Some(position) = self.pointer {
+                self.point(position);
+            }
         }
         self.hold_cursor(ctx);
     }
 
     /// Hide and hold the cursor while the game has the mouse, and put it back where it was after.
     fn hold_cursor(&mut self, ctx: &egui::Context) {
-        let held = self.active();
+        let held = self.active() && !self.cursor_free;
         if held {
             ctx.set_cursor_icon(egui::CursorIcon::None);
         }
@@ -120,6 +131,23 @@ impl GameCapture {
         if !held && let Some(position) = self.pointer.take() {
             ctx.send_viewport_cmd(egui::ViewportCommand::CursorPosition(position));
         }
+    }
+
+    /// Tell a game that leaves the cursor free where it is.
+    fn point(&mut self, position: egui::Pos2) {
+        if let Some(picture) = self.picture.filter(|_| self.cursor_free) {
+            let at = (position - picture.min) / picture.size();
+            self.input.pointed(at.x, at.y);
+        }
+    }
+
+    /// Whether a press here is on something else than the game, which only a free cursor can reach.
+    fn beside_the_game(&self, position: egui::Pos2) -> bool {
+        self.active()
+            && self.cursor_free
+            && self
+                .picture
+                .is_some_and(|picture| !picture.contains(position))
     }
 
     /// Another window has the keyboard, and the releases go to it.
@@ -147,8 +175,21 @@ impl GameCapture {
             }
             egui::Event::Text(_) => !self.active() && !self.drop_text,
             egui::Event::PointerButton {
-                button, pressed, ..
-            } => self.button(*button, *pressed),
+                pos,
+                button,
+                pressed,
+                ..
+            } => {
+                if *pressed && self.beside_the_game(*pos) {
+                    self.end();
+                }
+                self.button(*button, *pressed)
+            }
+            // The interface keeps following a free cursor, so a press beside the game lands.
+            egui::Event::PointerMoved(position) => {
+                self.point(*position);
+                !self.active() || self.cursor_free
+            }
             egui::Event::MouseMoved(delta) => {
                 self.input.moved(delta.x, delta.y);
                 !self.active()
@@ -167,7 +208,6 @@ impl GameCapture {
             | egui::Event::Cut
             | egui::Event::Paste(_)
             | egui::Event::Ime(_)
-            | egui::Event::PointerMoved(_)
             | egui::Event::Zoom(_)
             | egui::Event::Rotate(_)
             | egui::Event::Touch { .. } => !self.active(),
@@ -551,6 +591,56 @@ mod tests {
             vec![button(PointerButton::Primary, true)],
         );
         assert!(window.ctx.input(|input| input.pointer.any_pressed()));
+    }
+
+    #[test]
+    fn a_free_cursor_stays_shown_and_the_game_is_told_where_it_is() {
+        let mut window = Window::new();
+        window.capture.cursor_free = true;
+        window.capture.picture = Some(egui::Rect::from_min_size(
+            egui::pos2(100.0, 100.0),
+            egui::vec2(400.0, 200.0),
+        ));
+        window.frame(GameView::Clicked, Vec::new());
+        assert!(window.capture.active());
+        assert!(window.grabs().is_empty());
+        assert_ne!(
+            window.output.platform_output.cursor_icon,
+            egui::CursorIcon::None
+        );
+
+        window.batches();
+        window.frame(
+            GameView::Playing,
+            vec![Event::PointerMoved(egui::pos2(200.0, 200.0))],
+        );
+        let mut expected = cy_editor_viewport::GameInput::default();
+        expected.begin();
+        expected.pointed(0.25, 0.5);
+        assert_eq!(window.batches(), [expected.take_batch().unwrap()]);
+
+        // Beside the picture the press is the interface's, and the game lets go.
+        let beside = Event::PointerButton {
+            pos: egui::pos2(50.0, 50.0),
+            button: PointerButton::Primary,
+            pressed: true,
+            modifiers: Modifiers::NONE,
+        };
+        window.frame(GameView::Playing, vec![beside]);
+        assert!(window.ctx.input(|input| input.pointer.any_pressed()));
+        assert!(!window.capture.active());
+        assert_eq!(window.batches(), [LET_GO]);
+    }
+
+    #[test]
+    fn a_held_cursor_has_no_place_on_the_picture() {
+        let mut window = Window::playing();
+        window.capture.picture = Some(egui::Rect::EVERYTHING);
+        window.frame(
+            GameView::Playing,
+            vec![Event::PointerMoved(egui::pos2(200.0, 200.0))],
+        );
+        assert!(window.batches().is_empty());
     }
 
     #[test]

@@ -270,6 +270,31 @@ CyResult nav_agent_move_to(CyEngine engine, CyEntity entity, const float* target
     return CY_RESULT_OK;
 }
 
+CyResult nav_group_move_to(CyEngine engine, const CyEntity* entities, uint32_t count,
+                           const float* target_xyz, float spacing) {
+    NavigationBackend* backend = nullptr;
+    if (const CyResult entered = enter(engine, kOrderPhases, "nav_group_move_to", backend);
+        backend == nullptr) {
+        return entered;
+    }
+    if (target_xyz == nullptr || (entities == nullptr && count != 0)) {
+        return report(CY_RESULT_INVALID_ARGUMENT, "nav_group_move_to: a pointer is null");
+    }
+    if (!finite3(target_xyz) || !std::isfinite(spacing) || spacing < 0.0F) {
+        return report(CY_RESULT_INVALID_ARGUMENT,
+                      "nav_group_move_to: the target must be finite and the spacing not negative");
+    }
+    if (count != 0) {
+        if (const CyResult answered =
+                backend->group_move_to({entities, count}, target_xyz, spacing);
+            answered != CY_RESULT_OK) {
+            return answered;
+        }
+    }
+    clear_last_error();
+    return CY_RESULT_OK;
+}
+
 CyResult nav_agent_stop(CyEngine engine, CyEntity entity) {
     NavigationBackend* backend = nullptr;
     if (const CyResult entered = enter(engine, kOrderPhases, "nav_agent_stop", backend);

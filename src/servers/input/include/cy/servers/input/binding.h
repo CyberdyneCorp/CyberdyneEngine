@@ -214,6 +214,14 @@ CY_HANDLE_TAG(MappingContext);
 using ContextHandle = Handle<MappingContextTag>;
 
 /// A set of bindings with a priority. Immutable once registered — see the header comment.
+/// What the window does with the cursor while a context is on a user's stack.
+enum class CursorMode : u8 {
+    /// Hidden and held in the window: the mouse is motion. What a game that looks around wants.
+    Held = 0,
+    /// Shown and free: the pointer has a position. What a game that points at things wants.
+    Free,
+};
+
 class MappingContext {
 public:
     explicit MappingContext(Allocator& allocator) noexcept : bindings_(allocator) {}
@@ -226,12 +234,15 @@ public:
 
     [[nodiscard]] Name name() const noexcept { return name_; }
     void set_name(Name name) noexcept { name_ = name; }
+    [[nodiscard]] CursorMode cursor() const noexcept { return cursor_; }
+    void set_cursor(CursorMode cursor) noexcept { cursor_ = cursor; }
 
     [[nodiscard]] u32 binding_count() const noexcept { return static_cast<u32>(bindings_.size()); }
     [[nodiscard]] const Binding& binding(u32 index) const noexcept { return bindings_[index]; }
 
 private:
     Name name_;
+    CursorMode cursor_ = CursorMode::Held;
     Array<Binding> bindings_;
 };
 

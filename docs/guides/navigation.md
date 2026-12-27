@@ -64,9 +64,11 @@ the engine too: the runtime sends `navigation.clear`, and path, flow-field and p
 ### What is baked, and what walks on it
 
 A bake is made from the terrain as it is sculpted, with its holes, and from every `MeshRenderer` a surface
-overlaps, except on an entity with a `RigidBody` or a `KinematicBody`: a crate or a gate moves, and would
-leave its hole behind. A mesh on an entity a behaviour makes a character of **is** baked, where it stands,
-because nothing in the world says it will walk away. Its agent finds the mesh beside it.
+overlaps, except on an entity with a `RigidBody` or a `KinematicBody`, and except a model that has a skeleton:
+a crate, a gate or a soldier moves, and would leave its hole behind. A character drawn by a mesh **without** a
+skeleton is baked where it stands, because nothing in the world says it will walk away; its agent finds the mesh
+beside it, but many in rows would shut each other in. A statue that has a skeleton stops nobody: give it a
+`NavObstacle`.
 
 **Painted trees.** A bake keeps the agent's radius away from every trunk under a surface. Bushes, ferns and
 grass stop nobody and are not in it. Trees painted outside every surface change nothing. Until a world's
@@ -84,6 +86,10 @@ A tick of 100 walking agents, each a character with a behaviour, takes 0.45 to 0
 desktop; `openspec/changes/play-triggers-and-navigation/evidence/cost.txt`). Asking for a path costs much
 more than following one, about a third of a millisecond here, so a tick only searches for a few and the
 rest wait their turn, oldest first. The worst tick of 100 agents sent off together took 2.3 ms.
+
+**An army is sent as one order**, `NavAgent.move(_:to:spacing:)`: one flow field for all of it and no path
+searched ([swift](swift.md#navigation)). Its cost is the field's, paid once in the tick of the order, and it grows
+with the map and not with the army.
 
 So **a path can take more than one tick to arrive.** Asked for alone, it is there in the next. The 100 above
 set off about five a tick, the last after 20 ticks, a third of a second. Until its path arrives an agent is
@@ -104,6 +110,12 @@ A bake made on one machine is current on every other, whatever its processor or 
 known by what you made (strokes, shapes, placements, settings) and not by positions computed from it. So
 commit the `.import` record beside an imported mesh too: the mesh is known by it. Undoing a stroke makes a
 bake current again; painting trees and then erasing them does not, because that is one stroke more.
+
+### What the agent's radius keeps clear of
+
+Holes, and both sides of any step higher than the agent climbs: a wall, a crate, a
+ledge. The mesh is made of cells, so the distance is rounded up to whole ones; a smaller cell lets agents nearer
+to things and costs more polygons. A gap narrower than the agent and its rounding is closed.
 
 ### Choosing a voxeliser
 

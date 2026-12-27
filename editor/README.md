@@ -303,7 +303,7 @@ Two bounded discovery paths support release and roadmap checks without replacing
 
 | Area | Registered commands added or completed by this pass |
 |---|---|
-| Hierarchy and history | `scene.rename-entity`, `scene.reparent-entity`, `scene.create-entity`, `edit.undo`, `edit.redo` |
+| Hierarchy and history | `scene.rename-entity`, `scene.reparent-entity`, `scene.create-entity`, `scene.duplicate-entity` (`Ctrl+D`; `columns`, `rows` and `step` make a grid of copies in one undo step), `edit.undo`, `edit.redo` |
 | Components | `scene.add-component`, `scene.remove-component`, `scene.set-field` — any type the world's schema declares, by name; `script.set-export`, `script.clear-export` — a Swift behaviour's per-entity export overrides; see [Authoring any component](#authoring-any-component-by-name) |
 | Settings | `settings.set-flag`, `settings.set-whole`, `settings.set-real`, `settings.set-text`, `settings.set-list`, `settings.reset` |
 | Source control | `source-control.refresh`, `source-control.history`, `source-control.checkout`, `source-control.revert`, `source-control.submit`, `source-control.lock`, `source-control.unlock` |

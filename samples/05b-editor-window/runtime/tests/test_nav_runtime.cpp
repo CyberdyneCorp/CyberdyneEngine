@@ -1242,14 +1242,21 @@ struct Imported {
         write("/art/rocks/rock.glb.import",
               {reinterpret_cast<const u8*>(text.data()), text.size()});
     }
-    /// The crate as an import cooks it, its first corner `nudged` by the last bit.
-    void cook(bool nudged) const {
+    /// The crate as an import cooks it, its first corner `nudged` by the last bit, or as a model
+    /// `posed` by a skeleton.
+    void cook(bool nudged, bool posed = false) const {
         import::MeshData mesh;
         CY_REQUIRE(read_primitive_mesh(std::string(CY_NAV_TEST_DATA) + "/nav_crate.cyprim",
                                        allocator(), mesh)
                        .has_value());
         if (nudged) {
             mesh.positions[0].x = std::nextafter(mesh.positions[0].x, 100.0F);
+        }
+        if (posed) {
+            CY_REQUIRE(mesh.skin.resize(mesh.positions.size()).has_value());
+            for (import::SkinInfluence& each : mesh.skin.span()) {
+                each.weights[0] = 1.0F;
+            }
         }
         Array<u8> payload(allocator());
         Array<u8> cooked(allocator());
@@ -1259,15 +1266,18 @@ struct Imported {
         write("/.cy/cooked/" + std::string(kImported) + ".cyasset", cooked.span());
     }
 
-    [[nodiscard]] u64 known_by() const {
+    void gather(NavSourceBuffers& out) const {
         Runtime runtime;
         std::string text = edited(runtime.text, "nav_crate.cyprim", kImported);
         text = edited(std::move(text), "    field 4 \"nav_ground.cyprim\"\n", "    field 4 \"\"\n");
         runtime.reload(text);
         NavigationSources sources(allocator(), root);
-        NavSourceBuffers out(allocator());
         CY_REQUIRE(sources.gather(runtime.world, {}, kMapWorld, out).has_value());
         CY_REQUIRE_EQ(sources.mesh_failures(), 0U);
+    }
+    [[nodiscard]] u64 known_by() const {
+        NavSourceBuffers out(allocator());
+        gather(out);
         CY_CHECK_GT(out.vertices.size(), usize{0});
         return out.authored;
     }
@@ -1293,4 +1303,19 @@ CY_TEST_CASE("editor runtime: an imported mesh is known by its import, not by wh
     CY_CHECK_EQ(project.known_by(), imported);
     project.record(edited(record, "\"aa\"", "\"ab\""));
     CY_CHECK_NE(project.known_by(), imported);
+}
+
+CY_TEST_CASE("editor runtime: a model posed by a skeleton is not baked as ground") {
+    // REGRESSION. Two hundred soldiers in rows were two hundred obstacles where they stood, and
+    // once each had the agent's radius round it nobody inside the rows could leave.
+    const Imported project;
+    const auto triangles = [&project] {
+        NavSourceBuffers sources(allocator());
+        project.gather(sources);
+        return sources.indices.size() / 3;
+    };
+    project.cook(false);
+    const usize standing = triangles();
+    project.cook(false, true);
+    CY_CHECK_EQ(triangles() + 12, standing);
 }

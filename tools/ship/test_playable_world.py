@@ -45,10 +45,8 @@ from __future__ import annotations
 import argparse
 import math
 import os
-import platform
 import re
 import shutil
-import struct
 import subprocess
 import sys
 import tempfile
@@ -61,12 +59,15 @@ sys.path.insert(0, str(ROOT / "samples" / "05b-editor-window"))
 
 import package  # noqa: E402
 from artefact import Failed, Report, expect  # noqa: E402
+from authored_level import (  # noqa: E402
+    Level, act_author, act_current, act_package, floats, keep, one_colour, packageable, play_reference, played,
+    rebake, whole)
 from test_packaged_world import GAME, built_editor, run  # noqa: E402
-from test_ship_games import clean_environment, executable_of, strace, unpack  # noqa: E402
+from test_ship_games import clean_environment, executable_of, strace  # noqa: E402
 
 SAMPLE = ROOT / "samples" / "17-authored-world" / "playable"
 WORLD = "worlds/yard.cyworld"
-EXPORT = SAMPLE / "export" / "yard.cyground"
+LEVEL = Level(SAMPLE, WORLD, "author-playable-world")
 INPUT = ROOT / "samples" / "17-authored-world" / "play" / "open-the-gate.input"
 #: The game under the name the level's project gives it.
 YARD = package.carrying(GAME, SAMPLE)
@@ -75,8 +76,6 @@ STARTING_INPUT = (ROOT / "editor" / "crates" / "cy-editor-services" / "src" / "i
                   "default.cyinput")
 #: What SDL's dummy video driver answers when a window is given an icon.
 HEADLESS_ICON = "That operation is not supported"
-#: The kinds of machine `just author-playable-world` is run on, as `platform.machine()` names them.
-MADE_ON = ("x86_64", "AMD64")
 #: The gate stands across the road at this z; the player starts at 41 and walks towards 0.
 GATE = 22.0
 #: The guard stands at this x behind a wall whose near face is at the second.
@@ -93,162 +92,6 @@ CHASING = (640, 645)
 FIRE_EYE, GUARD_EYE = ("22,1.9,28", "-0.18,-0.2,-1"), ("35,1.4,15.8", "0,0.1,-1")
 #: Where its pictures, 320 by 180, have them.
 EMBERS, GUARD_BOX = (65, 20, 135, 120), (100, 90, 220, 180)
-
-
-def importer(build_dir: Path) -> Path:
-    """What the editor imports the level's texture with; it looks for one above the project."""
-    found = build_dir / "tools" / "import" / package.exe("cy_import_cli", package.host_target())
-    expect(found.is_file(), f"{found} was not built")
-    return found
-
-
-def bake_rigs(build_dir: Path, project: Path, scratch: Path) -> None:
-    """Every animation graph of the level, on the character it is beside: what the editor's animation
-    panel does through its running engine, which a script's headless editor has not."""
-    baker = next((build_dir / "samples" / GAME.directory).rglob(
-        package.exe("cy_world_rig_bake", package.host_target())), None)
-    expect(baker is not None, "cy_world_rig_bake was not built")
-    for graph in sorted((project / "characters").glob("*.cyanimgraph")):
-        baked = run([baker, project, graph.relative_to(project),
-                     graph.with_suffix(".glb").relative_to(project)], scratch)
-        expect(baked.returncode == 0, f"{graph.name} was not baked: {baked.stdout}{baked.stderr}")
-
-
-def act_author(editor: Path, build_dir: Path, scratch: Path, report: Report,
-               scripts: tuple[str, ...] = ("author", "navigation")) -> package.AuthoredWorld:
-    project = scratch / "project"
-    shutil.rmtree(project, ignore_errors=True)
-    shutil.copytree(SAMPLE, project,
-                    ignore=shutil.ignore_patterns("worlds", "export", "assets", ".cy"))
-    (project / "worlds").mkdir()
-    script = scratch / "author.cyscript"
-    script.write_text("".join((SAMPLE / f"{name}.cyscript").read_text() for name in scripts)
-                      + "file.save\n")
-    authored = run([editor, "--headless", "--project", project, "--open", WORLD, "--script", script],
-                   scratch, env={**os.environ, "CY_IMPORT_CLI": str(importer(build_dir))})
-    expect(authored.returncode == 0, f"the editor did not author the level:\n"
-           f"{authored.stdout[-1500:]}{authored.stderr[-1500:]}")
-    report.did("the editor makes the level from its script")
-    bake_rigs(build_dir, project, scratch)
-    return package.export_world(editor, project, WORLD)
-
-
-def rebake(editor: Path, build_dir: Path, profile: str, runtime: str, scratch: Path,
-           report: Report) -> None:
-    """The level without a mesh, baked in the editor's window, and the sample's record of it renewed."""
-    from bake_window import bake  # Needs the window's own modules, which only this act has a use for.
-    level = act_author(editor, build_dir, scratch, report, ("author",))
-    shutil.rmtree(level.project / "navigation", ignore_errors=True)
-    work = scratch / "bake"
-    work.mkdir()
-    recorded = bake(level.project, WORLD, work, profile, runtime)
-    (SAMPLE / "navigation.cyscript").write_text(
-        "# What the editor's bake of world 1 recorded. Written by `just author-playable-world`.\n" + recorded)
-    shutil.rmtree(SAMPLE / "navigation", ignore_errors=True)
-    shutil.copytree(level.project / "navigation", SAMPLE / "navigation")
-    report.did("the editor bakes the level's navigation")
-
-
-def one_colour(world: package.AuthoredWorld, project: Path) -> package.AuthoredWorld:
-    """A copy of `world` in which every graph is the level's one of a single colour, which no shader
-    has to be compiled for."""
-    shutil.copytree(world.project, project)
-    for graph in (project / "materials").glob("*.cygraph"):
-        shutil.copyfile(world.project / "materials" / "signal.cygraph", graph)
-    return package.AuthoredWorld(project, project / world.export.relative_to(world.project))
-
-
-def packageable(build: package.Build, world: package.AuthoredWorld, scratch: Path,
-                report: Report) -> package.AuthoredWorld:
-    """`world` where this build has a shader compiler. Where it has none, the level is refused, and
-    this is its copy in one colour."""
-    target = package.host_target()
-    if package.cook_says(package.cook_in(build.directory, target)).get("compiler") != "none":
-        return world
-    nowhere = scratch / "no-builds"
-    nowhere.mkdir()
-    try:
-        package.cook_world(build, world, scratch / "uncompiled", target, trees=nowhere)
-    except package.PackageError as refusal:
-        expect("shader compiler" in str(refusal), f"the level was refused otherwise: {refusal}")
-        report.did("with no shader compiler the level's own materials are refused")
-    else:
-        raise Failed("a build with no shader compiler packaged the level's materials")
-    return one_colour(world, scratch / "one-colour")
-
-
-def made_files(world: package.AuthoredWorld) -> list[tuple[Path, Path]]:
-    """Everything the script and the export write, and where the sample keeps it."""
-    shapes = sorted((world.project / "assets").rglob("*.cyprim"))
-    shapes += sorted((world.project / ".cy" / "cooked").glob("*.cyasset"))
-    shapes += sorted(path for folder in ("textures", "characters")
-                     for path in (world.project / folder).glob("*.import"))
-    shapes += sorted(path for path in (world.project / ".cy/cooked/animation").rglob("*")
-                     if path.is_file())
-    return [(world.project / WORLD, SAMPLE / WORLD), (world.export, EXPORT),
-            *((shape, SAMPLE / shape.relative_to(world.project)) for shape in shapes)]
-
-
-def as_kept(made: Path, kept: Path, machine: str) -> bool:
-    """Byte for byte, except what is cooked, whose last digits are the machine's: an image's smaller
-    levels are filtered through `pow`, and an animation clip drops the keys that an angle, rounded,
-    says it can do without. Elsewhere than the kind of machine the sample is made on, a clip may
-    then keep a few keys more or fewer. What each is made from is in the import record beside its
-    source, which is compared byte for byte everywhere."""
-    if made.suffix != ".cyasset":
-        return made.read_bytes() == kept.read_bytes()
-    difference = abs(made.stat().st_size - kept.stat().st_size)
-    return difference == 0 or (machine not in MADE_ON and difference <= kept.stat().st_size // 10)
-
-
-def act_current(world: package.AuthoredWorld, report: Report) -> None:
-    for made, kept in made_files(world):
-        expect(kept.is_file() and as_kept(made, kept, platform.machine()),
-               f"{kept.relative_to(ROOT)} is not what its script makes; "
-               "run `just author-playable-world`")
-    report.did("the committed level is the one its script makes, exported")
-
-
-def act_package(build: package.Build, world: package.AuthoredWorld, scratch: Path,
-                report: Report) -> Path:
-    artefact = package.package(GAME, package.host_target(), build, scratch / "artefact", None, world)
-    root = unpack(artefact, scratch / "unpacked")
-    names = [path.relative_to(root).as_posix() for path in root.rglob("*") if path.is_file()]
-    source = [name for name in names if re.search(r"\.(swift|swiftmodule|cyworld|cyscript)$|swiftc", name)]
-    expect(not source, f"the package carries source: {source}")
-    expect(any(name.endswith(package.MODULE) for name in names), "the package carries no module")
-    authored = [name for name in names if re.search(r"\.(glb|cyanimgraph|cyvfxdoc|cyvfxmodule)$", name)]
-    expect(not authored, f"the package carries what only the editor reads: {authored}")
-    report.did("the level is packaged with its module and no source", f"{len(names)} files")
-    return root
-
-
-def played(command: list, scratch: Path, name: str, script: Path | None, trace: Path | None = None,
-           environment: dict | None = None, audio: str = "off",
-           frames: int = 1000) -> tuple[str, subprocess.CompletedProcess]:
-    state = scratch / f"{name}.state"
-    full = [*command, "--play", "--headless", "--fixed-clock", "--frames", frames, "--audio", audio,
-            "--state", state]
-    if script is not None:
-        full += ["--input-script", script]
-    if trace is not None:
-        full = ["strace", "-f", "-qq", "-e", "trace=open,openat,execve", "-o", trace, *full]
-    result = run(full, scratch, env=environment)
-    expect(result.returncode == 0 and state.is_file(),
-           f"{name}: exit {result.returncode}\n{result.stdout[-800:]}{result.stderr[-1500:]}")
-    return state.read_text(), result
-
-
-def floats(state: str, label: str) -> list[float]:
-    """The numbers on `label`'s line, which the state holds as the hexadecimal of their bits."""
-    line = next((line for line in state.splitlines() if line.startswith(label + " ")), None)
-    expect(line is not None, f"the state has no '{label}'")
-    return [struct.unpack(">f", bytes.fromhex(word))[0]
-            for word in re.findall(r"\b[0-9a-f]{8}\b", line[len(label):])]
-
-
-def whole(state: str, label: str) -> int:
-    return int(re.search(rf"^{re.escape(label)} (-?\d+)$", state, re.MULTILINE).group(1))
 
 
 def act_play(root: Path, world: package.AuthoredWorld, scratch: Path, report: Report) -> str:
@@ -307,14 +150,6 @@ def act_heard(game: list, silent: str, scratch: Path, environment: dict, report:
     expect(peak is not None and float(peak.group(1)) > 0.01, f"the level was not heard: {line!r}")
     expect(state == silent, "the level heard is not the level played in silence")
     report.did("the level is heard, and plays the same as in silence", f"peak {peak.group(1)}")
-
-
-def play_reference(build: package.Build) -> Path:
-    """The editor's Play mode without the editor."""
-    found = list((build.directory / "samples" / GAME.directory).rglob(
-        package.exe("cy_world_play_reference", package.host_target())))
-    expect(bool(found), "cy_world_play_reference was not built")
-    return found[0]
 
 
 def name_hash(name: str) -> int:
@@ -403,7 +238,8 @@ def act_drawn(root: Path, scratch: Path, report: Report) -> None:
         return Image.open(picture[0]).convert("RGB")
 
     glowing = [warm(read(picture), EMBERS) for picture in (fire[0], fire[-1])]
-    expect(glowing[0] == 0 and glowing[1] > 15, f"the embers' pixels went from {glowing[0]} to "
+    # What they add: a copy in one colour has walls as warm as they are.
+    expect(glowing[1] - glowing[0] > 15, f"the embers' pixels went from {glowing[0]} to "
            f"{glowing[1]}: they are not in the picture")
     before, after = (armour(read(picture), GUARD_BOX) for picture in post)
     expect(min(len(before), len(after)) > 1000,
@@ -657,7 +493,7 @@ def act_reported(build: package.Build, world: package.AuthoredWorld, scratch: Pa
 
 def play_through(editor: Path, build: package.Build, world: package.AuthoredWorld, scratch: Path,
                  report: Report) -> None:
-    act_current(world, report)
+    act_current(LEVEL, world, report)
     world = packageable(build, world, scratch, report)
     root = act_package(build, world, scratch, report)
     act_named(root, scratch, report)
@@ -686,14 +522,10 @@ def main(argv: list[str] | None = None) -> int:
             editor = built_editor(arguments.profile)
             build_dir = Path(arguments.build_dir or ROOT / "build" / arguments.profile).resolve()
             if arguments.update:
-                rebake(editor, build_dir, arguments.profile, arguments.runtime, scratch, report)
-            world = act_author(editor, build_dir, scratch, report)
+                rebake(LEVEL, editor, build_dir, arguments.profile, arguments.runtime, scratch, report)
+            world = act_author(LEVEL, editor, build_dir, scratch, report)
             if arguments.update:
-                for folder in ("assets", ".cy/cooked"):
-                    shutil.rmtree(SAMPLE / folder, ignore_errors=True)
-                for made, kept in made_files(world):
-                    kept.parent.mkdir(parents=True, exist_ok=True)
-                    shutil.copyfile(made, kept)
+                keep(LEVEL, world)
                 return 0
             build = package.Build.of(build_dir)
             if arguments.faults:

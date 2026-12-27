@@ -13,6 +13,9 @@
 //   * `NavAgent(entity)` makes an entity a crowd agent: `configure()` once, then `move(to:)` in a
 //     fixed update, and read `state` anywhere. Orders take effect in the tick's navigation update,
 //     so the order a tick's scripts issue them in never matters.
+//   * `NavAgent.move(_:to:)` sends a whole group to one place along one flow field, each to a spot
+//     of its own: what a selection of two hundred units needs, and what two hundred `move(to:)`
+//     calls would spend two hundred searches on.
 //
 // ```swift
 // let agent = NavAgent(unit)
@@ -295,6 +298,23 @@ public struct NavAgent: Hashable, Sendable {
         let engine = try GameServices.engine()
         try target.withUnsafeBufferPointer { target in
             try engine.navAgentMoveTo(entity: entity.bits, target: target.baseAddress)
+        }
+    }
+
+    /// Send `agents` to `point` together: they follow one flow field, with no path search for each,
+    /// and every one gets a place of its own near the point, at least `spacing` metres from the
+    /// next (zero: from their radii). Fixed update only. Throws `.notFound`, and orders nobody, when
+    /// one of them is not an agent.
+    public static func move(_ agents: [NavAgent], to point: Vec3, spacing: Float = 0) throws {
+        let entities = agents.map(\.entity.bits)
+        let target = [point.x, point.y, point.z]
+        let engine = try GameServices.engine()
+        try entities.withUnsafeBufferPointer { entities in
+            try target.withUnsafeBufferPointer { target in
+                try engine.navGroupMoveTo(
+                    entities: entities.baseAddress, count: UInt32(entities.count),
+                    target: target.baseAddress, spacing: spacing)
+            }
         }
     }
 

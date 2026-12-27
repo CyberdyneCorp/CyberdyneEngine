@@ -1,0 +1,5 @@
+cyinput-identity 1
+next 4
+action 1 pan
+action 2 turn
+action 3 everyone
