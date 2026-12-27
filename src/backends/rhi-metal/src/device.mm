@@ -3057,7 +3057,7 @@ private:
         switch (encoder.errorState) {
             case MTLCommandEncoderErrorStateCompleted:
                 // The first of the pass's encoders. A later one leaves what an earlier one said.
-                if (journal_.markers(pass).words[0] != pass) {
+                if (journal_.markers(pass).begun != pass) {
                     journal_.write_word(pass, MarkerWord::Ended, pass);
                 }
                 journal_.write_word(pass, MarkerWord::Begun, pass);
