@@ -947,7 +947,8 @@ one fixed step. "Has it arrived" is an event, not a distance.
 In a world made in the editor the mesh is the one baked there
 ([navigation](navigation.md#what-is-baked-and-what-walks-on-it)), and world 0, the default, is its first
 navigation world. The agent moves what its entity is: a character through its controller, a body by its
-horizontal velocity, anything else by its transform at the height it stood above the mesh. An agent that
+horizontal velocity, anything else by its transform at the height it stood above the mesh. For that last
+kind `state.position` is on the mesh, at its feet. An agent that
 is not on its way moves nothing, so a character's behaviour goes on calling `move(velocity:)` with zero
 while it stands, or it does not fall. [`Guard.swift`](../../samples/17-authored-world/playable/game/Guard.swift)
 does both. It cuts a corner by up to its
@@ -962,6 +963,10 @@ try NavAgent.move(selected.map { NavAgent($0) }, to: point, spacing: 1.3)   // F
 They follow one flow field and search for no path, two hundred as cheaply as two, and each is given a place of
 its own round the point, `spacing` metres from the next. Each arrives by itself, so read `state` for each. An
 order that names something that is not an agent is refused, and then nobody moves.
+
+**A crowd that stands** is on no mesh and in no field, so nobody plans a way round it. Whoever is stopped by one
+waits a second and passes through, unless somebody stands where it was sent. For one that must not wait, a worker
+with a load, set `priority: NavAgent.Parameters.unyielding`: it steers round nobody, and the others round it.
 
 Two ways to get a path without an agent. `Navigation.findPath(from:to:options:)` answers now, in
 any phase, at the cost of the whole search in the calling tick; `Path` has `points`, `found`,

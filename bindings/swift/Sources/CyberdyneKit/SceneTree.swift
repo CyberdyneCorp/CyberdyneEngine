@@ -67,6 +67,8 @@ public enum SceneTree {
         try flag(.visible, of: node)
     }
 
+    /// Whether `node` itself runs and is in the way: false for one that is switched off, whatever is
+    /// said of those above it.
     public static func isEnabled(_ node: Entity) throws -> Bool {
         try flag(.enabled, of: node)
     }

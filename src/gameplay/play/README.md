@@ -25,6 +25,7 @@ the module above keeps its short list unchanged. `cy::servers-input` is not here
 |---|---|
 | `spawn.h` | `SpawnRequest`, three policies, reservation, spawn points as metadata, batch spawning |
 | `session.h` | `PlaySession`: `enter`, `tick`, `pause`, `resume`, `step_tick`, `step_frame`, `stop`, and the report |
+|  | `PlaySession::copy_node`, a copy of an authored node and all below it, as its author left it. A copy is a row of the played world, so whoever draws that world draws it; a row whose copy is gone goes to the next, and Stop takes them all away |
 | `mode.h` | `PlayMode`, its per-mode capabilities, and the refusal an unavailable mode produces |
 | `launcher.h` | `RuntimeProcess`: the second runtime process, launched, supervised, and driven over a versioned line protocol |
 | `driver.h` | `PlayDriver` and its two implementations — one command vocabulary, two localities |

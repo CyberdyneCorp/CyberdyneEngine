@@ -20,7 +20,6 @@ using cy::u32;
 using cy::u64;
 using cy::Vec3;
 using cy::gameplay::CopiedNode;
-using cy::gameplay::PlayConfiguration;
 using cy::gameplay::PlaySession;
 using namespace cy::test_editor;
 

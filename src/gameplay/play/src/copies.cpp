@@ -48,7 +48,7 @@ ecs::Entity PlaySession::entity_at(u32 row) const noexcept {
 }
 
 u32 PlaySession::row_of(ecs::Entity entity) const noexcept {
-    const auto found = std::ranges::find(simulated_, entity, &Simulated::entity);
+    const auto* const found = std::ranges::find(simulated_, entity, &Simulated::entity);
     return entity.valid() && found != simulated_.end() ? found->node : ser::WorldNode::kNoParent;
 }
 
@@ -162,7 +162,7 @@ Status PlaySession::write_copy(Span<const u32> sources, u32 first,
         origins_[first + index] = source;
         entities_[first + index] = {};
         // Play has moved the source since it was authored.
-        const auto authored = std::ranges::find(simulated_, source, &Simulated::node);
+        const auto* const authored = std::ranges::find(simulated_, source, &Simulated::node);
         Transform stood;
         if (authored != simulated_.end()) {
             stood = authored->before;
@@ -309,8 +309,8 @@ void PlaySession::drop_copies() noexcept {
     const auto authored = [this](const Simulated& entry) {
         return origin_of(entry.node) == entry.node;
     };
-    const auto last = std::stable_partition(simulated_.begin(), simulated_.end(), authored);
-    (void)simulated_.resize(static_cast<usize>(last - simulated_.begin()));
+    const auto dropped = std::ranges::stable_partition(simulated_, authored);
+    (void)simulated_.resize(simulated_.size() - static_cast<usize>(std::ranges::size(dropped)));
     Array<ser::WorldNode>& nodes = authored_->nodes();
     for (u32 row = 0; row < std::min(origins_.size(), nodes.size()); ++row) {
         nodes[row].live = nodes[row].live && origin_of(row) == row;

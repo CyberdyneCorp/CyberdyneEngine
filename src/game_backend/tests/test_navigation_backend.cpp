@@ -815,7 +815,7 @@ CY_TEST_CASE("one that yields to nobody passes through a crowd that stands acros
         // And it may be made one that yields again.
         params.priority = 0;
         CY_REQUIRE(table().nav_agent_configure(level.engine(), walker, &params) == CY_RESULT_OK);
-        const NavAgent* agent =
+        const auto* agent =
             level.world.get<NavAgent>(ecs::Entity::from_bits(walker), level.components.agent);
         CY_CHECK_EQ(agent->avoidance.max_neighbours, navigation::AvoidanceParams{}.max_neighbours);
     }

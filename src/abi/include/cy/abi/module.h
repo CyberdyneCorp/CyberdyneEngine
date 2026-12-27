@@ -304,6 +304,8 @@ private:
     template <class Visit>
     void dispatch(Visit&& visit) noexcept {
         const u64 now = ++dispatches_;
+        // By slot: a callback may move them all.
+        // NOLINTNEXTLINE(modernize-loop-convert)
         for (usize slot = 0; slot < instances_.size(); ++slot) {
             const BehaviourInstance live = instances_[slot];
             if (live.instance != nullptr && live.created_in < now) {
