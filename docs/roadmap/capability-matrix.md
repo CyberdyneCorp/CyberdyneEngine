@@ -29,7 +29,7 @@ indicator of size, not of effort: `denoising` has 6 requirements and is harder t
 | [`core-math`](../../openspec/specs/core-math/spec.md) | 10 |  | W |  | **C** |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  | M3 |
 | [`core-jobs-and-concurrency`](../../openspec/specs/core-jobs-and-concurrency/spec.md) | 16 |  | W |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  | **C** |  |  |  | M11.e |
 | [`core-assets-and-io`](../../openspec/specs/core-assets-and-io/spec.md) | 10 |  | S | W |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  | **C** |  |  |  | M11.e |
-| [`core-platform-abstraction`](../../openspec/specs/core-platform-abstraction/spec.md) | 9 | S |  |  |  | W |  |  |  |  |  |  |  |  |  |  |  |  |  |  | **C** |  |  |  | M11.e |
+| [`core-platform-abstraction`](../../openspec/specs/core-platform-abstraction/spec.md) | 9 | S |  |  |  | W |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  | **C** | M14 |
 | **2 — World model** |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |
 | [`ecs-core`](../../openspec/specs/ecs-core/spec.md) | 12 |  |  | W |  |  |  |  |  |  |  |  |  |  |  |  |  |  | **C** |  |  |  |  |  | M11.d |
 | [`scene-graph-and-nodes`](../../openspec/specs/scene-graph-and-nodes/spec.md) | 10 |  |  | W |  |  | **C** |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  | M5 |
@@ -99,11 +99,11 @@ indicator of size, not of effort: `denoising` has 6 requirements and is harder t
 | **7 — Systems and process** |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |
 | [`networking-and-replication`](../../openspec/specs/networking-and-replication/spec.md) | 27 |  |  |  |  |  |  |  |  |  |  |  |  | W |  |  |  |  |  |  |  | **C** |  |  | M12 |
 | [`xr-support`](../../openspec/specs/xr-support/spec.md) | 8 |  |  |  | ◇ |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  | **C** |  | M13 |
-| [`build-system-and-platforms`](../../openspec/specs/build-system-and-platforms/spec.md) | 13 | S |  |  |  | W |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  | **C** | M14 |
-| [`developer-workflow-and-just`](../../openspec/specs/developer-workflow-and-just/spec.md) | 17 | S |  |  |  |  |  |  | W |  |  |  |  |  |  |  |  |  | **C** |  |  |  |  |  | M11.d |
-| [`testing-and-quality`](../../openspec/specs/testing-and-quality/spec.md) | 12 | S |  |  | W |  |  |  |  |  |  |  |  |  |  |  |  |  | **C** |  |  |  |  |  | M11.d |
+| [`build-system-and-platforms`](../../openspec/specs/build-system-and-platforms/spec.md) | 16 | S |  |  |  | W |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  | **C** | M14 |
+| [`developer-workflow-and-just`](../../openspec/specs/developer-workflow-and-just/spec.md) | 18 | S |  |  |  |  |  |  | W |  |  |  |  |  |  |  |  |  |  |  |  |  |  | **C** | M14 |
+| [`testing-and-quality`](../../openspec/specs/testing-and-quality/spec.md) | 14 | S |  |  | W |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  | **C** | M14 |
 | [`diagnostics-profiling-and-crash`](../../openspec/specs/diagnostics-profiling-and-crash/spec.md) | 18 | S |  |  |  |  | W |  |  |  |  |  |  | W |  |  |  |  |  |  |  |  |  | **C** | M14 |
-| [`thirdparty-dependencies`](../../openspec/specs/thirdparty-dependencies/spec.md) | 9 | S |  |  |  |  |  |  |  |  |  | W |  |  |  |  |  |  |  |  | **C** |  |  |  | M11.e |
+| [`thirdparty-dependencies`](../../openspec/specs/thirdparty-dependencies/spec.md) | 9 | S |  |  |  |  |  |  |  |  |  | W |  |  |  |  |  |  |  |  |  |  |  | **C** | M14 |
 | [`delivery-roadmap`](../../openspec/specs/delivery-roadmap/spec.md) | 22 | W |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  | **C** |  |  |  | M11.e |
 
 ---
@@ -160,12 +160,12 @@ otherwise-complete capabilities is listed in [risks and deferrals](risks.md).
 | **M11.a** · Foundations | 1 | 1 | `terrain`; the other eleven rows planned here were deferred past 1.0 at M11.e's sweep |
 | **M11.b** · Authoring | 8 | 8 | the editor and gameplay rows that complete before 1.0; fifteen more planned here were deferred past it at M11.e's sweep |
 | **M11.c** · Image | 3 | 3 | `denoising`, `ray-tracing-infrastructure`, `rendering-culling-and-lod` |
-| **M11.d** · Desktop | 3 | 3 | `developer-workflow-and-just`, `ecs-core`, `testing-and-quality` |
+| **M11.d** · Desktop | 1 | 1 | `ecs-core`; the other two rows that closed here moved to M14 when the owner deferred part of each |
 | **M11.d.5** · Backends | 1 | 1 | `rhi-and-render-graph` |
-| **M11.e** · Ship | 12 | 12 | mobile and the full matrix, the dependency set, the roadmap itself, the renderer rows M11.c's re-judgement moved here and the five core rows M11.d's full ledger moved here, less the ten its own sweep deferred in part |
+| **M11.e** · Ship | 10 | 10 | the roadmap itself, the renderer rows M11.c's re-judgement moved here and four of the five core rows M11.d's full ledger moved here, less the ten its own sweep deferred in part and the two the owner deferred in part after it |
 | **M12** · The Game | 8 | 8 | `ai-system`, `gameplay-abilities-and-effects`, `gameplay-framework`, `navigation`, `networking-and-replication`, `replay-and-rollback`, `simulation-and-determinism`, `virtual-geometry` — the rows its slice exercises, deferred here at M11.e's sweep |
 | **M13** · After 1.0 | 2 | 2 | `ml-inference` and `xr-support`, each deferred here by decision |
-| **M14** · Breadth | 32 | 32 | the breadth 1.0 ships without, deferred here at M11.e's sweep and grouped by consumer: editor and tooling, rendering breadth, world-building, character and cinematics |
+| **M14** · Breadth | 36 | 36 | the breadth 1.0 ships without, deferred here at M11.e's sweep and by the owner after it, and grouped by consumer: editor and tooling, rendering breadth, world-building, character and cinematics |
 
 **M11.e's sweep moved forty Complete cells past 1.0, and the table above is the plan after it.** The
 approved build-or-defer triage of the 67 rows `just roadmap-one-zero check` named deferred part or
@@ -178,6 +178,16 @@ M10, `rendering-materials-and-shading` and `virtual-texturing` at M7 — and are
 because a Complete row cannot carry a deferral. Their Complete cells moved with them; the closed
 ledgers record each move (`m7:demoted-rows-move-past-one-point-oh`,
 `m10:demoted-rows-move-past-one-point-oh`).
+
+**Four more rows moved on 2026-12-27.** The owner deferred nine things to **M14**
+([`record-one-zero-deferrals`](../../openspec/changes/record-one-zero-deferrals/proposal.md)): engine
+health monitoring, a ready-made CI container, patching of third-party libraries, Intel Mac and
+Windows ARM builds, deploy to device, optional paid middleware, a perceptual golden-image metric,
+scheduled benchmarks and precompiled Swift packages. `core-platform-abstraction` and
+`thirdparty-dependencies` leave M11.e for M14, and `testing-and-quality` and
+`developer-workflow-and-just`, which had closed at M11.d, are Working again
+(`m11d:demoted-rows-move-past-one-point-oh`). Where a requirement held more than what was deferred it
+was split, so what is left of it is still owed at 1.0.
 
 M5.5's load is three, and small on purpose: it is a **repair milestone**. `implement-m5b-operable`
 inserted it because M5 claimed `editor-ui-ux` at Working while closing on a script that could not
@@ -280,28 +290,28 @@ build failure rather than a discovery.
 
 <!-- BEGIN generated by `just roadmap-status` — do not edit between these markers -->
 
-As of M11E 75 capabilities have left `—`, and 20 have reached Complete.
+As of M11E 75 capabilities have left `—`, and 18 have reached Complete.
 
-- **Complete (20)**: `camera-system`, `core-assets-and-io`, `core-math`, `core-type-system`,
-  `denoising`, `developer-workflow-and-just`, `ecs-core`, `editor-documents-and-transactions`,
-  `editor-rust-application`, `input-and-actions`, `native-abi`, `physics`, `project-and-plugins`,
-  `ray-tracing-infrastructure`, `rendering-culling-and-lod`, `residency`, `rhi-and-render-graph`,
-  `scene-graph-and-nodes`, `serialization-and-prefabs`, `testing-and-quality`.
-- **Working (52)**: `ai-system`, `animation-and-skinning`, `asset-import-pipeline`,
+- **Complete (18)**: `camera-system`, `core-assets-and-io`, `core-math`, `core-type-system`,
+  `denoising`, `ecs-core`, `editor-documents-and-transactions`, `editor-rust-application`,
+  `input-and-actions`, `native-abi`, `physics`, `project-and-plugins`, `ray-tracing-infrastructure`,
+  `rendering-culling-and-lod`, `residency`, `rhi-and-render-graph`, `scene-graph-and-nodes`,
+  `serialization-and-prefabs`.
+- **Working (54)**: `ai-system`, `animation-and-skinning`, `asset-import-pipeline`,
   `atmosphere-sky-and-clouds`, `audio`, `build-and-packaging`, `core-jobs-and-concurrency`,
   `core-memory-and-containers`, `core-platform-abstraction`, `delivery-roadmap`,
-  `diagnostics-profiling-and-crash`, `editor-agent-interface`, `editor-architecture`,
-  `editor-ui-ux`, `editor-viewport-and-gizmos`, `editor-visual-language`, `engine-architecture`,
-  `environment-fields`, `foliage`, `gameplay-abilities-and-effects`, `gameplay-framework`,
-  `live-editing`, `material-compiler`, `navigation`, `networking-and-replication`,
-  `procedural-content-generation`, `rendering-2d`, `rendering-architecture`,
-  `rendering-forward-clustered`, `rendering-geometry-and-resources`,
+  `developer-workflow-and-just`, `diagnostics-profiling-and-crash`, `editor-agent-interface`,
+  `editor-architecture`, `editor-ui-ux`, `editor-viewport-and-gizmos`, `editor-visual-language`,
+  `engine-architecture`, `environment-fields`, `foliage`, `gameplay-abilities-and-effects`,
+  `gameplay-framework`, `live-editing`, `material-compiler`, `navigation`,
+  `networking-and-replication`, `procedural-content-generation`, `rendering-2d`,
+  `rendering-architecture`, `rendering-forward-clustered`, `rendering-geometry-and-resources`,
   `rendering-global-illumination`, `rendering-lighting-and-shadows`,
   `rendering-materials-and-shading`, `rendering-post-processing`, `replay-and-rollback`,
   `save-and-persistence`, `sequencing-and-cinematics`, `shader-system`,
   `simulation-and-determinism`, `swift-scripting`, `temporal-rendering`, `terrain`,
-  `text-and-fonts`, `ui-system`, `vfx-system`, `virtual-geometry`, `virtual-shadows`,
-  `virtual-texturing`, `visual-scripting`, `water`, `weather-and-wind`,
+  `testing-and-quality`, `text-and-fonts`, `ui-system`, `vfx-system`, `virtual-geometry`,
+  `virtual-shadows`, `virtual-texturing`, `visual-scripting`, `water`, `weather-and-wind`,
   `world-partition-and-streaming`.
 - **Seed (3)**: `build-system-and-platforms`, `ml-inference`, `thirdparty-dependencies`.
 
