@@ -39,6 +39,9 @@ static_assert(static_cast<u32>(QueryState::Cancelled) == CY_NAV_QUERY_CANCELLED)
 /// zero, so a script can never poll an agent's path out from under it.
 constexpr u64 kScriptOwner = 0;
 constexpr u32 kMaxPriority = 255;
+/// From how near one that stands is beside an agent and may be what stops it, in both their radii:
+/// more than from one row of a crowd to the next.
+constexpr f32 kBesideBodies = 2.0F;
 
 Vec3 vec3(const f32* value) noexcept {
     return Vec3{value[0], value[1], value[2]};
@@ -48,6 +51,16 @@ void write3(f32* out, Vec3 value) noexcept {
     out[0] = value.x;
     out[1] = value.y;
     out[2] = value.z;
+}
+
+/// The walk along what is left of a path.
+f32 walk_left(Span<const navigation::PathPoint> path, Vec3 from) noexcept {
+    f32 left = 0.0F;
+    for (const navigation::PathPoint& point : path) {
+        left += length(point.position - from);
+        from = point.position;
+    }
+    return left;
 }
 
 CyNavQuery pack_query(u32 world, QueryId id) noexcept {
@@ -514,6 +527,7 @@ CyResult NavigationAdapter::join_crowd(Agent& agent, navigation::Crowd& crowd,
     if (agent.crowd != navigation::kInvalidCrowdAgent) {
         if (navigation::CrowdAgent* member = crowd.agent(agent.crowd); member != nullptr) {
             member->params = value.avoidance;
+            agent.squeezes = false;
         }
         return CY_RESULT_OK;
     }
@@ -567,20 +581,15 @@ CyResult NavigationAdapter::agent_state(CyEntity entity,
         if (member != nullptr) {
             write3(out_state.velocity, member->velocity);
         }
-        f32 remaining = 0.0F;
-        Vec3 from = component->position;
-        for (usize index = component->path_cursor; index < agent->path.size(); ++index) {
-            remaining += length(agent->path[index].position - from);
-            from = agent->path[index].position;
-        }
         // In a group the field knows the rest of the way, to within the group's own width.
         const Group* group = find_group(agent->group);
         out_state.remaining_distance =
-            group == nullptr ? remaining
-                             : std::max(horizontal_distance(component->position, component->target),
-                                        group->field.reachable_at(component->position)
-                                            ? group->field.cost_at(component->position)
-                                            : 0.0F);
+            group == nullptr
+                ? walk_left(agent->path.span().subspan(component->path_cursor), component->position)
+                : std::max(horizontal_distance(component->position, component->target),
+                           group->field.reachable_at(component->position)
+                               ? group->field.cost_at(component->position)
+                               : 0.0F);
     } else if (component->status == NavPathStatus::Computing) {
         out_state.remaining_distance = length(component->target - component->position);
     }
@@ -648,6 +657,7 @@ void NavigationAdapter::apply_order(Agent& agent, NavAgent& component, u32 tick)
     component.path_cursor = 0;
     agent.path.clear();
     leave_group(agent);
+    set_squeezing(agent, component, false);
     agent.stood_with = 0;
     const Order order = agent.order;
     agent.order = Order::None;
@@ -775,6 +785,8 @@ void NavigationAdapter::take_paths() noexcept {
         component->status = NavPathStatus::Following;
         component->path_cursor = 0;
         component->corridor_version = mesh->version();
+        agent.nearest = math::kInfinity;
+        agent.stalled = 0.0F;
     }
 }
 
@@ -802,6 +814,7 @@ void NavigationAdapter::steer_along_path(Agent& agent, NavAgent& component, f32 
     if (to_end <= component.arrival_distance) {
         agent.path.clear();
         component.path_cursor = 0;
+        set_squeezing(agent, component, false);
         raise_event(component, NavPathStatus::Arrived);
         return;
     }
@@ -810,9 +823,47 @@ void NavigationAdapter::steer_along_path(Agent& agent, NavAgent& component, f32 
         navigation::follow_path(agent.path.span(), component.position,
                                 component.avoidance.max_speed, component.arrival_distance, cursor);
     component.path_cursor = cursor;
+    const f32 left = walk_left(agent.path.span().subspan(cursor), component.position);
+    const bool nearer =
+        left < agent.nearest - (component.avoidance.max_speed * kLeastPace * kStalledSeconds);
+    agent.nearest = nearer ? left : agent.nearest;
+    agent.stalled = nearer ? 0.0F : agent.stalled + dt;
+    squeeze_past(agent, component, last.position);
     if (navigation::Crowd* crowd = find_crowd(agent.world); crowd != nullptr) {
         crowd->set_desired_velocity(agent.crowd, no_further_than(desired, to_end, dt));
     }
+}
+
+void NavigationAdapter::squeeze_past(Agent& agent, const NavAgent& component, Vec3 end) noexcept {
+    if (agent.squeezes || agent.stalled >= kStalledSeconds) {
+        set_squeezing(agent, component,
+                      stands_at(agent, component, component.position, kBesideBodies) &&
+                          !stands_at(agent, component, end, 1.0F));
+    }
+}
+
+void NavigationAdapter::set_squeezing(Agent& agent, const NavAgent& component, bool on) noexcept {
+    if (agent.squeezes == on) {
+        return;
+    }
+    agent.squeezes = on;
+    navigation::Crowd* crowd = find_crowd(agent.world);
+    if (navigation::CrowdAgent* member = crowd != nullptr ? crowd->agent(agent.crowd) : nullptr;
+        member != nullptr) {
+        member->params.max_neighbours = on ? 0U : component.avoidance.max_neighbours;
+    }
+}
+
+bool NavigationAdapter::stands_at(const Agent& agent, const NavAgent& component, Vec3 point,
+                                  f32 bodies) noexcept {
+    return std::ranges::any_of(agents_, [&](const Agent& other) {
+        const NavAgent& theirs = component_of(other);
+        return other.entity != agent.entity && other.world == agent.world &&
+               theirs.status != NavPathStatus::Following &&
+               (agent.group == 0 || other.stood_with != agent.group) &&
+               horizontal_distance(theirs.position, point) <
+                   (component.avoidance.radius + theirs.avoidance.radius) * bodies;
+    });
 }
 
 void NavigationAdapter::move(f32 dt) noexcept {

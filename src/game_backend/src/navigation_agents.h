@@ -10,6 +10,12 @@
 
 namespace cy::game_backend {
 
+/// How long an agent gets no nearer before it has stalled: others stand between it and its place.
+inline constexpr f32 kStalledSeconds = 1.0F;
+/// The share of its pace at which it still gets nearer. One that creeps at those who stand is not
+/// on its way.
+inline constexpr f32 kLeastPace = 0.15F;
+
 [[nodiscard]] inline f32 horizontal_distance(Vec3 a, Vec3 b) noexcept {
     return length(Vec3{b.x - a.x, 0.0F, b.z - a.z});
 }

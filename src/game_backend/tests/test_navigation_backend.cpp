@@ -774,14 +774,36 @@ CY_TEST_CASE("an agent that stands is walked round as one that stands") {
     CY_CHECK_GT(nearest, 0.2F);
 }
 
+namespace {
+
+/// Two rows of agents that stand from one end of the mesh to the other, a metre apart: nobody finds
+/// a gap there.
+void stand_across(Level& level, f32 x) noexcept {
+    for (u32 row = 0; row < 16U; ++row) {
+        (void)level.agent(Vec3{x, 0.0F, 0.5F + static_cast<f32>(row)});
+        (void)level.agent(Vec3{x + 1.0F, 0.0F, 0.5F + static_cast<f32>(row)});
+    }
+}
+
+/// Ticks until `walker` has arrived at `target`, up to `most`.
+u32 ticks_to_arrive(Level& level, CyEntity walker, Vec3 target, u32 most) noexcept {
+    level.tick([&] { move_to(level, walker, target); });
+    u32 ticks = 0;
+    while (ticks < most && level.state(walker).status != CY_NAV_PATH_STATUS_ARRIVED) {
+        level.tick();
+        ++ticks;
+    }
+    return ticks;
+}
+
+}  // namespace
+
 CY_TEST_CASE("one that yields to nobody passes through a crowd that stands across its way") {
-    // The ordinary one avoids each who stands, finds no gap, and stays before them.
-    for (const bool yields : {true, false}) {
+    // Ten metres at four a second. The ordinary one stops at them first.
+    u32 taken[2] = {};
+    for (const bool yields : {false, true}) {
         Level level;
-        for (u32 row = 0; row < 16U; ++row) {
-            (void)level.agent(Vec3{8.0F, 0.0F, 0.5F + static_cast<f32>(row)});
-            (void)level.agent(Vec3{9.0F, 0.0F, 0.5F + static_cast<f32>(row)});
-        }
+        stand_across(level, 8.0F);
         const CyEntity walker = level.agent(Vec3{3.0F, 0.0F, 8.0F});
         CyNavAgentParams params{};
         params.struct_size = sizeof(CyNavAgentParams);
@@ -789,23 +811,79 @@ CY_TEST_CASE("one that yields to nobody passes through a crowd that stands acros
         params.arrival_distance = 0.25F;
         params.priority = yields ? 0U : CY_NAV_PRIORITY_UNYIELDING;
         CY_REQUIRE(table().nav_agent_configure(level.engine(), walker, &params) == CY_RESULT_OK);
-        level.tick([&] { move_to(level, walker, Vec3{13.0F, 0.0F, 8.0F}); });
-        for (u32 tick = 0; tick < 240U; ++tick) {
-            level.tick();
-        }
-        const CyNavAgentState state = level.state(walker);
-        CY_CHECK_EQ(state.status == static_cast<u32>(CY_NAV_PATH_STATUS_ARRIVED), !yields);
+        taken[yields ? 1 : 0] = ticks_to_arrive(level, walker, Vec3{13.0F, 0.0F, 8.0F}, 600U);
         // And it may be made one that yields again.
         params.priority = 0;
         CY_REQUIRE(table().nav_agent_configure(level.engine(), walker, &params) == CY_RESULT_OK);
-        CY_CHECK_EQ(level.world.get<NavAgent>(ecs::Entity::from_bits(walker), level.components.agent)
-                        ->avoidance.max_neighbours,
-                    navigation::AvoidanceParams{}.max_neighbours);
+        const NavAgent* agent =
+            level.world.get<NavAgent>(ecs::Entity::from_bits(walker), level.components.agent);
+        CY_CHECK_EQ(agent->avoidance.max_neighbours, navigation::AvoidanceParams{}.max_neighbours);
+    }
+    CY_CHECK_LT(taken[0], 200U);
+    CY_CHECK_GT(taken[1], taken[0] + 30U);
+}
+
+CY_TEST_CASE("one a standing crowd has stopped passes through it, then avoids others again") {
+    // REGRESSION. It stood before them for ever, still on its way: a recruit whose rally point was
+    // behind the army never got there.
+    Level level;
+    stand_across(level, 4.0F);
+    // One more in its way beyond them, with room to go round.
+    const Vec3 post{12.0F, 0.0F, 8.0F};
+    (void)level.agent(post);
+    const CyEntity walker = level.agent(Vec3{1.5F, 0.0F, 8.0F});
+    level.tick([&] { move_to(level, walker, Vec3{14.5F, 0.0F, 8.0F}); });
+    f32 nearest = math::kInfinity;
+    u32 ticks = 0;
+    while (ticks < 900U && level.state(walker).status != CY_NAV_PATH_STATUS_ARRIVED) {
+        level.tick();
+        ++ticks;
+        const CyNavAgentState state = level.state(walker);
+        nearest =
+            std::min(nearest, std::hypot(state.position[0] - post.x, state.position[2] - post.z));
+    }
+    CY_CHECK_LT(ticks, 900U);
+    CY_CHECK_GT(nearest, 0.1F);
+    CY_TEST_MESSAGE("arrived after ", ticks, " ticks, ", nearest, " m from the last who stood");
+}
+
+CY_TEST_CASE("a group that a standing crowd has stopped passes through it") {
+    // REGRESSION, as above: they never got past it.
+    Level level;
+    stand_across(level, 6.0F);
+    CyEntity walkers[6] = {};
+    for (u32 index = 0; index < 6U; ++index) {
+        const u32 row = index / 2U;
+        walkers[index] = level.agent(
+            Vec3{1.5F + static_cast<f32>(index % 2U), 0.0F, 7.0F + static_cast<f32>(row)}, 0.35F);
+    }
+    const float target[3] = {12.5F, 0.0F, 8.0F};
+    level.tick([&] {
+        CY_REQUIRE(table().nav_group_move_to(level.engine(), walkers, 6U, target, 0.9F) ==
+                   CY_RESULT_OK);
+    });
+    for (u32 tick = 0; tick < 900U; ++tick) {
+        level.tick();
+    }
+    for (const CyEntity walker : walkers) {
+        const CyNavAgentState state = level.state(walker);
+        CY_CHECK_EQ(state.status, static_cast<u32>(CY_NAV_PATH_STATUS_ARRIVED));
+        CY_CHECK_GT(state.position[0], 9.0F);
     }
 }
 
-// --- A mesh that changes under them
-// ------------------------------------------------------------------------------
+CY_TEST_CASE("one sent to where another of a crowd stands does not go into it") {
+    Level level;
+    stand_across(level, 8.0F);
+    const CyEntity walker = level.agent(Vec3{3.0F, 0.0F, 8.5F});
+    level.tick([&] { move_to(level, walker, Vec3{8.0F, 0.0F, 8.5F}); });
+    for (u32 tick = 0; tick < 600U; ++tick) {
+        level.tick();
+        CY_REQUIRE(level.state(walker).position[0] < 7.7F);
+    }
+}
+
+// --- A mesh that changes under them -------------------------------------------------------------
 
 namespace {
 
@@ -888,9 +966,9 @@ CY_TEST_CASE("a group on its way goes round an obstacle, and one put on its targ
     Level level;
     CyEntity walkers[6] = {};
     for (u32 index = 0; index < 6U; ++index) {
+        const u32 row = index / 2U;
         walkers[index] = level.agent(
-            Vec3{1.5F + static_cast<f32>(index % 2U), 0.0F, 2.0F + static_cast<f32>(index / 2U)},
-            0.3F);
+            Vec3{1.5F + static_cast<f32>(index % 2U), 0.0F, 2.0F + static_cast<f32>(row)}, 0.3F);
     }
     const float target[3] = {13.0F, 0.0F, 3.0F};
     level.tick();

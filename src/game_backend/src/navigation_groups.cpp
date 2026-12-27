@@ -18,10 +18,7 @@ namespace {
 using navigation::NavAgent;
 using navigation::NavPathStatus;
 
-/// How long a member gets no nearer to its slot before it stands where it is, once it is with the
-/// group: the others stand between it and its slot. How far past the group's own width that
-/// reaches, in slots.
-constexpr f32 kStalledSeconds = 1.0F;
+/// How far past the group's own width a member that has stalled stands where it is, in slots.
 constexpr f32 kSettleSlots = 2.0F;
 /// And how long when nobody who stands is in its way.
 constexpr f32 kPatienceSeconds = 4.0F;
@@ -42,9 +39,6 @@ constexpr f32 kFreeSlots = 0.8F;
 constexpr f32 kTouchingBodies = 0.9F;
 /// From how far, in slots, a member sees whether its place is still free.
 constexpr f32 kClaimSlots = 4.0F;
-/// The share of its pace at which a member still gets nearer. One that creeps through those who
-/// stand is not on its way.
-constexpr f32 kLeastPace = 0.15F;
 /// The room between two members when the order names none, in the radii of the widest.
 constexpr f32 kDefaultRoom = 3.0F;
 /// A field's cells at most: beyond it they grow, and a passage narrower than one may be missed.
@@ -409,13 +403,21 @@ void NavigationAdapter::steer_in_group(Agent& agent, NavAgent& component, f32 dt
             return;
         }
         agent.stood_with = group.id;
+        set_squeezing(agent, component, false);
         leave_group(agent);
         raise_event(component, NavPathStatus::Arrived);
         return;
     }
+    // One near its place looks for a free one instead.
+    if (agent.has_place) {
+        set_squeezing(agent, component, false);
+    } else {
+        squeeze_past(agent, component, component.target);
+    }
     Vec3 waypoint;
     if (!navigation::group_waypoint(group.field, component.position, component.target, waypoint)) {
         // Pushed off the field, or the mesh changed: a path of its own from here.
+        set_squeezing(agent, component, false);
         leave_group(agent);
         walk_alone(agent, component, navigation::kInvalidQuery, static_cast<u32>(clock_->tick));
         return;

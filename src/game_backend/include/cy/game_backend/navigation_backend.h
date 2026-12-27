@@ -44,6 +44,11 @@
 //      capabilities than the group's first — gets a path of its own to its slot. A field goes with
 //      its last member.
 //
+//      ONE THAT A STANDING CROWD HAS STOPPED passes through it, unless the crowd is its own group
+//      at its target. Avoidance finds no gap there, and the mesh does not know of who stands. It
+//      avoids others again once it is out, and does not go in when somebody stands where it was
+//      sent.
+//
 //      THE MESH MAY CHANGE UNDER THEM: an obstacle is placed or removed, a tile baked again. Before
 //      (c) every group's field is brought up to date where the change could reach; a slot that is
 //      cut off is dropped and whoever had it gets another; a group whose target is covered goes to
@@ -76,7 +81,8 @@ namespace cy::game_backend {
 class AgentMotion {
 public:
     virtual ~AgentMotion() = default;
-    /// The entity's current position. False when it has none (the agent's stored one is kept).
+    /// The entity's current position, best that of its feet: the floor nearest to it is the one it
+    /// is taken to stand on. False when it has none (the agent's stored one is kept).
     [[nodiscard]] virtual bool position(CyEntity entity, Vec3& out) const noexcept = 0;
     /// Move the entity with `velocity` for `dt` seconds. Returns where it ended up — which a
     /// controller that collides may not be where the velocity pointed.
@@ -178,6 +184,8 @@ private:
         u32 moved_over = 0;
         /// Whether it has come near its slot and nobody else is given it.
         bool has_place = false;
+        /// Whether it passes through others, as a crowd stands across its way.
+        bool squeezes = false;
     };
 
     /// Agents sent to one place together, from the order until the last has arrived or left.
@@ -250,6 +258,14 @@ private:
     void walk_alone(Agent& agent, navigation::NavAgent& component, navigation::QueryId waiting,
                     u32 tick) noexcept;
     void steer_along_path(Agent& agent, navigation::NavAgent& component, f32 dt) noexcept;
+    /// Let an agent that has stalled pass through the standing crowd it is in or before, until it
+    /// is out of it, but not to `end` when somebody stands there.
+    void squeeze_past(Agent& agent, const navigation::NavAgent& component, Vec3 end) noexcept;
+    void set_squeezing(Agent& agent, const navigation::NavAgent& component, bool on) noexcept;
+    /// Whether somebody else stands at `point`, within `bodies` times both their radii. One that
+    /// the agent's own group has left standing does not count: that is where it is going.
+    [[nodiscard]] bool stands_at(const Agent& agent, const navigation::NavAgent& component,
+                                 Vec3 point, f32 bodies) noexcept;
 
     // The steps of a group's move.
     [[nodiscard]] Group* find_group(u32 id) noexcept;
