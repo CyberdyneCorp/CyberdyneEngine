@@ -55,26 +55,26 @@ constexpr f32 kDelta = 1.0F / 60.0F;
 /// edges match. The same construction as src/navigation/tests/nav_fixture.h, which this suite
 /// cannot include.
 ///
-/// With `walled`, the quads of two columns are left out except in the last two rows: a wall with a
-/// way round it at one end.
-NavTileData grid_tile(bool walled = false) noexcept {
+/// `open(row, column)` says which quads there are.
+template <class Open>
+NavTileData grid_of(u32 cells, const Open& open) noexcept {
     NavTileData data(allocator());
     data.coord = TileCoord{0, 0, 0};
-    const f32 step = kTileSize / static_cast<f32>(kCells);
-    for (u32 row = 0; row <= kCells; ++row) {
-        for (u32 column = 0; column <= kCells; ++column) {
+    const f32 step = kTileSize / static_cast<f32>(cells);
+    for (u32 row = 0; row <= cells; ++row) {
+        for (u32 column = 0; column <= cells; ++column) {
             CY_REQUIRE(data.vertices()
                            .push_back(Vec3{static_cast<f32>(column) * step, 0.0F,
                                            static_cast<f32>(row) * step})
                            .has_value());
         }
     }
-    const auto vertex_of = [](u32 row, u32 column) noexcept {
-        return (row * (kCells + 1U)) + column;
+    const auto vertex_of = [cells](u32 row, u32 column) noexcept {
+        return (row * (cells + 1U)) + column;
     };
-    for (u32 row = 0; row < kCells; ++row) {
-        for (u32 column = 0; column < kCells; ++column) {
-            if (walled && (column == 3U || column == 4U) && row < kCells - 2U) {
+    for (u32 row = 0; row < cells; ++row) {
+        for (u32 column = 0; column < cells; ++column) {
+            if (!open(row, column)) {
                 continue;
             }
             NavPoly poly;
@@ -91,6 +91,14 @@ NavTileData grid_tile(bool walled = false) noexcept {
     }
     data.finalise();
     return data;
+}
+
+/// With `walled`, the quads of two columns are left out except in the last two rows: a wall with a
+/// way round it at one end.
+NavTileData grid_tile(bool walled = false) noexcept {
+    return grid_of(kCells, [walled](u32 row, u32 column) noexcept {
+        return !walled || (column != 3U && column != 4U) || row >= kCells - 2U;
+    });
 }
 
 /// An ECS world, a mesh, its queue, the registry, a host with the adapter bound, and a clock.
@@ -654,6 +662,44 @@ u32 ticks_to_stand(u32 shuffle, f32 radius, Vec3 middle) noexcept {
 //
 // The last one walked at the others for ever when they stopped it a little farther out than the
 // group reaches.
+CY_TEST_CASE("nobody of a group cuts the end of a wall") {
+    // REGRESSION. The field's cells lay across those of the mesh, and what each of the two may be
+    // off by added up: of a crowd at the end of a wall some were pressed into it.
+    constexpr u32 kFine = 40;
+    constexpr f32 kStep = kTileSize / static_cast<f32>(kFine);
+    constexpr f32 kRadius = 0.4F;
+    const auto from_the_wall = [](f32 x, f32 z) noexcept {
+        return std::hypot(std::max({6.2F - x, x - 7.1F, 0.0F}), std::max(z - 11.7F, 0.0F));
+    };
+    Level level;
+    // As a bake leaves it: without the cells whose middle is nearer to the wall than the radius.
+    level.mesh.set_profile({Name::intern("walker"), kRadius, 1.8F, 0.4F, 45.0F, kStep});
+    CY_REQUIRE(level.mesh
+                   .add_tile(grid_of(
+                       kFine,
+                       [&](u32 row, u32 column) noexcept {
+                           return from_the_wall((static_cast<f32>(column) + 0.5F) * kStep,
+                                                (static_cast<f32>(row) + 0.5F) * kStep) > kRadius;
+                       }))
+                   .has_value());
+    const Troop troop(level);
+    level.tick([&] { CY_REQUIRE(troop.send(level, Vec3{13.0F, 0.0F, 4.0F}) == CY_RESULT_OK); });
+    f32 nearest = kRadius;
+    u32 past = 0;
+    for (u32 tick = 0; tick < 700U; ++tick) {
+        level.tick();
+        past = 0;
+        for (const CyEntity member : troop.members) {
+            const CyNavAgentState state = level.state(member);
+            nearest = std::min(nearest, from_the_wall(state.position[0], state.position[2]));
+            past += state.position[0] > 7.1F ? 1U : 0U;
+        }
+    }
+    CY_CHECK_GT(past, kGroup / 2U);
+    // The corner of a cell is so much nearer than its middle.
+    CY_CHECK_GT(nearest, kRadius - (kStep * 0.7072F));
+}
+
 CY_TEST_CASE("the last through a doorway the others fill stands") {
     CY_CHECK_LT(ticks_to_stand(3U, 0.45F, Vec3{10.0F, 0.0F, 14.5F}), kLongestMarch);
 }

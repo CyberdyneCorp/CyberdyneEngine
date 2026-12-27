@@ -66,10 +66,16 @@ constexpr f32 kMostCells = 262'144.0F;
 }
 
 /// A cell as wide as what two sides of a wall are apart (`FlowFieldParams::centres_only`), or as
-/// large as keeps the field within its most cells.
+/// large as keeps the field within its most cells. On the mesh's own grid, where that is known: the
+/// edge of the mesh is as near a wall as its cells are wide, and a field's cells that lay across it
+/// would add as much again and reach into the wall.
 [[nodiscard]] f32 cell_size_for(const navigation::NavMesh& mesh, const Aabb& bounds) noexcept {
     const Vec3 size = bounds.size();
-    const f32 widest = std::clamp(mesh.profile().radius * 1.4F, 0.25F, 1.0F);
+    const f32 own = mesh.profile().cell_size;
+    f32 widest = std::clamp(mesh.profile().radius * 1.4F, 0.25F, 1.0F);
+    if (own > 0.0F && own <= widest) {
+        widest = own * std::floor((widest / own) + 0.01F);
+    }
     return std::max(widest, std::sqrt((size.x * size.z) / kMostCells));
 }
 

@@ -184,6 +184,7 @@ CY_TEST_CASE("bake settings refuse an automatic back end and a mismatched mesh")
         agent_profile(settings(NavBuildBackend::Engine), Name::intern("walker"));
     CY_CHECK_EQ(profile.radius, 0.25F);
     CY_CHECK_EQ(profile.max_climb, 0.4F);
+    CY_CHECK_EQ(profile.cell_size, settings(NavBuildBackend::Engine).cell_size);
     const NavBuildParams params = build_params(settings(NavBuildBackend::Engine));
     CY_CHECK_EQ(params.agent_max_climb, 0.4F);
     CY_CHECK_EQ(params.backend, NavBuildBackend::Engine);

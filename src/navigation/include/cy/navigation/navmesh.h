@@ -256,6 +256,9 @@ struct AgentProfile {
     f32 height = 2.0f;
     f32 max_climb = 0.4f;
     f32 max_slope_degrees = 45.0f;
+    /// The side of the cells that the mesh was built from, on whose grid its edges lie. 0 when not
+    /// known.
+    f32 cell_size = 0.0f;
 };
 
 /// What a tile publication changed, so a caller can report rather than guess.
