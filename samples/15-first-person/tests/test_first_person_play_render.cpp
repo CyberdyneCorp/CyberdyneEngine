@@ -56,3 +56,22 @@ CY_TEST_CASE("first-person play drawn: a window resized twice keeps presenting e
                 cy::play::test::number_after(loop, "frames"));
     CY_CHECK_EQ(cy::play::test::number_after(frame, "validation_errors"), 0.0);
 }
+
+CY_TEST_CASE("first-person play drawn: a lost device ends the game and tells the player") {
+    // Lost at the API in the hundredth submission, with two frames on the device: the game must not
+    // wait for the one that will never finish.
+#if defined(_WIN32)
+    CY_TEST_MESSAGE("the loss is asked for through a POSIX shell's environment; skipping");
+#else
+    const cy::test::smoke::ProcessResult lost = cy::test::smoke::run(
+        "CY_RHI_LOSE_DEVICE=100:1 " + cy::test::smoke::quoted(CY_SAMPLE_FIRST_PERSON) +
+        " --play --fixed-clock --no-focus-pause --window 640x360 --frames 400 2>&1");
+    if (cy::play::test::skipped(lost)) {
+        return;
+    }
+    CY_CHECK_MESSAGE(lost.exit_code != 0, lost.output);
+    CY_CHECK_MESSAGE(lost.output.find("SIMULATED") != std::string::npos, lost.output);
+    CY_CHECK_MESSAGE(lost.output.find("The graphics card stopped responding") != std::string::npos,
+                     lost.output);
+#endif
+}
