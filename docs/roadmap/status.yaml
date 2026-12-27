@@ -23,6 +23,17 @@
 #
 # Change `sweep-editor-authoring`; mutation proofs in its evidence/falsification.txt.
 
+# --- The owner's deferrals of 2026-12-27: two Complete rows demoted to Working -----------------------
+#
+#   testing-and-quality          complete -> working  A perceptual image metric and scheduled
+#                                benchmark runs are deferred to M14.
+#   developer-workflow-and-just  complete -> working  A ready-made build environment and deploying to
+#                                a device are deferred to M14.
+#
+# A Complete row cannot carry a deferral. Both stay at M11D and implement-m11d-desktop: no earlier
+# ledger ever evaluated either above Seed, and M11.d's now expects them at Working.
+# `m11d:demoted-rows-move-past-one-point-oh` holds the move. Change `record-one-zero-deferrals`.
+
 # --- M11.e's sweep: four Complete rows demoted to Working, each with part of it deferred -----------
 #
 #   gameplay-framework               complete -> working  back to M8.B. Spawning, network integration,
@@ -710,11 +721,11 @@ capabilities:
     milestone: M0
     change: implement-m0-ground
   developer-workflow-and-just:
-    tier: complete
+    tier: working
     milestone: M11D
     change: implement-m11d-desktop
   testing-and-quality:
-    tier: complete
+    tier: working
     milestone: M11D
     change: implement-m11d-desktop
   diagnostics-profiling-and-crash:

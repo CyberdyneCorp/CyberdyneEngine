@@ -155,6 +155,12 @@ def test_dependency_policy() -> None:
                 "No exception is possible")
     refusal("a runtime licence nobody reviewed is refused", candidate(licence="SSPL-1.0"),
             "states no licence_exception")
+    refusal("a file-level copyleft runtime dependency that is not optional is refused",
+            candidate(licence="MPL-2.0", licence_exception="nothing in it is changed"),
+            "only for an optional dependency")
+    check("an optional one that states its exception is accepted",
+          not policy.check([candidate(licence="MPL-2.0", optional=True,
+                                      licence_exception="nothing in it is changed")]))
     check("a permissive branch of a dual licence is taken",
           not policy.check([candidate(licence="GPL-2.0-only OR Apache-2.0")]))
     refusal("a dependency no change evaluated is refused", candidate(adopted_by="left-pad"),
