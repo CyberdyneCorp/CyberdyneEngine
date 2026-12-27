@@ -270,6 +270,10 @@ section says so; no platform writes a path.
 a player's crash on a source line with neither the player's binary nor the build tree at hand.
 `diagnostics.crash_symbols` does exactly that to a stripped, moved copy of the probe.
 
+On Linux the installation makes the first `backtrace()`, because glibc loads its unwinder in that call and allocates.
+In the handler that would hang a process that died inside `malloc()`. `diagnostics.crash` kills the probe with every
+allocation forbidden to hold this.
+
 ```
 just diagnose-trace <capture> [--events N] [--kind counter] [--json]
 just diagnose-crash [report] [--directory <dir>] [--symbolicate] [--binaries <dir>] [--symbols <archive>]

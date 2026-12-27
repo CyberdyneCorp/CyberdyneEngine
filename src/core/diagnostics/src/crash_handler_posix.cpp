@@ -1,9 +1,10 @@
 // The POSIX half of the crash path: Linux, macOS and every other platform with sigaction().
 //
 // Selected by the build, not by an #ifdef in a shared file. Everything called from the handler is
-// async-signal-safe: sigaction(), write(), open(), _exit(), and backtrace(), which walks the frame
-// pointers and allocates nothing. The handler runs on its own stack, because a stack overflow is
-// one of the faults it must survive long enough to report.
+// async-signal-safe: sigaction(), write(), open(), _exit(), and backtrace(), which allocates
+// nothing once glibc has loaded its unwinder: the installation makes the first call. The handler
+// runs on its own stack, because a stack overflow is one of the faults it must survive long enough
+// to report.
 //
 // ================================================================================================
 // WHY THE BACKTRACE IS NOT WRITTEN BY backtrace_symbols_fd()
@@ -451,6 +452,15 @@ u32 collect_apple_frames(const void* context, u64* frames, u32 capacity) noexcep
 }
 #endif
 
+/// glibc's first backtrace() loads libgcc_s, which allocates and takes the loader's lock: in a
+/// handler, a hang for a process that died inside malloc(). So the first is made while it is well.
+void load_unwinder() noexcept {
+#ifdef CY_DIAG_HAVE_EXECINFO
+    void* frame[1];
+    (void)::backtrace(frame, 1);
+#endif
+}
+
 /// The frames to write: the interrupted thread's, from the context where the platform needs it.
 u32 collect_frames(u64* frames, u32 capacity) noexcept {
 #if defined(__APPLE__)
@@ -662,6 +672,7 @@ u32 platform_install_crash_handler() noexcept {
     if (g_installed) {
         return kFaultCount;
     }
+    load_unwinder();
     stack_t alternate{};
     alternate.ss_sp = g_alternate_stack;
     alternate.ss_size = sizeof(g_alternate_stack);

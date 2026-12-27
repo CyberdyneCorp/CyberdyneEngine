@@ -33,7 +33,40 @@
 #    endif
 #endif
 
+// A sanitizer has an allocator of its own, which this may not come before.
+#if defined(__SANITIZE_ADDRESS__) || defined(__SANITIZE_THREAD__)
+#    define CY_PROBE_SANITIZED_HEAP 1
+#elif defined(__has_feature)
+#    if __has_feature(address_sanitizer) || __has_feature(thread_sanitizer) || \
+        __has_feature(memory_sanitizer)
+#        define CY_PROBE_SANITIZED_HEAP 1
+#    endif
+#endif
+#if defined(__GLIBC__) && !defined(CY_PROBE_SANITIZED_HEAP)
+#    include <unistd.h>
+#    define CY_PROBE_WATCHES_HEAP 1
+#endif
+
 using namespace cy::diag;
+
+#if defined(CY_PROBE_WATCHES_HEAP)
+namespace {
+/// Set as the `unallocated` mode dies. A process that died inside malloc() holds its lock.
+volatile bool g_heap_is_held = false;
+}  // namespace
+
+// glibc's own, under the name it keeps for a program that has a malloc() of its own.
+// NOLINTNEXTLINE(bugprone-reserved-identifier)
+extern "C" void* __libc_malloc(std::size_t size) noexcept;
+
+/// Every malloc() of the process, the loader's too. Status 77 is what test_crash.py looks for.
+extern "C" void* malloc(std::size_t size) noexcept {
+    if (g_heap_is_held) {
+        ::_exit(77);
+    }
+    return __libc_malloc(size);
+}
+#endif
 
 namespace {
 CY_TRACE_CATEGORY(probe_category, "probe")
@@ -152,6 +185,15 @@ int main(int argc, char** argv) {
     std::printf("mode-not-available\n");
     return 0;
 #else
+    if (std::strcmp(mode, "unallocated") == 0) {
+#    if defined(CY_PROBE_WATCHES_HEAP)
+        (void)std::fflush(stdout);
+        g_heap_is_held = true;
+#    else
+        std::printf("heap-not-watched\n");
+        return 0;
+#    endif
+    }
     // A real fault.
     fault_at((argc > 3) ? argv[3] : "0");
     return 0;
