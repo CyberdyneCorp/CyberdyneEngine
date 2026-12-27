@@ -183,6 +183,18 @@ CY_TEST_CASE("a post that only touches a polygon leaves nothing of itself on its
     }
 }
 
+CY_TEST_CASE("a side from corner to corner of a polygon cuts it in two") {
+    // It puts no corner on any edge, and the tile is another one all the same.
+    NavMesh mesh = open_ground(1, true);
+    NavObstacleShape round = post(4.0F, 4.0F, 1.0F);
+    // One of its slanted sides through (0, 8) and (8, 0), and the others past the ground.
+    round.centre = Vec3{-20.0F, -1.0F, -20.0F};
+    round.radius = 48.0F * 0.70710678F;
+    CY_REQUIRE(mesh.add_obstacle(round).has_value());
+    CY_CHECK_NEAR(survey(mesh).blocked, 32.0F, 0.1F);
+    CY_CHECK_EQ(survey(mesh).torn, 0U);
+}
+
 CY_TEST_CASE("one that stands where four tiles meet cuts them all, and they stay joined") {
     NavMesh mesh = open_ground(1, true);
     const NavObstacleShape house = box(8.3F, 7.6F, 2.0F, 1.5F);

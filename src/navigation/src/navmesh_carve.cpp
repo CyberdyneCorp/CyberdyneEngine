@@ -79,6 +79,8 @@ public:
             keep(loop.append(corners.subspan(poly.first_corner, poly.corner_count)));
             add(loop, poly);
         }
+        baked_ = loops_.size();
+        baked_corners_ = corners_.size();
     }
 
     void cut(const NavObstacleShape& shape) {
@@ -94,13 +96,18 @@ public:
 
     /// Corners of the tiles beside this one, which edges on the border take too.
     void take_corners(Span<const Vec3> beside) {
-        const usize before = loops_.size();
-        for (usize index = 0; index < before; ++index) {
-            const Aabb near = bounds_of(loops_[index].corners).expanded(kSamePlace);
-            for (const Vec3 place : beside) {
-                if (place.x >= near.min.x && place.x <= near.max.x && place.z >= near.min.z &&
-                    place.z <= near.max.z) {
-                    split_at(loops_[index].corners, place);
+        const Aabb whole = bounds_of(corners_).expanded(kSamePlace);
+        Array<Vec3> shared(*allocator_);
+        for (const Vec3 place : beside) {
+            if (within(whole, place)) {
+                keep(shared.push_back(place));
+            }
+        }
+        for (const Loop& loop : loops_.span()) {
+            const Aabb near = bounds_of(loop.corners).expanded(kSamePlace);
+            for (const Vec3 place : shared) {
+                if (within(near, place)) {
+                    split_at(loop.corners, place);
                 }
             }
         }
@@ -122,6 +129,17 @@ public:
 
     [[nodiscard]] Span<const Vec3> corners() const noexcept { return corners_.span(); }
     [[nodiscard]] bool complete() const noexcept { return complete_; }
+    /// Whether it has a new corner on the edge of a tile of those bounds.
+    [[nodiscard]] bool reaches(const Aabb& tile) const noexcept {
+        const Aabb near = tile.expanded(kSamePlace);
+        return std::ranges::any_of(corners_.span().subspan(baked_corners_),
+                                   [&](Vec3 place) { return within(near, place); });
+    }
+    /// Whether the polygons are others than they were. One cut from corner to corner has no more
+    /// corners than before.
+    [[nodiscard]] bool changed() const noexcept {
+        return !splits_.empty() || loops_.size() != baked_;
+    }
 
 private:
     struct Loop {
@@ -137,6 +155,12 @@ private:
 
     void keep(const Status& status) noexcept { complete_ = complete_ && status.has_value(); }
 
+    /// Seen from above.
+    [[nodiscard]] static bool within(const Aabb& bounds, Vec3 place) noexcept {
+        return place.x >= bounds.min.x && place.x <= bounds.max.x && place.z >= bounds.min.z &&
+               place.z <= bounds.max.z;
+    }
+
     template <class T>
     static void shorten(Array<T>& array, usize size) noexcept {
         while (array.size() > size) {
@@ -148,6 +172,14 @@ private:
         Loop loop{Array<u32>(*allocator_), like};
         keep(loop.corners.append(corners.span()));
         keep(loops_.push_back(std::move(loop)));
+    }
+
+    [[nodiscard]] static Aabb bounds_of(const Array<Vec3>& places) noexcept {
+        Aabb bounds = Aabb::empty();
+        for (const Vec3 place : places) {
+            bounds.grow(place);
+        }
+        return bounds;
     }
 
     [[nodiscard]] Aabb bounds_of(const Array<u32>& loop) const noexcept {
@@ -334,6 +366,8 @@ private:
     Array<Vec3> corners_;
     Array<Loop> loops_;
     Array<Split> splits_;
+    usize baked_ = 0;
+    usize baked_corners_ = 0;
     bool complete_ = true;
 };
 
@@ -353,24 +387,9 @@ bool NavObstacleShape::outlines(Vec3 point) const noexcept {
 }
 
 Status NavMesh::carve(const Aabb& where) noexcept {
-    // The tiles under it, and those beside them, whose edges they share.
     Array<u32> slots(allocator());
-    const auto under = [&](u32 slot) { return tiles_[slot].bounds.intersects(where); };
-    for (u32 slot = 0; slot < tiles_.size(); ++slot) {
-        bool touched = tiles_[slot].resident && under(slot);
-        for (u32 other = 0; other < tiles_.size() && tiles_[slot].resident && !touched; ++other) {
-            touched = tiles_[other].resident && under(other) &&
-                      beside(tile_coords_[slot], tile_coords_[other]);
-        }
-        if (touched) {
-            if (Status pushed = slots.push_back(slot); !pushed) {
-                return pushed;
-            }
-        }
-    }
-
     Array<Cutter> cutters(allocator());
-    for (const u32 slot : slots.span()) {
+    const auto prepare = [&](u32 slot) -> Status {
         const Tile& tile = tiles_[slot];
         Cutter cutter(allocator());
         cutter.start(tile.baked.vertices(), tile.baked.polys(), tile.baked.corners());
@@ -381,6 +400,33 @@ Status NavMesh::carve(const Aabb& where) noexcept {
         }
         if (Status pushed = cutters.push_back(std::move(cutter)); !pushed) {
             return pushed;
+        }
+        return slots.push_back(slot);
+    };
+    // The tiles under it. Then those beside them whose edges get a corner, or had one.
+    for (u32 slot = 0; slot < tiles_.size(); ++slot) {
+        if (tiles_[slot].resident && tiles_[slot].bounds.intersects(where)) {
+            if (Status ready = prepare(slot); !ready) {
+                return ready;
+            }
+        }
+    }
+    const usize under = slots.size();
+    const auto shares = [&](u32 slot) {
+        for (usize index = 0; index < under; ++index) {
+            if (beside(tile_coords_[slot], tile_coords_[slots[index]]) &&
+                (tiles_[slot].cut || cutters[index].reaches(tiles_[slot].bounds))) {
+                return true;
+            }
+        }
+        return false;
+    };
+    for (u32 slot = 0; slot < tiles_.size(); ++slot) {
+        if (tiles_[slot].resident && std::ranges::find(slots, slot) == slots.end() &&
+            shares(slot)) {
+            if (Status ready = prepare(slot); !ready) {
+                return ready;
+            }
         }
     }
     for (usize index = 0; index < slots.size(); ++index) {
@@ -396,10 +442,17 @@ Status NavMesh::carve(const Aabb& where) noexcept {
         }
     }
     for (usize index = 0; index < slots.size(); ++index) {
+        Cutter& cutter = cutters[index];
+        Tile& tile = tiles_[slots[index]];
+        if (cutter.complete() && !cutter.changed() && !tile.cut) {
+            reapply_obstacles(slots[index]);
+            continue;
+        }
+        tile.cut = cutter.changed();
         NavTileData data(allocator());
         data.coord = tile_coords_[slots[index]];
-        cutters[index].finish(data);
-        if (!cutters[index].complete()) {
+        cutter.finish(data);
+        if (!cutter.complete()) {
             return fail(ErrorCode::OutOfMemory, "cutting a navigation tile along its obstacles");
         }
         data.finalise();

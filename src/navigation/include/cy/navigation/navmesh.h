@@ -417,8 +417,9 @@ private:
         Array<u32> link_starts;
         /// The area an obstacle imposes, one per polygon, or `kAreaCount` for "none".
         Array<u8> obstacle_area;
-        /// The tile as it was added, when obstacles cut it.
+        /// The tile as it was added, when obstacles cut it; and whether they have.
         NavTileData baked;
+        bool cut = false;
         u32 salt = 1;
         bool resident = false;
 
@@ -432,6 +433,15 @@ private:
               link_starts(allocator),
               obstacle_area(allocator),
               baked(allocator) {}
+    };
+
+    /// An edge from one corner of its tile to another, which joins nothing: `at` is its place in
+    /// `Tile::neighbours`.
+    struct OpenEdge {
+        u32 from = 0;
+        u32 to = 0;
+        u32 poly = 0;
+        u32 at = 0;
     };
 
     struct ObstacleEntry {
@@ -465,9 +475,9 @@ private:
     /// adjacency across a tile border, by position. Split because together they were the most
     /// complex function in this module by a wide margin, and because the two match on different
     /// things for different reasons.
-    [[nodiscard]] u32 connect_within(u32 slot) noexcept;
-    [[nodiscard]] bool connect_across(u32 slot, u32 other_slot, usize poly_index, usize here,
-                                      Vec3 a0, Vec3 a1) noexcept;
+    [[nodiscard]] Status connect_within(u32 slot, u32& matched) noexcept;
+    [[nodiscard]] Status connect_across(u32 slot, u32 other_slot, u32& matched) noexcept;
+    [[nodiscard]] Status open_edges(u32 slot, Array<OpenEdge>& out) const noexcept;
     [[nodiscard]] Status rebuild_links(u32 slot) noexcept;
     void reapply_obstacles(u32 slot) noexcept;
     [[nodiscard]] Aabb whole_bounds() const noexcept;
