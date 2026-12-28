@@ -909,3 +909,45 @@ CY_TEST_CASE("the sun, the ambient and the fog itself may change, and none of it
     }
     CY_CHECK_EQ(fixture.validation_errors(), 0U);
 }
+
+CY_TEST_CASE("a night and a noon keep the same history") {
+    const DeviceFixture fixture;
+    if (!fixture.has_gpu()) {
+        return;
+    }
+    // Powers of two, so that only what is stored and what is held to a least value can differ:
+    // from the light of a dim night to more than the sun's.
+    Picture reference;
+    for (const f32 brightness : {1.0F, 0.000244140625F, 4096.0F}) {
+        Moment moment;
+        moment.candela *= brightness;
+        moment.sun *= brightness;
+        moment.ambient *= brightness;
+        moment.turned = -0.24F;
+        Marcher marcher(fixture.device(), settings_at(QualityLevel::Medium), true);
+        CY_REQUIRE(marcher.create().has_value());
+        CY_REQUIRE(marcher.frames(moment, 32).has_value());
+        for (u32 index = 0; index < 12; ++index) {
+            moment.turned += 0.02F;
+            CY_REQUIRE(marcher.frame(moment).has_value());
+            CY_CHECK(marcher.pass().history_kept());
+        }
+        Picture picture = marcher.picture(moment);
+        for (f32& value : picture) {
+            value /= brightness;
+        }
+        if (reference.empty()) {
+            reference = picture;
+            continue;
+        }
+        f32 most = 0.0F;
+        for (usize index = 0; index < picture.size(); ++index) {
+            most = std::max(most, std::fabs(picture[index] - reference[index]));
+        }
+        std::fprintf(stderr, "%g times the light: %.5f off the same picture at most\n",
+                     static_cast<double>(brightness),
+                     static_cast<double>(most / brightest(reference)));
+        CY_CHECK(most < 0.005F * brightest(reference));
+    }
+    CY_CHECK_EQ(fixture.validation_errors(), 0U);
+}

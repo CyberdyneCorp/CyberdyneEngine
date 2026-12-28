@@ -1,0 +1,31 @@
+MEASUREMENTS. A development build on Linux, Vulkan, NVIDIA. "Before" is the commit this change starts from.
+
+WORLDS WITHOUT AN EXPOSURE, 1920 x 1080, the game's --picture: the dusk scene with no, three and eight casting spots, each with fog
+and without; the ridge of samples/12-rts; the wood and the yard. All nine are byte for byte what they were.
+
+SCALING. smoke.editor_exposure, 640 x 360: every light and the sky at 2^-12 of their brightness, twelve stops lower. Land, clouds, fog,
+fog and clouds, sea: no channel of any pixel differs.
+
+AUTOMATIC. A scene and the same ten stops darker, sky and all, settle to the same picture. A step to a twentieth of the sun and a
+sixteenth of the sky, half a second into following it, of a level of 52.87 when it has arrived: 21.06 at 20 frames a second, 22.11 at 160.
+
+THE DUSK WORLD, 1280 x 720, before (36 000 000, 9 000 000 and 2 600 000 cd, a sun of 9000 lx) and after (9000, 2200 and 600 cd, 2.2 lx, EV 3.7,
+sky_stops -12): mean level 78.5 and 79.3 of 255; the mean pixel differs by 0.85.
+Taken before the lantern was lowered to the ground, which changes the picture around it.
+
+COST. Worlds flown in a window of 1920 x 1080, no vsync, fixed clock; three runs of each, in turn; medians of the whole frame, ms.
+
+                                         before   after
+  no casting spot, no fog                 4.87     4.87
+  three casting, no fog                   4.90     4.96
+  eight casting, no fog                   6.75     6.75
+  no casting spot, fog                    5.61     5.63
+  three casting, fog                      5.76     5.75
+  eight casting, fog                      7.66     7.70
+  samples/12-rts, the march               8.09     8.04
+  eight casting, fog, automatic           7.66     7.73
+  samples/12-rts, the march, automatic    8.10     8.21
+
+"Before" has no exposure in the last two rows. The first seven have none after either, and move by what two runs of one build do.
+
+Not measured: a release build, another device.

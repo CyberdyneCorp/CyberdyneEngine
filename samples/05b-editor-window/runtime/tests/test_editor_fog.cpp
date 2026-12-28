@@ -24,6 +24,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <memory>
 #include <string>
 #include <vector>
@@ -189,6 +190,23 @@ void count_errors(rhi::ValidationSeverity severity, const char* message, void* u
         ++*static_cast<u32*>(user);
         std::fprintf(stderr, "fog viewport: %s\n", message);
     }
+}
+
+/// `world` with an exposure of its own.
+std::string exposed(std::string world, const char* mode, f32 ev100) {
+    const usize nodes = world.find("node 0 ");
+    CY_REQUIRE(nodes != std::string::npos);
+    world.insert(nodes,
+                 "type 9 runtime \"Exposure\"\n  field 40 text \"mode\" \"\"\n"
+                 "  field 41 float \"ev100\" \"\"\n");
+    u32 count = 0;
+    for (usize at = world.find("\nnode "); at != std::string::npos;
+         at = world.find("\nnode ", at + 1)) {
+        ++count;
+    }
+    return world + "node " + std::to_string(count) +
+           " - \"test\" \"Exposure\"\n  component 9\n    field 40 \"" + mode + "\"\n    field 41 " +
+           std::to_string(ev100) + "\n";
 }
 
 using Picture = std::vector<u32>;
@@ -606,8 +624,14 @@ CY_TEST_CASE("a foggy sky has no bands: no step of it is a line one can follow")
         return;
     }
     const f32 flat = flat_share(sky);
-    std::printf("%.3f of the foggy sky is flat\n", static_cast<double>(flat));
+    // Another pass resolves a frame whose exposure is metered.
+    const Picture metered = Studio().draw_world(
+        exposed(dusk("true", true, false), "automatic", 15.74F), "dusk-metered");
+    const f32 flat_metered = flat_share(metered);
+    std::printf("%.3f of the foggy sky is flat, %.3f with a metered exposure\n",
+                static_cast<double>(flat), static_cast<double>(flat_metered));
     CY_CHECK(flat < 0.1F);
+    CY_CHECK(flat_metered < 0.1F);
 }
 
 CY_TEST_CASE("mist drifts with the frame's time, and at a given time is the same picture") {
@@ -723,5 +747,46 @@ CY_TEST_CASE("a lamp that moves leaves the rest of the fog its history, and noth
         const f32 share = astray(moved, now, region);
         std::printf("  %.4f astray at worst\n", static_cast<double>(share));
         CY_CHECK(share < 0.03F);
+    }
+}
+
+CY_TEST_CASE("an exposure that changes every frame leaves the fog its history") {
+    // At a night's exposure, with lamps as bright as real ones.
+    std::string world = dusk("true", true);
+    for (const char* const lamp : {"field 9 1500000", "field 9 30000000"}) {
+        const usize at = world.find(lamp);
+        CY_REQUIRE(at != std::string::npos);
+        world.replace(at, std::strlen(lamp),
+                      std::strcmp(lamp, "field 9 1500000") == 0 ? "field 9 600" : "field 9 9000");
+    }
+    for (const char* const mode : {"manual", "automatic"}) {
+        Studio studio;
+        if (!studio.has_gpu()) {
+            return;
+        }
+        const auto frame_at = [&](u32 index, f32 ev100) {
+            studio.step(exposed(world, mode, ev100), 0.0F, static_cast<f32>(index) / 60.0F);
+        };
+        for (u32 index = 0; index < 48; ++index) {
+            // Three stops up and down, in steps of an eighth.
+            const u32 phase = index % 48U;
+            frame_at(index, 2.2F + (0.125F * static_cast<f32>(std::min(phase, 48U - phase))));
+            CY_CHECK_EQ(studio.frame().fog().history_kept(), index > 0U);
+        }
+        frame_at(48, 3.7F);
+        const Picture changing = studio.taken(mode);
+        // The same moment, after as long at one exposure.
+        Studio steady;
+        for (u32 index = 0; index <= 48; ++index) {
+            steady.step(exposed(world, mode, 3.7F), 0.0F, static_cast<f32>(index) / 60.0F);
+        }
+        const std::vector<f32> truth = blocks(steady.taken(), kTip);
+        const f32 share = off(blocks(changing, kTip), truth);
+        std::printf("%s exposure, changing: the tip is %.4f off; the brightest is %.0f\n", mode,
+                    static_cast<double>(share), static_cast<double>(brightest(truth)));
+        CY_CHECK(brightest(truth) > 40.0F);
+        if (std::strcmp(mode, "manual") == 0) {
+            CY_CHECK(share < 0.001F);
+        }
     }
 }

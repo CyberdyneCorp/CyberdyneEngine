@@ -650,8 +650,12 @@ void GradingRenderer::set_manual_ev100(f32 ev100) noexcept {
 void GradingRenderer::set_automatic(const AutoExposureSettings& settings,
                                     f32 starting_ev100) noexcept {
     automatic_ = true;
-    settings_constants_ = exposure_constants(settings, 0.0F, false, 0.0F, 0, 0);
+    adjust_automatic(settings);
     restart(starting_ev100);
+}
+
+void GradingRenderer::adjust_automatic(const AutoExposureSettings& settings) noexcept {
+    settings_constants_ = exposure_constants(settings, 0.0F, false, 0.0F, 0, 0);
 }
 
 void GradingRenderer::restart(f32 ev100) noexcept {
@@ -695,6 +699,7 @@ Status GradingRenderer::declare_metering(RenderGraph& graph, const FrameResource
         automatic_ ? exposure_stops_for_ev100(restart_ev100_) : manual_stops_;
     resolve_push_.exposure[1] = metered ? 1.0F : 0.0F;
     resolve_push_.exposure[2] = -exposure_stops_for_ev100(0.0F);
+    resolve_push_.exposure[3] = dither_steps_;
     resolve_push_.lut[0] = lut_applied_ ? 1.0F : 0.0F;
     resolve_push_.lut[1] = static_cast<f32>(table_size_);
     if (!automatic_) {

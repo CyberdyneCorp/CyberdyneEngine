@@ -7,7 +7,8 @@ broadleaf trees, shrubs, ferns and grass painted on the ground. This sample turn
 like it, into a game that holds the same ground and the same plants.
 
 The project's second world, `worlds/dusk.cyworld`, is a path through a wood at dusk in a drifting mist, two lamp posts, a
-lantern and a floodlight over a slatted roof. `dusk.cyscript` makes it.
+lantern and a floodlight over a slatted roof. `dusk.cyscript` makes it. Its lamps are as bright as real ones, 2200 candela
+in a post and 9000 in the floodlight, under an `Exposure` of EV 3.7.
 
 ![The dusk world: cones under the lamps, and the floodlight cut into shafts by the slats](../../docs/design/images/volumetric-fog-lamps.png)
 

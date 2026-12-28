@@ -15,7 +15,7 @@ struct CloudViewportPush
     float4 forward;     // w: maximum view steps
     float4 right;       // w: self-shadow style code
     float4 up;          // w: overcast diffuse blend
-    float4 toSun;
+    float4 toSun;       // w: the radiance of a drawn one
     float4 viewport;    // xy: camera XZ origin; zw: horizontal/vertical tangent (see caller)
 };
 
@@ -63,6 +63,5 @@ float4 cloudViewportFragment(CloudVertex input) : SV_Target
                                               cloudView.viewport.xy,
                                               cyCloudRayOffset(input.clip.xy),
                                               uint(cloudView.right.w));
-    // AuthoredFrame's existing scene resolve uses -16 exposure stops, like lit authored geometry.
-    return float4(clamp(clouded, 0.0, 0.99) * 65536.0, 1.0);
+    return float4(clamp(clouded, 0.0, 0.99) * cloudView.toSun.w, 1.0);
 }

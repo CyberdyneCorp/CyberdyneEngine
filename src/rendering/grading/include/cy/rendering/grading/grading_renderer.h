@@ -94,7 +94,7 @@ static_assert(sizeof(ExposureConstants) == 96, "exposure_common.slang's constant
 
 /// graded_resolve.slang's `CyGradedResolvePush`, word for word.
 struct alignas(16) GradedResolvePush {
-    /// Stops when pushed, 1 to read the metered EV100 instead, log2(1.2), unused.
+    /// Stops when pushed, 1 to read the metered EV100 instead, log2(1.2), the dither's steps.
     f32 exposure[4] = {};
     /// 1 when the table is applied, its edge, unused, unused.
     f32 lut[4] = {};
@@ -179,10 +179,16 @@ public:
     void set_manual_ev100(f32 ev100) noexcept;
     /// Automatic exposure, starting — on the next frame — from `starting_ev100`.
     void set_automatic(const AutoExposureSettings& settings, f32 starting_ev100) noexcept;
+    /// Change what an automatic exposure in force meters by, and go on from where it is.
+    void adjust_automatic(const AutoExposureSettings& settings) noexcept;
     /// Start the adaptation again from `ev100` on the next frame: a camera cut.
     void restart(f32 ev100) noexcept;
     void set_delta_seconds(f32 seconds) noexcept { delta_seconds_ = seconds; }
     [[nodiscard]] bool automatic() const noexcept { return automatic_; }
+
+    /// Dither the resolve over so many steps of an eight-bit sRGB output, as
+    /// `FrameViewConstants::temporal_feedback`'s third asks of the frame's own. Zero is none.
+    void set_dither(f32 steps) noexcept { dither_steps_ = steps; }
 
     // --- One frame ----------------------------------------------------------------------------
 
@@ -259,6 +265,7 @@ private:
     f32 restart_ev100_ = 0.0F;
     bool restart_pending_ = false;
     f32 delta_seconds_ = 1.0F / 60.0F;
+    f32 dither_steps_ = 0.0F;
 
     // This frame.
     ResourceId state_resource_ = kInvalidResource;
