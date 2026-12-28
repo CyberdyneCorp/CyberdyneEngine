@@ -316,6 +316,47 @@ CY_TEST_CASE("an obstacle made while playing closes the way, and opens it again 
     CY_CHECK_NEAR(played(50).end.z, 6.0F, 0.5F);
 }
 
+CY_TEST_CASE("nine buildings that fall in one step all open the way again") {
+    Yard yard_(
+        walled(node(kSeeker, "Seeker", "3 1.9 15", seeker("4", true)) +
+               node(4, "Pattern", "1 9 1",
+                    "  component 8\n    field 23 3.2 2 1\n    field 28 1\n" + std::string(kOff)) +
+               node(5, "Maker", "12.2 1.5 10", maker(9, 30, 60))));
+    yard_.what.navigation = kProject;
+    CY_REQUIRE(yard_.start().has_value());
+    CY_CHECK(follow(yard_, 59).end.z > kWallZ);
+    CY_CHECK_EQ(yard_.count(5, "made"), 9);
+    CY_CHECK_NEAR(follow(yard_, 500).end.z, 6.0F, 0.5F);
+    CY_CHECK_EQ(yard_.count(kSeeker, "failed"), 0);
+}
+
+CY_TEST_CASE("obstacles that move all the time do not keep the way closed where another was") {
+    const auto crate = [](int ordinal, std::string_view at) {
+        return node(ordinal, "Crate", at, "  component 8\n    field 23 3.2 2 1\n    field 28 1\n");
+    };
+    Yard yard_(walled(node(kSeeker, "Seeker", "3 1.9 15", seeker("4", true)) + crate(4, "4 9 2") +
+                      crate(5, "10 9 2") + crate(6, "16 9 2") + crate(7, "17 1.5 10")));
+    yard_.what.navigation = kProject;
+    CY_REQUIRE(yard_.start().has_value());
+    const auto at = [&yard_](u32 ordinal) {
+        return yard_.session->tree()->node(
+            yard_.session->entity_for(yard_.world.nodes()[ordinal].identity));
+    };
+    for (u32 tick = 0; tick < 600; ++tick) {
+        for (u32 moving = 4; moving < 7; ++moving) {
+            CY_REQUIRE(at(moving)
+                           .set_world_position(at(moving).local_transform().translation +
+                                               Vec3{(tick & 1U) != 0U ? 0.1F : -0.1F, 0, 0})
+                           .has_value());
+        }
+        if (tick == 40) {
+            CY_REQUIRE(at(7).destroy().has_value());
+        }
+        yard_.run(1);
+    }
+    CY_CHECK_NEAR(yard_.place(kSeeker).z, 6.0F, 0.5F);
+}
+
 CY_TEST_CASE("a house on open ground is gone round, wherever on it") {
     // REGRESSION. It took the polygons whose centre it covered. Recast makes them larger than a
     // house on open ground, and one beside their middle stood in nobody's way.

@@ -1327,6 +1327,40 @@ CY_TEST_CASE("a group on its way goes round an obstacle, and one put on its targ
     CY_CHECK_EQ(level.adapter->agent_paths(), 0U);
 }
 
+CY_TEST_CASE("a group on its way round a building goes through where it was once it is gone") {
+    const auto walked = [](bool falls) {
+        Level level;
+        const Expected<ObstacleId, Error> placed = level.mesh.add_obstacle(barrier());
+        CY_REQUIRE(placed.has_value());
+        CyEntity walkers[6] = {};
+        for (u32 index = 0; index < 6U; ++index) {
+            walkers[index] = level.agent(Vec3{1.5F + static_cast<f32>(index % 2U), 0.0F,
+                                              2.0F + static_cast<f32>(index / 2U)},
+                                         0.3F);
+        }
+        const float target[3] = {13.0F, 0.0F, 3.0F};
+        level.tick();
+        level.tick([&] {
+            CY_REQUIRE(table().nav_group_move_to(level.engine(), walkers, 6U, target, 1.0F) ==
+                       CY_RESULT_OK);
+        });
+        for (u32 tick = 0; tick < 40; ++tick) {
+            level.tick();
+        }
+        // They are on the way round.
+        CY_REQUIRE(level.state(walkers[0]).position[0] < 6.0F);
+        if (falls) {
+            CY_REQUIRE(level.mesh.remove_obstacle(*placed).has_value());
+        }
+        bool entered = false;
+        const u32 ticks = walk_all(level, walkers, barrier(), 1500U, entered);
+        CY_CHECK_LT(ticks, 1500U);
+        CY_CHECK_EQ(entered, falls);
+        return ticks;
+    };
+    CY_CHECK_LT(walked(true) + 60U, walked(false));
+}
+
 CY_TEST_CASE("the query of an agent that is gone is taken back") {
     Level level;
     const CyEntity walker = level.agent(Vec3{2.0F, 0.0F, 3.0F}, 0.3F);

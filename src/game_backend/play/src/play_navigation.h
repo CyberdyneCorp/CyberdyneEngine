@@ -67,9 +67,12 @@ private:
     [[nodiscard]] Status open(const scene::serialization::World& authored,
                               const std::string& directory, const NavigationWorldRecord& record,
                               std::string& problem);
-    [[nodiscard]] Status settle_obstacles() noexcept;
-    [[nodiscard]] static Status settle_obstacle(Obstacle& obstacle,
-                                                const scene::Node& node) noexcept;
+    /// Brings the meshes in line with the nodes that are in their way, `most` of them at a time: a
+    /// mesh is cut anew where one changes, and whoever crosses the place looks for another way.
+    [[nodiscard]] Status settle_obstacles(usize most) noexcept;
+    /// Whether anything changed.
+    [[nodiscard]] static Expected<bool, Error> settle_obstacle(Obstacle& obstacle,
+                                                               const scene::Node& node) noexcept;
 
     Allocator* allocator_;
     gameplay::PlaySession* session_;
@@ -78,6 +81,8 @@ private:
     /// Before the adapter, which borrows them.
     std::vector<std::unique_ptr<Level>> levels_;
     std::vector<Obstacle> obstacles_;
+    /// Which of them is looked at first in the next step, so that everyone has a turn.
+    usize next_obstacle_ = 0;
     std::unique_ptr<Motion> motion_;
     std::unique_ptr<NavigationAdapter> adapter_;
     std::unique_ptr<CombatAdapter> combat_;
