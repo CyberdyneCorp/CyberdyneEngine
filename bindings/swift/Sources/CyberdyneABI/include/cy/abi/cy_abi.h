@@ -893,18 +893,19 @@ typedef struct CyNavAgentState {
 /* --- 1.25: combat ----------------------------------------------------------------------------
  *
  * Whoever is given numbers with `combat_arm` fights: a unit that walks as a `nav_agent_*`, or a
- * structure that stands where its entity is. It has a side, and those of other sides are its enemies
- * and cannot be walked through. Who it fights, when it chases and what a hit takes are the engine's
- * rules, the same as in a lockstep session. What an order asks for happens from the same fixed
- * step's end on. The dead are in nobody's way, and stay to be asked about until the game destroys
- * their entities. */
+ * structure that stands where its entity is. It has a side, and those of other sides are its
+ * enemies and cannot be walked through. Who it fights, when it chases and what a hit takes are the
+ * engine's rules, the same as in a lockstep session. What an order asks for happens from the same
+ * fixed step's end on. The dead are in nobody's way, and stay to be asked about until the game
+ * destroys their entities. */
 
-/* It stands where its entity was when it was armed, as `half_extents` say, along the world's axes. */
+/* It stands where its entity was when it was armed, as `half_extents` say, along the world's axes.
+ */
 #define CY_COMBAT_STRUCTURE 0x1u
 
 typedef struct CyCombatSpec {
     uint32_t struct_size;
-    uint32_t flags; /* CY_COMBAT_STRUCTURE, or zero for a unit */
+    uint32_t flags;  /* CY_COMBAT_STRUCTURE, or zero for a unit */
     uint32_t side;   /* any number but 0xFFFFFFFF, which is nobody's */
     uint32_t health; /* > 0: what it begins with, and the most it has */
     uint32_t armour; /* taken off every hit, which still takes one point */
@@ -3587,10 +3588,10 @@ typedef struct CyInterface {
      * dead. INVALID_ARGUMENT for no health, a number that is negative or endless, or a structure
      * without extents; UNAVAILABLE where nobody fights. */
     CyResult (*combat_arm)(CyEngine engine, CyEntity entity, const CyCombatSpec* spec);
-    /* [F] Order `count` units. It goes to all of them or, when one is not an armed unit (NOT_FOUND),
-     * to none; the dead among them are passed over. Units sent to a place go as one group. An attack
-     * on somebody of a unit's own side is INVALID_ARGUMENT, on somebody who is not armed NOT_FOUND,
-     * and on the dead OK and nothing. A zero `count` is OK and does nothing. */
+    /* [F] Order `count` units. It goes to all of them or, when one is not an armed unit
+     * (NOT_FOUND), to none; the dead among them are passed over. Units sent to a place go as one
+     * group. An attack on somebody of a unit's own side is INVALID_ARGUMENT, on somebody who is not
+     * armed NOT_FOUND, and on the dead OK and nothing. A zero `count` is OK and does nothing. */
     CyResult (*combat_order)(CyEngine engine, const CyEntity* entities, uint32_t count,
                              const CyCombatOrder* order);
     /* [N F U] What `entity` is at. NOT_FOUND when it was never armed. */
