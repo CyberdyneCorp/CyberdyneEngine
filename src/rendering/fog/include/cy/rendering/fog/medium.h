@@ -57,6 +57,31 @@ inline constexpr f32 kKoschmiederContrast = 0.02F;
 /// density in a unit a person can check against a weather report.
 [[nodiscard]] f32 extinction_for_visibility(f32 metres) noexcept;
 
+/// WHAT MAKES A FOG A MIST: a density that is not the same everywhere, and the wind that moves it.
+///
+/// The density at a point is the fog's own times `fog_noise_factor`, whose mean over the world is
+/// one: a mist hides as much as the even fog it was made from, only not evenly. The banks lie flat,
+/// half as high as they are wide. Zero strength, the default, is the even fog, and no noise is
+/// evaluated.
+struct FogNoise {
+    /// 0 for none, 1 for clear air between banks of twice the density.
+    f32 strength = 0.0F;
+    /// How wide a bank is, metres.
+    f32 scale = 12.0F;
+    /// How far the wind has carried it, metres (`fog_noise_drift`).
+    Vec3 drift{0.0F, 0.0F, 0.0F};
+};
+
+/// The pattern repeats after so many of its scale: far more than fog can be seen through.
+inline constexpr f32 kFogNoisePeriod = 256.0F;
+
+/// How far a wind of `velocity`, metres a second, has carried a pattern of `scale` in `seconds`.
+/// Short of a whole period, so that it is as fine after a day as in the first minute.
+[[nodiscard]] Vec3 fog_noise_drift(Vec3 velocity, f64 seconds, f32 scale) noexcept;
+
+/// What the density at a world point is multiplied by: 0 to 2.
+[[nodiscard]] f32 fog_noise_factor(const FogNoise& noise, Vec3 world) noexcept;
+
 /// The global fog. Zero extinction, the default, is no fog at all.
 struct HeightFog {
     /// sigma_t at and below `base_height`, 1/m.
@@ -71,11 +96,12 @@ struct HeightFog {
     /// Henyey-Greenstein `g`. Water and haze droplets scatter strongly forward; 0.6 is within the
     /// range the Mie theory gives for fog droplet sizes.
     f32 anisotropy = 0.6F;
+    FogNoise noise;
 };
 
 /// The authorable shapes, each in the volume's own axes: `FogVolume::rotation` turns them. The
-/// density function is `HeightFog`; an arbitrary user function is not something a fixed device
-/// block can carry.
+/// density functions are `HeightFog`'s and `FogNoise`'s; an arbitrary user function is not
+/// something a fixed device block can carry.
 enum class FogVolumeShape : u8 {
     /// `size` is the half extents.
     Box = 0,
@@ -106,6 +132,7 @@ struct FogVolume {
     /// smoke or a lit dust cloud; zero for fog.
     Vec3 emission{0.0F, 0.0F, 0.0F};
     f32 anisotropy = 0.0F;
+    FogNoise noise;
 };
 
 /// Everything the fog is filled with this frame.

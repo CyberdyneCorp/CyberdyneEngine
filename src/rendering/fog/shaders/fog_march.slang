@@ -44,6 +44,20 @@
 // all of the other.
 //
 // ================================================================================================
+// THE THIRD VARIANT: A HISTORY
+// ================================================================================================
+//
+// Compiled with `CY_FOG_HISTORY`, a slice holds ONE sample, moved about inside its froxel from frame
+// to frame (`volume_jitter`), averaged with what the frames before found in the same place: a
+// froxel then says what is in it rather than what is at its middle, which is what a cone narrower
+// than a froxel or a shadow's edge needs. What is kept is each froxel's own source and extinction
+// and not the integral, because that belongs to one eye; the integral is taken afresh from them.
+//
+// A second sample, the PROBE, stays at the froxel's middle, and is what says whether the history
+// still holds: it is not moved about, so between two frames it changes only with the light and the
+// medium. Where it did, the history gives way to it. `fog/history.h` is the rule on the processor.
+//
+// ================================================================================================
 // REGENERATING
 // ================================================================================================
 //
@@ -55,18 +69,19 @@
 //          -entry cyVolumetricFog -stage compute -target spirv -profile spirv_1_5 -o fog.spv
 //   slangc ... -target metal -o fog.metal
 //
-// and the same two again with `-D CY_FOG_AIR_TABLE=1` for the table variant, then embed_spirv.py
-// and embed_msl.py into ../src/fog_spirv.h and ../src/fog_msl.h, and clang-format over both.
+// and the same two again with `-D CY_FOG_AIR_TABLE=1` for the table variant and with
+// `-D CY_FOG_HISTORY=1` for the one with a history, then embed_spirv.py and embed_msl.py into ../src/fog_spirv.h and ../src/fog_msl.h, and clang-format over both.
 
 import cy.cluster;
 import cy.light;
+import cy.noise;
 #if defined(CY_FOG_AIR_TABLE)
 import cy.aerial_perspective;
 #endif
 
 static const float kCyFogPi = 3.14159265358979;
-static const uint kCyFogHeaderWords = 17u;
-static const uint kCyFogVolumeWords = 5u;
+static const uint kCyFogHeaderWords = 18u;
+static const uint kCyFogVolumeWords = 7u;
 /// `fog::kMaxFogVolumes`.
 static const uint kCyFogMaxVolumes = 16u;
 static const uint kCyFogHeaderTexels = 6u;
@@ -81,8 +96,24 @@ static const uint kCyFogMaxLampShadows = 8u;
 static const uint kCyFogMaxLamps = 64u;
 /// `fog::kFogLampRadius`.
 static const float kCyFogLampRadius = 0.05;
-static const uint kCyFogIndirectBase =
+/// `fog::kMaxFogLampChanges`.
+static const uint kCyFogMaxLampChanges = 16u;
+/// The history's words, after the lamps': last frame's forward and whether there is a history, right
+/// and tan x, up and tan y, what takes a relative position to last frame's from its eye and whether
+/// the view is the same one, this frame's place in the froxel and how many lamps changed, last frame's planes, and for each of
+/// those lamps, as it was and as it is, where it stands and how far it reaches, its axis and the cosine
+/// of its cone's edge.
+static const uint kCyFogHistoryBase =
     kCyFogLampBase + kCyFogLampHeaderWords + (kCyFogLampShadowWords * kCyFogMaxLampShadows);
+static const uint kCyFogIndirectBase =
+    kCyFogHistoryBase + 6u + (2u * kCyFogMaxLampChanges);
+/// `fog::kFogHistoryFrames`, `kFogHistoryMovingFrames`, `kFogHistoryTolerance`, `kFogHistoryLag`,
+/// `kFogHistoryCeiling`.
+static const float kCyFogHistoryFrames = 256.0;
+static const float kCyFogHistoryMovingFrames = 32.0;
+static const float kCyFogHistoryTolerance = 0.0015;
+static const float kCyFogHistoryLag = 0.06;
+static const float kCyFogHistoryCeiling = 8.0;
 
 struct CyFogSet
 {
@@ -105,6 +136,15 @@ struct CyFogSet
     StructuredBuffer<Light> lights;
     StructuredBuffer<uint2> clusterHeaders;
     StructuredBuffer<uint> clusterIndices;
+#if defined(CY_FOG_HISTORY)
+    /// Per froxel, at (x, slice H + y): the square roots of the averaged source and extinction, and
+    /// of the probe's source in two mixtures of its channels, its extinction, and how many frames
+    /// the average holds. Square roots because a half float then covers the range of both.
+    Texture2D<float4> previousMean;
+    Texture2D<float4> previousProbe;
+    [format("rgba16f")] RWTexture2D<float4> nextMean;
+    [format("rgba16f")] RWTexture2D<float4> nextProbe;
+#endif
 };
 
 [[vk::binding(0, 0)]] ParameterBlock<CyFogSet> cyFogSet;
@@ -193,6 +233,42 @@ float fogInsideDistance(float shape, float3 size, float3 local)
     return min(min(local.y, height - local.y), radius - radial);
 }
 
+/// `value_noise` in medium.cpp: the lattice comes round after `fog::kFogNoisePeriod`.
+float fogValueNoise(float3 at)
+{
+    const float3 cell = floor(at);
+    const float3 t = at - cell;
+    const float3 weight = t * t * (3.0 - (2.0 * t));
+    const uint3 low = uint3(int3(cell));
+    float sum = 0.0;
+    for (uint corner = 0u; corner < 8u; ++corner)
+    {
+        const uint3 step = uint3(corner & 1u, (corner >> 1u) & 1u, corner >> 2u);
+        const float3 share = select(step != 0u, weight, 1.0 - weight);
+        const uint value = hashPcg3d((low + step) & 255u).x >> 8u;
+        sum += float(value) * (1.0 / 16777216.0) * share.x * share.y * share.z;
+    }
+    return sum;
+}
+
+/// `fog_noise_factor`, of a word (drift, scale).
+float fogNoiseFactor(float strength, float4 noise, float3 world)
+{
+    if (strength <= 0.0)
+    {
+        return 1.0;
+    }
+    const float3 moved = (world - noise.xyz) / noise.w;
+    const float3 at = float3(moved.x, moved.y * 2.0, moved.z);
+    float mixed = 0.0;
+    [loop]
+    for (uint octave = 0u; octave < 2u; ++octave)
+    {
+        mixed += fogValueNoise(at * float(octave + 1u)) * (float(2u - octave) / 3.0);
+    }
+    return 1.0 + (strength * clamp((mixed - 0.5) * 3.2, -1.0, 1.0));
+}
+
 struct FogMediumSample
 {
     float extinction;
@@ -232,29 +308,52 @@ FogMediumSample fogSampleMedium(float3 world, float cosToSun)
     sample.scattered = 0.0;
     sample.scatteredAnisotropy = 0.0;
 
+    // The global fog, and then each volume. One loop, so that the noise is in the program once: it is
+    // the longest thing in it, and as long as that a program costs time where it is not even run.
     const float4 height = fogWord(15u);
-    if (height.x > 0.0)
-    {
-        const float above = max(world.y - height.y, 0.0);
-        const float extinction = height.x * exp(-above / max(height.z, 1e-3));
-        fogAddMedium(sample, extinction, fogWord(16u).xyz, height.w, float3(0.0), cosToSun);
-    }
     const uint count = min(uint(fogWord(6u).w), kCyFogMaxVolumes);
-    for (uint index = 0u; index < count; ++index)
+    for (uint entry = height.x > 0.0 ? 0u : 1u; entry <= count; ++entry)
     {
-        const uint base = kCyFogHeaderWords + index * kCyFogVolumeWords;
-        const float4 v0 = fogWord(base);
-        const float4 v1 = fogWord(base + 1u);
-        const float4 v2 = fogWord(base + 2u);
-        const float4 v3 = fogWord(base + 3u);
-        const float3 local = fogRotate(fogWord(base + 4u), world - v0.xyz);
-        const float inside = fogInsideDistance(v0.w, v1.xyz, local);
-        if (inside <= 0.0)
+        float density = 1.0;
+        float strength = 0.0;
+        float4 noise = float4(0.0, 0.0, 0.0, 1.0);
+        float4 medium = float4(0.0);
+        float4 emission = float4(0.0);
+        if (entry == 0u)
         {
-            continue;
+            const float above = max(world.y - height.y, 0.0);
+            const float4 albedo = fogWord(16u);
+            density = exp(-above / max(height.z, 1e-3));
+            medium = float4(albedo.xyz, height.x);
+            emission.w = height.w;
+            strength = albedo.w;
+            noise = fogWord(17u);
         }
-        const float coverage = v1.w <= 0.0 ? 1.0 : saturate(inside / v1.w);
-        fogAddMedium(sample, v2.w * coverage, v2.xyz, v3.w, v3.xyz * coverage, cosToSun);
+        else
+        {
+            const uint base = kCyFogHeaderWords + ((entry - 1u) * kCyFogVolumeWords);
+            const float4 v0 = fogWord(base);
+            const float4 v1 = fogWord(base + 1u);
+            const float3 local = fogRotate(fogWord(base + 4u), world - v0.xyz);
+            const float inside = fogInsideDistance(v0.w, v1.xyz, local);
+            if (inside <= 0.0)
+            {
+                continue;
+            }
+            density = v1.w <= 0.0 ? 1.0 : saturate(inside / v1.w);
+            medium = fogWord(base + 2u);
+            emission = fogWord(base + 3u);
+            noise = fogWord(base + 5u);
+            strength = fogWord(base + 6u).x;
+        }
+        // Told to branch: flattened, the even fog of the march without a history pays a quarter more.
+        [branch]
+        if (strength > 0.0)
+        {
+            density *= fogNoiseFactor(strength, noise, world);
+        }
+        fogAddMedium(sample, medium.w * density, medium.xyz, emission.w, emission.xyz * density,
+                     cosToSun);
     }
     return sample;
 }
@@ -380,8 +479,24 @@ float fogMeanInverseSquare(float3 towards, float3 direction, float length, float
     return atan2(h * s, (h * h) + (a * b)) / (h * s);
 }
 
-/// One lamp's illuminance times the phase function: `fog_lamp_light`'s loop body.
-float3 fogLampAt(Light lamp, float3 middle, float3 direction, float length, float radius, float g)
+/// How much of a cone falls on what is `blur` of its distance across: the cone's own edge, or one as
+/// wide as that about the same middle where that is wider.
+float fogConeEdge(Light lamp, float cosine, float blur)
+{
+    const float scale = lamp.spotScaleBias.x;
+    if (blur * scale <= 1.0)
+    {
+        return saturate((cosine * scale) + lamp.spotScaleBias.y);
+    }
+    const float middle = (0.5 - lamp.spotScaleBias.y) / scale;
+    return saturate(0.5 + ((cosine - middle) / blur));
+}
+
+/// One lamp's illuminance times the phase function: `fog_lamp_light`'s loop body. `across` is how far
+/// about it the sample speaks for, metres: near a lamp its cone is narrower than a froxel, and a
+/// sample would be all of it or nothing.
+float3 fogLampAt(Light lamp, float3 middle, float3 direction, float length, float radius, float g,
+                 float across)
 {
     const bool cone = lamp.kind == kLightSpot || lamp.kind == kLightEmitter;
     if (!cone && lamp.kind != kLightPoint)
@@ -396,8 +511,8 @@ float3 fogLampAt(Light lamp, float3 middle, float3 direction, float length, floa
     float shape = window * window;
     if (cone)
     {
-        const float edge = saturate((-dot(toLamp, lamp.direction) * lamp.spotScaleBias.x) +
-                                    lamp.spotScaleBias.y);
+        const float blur = across * rsqrt(max(squared + (across * across), 1e-8));
+        const float edge = fogConeEdge(lamp, -dot(toLamp, lamp.direction), blur);
         shape *= lamp.kind == kLightSpot ? edge * edge : edge;
     }
     if (shape <= 0.0)
@@ -413,7 +528,7 @@ float3 fogLampAt(Light lamp, float3 middle, float3 direction, float length, floa
 
 /// `fog_lamp_light`, over the lights of the point's cluster.
 float3 fogLampLight(FogMediumSample medium, float2 ndc, float viewDepth, float3 middle,
-                    float3 direction, float length, float radius)
+                    float3 direction, float length, float radius, float across)
 {
     uint first = 0u;
     uint count = 0u;
@@ -434,7 +549,8 @@ float3 fogLampLight(FogMediumSample medium, float2 ndc, float viewDepth, float3 
         const uint index = cyFogSet.clusterIndices[first + entry];
         if (index < lightCount)
         {
-            arriving += fogLampAt(cyFogSet.lights[index], middle, direction, length, radius, g);
+            arriving += fogLampAt(cyFogSet.lights[index], middle, direction, length,
+                                  radius, g, across);
         }
     }
     return medium.scattering * arriving;
@@ -466,6 +582,337 @@ void fogAirStretch(float3 direction, float nearDistance, float farDistance, out 
                                    x.y < 1e-3 ? 1.0 - (0.5 * x.y) : (1.0 - exp(-x.y)) / x.y,
                                    x.z < 1e-3 ? 1.0 - (0.5 * x.z) : (1.0 - exp(-x.z)) / x.z);
     source = added / (length * fraction);
+}
+#endif
+
+/// What one column's samples share.
+struct FogColumn
+{
+    float2 ndc;
+    float3 direction;
+    float forwardCosine;
+    float cosToSun;
+};
+
+FogColumn fogColumn(float2 cell, float4 forward, float4 right, float4 up, float4 shape)
+{
+    FogColumn column;
+    const float ndcX = ((cell.x / float(uint(shape.x))) * 2.0) - 1.0;
+    const float ndcY = ((cell.y / float(uint(shape.y))) * 2.0) - 1.0;
+    column.ndc = float2(ndcX, ndcY);
+    column.direction =
+        normalize(forward.xyz + (right.xyz * (ndcX * right.w)) + (up.xyz * (ndcY * up.w)));
+    column.forwardCosine = max(dot(column.direction, forward.xyz), 1.0e-3);
+    column.cosToSun = dot(column.direction, fogWord(7u).xyz);
+    return column;
+}
+
+/// The frame's light, read once a column.
+struct FogFrameLight
+{
+    float3 eye;
+    float3 worldOffset;
+    float3 sunIlluminance;
+    float3 ambient;
+    /// The radiance cache's indirect light on its grid, where the frame gave one (`words[9].w`).
+    bool indirect;
+    bool lamps;
+    float froxelHalfWidth;
+};
+
+struct FogLitSample
+{
+    float extinction;
+    float3 source;
+};
+
+/// The medium `along` the column's ray and the source term there, for a sub-step of length `step` that
+/// speaks for `across` metres about it.
+FogLitSample fogLitAt(FogFrameLight frame, FogColumn column, float along, float step, float across)
+{
+    const float3 point = frame.eye + (column.direction * along);
+    const FogMediumSample medium = fogSampleMedium(point + frame.worldOffset, column.cosToSun);
+    const float visibility = fogShadowVisibility(point);
+    const float3 lit = frame.indirect ? fogIndirectAt(point + frame.worldOffset) : frame.ambient;
+    FogLitSample sample;
+    sample.extinction = medium.extinction;
+    sample.source = (medium.sunScattering * frame.sunIlluminance * visibility) +
+                    (medium.scattering * lit) + medium.emission;
+    if (frame.lamps)
+    {
+        sample.source += fogLampLight(medium, column.ndc, along * column.forwardCosine, point,
+                                      column.direction, step,
+                                      max(along * frame.froxelHalfWidth, kCyFogLampRadius), across);
+    }
+    return sample;
+}
+
+#if defined(CY_FOG_HISTORY)
+float4 fogHistoryWord(uint index)
+{
+    return fogWord(kCyFogHistoryBase + index);
+}
+
+/// `fog_probe_of`.
+float3 fogProbeOf(FogLitSample sample)
+{
+    const float3 source = sample.source;
+    return float3(source.x + (0.5 * source.y), source.z + (0.5 * source.y), sample.extinction);
+}
+
+/// What the frames before found in a froxel. `count` is zero where they found nothing.
+struct FogKept
+{
+    float4 mean;
+    float3 low;
+    float3 high;
+    /// The probes' extinction as it was at the point, from between theirs.
+    float thickness;
+    float count;
+};
+
+/// `fog_history_coordinate`: where in last frame's volume a point of this one is, in froxels with a
+/// froxel's own values at its whole number. False outside it.
+bool fogHistoryCoordinate(float3 relative, float4 shape, out float3 coordinate)
+{
+    const float4 forward = fogHistoryWord(0u);
+    const float4 right = fogHistoryWord(1u);
+    const float4 up = fogHistoryWord(2u);
+    const float4 planes = fogHistoryWord(5u);
+    const float3 offset = relative + fogHistoryWord(3u).xyz;
+    const float depth = dot(offset, forward.xyz);
+    coordinate = float3(0.0);
+    if (depth <= planes.x || depth >= planes.y)
+    {
+        return false;
+    }
+    const float2 uv = float2(((dot(offset, right.xyz) / (depth * right.w)) * 0.5) + 0.5,
+                             ((dot(offset, up.xyz) / (depth * up.w)) * 0.5) + 0.5);
+    if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0)
+    {
+        return false;
+    }
+    const float along = pow((depth - planes.x) / max(planes.y - planes.x, 1e-6), 1.0 / shape.w);
+    coordinate = clamp(float3(uv * shape.xy, along * shape.z) - 0.5, float3(0.0), shape.xyz - 1.0);
+    return true;
+}
+
+FogKept fogKeptAt(int3 froxel, int height)
+{
+    const int3 texel = int3(froxel.x, (froxel.z * height) + froxel.y, 0);
+    const float4 mean = cyFogSet.previousMean.Load(texel);
+    const float4 probe = cyFogSet.previousProbe.Load(texel);
+    FogKept kept;
+    kept.mean = mean * mean;
+    kept.low = probe.xyz * probe.xyz;
+    kept.high = kept.low;
+    kept.thickness = kept.low.z;
+    kept.count = probe.w;
+    return kept;
+}
+
+FogKept fogKept(uint3 froxel, float3 relative, float4 shape)
+{
+    FogKept kept;
+    kept.mean = float4(0.0);
+    kept.low = float3(0.0);
+    kept.high = float3(0.0);
+    kept.thickness = 0.0;
+    kept.count = 0.0;
+    if (fogHistoryWord(0u).w < 0.5)
+    {
+        return kept;
+    }
+    const int3 size = int3(shape.xyz);
+    if (fogHistoryWord(3u).w > 0.5)
+    {
+        return fogKeptAt(int3(froxel), size.y);
+    }
+    float3 coordinate;
+    if (!fogHistoryCoordinate(relative, shape, coordinate))
+    {
+        return kept;
+    }
+    const int3 low = int3(coordinate);
+    const float3 t = coordinate - float3(low);
+    for (uint corner = 0u; corner < 8u; ++corner)
+    {
+        const int3 step = int3(int(corner & 1u), int((corner >> 1u) & 1u), int(corner >> 2u));
+        const FogKept at = fogKeptAt(min(low + step, size - 1), size.y);
+        const float3 share = lerp(1.0 - t, t, float3(step));
+        const float weight = share.x * share.y * share.z;
+        kept.mean += at.mean * weight;
+        kept.count += at.count * weight;
+        kept.thickness += at.thickness * weight;
+        kept.low = corner == 0u ? at.low : min(kept.low, at.low);
+        kept.high = corner == 0u ? at.high : max(kept.high, at.high);
+    }
+    return kept;
+}
+
+/// `fog_history_change`: how far the probe is from anything the history had there, as a share of the
+/// larger of the two.
+float fogHistoryChange(float2 probe, FogKept kept)
+{
+    const float2 outside = max(max(kept.low.xy - probe, probe - kept.high.xy), float2(0.0));
+    const float2 change = outside / max(max(probe, kept.high.xy), float2(1.0e-12));
+    return max(change.x, change.y);
+}
+
+/// `fog_history_thicker`: how many times as dense the medium is as it was, one where that is within
+/// the rounding, and zero where it is another medium.
+float fogHistoryThicker(float now, float before)
+{
+    if (abs(now - before) <= kCyFogHistoryTolerance * max(now, before))
+    {
+        return 1.0;
+    }
+    const float ratio = now / max(before, 1.0e-12);
+    return ratio >= 0.25 && ratio <= 4.0 ? ratio : 0.0;
+}
+
+/// `fog_history_frames`: how many frames a froxel that changes by so much a frame is averaged over.
+float fogHistoryFrames(float change, bool still)
+{
+    if (change <= kCyFogHistoryTolerance)
+    {
+        return still ? kCyFogHistoryFrames : kCyFogHistoryMovingFrames;
+    }
+    return clamp(kCyFogHistoryLag / change, 1.0, kCyFogHistoryMovingFrames);
+}
+
+/// `fog_lamp_changed`: whether a lamp that is not as it was shines, or shone, within `across` metres
+/// of a point.
+bool fogLampChanged(float3 relative, float across)
+{
+    const uint count = min(uint(fogHistoryWord(4u).w), kCyFogMaxLampChanges);
+    for (uint index = 0u; index < count; ++index)
+    {
+        const float4 at = fogHistoryWord(6u + (index * 2u));
+        const float4 axis = fogHistoryWord(7u + (index * 2u));
+        const float3 away = relative - at.xyz;
+        const float distance = length(away);
+        if (distance <= at.w + across && dot(away, axis.xyz) >= (distance * axis.w) - across)
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
+/// What is kept, held to what it can be. A froxel read from between eight takes a little of each, and
+/// a little more every frame, so that a lamp's own would wander off along the way the camera goes. It
+/// is held to so many times the brightest that any of the eight was seen to be this once.
+float3 fogHistoryHeld(FogKept kept, float2 probed, float2 sampled)
+{
+    const float2 seen = kCyFogHistoryCeiling * max(max(kept.high.xy, probed), sampled);
+    const float2 mixed = float2(kept.mean.x, kept.mean.z) + (0.5 * kept.mean.y);
+    const float2 share = seen / max(mixed, float2(1.0e-12));
+    return kept.mean.xyz * min(1.0, min(share.x, share.y));
+}
+
+/// The froxel's source and extinction, from this frame's samples and the history, and what the next
+/// frame is left. `nearer` is what the nearer slice saw change on the way in and this one on the way
+/// out: a change that a froxel's middle does not see is often seen by its neighbour's.
+FogLitSample fogResolve(uint3 froxel, FogFrameLight frame, FogColumn column, FogColumn moved,
+                        float nearDepth, float farDepth, float middleDepth, float4 shape,
+                        uint steps, inout float nearer)
+{
+    const float length = max(farDepth - nearDepth, 0.0) / column.forwardCosine;
+    const float start = nearDepth / column.forwardCosine;
+    const float middle = start + (0.5 * length);
+    const float width = middle * frame.froxelHalfWidth;
+    // First, so that the wait for it is spent on the samples.
+    FogKept kept = fogKept(
+        froxel, frame.eye + (column.direction * (middleDepth / column.forwardCosine)), shape);
+    // What a changed lamp's cone reached, or reaches, begins again.
+    const float3 centre = frame.eye + (column.direction * middle);
+    const bool ended = fogLampChanged(centre, width + (0.5 * length));
+    const bool some = kept.count > 0.0 && !ended;
+    const bool still = fogHistoryWord(3u).w > 0.5;
+    const float movedLength = max(farDepth - nearDepth, 0.0) / moved.forwardCosine;
+    const float movedAt =
+        (nearDepth / moved.forwardCosine) + (fogHistoryWord(4u).z * movedLength);
+    const float step = length / float(steps);
+
+    // The probe, and then the one sample that joins what is kept, or with nothing to build on the
+    // froxel's sub-steps, as the march without a history takes them. One loop, for the reason that
+    // `fogSampleMedium` has one.
+    FogLitSample probe;
+    float4 mean = float4(0.0);
+    const uint samples = some ? 1u : steps;
+    [loop]
+    for (uint index = 0u; index <= samples; ++index)
+    {
+        FogColumn along = column;
+        float at = middle;
+        float over = length;
+        // The probe speaks for its whole froxel, so that a lamp in any part of it is seen to change.
+        float across = max(width, 0.5 * length);
+        if (index > 0u)
+        {
+            across = width;
+            over = step;
+            at = start + ((float(index) - 0.5) * step);
+            if (some)
+            {
+                along = moved;
+                at = movedAt;
+                over = movedLength / float(steps);
+            }
+        }
+        const FogLitSample sample = fogLitAt(frame, along, at, over, across);
+        if (index == 0u)
+        {
+            probe = sample;
+        }
+        else
+        {
+            mean += float4(sample.source, sample.extinction) / float(samples);
+        }
+    }
+
+    float3 probed = fogProbeOf(probe);
+    float count = 1.0;
+    float own = ended ? 1.0 : 0.0;
+    if (some)
+    {
+        // Mist that drifts by is as much denser or thinner in all of a froxel, and what is kept of it
+        // goes along. What is looked at for a change is the light.
+        const float thicker = fogHistoryThicker(probed.z, kept.thickness);
+        kept.mean *= thicker;
+        kept.low.xy *= thicker;
+        kept.high.xy *= thicker;
+        own = thicker <= 0.0 ? 1.0 : fogHistoryChange(probed.xy, kept);
+        const float change = max(own, nearer);
+        if (!still)
+        {
+            FogLitSample sample;
+            sample.source = mean.xyz;
+            sample.extinction = mean.w;
+            kept.mean.xyz = fogHistoryHeld(kept, probed.xy, fogProbeOf(sample).xy);
+        }
+        // `fog_history_step`.
+        const float gone = saturate((change - (0.5 * kCyFogHistoryLag)) / (2.0 * kCyFogHistoryLag));
+        const float held =
+            min(kept.count, fogHistoryFrames(change, still) - 1.0) * (1.0 - gone);
+        const float4 blended = lerp(kept.mean, mean, 1.0 / (held + 1.0));
+        mean = lerp(blended, float4(probe.source, probe.extinction), gone);
+        count = held + 1.0;
+        if (still && thicker == 1.0 && change <= kCyFogHistoryTolerance)
+        {
+            // Compared with the same probe until it differs, however slowly that comes about.
+            probed = kept.low;
+        }
+    }
+    nearer = own;
+    const uint2 texel = uint2(froxel.x, (froxel.z * uint(shape.y)) + froxel.y);
+    cyFogSet.nextMean[texel] = sqrt(max(mean, float4(0.0)));
+    cyFogSet.nextProbe[texel] = float4(sqrt(max(probed, float3(0.0))), count);
+    FogLitSample resolved;
+    resolved.source = mean.xyz;
+    resolved.extinction = mean.w;
+    return resolved;
 }
 #endif
 
@@ -503,22 +950,24 @@ void cyVolumetricFog(uint3 id : SV_DispatchThreadID)
         return;
     }
 
-    const float ndcX = (((float(id.x) + 0.5) / float(width)) * 2.0) - 1.0;
-    const float ndcY = (((float(id.y) + 0.5) / float(height)) * 2.0) - 1.0;
-    const float3 direction =
-        normalize(forward.xyz + (right.xyz * (ndcX * right.w)) + (up.xyz * (ndcY * up.w)));
-    const float forwardCosine = max(dot(direction, forward.xyz), 1.0e-3);
-    const float4 sun = fogWord(7u);
-    const float cosToSun = dot(direction, sun.xyz);
-    const float3 eye = fogWord(5u).xyz;
-    const float3 worldOffset = fogWord(6u).xyz;
-    const float3 sunIlluminance = fogWord(8u).xyz;
-    const float3 ambient = fogWord(9u).xyz;
-    // The radiance cache's indirect light on its grid, where the frame gave one (`words[9].w`).
-    const bool indirect = fogWord(9u).w > 0.5;
-    const bool lamps = fogWord(8u).w > 0.5;
-    const float froxelHalfWidth = right.w / float(width);
+    const FogColumn column = fogColumn(float2(id.xy) + 0.5, forward, right, up, shape);
+    const float3 direction = column.direction;
+    const float forwardCosine = column.forwardCosine;
+    FogFrameLight frame;
+    frame.eye = fogWord(5u).xyz;
+    frame.worldOffset = fogWord(6u).xyz;
+    frame.sunIlluminance = fogWord(8u).xyz;
+    frame.ambient = fogWord(9u).xyz;
+    frame.indirect = fogWord(9u).w > 0.5;
+    frame.lamps = fogWord(8u).w > 0.5;
+    frame.froxelHalfWidth = right.w / float(width);
     const uint steps = max(uint(planes.z), 1u);
+#if defined(CY_FOG_HISTORY)
+    const FogColumn moved =
+        fogColumn(float2(id.xy) + fogHistoryWord(4u).xy, forward, right, up, shape);
+    float nearer = 0.0;
+    float nearDepth = 0.0;
+#endif
 
     float previous = 0.0;
 #if defined(CY_FOG_AIR_TABLE)
@@ -531,7 +980,13 @@ void cyVolumetricFog(uint3 id : SV_DispatchThreadID)
     for (uint slice = 0u; slice < depth; ++slice)
     {
         const float distance = fogSliceDepth(shape, planes, slice) / forwardCosine;
-        const float step = max(distance - previous, 0.0) / float(steps);
+#if defined(CY_FOG_HISTORY)
+        // The froxel's mean, integrated over its whole length.
+        const uint substeps = 1u;
+#else
+        const uint substeps = steps;
+#endif
+        const float step = max(distance - previous, 0.0) / float(substeps);
 #if defined(CY_FOG_AIR_TABLE)
         float3 airExtinction = float3(0.0);
         float3 airSource = float3(0.0);
@@ -540,21 +995,20 @@ void cyVolumetricFog(uint3 id : SV_DispatchThreadID)
             fogAirStretch(direction, previous, distance, airExtinction, airSource);
         }
 #endif
-        for (uint sub = 0u; sub < steps; ++sub)
+        for (uint sub = 0u; sub < substeps; ++sub)
         {
+#if defined(CY_FOG_HISTORY)
+            const float farDepth = fogSliceDepth(shape, planes, slice);
+            const float middleDepth =
+                lerp(planes.x, planes.y, pow((float(slice) + 0.5) / shape.z, max(shape.w, 1.0)));
+            const FogLitSample medium =
+                fogResolve(uint3(id.xy, slice), frame, column, moved, nearDepth, farDepth,
+                           middleDepth, shape, steps, nearer);
+            nearDepth = farDepth;
+#else
             const float along = previous + ((float(sub) + 0.5) * step);
-            const float3 point = eye + (direction * along);
-            const FogMediumSample medium = fogSampleMedium(point + worldOffset, cosToSun);
-            const float visibility = fogShadowVisibility(point);
-            const float3 lit = indirect ? fogIndirectAt(point + worldOffset) : ambient;
-            float3 source = (medium.sunScattering * sunIlluminance * visibility) +
-                            (medium.scattering * lit) + medium.emission;
-            if (lamps)
-            {
-                source += fogLampLight(medium, float2(ndcX, ndcY), along * forwardCosine, point,
-                                       direction, step,
-                                       max(along * froxelHalfWidth, kCyFogLampRadius));
-            }
+            const FogLitSample medium = fogLitAt(frame, column, along, step, 0.0);
+#endif
 #if defined(CY_FOG_AIR_TABLE)
             // Fog and air as one medium over the sub-step, per channel.
             const float3 extinction3 = (max(medium.extinction, 0.0) + airExtinction) * step;
@@ -564,7 +1018,7 @@ void cyVolumetricFog(uint3 id : SV_DispatchThreadID)
                 float3(extinction3.x > 1e-6 ? (1.0 - transmitted.x) / sigma.x : step,
                        extinction3.y > 1e-6 ? (1.0 - transmitted.y) / sigma.y : step,
                        extinction3.z > 1e-6 ? (1.0 - transmitted.z) / sigma.z : step);
-            scattered += (source + airSource) * integrated * carried;
+            scattered += (medium.source + airSource) * integrated * carried;
             carried *= transmitted;
 #else
             // `integrate_froxel`: the analytic integral of a homogeneous sub-step.
@@ -573,7 +1027,7 @@ void cyVolumetricFog(uint3 id : SV_DispatchThreadID)
             const float integrated = extinction > 1e-6
                                          ? (1.0 - sliceTransmittance) / max(medium.extinction, 1e-6)
                                          : step;
-            scattered += source * integrated * carried;
+            scattered += medium.source * integrated * carried;
             carried *= sliceTransmittance;
 #endif
         }

@@ -150,11 +150,16 @@ struct FogSettings {
 [[nodiscard]] FogSettings fog_settings_for(QualityLevel level, f32 far_metres) noexcept;
 
 /// Float4 words of the device's constant block before the first fog volume, and per volume.
-inline constexpr u32 kFogConstantHeaderWords = 17;
-inline constexpr u32 kFogVolumeWords = 5;
+inline constexpr u32 kFogConstantHeaderWords = 18;
+inline constexpr u32 kFogVolumeWords = 7;
 /// The lamps' words follow the volumes'.
 inline constexpr u32 kFogLampBase = kFogConstantHeaderWords + (kFogVolumeWords * kMaxFogVolumes);
-inline constexpr u32 kFogConstantWords = kFogLampBase + kFogLampWords;
+/// The history's words follow the lamps' (`history.h`), and are zero for a march without one.
+inline constexpr u32 kFogHistoryBase = kFogLampBase + kFogLampWords;
+inline constexpr u32 kFogHistoryHeaderWords = 6;
+inline constexpr u32 kMaxFogLampChanges = 16;
+inline constexpr u32 kFogHistoryWords = kFogHistoryHeaderWords + (2U * kMaxFogLampChanges);
+inline constexpr u32 kFogConstantWords = kFogHistoryBase + kFogHistoryWords;
 
 /// The texels of the stored volume's first row that describe it, in order: forward and enabled,
 /// right and tan x, up and tan y, the volume's shape, its planes and sub-steps, and the eye.

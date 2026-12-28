@@ -22,14 +22,16 @@ HERE = pathlib.Path(__file__).resolve().parent
 ROOT = HERE.parents[3]
 SHADERS = pathlib.Path("src/rendering/shaders")
 # (output stem, source, entry point, stage, the arrays' name, defines): the froxel texture the frame
-# reads, the atmosphere-table variant a consumer of `cy/aerial_perspective.slang` binds instead, and
-# the fog drawn over what no surface covers.
+# reads, the atmosphere-table variant a consumer of `cy/aerial_perspective.slang` binds instead, the
+# one that builds on the frames before it, and the fog drawn over what no surface covers.
 MARCH = "fog_march.slang"
 BACKDROP = "fog_backdrop.slang"
 MODULES = (
     ("volumetric_fog", MARCH, "cyVolumetricFog", "compute", "kVolumetricFog", ()),
     ("volumetric_fog_table", MARCH, "cyVolumetricFog", "compute", "kVolumetricFogTable",
      ("-D", "CY_FOG_AIR_TABLE=1")),
+    ("volumetric_fog_history", MARCH, "cyVolumetricFog", "compute", "kVolumetricFogHistory",
+     ("-D", "CY_FOG_HISTORY=1")),
     ("fog_backdrop_vertex", BACKDROP, "cyFogBackdropVertex", "vertex", "kFogBackdropVertex", ()),
     ("fog_backdrop_fragment", BACKDROP, "cyFogBackdropFragment", "fragment",
      "kFogBackdropFragment", ()),
