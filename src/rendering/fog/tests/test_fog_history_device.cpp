@@ -767,7 +767,7 @@ CY_TEST_CASE("the shaft of a gap that moves leaves nothing behind it") {
         const f32 share = ghost(fixture.device(), marcher.picture(moment), moment);
         std::fprintf(stderr, "a gap at %.3f m a frame trails %.4f of the brightest\n",
                      static_cast<double>(step), static_cast<double>(share));
-        CY_CHECK(share < 0.03F);
+        CY_CHECK(share < 0.01F);
     }
     // Then a hand's breadth after a long rest, less than a froxel: the middles of some of the
     // froxels it crosses see nothing of it. What those still hold fades in half a second.
@@ -859,7 +859,7 @@ CY_TEST_CASE("mist that drifts past the lamp is where the wind has brought it, n
                      static_cast<double>(rms(exact(before), truth) / brightest(truth)));
         CY_CHECK(marcher.pass().history_kept());
         CY_CHECK(with < without);
-        CY_CHECK(share < 0.03F);
+        CY_CHECK(share < 0.02F);
     }
     CY_CHECK_EQ(fixture.validation_errors(), 0U);
 }
@@ -928,7 +928,9 @@ CY_TEST_CASE("a night and a noon keep the same history") {
         CY_REQUIRE(marcher.create().has_value());
         CY_REQUIRE(marcher.frames(moment, 32).has_value());
         for (u32 index = 0; index < 12; ++index) {
+            // The shaft moves too, which the probes have to see at every brightness.
             moment.turned += 0.02F;
+            moment.gap += 0.12F;
             CY_REQUIRE(marcher.frame(moment).has_value());
             CY_CHECK(marcher.pass().history_kept());
         }
