@@ -37,7 +37,8 @@ final class CombatTests: XCTestCase {
             table.combat_arm = { _, entity, spec in
                 Seen.spec = spec!.pointee
                 return entity == 7
-                    ? CY_RESULT_OK : FakeEngine.fail(CY_RESULT_NOT_FOUND, "a unit has to be an agent")
+                    ? CY_RESULT_OK
+                    : FakeEngine.fail(CY_RESULT_NOT_FOUND, "a unit has to be an agent")
             }
         }
     }

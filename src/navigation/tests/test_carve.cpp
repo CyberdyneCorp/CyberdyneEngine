@@ -487,8 +487,7 @@ CY_TEST_CASE("a clear line is one that never leaves the mesh, over tiles, holes 
         return ((row * 5U) + (column * 3U)) % 11U != 0U;
     };
     for (const i32 x : {0, 1}) {
-        CY_REQUIRE(
-            mesh.add_tile(testing::grid_tile_where(allocator(), {x, 0, 0}, 8.0F, 8, holed)));
+        CY_REQUIRE(mesh.add_tile(testing::grid_tile_where(allocator(), {x, 0, 0}, 8.0F, 8, holed)));
     }
     constexpr Vec3 kHere{0.001F, 1.0F, 0.001F};
     const auto point = [](u32 index) noexcept {
@@ -533,6 +532,5 @@ CY_TEST_CASE("a clear line is one that never leaves the mesh, over tiles, holes 
     const Vec3 from{1.0F, 0.0F, 1.0F};
     const Vec3 to{15.0F, 0.0F, 6.0F};
     CY_CHECK(clear_line(open, from, to, kHere, kAllAreas, end));
-    CY_CHECK_FALSE(
-        clear_line(open, from, to, kHere, kAllAreas & ~area_bit(kAreaGround), end));
+    CY_CHECK_FALSE(clear_line(open, from, to, kHere, kAllAreas & ~area_bit(kAreaGround), end));
 }

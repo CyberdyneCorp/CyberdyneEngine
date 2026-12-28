@@ -28,13 +28,13 @@ Who spawns inside an enemy may leave.
 ## A tick in which many fall
 
 The dead leave the crowd in the tick they die in, which is cheap. What cost was the game destroying their nodes, and
-the mesh being put back where a building stood: 8 ms of a tick for 185 dead, and 10 ms for eleven buildings.
+the mesh being put back where a building stood: 8 ms of a tick for 185 dead, and 10 ms for thirteen buildings.
 
 The first was the siblings of each being numbered again by a sort whose every comparison looked two components up.
 Their numbers are read once now, and written only where they change.
 
 Of the second, two obstacles are settled in a step and the rest wait for the next, in turn, so one that moves all the
-time does not keep the others waiting. A dozen that fall at once have all opened the way within six steps. It is the
+time does not keep the others waiting. Thirteen that fall at once have all opened the way within seven steps. It is the
 same in every run, as it counts obstacles and not milliseconds. `evidence/cost.txt` has the frames.
 
 ## Seen from above

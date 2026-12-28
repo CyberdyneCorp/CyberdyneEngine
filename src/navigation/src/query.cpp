@@ -396,8 +396,8 @@ constexpr u32 kLongestLine = 256;
         const Vec3 edge = corners[(index + 1U) % corners.size()] - corners[index];
         // How fast the ray nears the edge from inside, and how far it is from it.
         const f32 speed = area > 0.0F ? cross(way, edge) : cross(edge, way);
-        const f32 left = area > 0.0F ? cross(corners[index] - from, edge)
-                                     : cross(edge, corners[index] - from);
+        const f32 left =
+            area > 0.0F ? cross(corners[index] - from, edge) : cross(edge, corners[index] - from);
         if (speed > 0.0F && left < nearest * speed) {
             nearest = left / speed;
             out = static_cast<u32>(index);
@@ -421,8 +421,7 @@ bool clear_line(const NavMesh& mesh, Vec3 from, Vec3 to, Vec3 extents, AreaMask 
         std::array<Vec3, kMaxPolyVertices> corners;
         const u32 count = mesh.poly_vertices(here, corners.data(), kMaxPolyVertices);
         const u32 edge = way_out({corners.data(), count}, begin, end - begin);
-        const PolyRef next =
-            edge < count ? mesh.poly_neighbours(here)[edge] : PolyRef{};
+        const PolyRef next = edge < count ? mesh.poly_neighbours(here)[edge] : PolyRef{};
         if (next == before || !next.valid() || (area_bit(mesh.effective_area(next)) & areas) == 0) {
             return false;
         }

@@ -130,9 +130,9 @@ struct PathPoint {
                              Vec3 end, const PathFilter& filter, f32& cost) noexcept;
 
 /// Whether one that stands at `from` can walk straight to `to`, both snapped to the mesh within
-/// `extents`, over nothing but `areas`. `end` is where that is. A search's answer without the search,
-/// for one that follows somebody in plain sight. A line through the very corner of a polygon may be
-/// refused; one that is granted is clear.
+/// `extents`, over nothing but `areas`. `end` is where that is. A search's answer without the
+/// search, for one that follows somebody in plain sight. A line through the very corner of a
+/// polygon may be refused; one that is granted is clear.
 [[nodiscard]] bool clear_line(const NavMesh& mesh, Vec3 from, Vec3 to, Vec3 extents, AreaMask areas,
                               Vec3& end) noexcept;
 

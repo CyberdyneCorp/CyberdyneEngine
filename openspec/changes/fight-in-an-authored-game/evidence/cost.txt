@@ -1,0 +1,43 @@
+What a battle of two hundred a side costs. A copy of samples/12-rts with 140 red soldiers and 60 red archers on open
+ground and twelve more red buildings, packaged, 2026-12-28. The two hundred of blue are sent over the ridge by an
+attack-move, and the camera looks down on the fight.
+
+i9-12900K, GeForce RTX 5060 (580.95.05), Linux; dev profile (-O1, asserts on); 1920x1080 full screen, no vsync, fixed
+clock, one tick a frame, on whatever core the system gives. Three runs of each in turn, one at a time on the device;
+others used the processor, load average 2 to 4 of 24 threads. Budget 16.7 ms. Milliseconds.
+
+The battle, frames 151 to 3000. At the end 160 of blue's army and 12 of red's units and buildings are left.
+
+              mean    p99   worst   over 16.7
+  frame  1    9.34  11.73   22.13   1 of 2,849
+         2    9.42  11.89   13.99   0
+         3    9.50  11.97   14.47   0
+  tick   1    4.05   5.51   10.72
+         2    4.10   5.54    7.84
+         3    4.13   5.57    7.98
+
+Many at once, frames 151 to 1500: all 185 red units that are left die in tick 1100, and the 13 red buildings that stand
+fall in tick 1300. The game's scripts were changed for this to have them destroyed there.
+
+              mean    p99   worst   over 16.7
+  frame  1    9.53  11.82   22.42   2 of 1,349
+         2    9.70  12.19   14.31   0
+         3   10.06  12.72   14.34   0
+  tick   1    4.26   5.94   13.82
+         2    4.31   5.80    7.02
+         3    4.51   6.05    7.68
+
+The two ticks themselves, in the three runs, before and after what they cost was spread:
+
+                        tick                      frame
+  185 die   before      11.1  11.1  11.6          15.7  15.7  16.5
+            after        4.5   4.6   5.0           8.9   9.2   9.9
+  13 fall   before      12.9  14.3  13.1          17.9  19.5  18.5
+            after        7.3   7.0   6.7          12.8  11.8  11.3
+
+The frames over the budget after (1128 in one run, 646 and 1204 in another) are in no other run, and nothing that the
+game does falls in them: something else had the machine. Another set of runs, with another suite at work beside it (load
+9), had 109 and 172 frames over in its first two runs and none in its other two.
+
+Combat's own share of a tick, whom everybody sees, goes after and strikes: 0.08 ms on average and 0.15 at most, without
+a picture. What everybody's walk costs is in the rest.
