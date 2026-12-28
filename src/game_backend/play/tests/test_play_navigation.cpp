@@ -523,8 +523,8 @@ namespace {
            "\n";
 }
 
-/// Three towers of blue's, whole and hurt, and of red's near them and far away, each red one with a
-/// roof; and the arrow that blue shoots.
+/// Two towers of blue's, whole and hurt, and two of red's, near them and far away, each with a roof;
+/// and the arrow that they shoot. The far one sees blue's, and they do not see it.
 constexpr u32 kHurt = 2;
 constexpr u32 kNear = 3;
 constexpr u32 kFar = 5;
@@ -533,7 +533,7 @@ constexpr u32 kArrow = 7;
     return types() + node(0, "Ground", "0 1 0", kTerrain) +
            node(1, "Whole", "3 2 3", tower(0, 100, 6)) + node(2, "Hurt", "3 2 6", tower(0, 25, 6)) +
            node(3, "Near", "8 2 4", tower(1, 50, 2)) + node(4, "NearRoof", "0 1 0", "", "3") +
-           node(5, "Far", "17 2 17", tower(1, 50, 2)) + node(6, "FarRoof", "0 1 0", "", "5") +
+           node(5, "Far", "17 2 17", tower(1, 50, 20)) + node(6, "FarRoof", "0 1 0", "", "5") +
            node(7, "Arrow", "0 0 0", "  component 11\n    field 32 false\n    field 33 true\n") +
            node(8, "Navigation", "0 0 0", recorded(Bake{}));
 }
@@ -575,12 +575,13 @@ CY_TEST_CASE("the picture is what the shown side sees, with what it shoots") {
     // As large as the ground.
     CY_CHECK_EQ(picture.fog->width(), 20U);
     CY_CHECK_EQ(picture.fog->height(), 20U);
-    // Both of blue's shoot at the red one they see. Neither arrow is any node's, and each its own.
+    // Both of blue's shoot at the red one they see. Neither arrow is any node's, and each its own. What
+    // the far one shoots is still in the fog.
     CY_REQUIRE(picture.flown.size() == 2U);
     CY_CHECK_EQ(picture.flown[0].node, identity(kArrow));
     CY_CHECK_NE(picture.flown[0].key, picture.flown[1].key);
     const std::string state = yard_.game->describe();
-    CY_CHECK(state.find("\nshots 2 ") != std::string::npos);
+    CY_CHECK(state.find("\nshots 3 ") != std::string::npos);
     CY_CHECK(state.find("\nfog ") != std::string::npos);
     yard_.game->stop();
     yard_.game->gather_picture(picture);

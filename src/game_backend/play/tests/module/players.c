@@ -556,8 +556,8 @@ static int32_t maker_set(CyInstance instance, uint32_t index, const CyVar* value
     return CY_RESULT_OK;
 }
 
-/* A tower: whose it is, the health it is left with, and how far it sees. Side 0's shoots, and the
- * picture is what it sees, from above. */
+/* A tower: whose it is, the health it is left with, and how far it sees. Side 0's shoots, and so does
+ * one that sees far. The picture is what side 0 sees, from above. */
 static void tower_ready(CyInstance instance, void* user_data) {
     Player* self = (Player*)instance;
     const uint32_t side = (uint32_t)self->act;
@@ -571,7 +571,7 @@ static void tower_ready(CyInstance instance, void* user_data) {
     spec.health = 100;
     spec.half_extents[0] = 0.5f;
     spec.half_extents[1] = 0.5f;
-    if (side == 0) {
+    if (side == 0 || self->until > 10) {
         spec.damage = 5;
         spec.cooldown = 10.0f;
         spec.range = 40.0f;
@@ -579,6 +579,8 @@ static void tower_ready(CyInstance instance, void* user_data) {
         spec.projectile_speed = 2.0f;
         spec.projectile_arc = 0.5f;
         (void)g_interface->node_find(self->engine, self->entity, "../Arrow", &spec.projectile);
+    }
+    if (side == 0) {
         (void)g_interface->fog_show(self->engine, 1);
     }
     (void)g_interface->combat_arm(self->engine, self->entity, &spec);
