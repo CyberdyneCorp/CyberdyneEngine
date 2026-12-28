@@ -8,8 +8,10 @@
 #include <cy/navigation/query.h>
 #include <cy/test/test.h>
 
+#include <algorithm>
 #include <cmath>
 #include <random>
+#include <utility>
 #include <vector>
 
 #include "nav_fixture.h"
@@ -293,4 +295,186 @@ CY_TEST_CASE("obstacles that come and go anywhere leave no torn edge and no wron
         }
         CY_CHECK_EQ(mesh.stats().polys, 4U * cells * cells);
     }
+}
+
+namespace {
+
+constexpr u32 kSide = 3;
+
+/// Ground of three tiles a side, of `cells` by `cells` polygons, with holes in it.
+[[nodiscard]] NavTileData holed_tile(TileCoord at, u32 cells) {
+    return testing::grid_tile_where(allocator(), at, kTile, cells, [&](u32 row, u32 column) {
+        return (((row * 7U) + (column * 5U) + static_cast<u32>(at.x + (3 * at.z))) % 13U) != 0U;
+    });
+}
+
+void add_ground(NavMesh& mesh, u32 cells) {
+    for (u32 index = 0; index < kSide * kSide; ++index) {
+        const TileCoord at{static_cast<i32>(index % kSide), static_cast<i32>(index / kSide), 0};
+        CY_REQUIRE(mesh.add_tile(holed_tile(at, cells)).has_value());
+    }
+}
+
+/// What a tile holds, bit for bit, but for how often it was made: that is in every reference.
+[[nodiscard]] bool same_tile(const NavMesh& a, const NavMesh& b, u32 slot) {
+    const Span<const Vec3> places = a.tile_vertices(slot);
+    const Span<const u32> corners = a.tile_corners(slot);
+    if (a.tile_poly_count(slot) != b.tile_poly_count(slot) ||
+        !std::ranges::equal(places, b.tile_vertices(slot)) ||
+        !std::ranges::equal(corners, b.tile_corners(slot))) {
+        return false;
+    }
+    const auto same_neighbour = [](PolyRef one, PolyRef other) {
+        return one.valid() == other.valid() && one.tile() == other.tile() &&
+               one.poly() == other.poly();
+    };
+    for (u32 index = 0; index < a.tile_poly_count(slot); ++index) {
+        const PolyRef one = a.tile_poly(slot, index);
+        const PolyRef other = b.tile_poly(slot, index);
+        if (a.poly(one)->first_corner != b.poly(other)->first_corner ||
+            a.poly(one)->corner_count != b.poly(other)->corner_count ||
+            !(a.poly(one)->centre == b.poly(other)->centre) ||
+            a.effective_area(one) != b.effective_area(other) ||
+            !std::ranges::equal(a.poly_neighbours(one), b.poly_neighbours(other), same_neighbour)) {
+            return false;
+        }
+    }
+    return true;
+}
+
+[[nodiscard]] u32 differing(const NavMesh& a, const NavMesh& b) {
+    u32 differ = 0;
+    for (u32 slot = 0; slot < a.tile_capacity(); ++slot) {
+        differ += same_tile(a, b, slot) ? 0U : 1U;
+    }
+    return differ;
+}
+
+/// A mesh of that ground that had the obstacles of `mesh` before it had any tile.
+[[nodiscard]] NavMesh made_anew(const NavMesh& mesh, u32 cells) {
+    NavMesh out(allocator(), Name::intern("test.carve.anew"), kTile);
+    out.set_carving(true);
+    for (u32 id = 0; id < mesh.obstacle_capacity(); ++id) {
+        if (mesh.obstacle(id) != nullptr) {
+            CY_REQUIRE(out.add_obstacle(*mesh.obstacle(id)).has_value());
+        }
+    }
+    add_ground(out, cells);
+    return out;
+}
+
+/// The polygons of `mesh` as they are, given to a mesh that joins every edge of them itself.
+[[nodiscard]] NavMesh joined_anew(const NavMesh& mesh) {
+    NavMesh out(allocator(), Name::intern("test.carve.joined"), kTile);
+    for (u32 slot = 0; slot < mesh.tile_capacity(); ++slot) {
+        NavTileData data(allocator());
+        data.coord = mesh.tile_coord(slot);
+        CY_REQUIRE(data.vertices().append(mesh.tile_vertices(slot)).has_value());
+        CY_REQUIRE(data.corners().append(mesh.tile_corners(slot)).has_value());
+        for (u32 index = 0; index < mesh.tile_poly_count(slot); ++index) {
+            CY_REQUIRE(data.polys().push_back(*mesh.poly(mesh.tile_poly(slot, index))).has_value());
+        }
+        CY_REQUIRE(out.add_tile(std::move(data)).has_value());
+    }
+    return out;
+}
+
+[[nodiscard]] f64 cheapest(u32 times, const auto& work) {
+    f64 least = 1e9;
+    for (u32 time = 0; time < times; ++time) {
+        const f64 before = testing::cpu_millis();
+        work();
+        least = std::min(least, testing::cpu_millis() - before);
+    }
+    return least;
+}
+
+}  // namespace
+
+CY_TEST_CASE("whatever came and went, the mesh is the one made with what stands there now") {
+    std::mt19937 random(20261228U);  // NOLINT(bugprone-random-generator-seed)
+    const auto any = [&random](u32 below) { return static_cast<u32>(random() % below); };
+    constexpr f32 kWhole = static_cast<f32>(kSide) * kTile;
+    for (u32 round = 0; round < 6U; ++round) {
+        CY_TEST_INFO("round ", round);
+        const u32 cells = 1U + (3U * any(4U));
+        const f32 grid = round % 2U == 0U ? 0.5F : 0.0371F;
+        const auto place = [&](f32 low, f32 high) {
+            return low + (static_cast<f32>(any(static_cast<u32>((high - low) / grid))) * grid);
+        };
+        NavMesh mesh(allocator(), Name::intern("test.carve"), kTile);
+        mesh.set_carving(true);
+        add_ground(mesh, cells);
+        for (u32 step = 0; step < 25U; ++step) {
+            const u32 gone = any(9U);
+            if (mesh.obstacle(gone) != nullptr) {
+                CY_REQUIRE(mesh.remove_obstacle(gone).has_value());
+            } else {
+                const f32 x = place(0.0F, kWhole);
+                const f32 z = place(0.0F, kWhole);
+                CY_REQUIRE(mesh.add_obstacle(any(4U) == 0U
+                                                 ? post(x, z, 1.3F)
+                                                 : box(x, z, place(0.5F, 4.0F), place(0.5F, 4.0F)))
+                               .has_value());
+            }
+            CY_REQUIRE_EQ(differing(mesh, made_anew(mesh, cells)), 0U);
+        }
+    }
+}
+
+CY_TEST_CASE("a tile cut again takes the same corners from one that is not") {
+    // Six on one edge of the middle tile, from the houses on the right, which touch it. Then the
+    // house on the left has the middle one cut again and leaves the right one alone.
+    NavMesh mesh(allocator(), Name::intern("test.carve"), kTile);
+    mesh.set_carving(true);
+    add_ground(mesh, 1);
+    CY_REQUIRE(mesh.add_obstacle(box(18.0F, 10.1F, 2.0F, 0.53F)).has_value());
+    CY_REQUIRE(mesh.add_obstacle(box(18.0F, 14.1F, 2.0F, 0.71F)).has_value());
+    CY_REQUIRE(mesh.add_obstacle(box(18.0F, 12.2F, 2.0F, 0.37F)).has_value());
+    CY_REQUIRE(mesh.add_obstacle(box(6.0F, 12.3F, 1.2F, 1.17F)).has_value());
+    CY_CHECK_EQ(differing(mesh, made_anew(mesh, 1)), 0U);
+}
+
+CY_TEST_CASE("a cut tile is joined as one whose every edge is looked at") {
+    NavMesh mesh(allocator(), Name::intern("test.carve"), kTile);
+    mesh.set_carving(true);
+    add_ground(mesh, 10);
+    for (const NavObstacleShape& shape :
+         {box(8.3F, 7.6F, 3.0F, 2.5F), post(12.1F, 12.0F, 1.7F), box(16.0F, 4.0F, 1.0F, 1.0F),
+          box(9.0F, 9.0F, 0.1F, 6.0F), post(3.03F, 20.0F, 0.2F)}) {
+        CY_REQUIRE(mesh.add_obstacle(shape).has_value());
+        const NavMesh joined = joined_anew(mesh);
+        for (u32 slot = 0; slot < mesh.tile_capacity(); ++slot) {
+            for (u32 index = 0; index < mesh.tile_poly_count(slot); ++index) {
+                const auto ours = mesh.poly_neighbours(mesh.tile_poly(slot, index));
+                const auto theirs = joined.poly_neighbours(joined.tile_poly(slot, index));
+                CY_REQUIRE(std::ranges::equal(ours, theirs, {}, &PolyRef::poly, &PolyRef::poly));
+                CY_REQUIRE(std::ranges::equal(ours, theirs, {}, &PolyRef::valid, &PolyRef::valid));
+            }
+        }
+    }
+}
+
+CY_TEST_CASE("a house that comes or goes costs what lies along its walls, not its tiles") {
+    // REGRESSION. The four tiles that it touches were taken apart, put together and joined anew,
+    // with 1,600 polygons each: 7 ms of a tick for a barracks on the strategy game's map.
+    // Against the time that adding those tiles takes, for any machine.
+    constexpr u32 kFine = 40;
+    NavMesh plain = open_ground(kFine, false);
+    const f64 tiles = cheapest(3, [&] {
+        for (i32 index = 0; index < 4; ++index) {
+            CY_REQUIRE(plain
+                           .add_tile(testing::grid_tile(allocator(), {index % 2, index / 2, 0},
+                                                        kTile, kFine))
+                           .has_value());
+        }
+    });
+    NavMesh mesh = open_ground(kFine, true);
+    const f64 house = cheapest(3, [&] {
+        const auto id = mesh.add_obstacle(box(8.1F, 7.9F, 2.25F, 2.0F));
+        CY_REQUIRE(id.has_value());
+        CY_REQUIRE(mesh.remove_obstacle(*id).has_value());
+    });
+    CY_TEST_MESSAGE("a house there and back ", house, " ms, its four tiles ", tiles, " ms");
+    CY_CHECK_LT(house, tiles);
 }
