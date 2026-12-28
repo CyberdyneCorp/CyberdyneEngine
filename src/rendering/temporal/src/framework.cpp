@@ -34,6 +34,14 @@ namespace {
     return math::max(static_cast<u32>(std::lround(value)), 1U);
 }
 
+/// The extent a declaration asks for in a view of this size.
+void size_history(HistoryResource& resource, const TemporalView& view) noexcept {
+    const HistoryDeclaration& asked = resource.declaration;
+    const bool fixed = asked.fixed_width != 0U && asked.fixed_height != 0U;
+    resource.width = fixed ? asked.fixed_width : scaled(view.width, asked.resolution_scale);
+    resource.height = fixed ? asked.fixed_height : scaled(view.height, asked.resolution_scale);
+}
+
 }  // namespace
 
 const char* temporal_invalidation_name(TemporalInvalidation cause) noexcept {
@@ -99,14 +107,23 @@ Expected<HistoryId, Error> TemporalFramework::declare_history(
     resource.id = HistoryId{static_cast<u32>(histories_.size())};
     resource.consumer = consumer.value;
     resource.declaration = declaration;
-    resource.width = scaled(view_.width, declaration.resolution_scale);
-    resource.height = scaled(view_.height, declaration.resolution_scale);
+    size_history(resource, view_);
     resource.valid = false;
     if (Status pushed = histories_.push_back(resource); !pushed) {
         return make_unexpected(pushed.error());
     }
     stats_.history_bytes += histories_.back().bytes();
     return histories_.back().id;
+}
+
+void TemporalFramework::release_history(HistoryId id) noexcept {
+    if (history(id) == nullptr) {
+        return;
+    }
+    HistoryResource& resource = histories_.span()[id.value];
+    stats_.history_bytes -= resource.bytes();
+    // The row stays, naming nothing, so that every other handle keeps its meaning.
+    resource = HistoryResource{};
 }
 
 void TemporalFramework::signal_cut(TemporalInvalidation cause) noexcept {
@@ -173,8 +190,10 @@ void TemporalFramework::invalidate_all(TemporalInvalidation cause) noexcept {
 void TemporalFramework::resize_histories() noexcept {
     stats_.history_bytes = 0;
     for (HistoryResource& resource : histories_.span()) {
-        resource.width = scaled(view_.width, resource.declaration.resolution_scale);
-        resource.height = scaled(view_.height, resource.declaration.resolution_scale);
+        if (!resource.id.valid()) {
+            continue;
+        }
+        size_history(resource, view_);
         stats_.history_bytes += resource.bytes();
     }
 }
@@ -205,14 +224,14 @@ Mat4 TemporalFramework::jittered_view_projection() const noexcept {
 }
 
 const HistoryResource* TemporalFramework::history(HistoryId id) const noexcept {
-    if (!id.valid() || id.value >= histories_.size()) {
+    if (!id.valid() || id.value >= histories_.size() || !histories_.span()[id.value].id.valid()) {
         return nullptr;
     }
     return &histories_.span()[id.value];
 }
 
 void TemporalFramework::mark_history_written(HistoryId id) noexcept {
-    if (!id.valid() || id.value >= histories_.size()) {
+    if (history(id) == nullptr) {
         return;
     }
     HistoryResource& resource = histories_.span()[id.value];

@@ -75,6 +75,11 @@ struct HistoryDeclaration {
     f32 resolution_scale = 1.0F;
     /// How many frames are retained. Two is double buffering; more is an accumulation depth.
     u32 frames = 2;
+    /// The history's own extent in texels, for one whose size is not a fraction of the view's: a
+    /// froxel volume's is its quality level's. Both zero, the default, is `resolution_scale` of the
+    /// view. A resize still invalidates it, as every other. Appended.
+    u32 fixed_width = 0;
+    u32 fixed_height = 0;
 };
 
 /// A handle. Opaque, and only the framework mints one.

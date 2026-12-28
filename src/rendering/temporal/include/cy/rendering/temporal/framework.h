@@ -138,6 +138,10 @@ public:
     [[nodiscard]] Expected<HistoryId, Error> declare_history(
         ConsumerId consumer, const HistoryDeclaration& declaration) noexcept;
 
+    /// Give a history up: the effect was turned off, or remade at another quality. Its memory
+    /// leaves the diagnostics, its handle answers null from here on and is not minted again.
+    void release_history(HistoryId id) noexcept;
+
     /// One frame. Detects invalidation, advances the jitter once, and resizes every history.
     void begin_frame(const TemporalView& view) noexcept;
 
