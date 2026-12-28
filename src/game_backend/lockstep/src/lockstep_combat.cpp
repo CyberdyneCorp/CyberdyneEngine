@@ -4,20 +4,14 @@
 
 #include <cy/core/memory/hash.h>
 #include <cy/game_backend/lockstep_session.h>
+#include <cy/gameplay/combat_rules.h>
 #include <cy/movement/path.h>
-
-#include <algorithm>
 
 namespace cy::game_backend {
 namespace {
 
 [[nodiscard]] Error refused(ErrorCode code, const char* message) noexcept {
     return Error{code, message};
-}
-
-/// What a hit deals through `armour`: at least one point.
-[[nodiscard]] u32 dealt(u32 damage, u32 armour) noexcept {
-    return damage > armour ? damage - armour : 1U;
 }
 
 [[nodiscard]] u64 fold_vec(u64 fold, FixedVec2 v) noexcept {
@@ -139,18 +133,13 @@ Fixed LockstepSession::gap(u32 unit, LockstepTarget target) const noexcept {
 
 LockstepTarget LockstepSession::nearest_enemy(u32 team, FixedVec2 point,
                                               Fixed within) const noexcept {
-    // Units first, then structures, each in index order; a later candidate wins only when strictly
-    // nearer, so a tie goes to the unit, and to the lower index.
-    LockstepTarget best;
-    Fixed best_gap = within;
+    // Units first, then structures, each in index order, so a tie goes to the unit, and to the lower
+    // index.
+    gameplay::combat::Nearest<LockstepTarget, Fixed> nearest(within);
     const auto consider = [&](LockstepTarget candidate, u32 candidate_team) noexcept {
-        if (candidate_team == team || !standing(candidate)) {
-            return;
-        }
-        const Fixed edge = detmath::distance(point, where(candidate)) - footprint(candidate);
-        if (edge < best_gap || (!best.some() && edge == best_gap)) {
-            best = candidate;
-            best_gap = edge;
+        if (candidate_team != team && standing(candidate)) {
+            nearest.consider(candidate,
+                             detmath::distance(point, where(candidate)) - footprint(candidate));
         }
     };
     for (u32 index = 0; index < combatants_.size(); ++index) {
@@ -160,15 +149,40 @@ LockstepTarget LockstepSession::nearest_enemy(u32 team, FixedVec2 point,
         consider(LockstepTarget{LockstepTargetKind::Structure, index},
                  structures_[index].spec.team);
     }
-    return best;
+    return nearest.best();
 }
 
-LockstepTarget LockstepSession::acquire(u32 unit) const noexcept {
-    const Combatant& fighter = combatants_[unit];
-    // The sight is a gap like the range, so the unit's own radius widens the search.
-    return nearest_enemy(fighter.state.team, mover_.position(unit),
-                         fighter.spec.sight + mover_.radius(unit));
-}
+class LockstepSession::Field {
+public:
+    Field(LockstepSession& session, u32 unit) noexcept : session_(&session), unit_(unit) {}
+
+    [[nodiscard]] bool standing(LockstepTarget target) const noexcept {
+        return session_->standing(target);
+    }
+    [[nodiscard]] bool within_range(LockstepTarget target) const noexcept {
+        return session_->gap(unit_, target) <= fighter().spec.range;
+    }
+    [[nodiscard]] LockstepTarget acquire(bool only_in_range) const noexcept {
+        // The reach is a gap, so the unit's own radius widens the search.
+        const Fixed reach = only_in_range ? fighter().spec.range : fighter().spec.sight;
+        return session_->nearest_enemy(fighter().state.team, session_->mover_.position(unit_),
+                                       reach + session_->mover_.radius(unit_));
+    }
+    void halt() noexcept { session_->halt(unit_); }
+    [[nodiscard]] Status chase(LockstepTarget target) noexcept {
+        return session_->plan(unit_, session_->where(target));
+    }
+    [[nodiscard]] Status go_on() noexcept { return session_->plan(unit_, fighter().destination); }
+    [[nodiscard]] Status fire(LockstepTarget /*target*/) noexcept { return session_->fire(unit_); }
+
+private:
+    [[nodiscard]] const Combatant& fighter() const noexcept {
+        return session_->combatants_[unit_];
+    }
+
+    LockstepSession* session_;
+    u32 unit_;
+};
 
 // --- Orders ------------------------------------------------------------------------------------
 
@@ -232,57 +246,10 @@ Status LockstepSession::think() noexcept {
         if (!state.armed || !state.alive) {
             continue;
         }
-        if (Status thought = think_unit(unit); !thought) {
+        Field field(*this, unit);
+        if (Status thought = gameplay::combat::think(combatants_[unit], field, tick_); !thought) {
             return thought;
         }
-    }
-    return ok();
-}
-
-Status LockstepSession::think_unit(u32 unit) noexcept {
-    Combatant& fighter = combatants_[unit];
-    LockstepCombatantState& state = fighter.state;
-    state.cooldown = state.cooldown > 0 ? state.cooldown - 1U : 0U;
-    state.engaged = false;
-    if (!standing(state.target)) {
-        const bool lost_named = state.stance == LockstepStance::Attack && state.target.some();
-        state.target = LockstepTarget{};
-        if (lost_named) {
-            state.stance = LockstepStance::Idle;
-        }
-    }
-    // A unit on a plain move ignores enemies; every other stance looks for one.
-    if (!state.target.some() && state.stance != LockstepStance::Move) {
-        state.target = acquire(unit);
-    }
-    if (!state.target.some()) {
-        if (fighter.diverted) {
-            // Whatever it stopped for or chased fell or got away: an attack-move takes up its way
-            // again, anything else stands where it is.
-            fighter.diverted = false;
-            state.chasing = false;
-            if (state.stance == LockstepStance::AttackMove) {
-                return plan(unit, fighter.destination);
-            }
-            halt(unit);
-        }
-        return ok();
-    }
-    fighter.diverted = true;
-    if (gap(unit, state.target) <= fighter.spec.range) {
-        halt(unit);
-        state.chasing = false;
-        state.engaged = true;
-        if (state.cooldown == 0) {
-            state.cooldown = fighter.spec.cooldown;
-            return fire(unit);
-        }
-        return ok();
-    }
-    if (!state.chasing || tick_ >= fighter.repath_at) {
-        state.chasing = true;
-        fighter.repath_at = tick_ + kChaseRepathTicks;
-        return plan(unit, where(state.target));
     }
     return ok();
 }
@@ -418,7 +385,7 @@ Status LockstepSession::deal(u32 attacker, u32 team, LockstepTarget target, u32 
         structure ? structures_[target.index].health : combatants_[target.index].state.health;
     const u32 armour =
         structure ? structures_[target.index].spec.armour : combatants_[target.index].spec.armour;
-    const u32 amount = std::min(dealt(damage, armour), health);
+    const u32 amount = gameplay::combat::taken(damage, armour, health);
     health -= amount;
     LockstepEvent hurt;
     hurt.kind = LockstepEventKind::Damage;
