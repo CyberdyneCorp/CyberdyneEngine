@@ -215,7 +215,7 @@ node 12 - "" "Camera"
 node 13 - "" "Slat"
   component 3
     field 3 0 0 0 1
-    field 4 28.75 3.5 41
+    field 4 28.75 3.48 41
     field 5 1 1 1
   component 14
     field 53 "assets/primitives/Slat.cyprim"
@@ -223,7 +223,7 @@ node 13 - "" "Slat"
 node 14 - "" "Slat"
   component 3
     field 3 0 0 0 1
-    field 4 30.05 3.5 41
+    field 4 30.05 3.48 41
     field 5 1 1 1
   component 14
     field 53 "assets/primitives/Slat.cyprim"
@@ -231,7 +231,7 @@ node 14 - "" "Slat"
 node 15 - "" "Slat"
   component 3
     field 3 0 0 0 1
-    field 4 31.35 3.5 41
+    field 4 31.35 3.48 41
     field 5 1 1 1
   component 14
     field 53 "assets/primitives/Slat.cyprim"
@@ -239,7 +239,7 @@ node 15 - "" "Slat"
 node 16 - "" "Slat"
   component 3
     field 3 0 0 0 1
-    field 4 32.65 3.5 41
+    field 4 32.65 3.48 41
     field 5 1 1 1
   component 14
     field 53 "assets/primitives/Slat.cyprim"
@@ -247,7 +247,7 @@ node 16 - "" "Slat"
 node 17 - "" "Slat"
   component 3
     field 3 0 0 0 1
-    field 4 33.95 3.5 41
+    field 4 33.95 3.48 41
     field 5 1 1 1
   component 14
     field 53 "assets/primitives/Slat.cyprim"
@@ -255,7 +255,7 @@ node 17 - "" "Slat"
 node 18 - "" "Slat"
   component 3
     field 3 0 0 0 1
-    field 4 35.25 3.5 41
+    field 4 35.25 3.48 41
     field 5 1 1 1
   component 14
     field 53 "assets/primitives/Slat.cyprim"
@@ -423,7 +423,7 @@ node 35 - "" "Bench"
 node 36 - "" "Lantern"
   component 3
     field 3 0 0 0 1
-    field 4 30.2 0.75 49.5
+    field 4 30.2 0.02 49.5
     field 5 1 1 1
   component 14
     field 53 "assets/primitives/Lantern.cyprim"
@@ -431,7 +431,7 @@ node 36 - "" "Lantern"
 node 37 - "" "Lantern"
   component 3
     field 3 0 0 0 1
-    field 4 30.2 0.95 49.5
+    field 4 30.2 0.22 49.5
     field 5 1 1 1
   component 11
     field 28 1

@@ -11,6 +11,7 @@ sixteenth of the sky, half a second into following it, of a level of 52.87 when 
 
 THE DUSK WORLD, 1280 x 720, before (36 000 000, 9 000 000 and 2 600 000 cd, a sun of 9000 lx) and after (9000, 2200 and 600 cd, 2.2 lx, EV 3.7,
 sky_stops -12): mean level 78.5 and 79.3 of 255; the mean pixel differs by 0.85.
+Taken before the lantern was lowered to the ground, which changes the picture around it.
 
 COST. Worlds flown in a window of 1920 x 1080, no vsync, fixed clock; three runs of each, in turn; medians of the whole frame, ms.
 

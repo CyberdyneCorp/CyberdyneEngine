@@ -496,8 +496,11 @@ the fields. Without one the picture is set for daylight, at EV 15.74, as it alwa
   faster. `compensation_stops` above 0 shows it brighter than metered. It follows the world's clock and not the frames a
   machine manages, so a capture repeats; it lands at once where the view is of another place. The very first frame is
   drawn at `ev100`.
-- **The sky's own light is a clear noon's**, whatever the lights are. `sky_stops` makes the ambient light, the drawn sky, and
-  what the fog and the sea take from them darker: -12 for dusk. Without it a night's exposure shows a white sky.
+- **`sky_stops`, when it is not noon outside.** The sky's own light is a clear noon's, whatever the lights are. This makes the
+  ambient light, the drawn sky, and what the fog and the sea take from them darker, by so many stops. Leave it at 0 in
+  daylight, also for a lit room with noon in its window: a lower `ev100` is all that needs. Lower it for dusk and night, by about as
+  much as `ev100` is below 15.74. The dusk world of [`samples/17-authored-world`](../17-authored-world/README.md) is at EV 3.7, twelve
+  stops down, with `sky_stops` -12. With 0 its lamps would stand under a white sky.
 - **The Editor view has a flat light of its own**, which would drown a street lamp. In a world with an exposure and a light
   it is off, and the view is the game's.
 - **Not scaled by it**: particles, whose brightness is authored as it is. The GI's and lightmaps' debug views keep `ev100`.
