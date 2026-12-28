@@ -1,0 +1,38 @@
+i9-12900K, GeForce RTX 5060 (580.95.05), Linux, dev profile (-O1, asserts on), 2026-12-28.
+
+SHADOWS. smoke.editor_spot_shadows, 640 x 360, no temporal accumulation. "Reached" is what a lamp adds to a pixel over what
+it adds when it casts no shadow.
+
+  behind a slab, beside it          0.000, 1.000 reached
+  a flat board, nothing before it   28 of lamp distance 2 to 20 m, half cone 0.3 to 1.2, slope 0 to 85 degrees: no pixel
+                                    under 0.95, the least 0.960
+  a block's foot                    0.000 reached from 2 mm out, for a block 1 m high and one 0.12 m high
+                                    (0.757 when the maps held the far faces)
+  an edge, 24 camera places         within 0.85 mm, 0.08 of a map texel of 10.7 mm; 26 to 30 mm wide
+
+PICTURES, 1920 x 1080, cy_sample_authored-world before and after. The worlds are samples/17-authored-world's dusk with its
+three casting spots, with none casting and with eight, each with and without its fog; the ridge of samples/12-rts; the wood
+and the yard.
+
+  byte for byte the same   no casting spot, with fog and without; the ridge; the wood; the yard
+  other pictures           every world with a casting spot, and no other
+
+COST. The same worlds flown in a window of 1920 x 1080, no vsync, fixed clock; three runs of each, in turn; medians, ms.
+
+                              whole frame, p50     opaque pass, device     spot maps, device
+                              before   after       maps off   maps on
+  no casting spot, no fog      5.47     4.85        0.763      0.763        none drawn
+  three casting, no fog        4.89     4.93        0.763      0.778        0.021
+  eight casting, no fog        6.66     6.68        0.862      0.904        0.039
+  no casting spot, fog         5.67     5.77
+  three casting, fog           5.92     5.75
+  eight casting, fog           8.05     8.30        0.954      1.001        0.039
+  samples/12-rts, the march    8.28     8.05
+
+"Maps off" is the same build with the maps withheld: a switch made for the measurement and taken out again. Whole frames
+moved by up to half a millisecond from run to run, and the first pair on the ridge ran at 15 ms before and after while the
+machine did something else: read the device's columns for the difference.
+
+TEXTURE SLOTS in use, of 122: dusk 24, the ridge 28, the wood 27, the yard 28.
+
+Not measured: many casters in a spot's cone, a spot that covers the picture, a release build, another device.
