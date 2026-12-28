@@ -397,7 +397,7 @@ node 33 - "" "Lamp"
 node 34 - "" "Crate"
   component 3
     field 3 0 0 0 1
-    field 4 27.8 0.6 46.6
+    field 4 27.8 0.25 46.6
     field 5 1 1 1
   component 14
     field 53 "assets/primitives/Crate.cyprim"
@@ -405,7 +405,7 @@ node 34 - "" "Crate"
 node 35 - "" "Bench"
   component 3
     field 3 0 0 0 1
-    field 4 37.6 0.7 45.4
+    field 4 37.6 0 45.4
     field 5 1 1 1
   component 14
     field 53 "assets/primitives/Bench.cyprim"
