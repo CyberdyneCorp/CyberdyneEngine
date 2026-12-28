@@ -523,9 +523,8 @@ namespace {
            "\n";
 }
 
-/// Two towers of blue's, whole and hurt, and two of red's, near them and far away, each with a roof;
-/// and the arrow that they shoot. The far one sees blue's, and they do not see it.
-constexpr u32 kHurt = 2;
+/// Two towers of blue's, whole and hurt, and two of red's, near them and far away, each with a
+/// roof; and the arrow that they shoot. The far one sees blue's, and they do not see it.
 constexpr u32 kNear = 3;
 constexpr u32 kFar = 5;
 constexpr u32 kArrow = 7;
@@ -575,8 +574,8 @@ CY_TEST_CASE("the picture is what the shown side sees, with what it shoots") {
     // As large as the ground.
     CY_CHECK_EQ(picture.fog->width(), 20U);
     CY_CHECK_EQ(picture.fog->height(), 20U);
-    // Both of blue's shoot at the red one they see. Neither arrow is any node's, and each its own. What
-    // the far one shoots is still in the fog.
+    // Both of blue's shoot at the red one they see. Neither arrow is any node's, and each its own.
+    // What the far one shoots is still in the fog.
     CY_REQUIRE(picture.flown.size() == 2U);
     CY_CHECK_EQ(picture.flown[0].node, identity(kArrow));
     CY_CHECK_NE(picture.flown[0].key, picture.flown[1].key);

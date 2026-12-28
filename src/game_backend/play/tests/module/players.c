@@ -556,8 +556,8 @@ static int32_t maker_set(CyInstance instance, uint32_t index, const CyVar* value
     return CY_RESULT_OK;
 }
 
-/* A tower: whose it is, the health it is left with, and how far it sees. Side 0's shoots, and so does
- * one that sees far. The picture is what side 0 sees, from above. */
+/* A tower: whose it is, the health it is left with, and how far it sees. Side 0's shoots, and so
+ * does one that sees far. The picture is what side 0 sees, from above. */
 static void tower_ready(CyInstance instance, void* user_data) {
     Player* self = (Player*)instance;
     const uint32_t side = (uint32_t)self->act;

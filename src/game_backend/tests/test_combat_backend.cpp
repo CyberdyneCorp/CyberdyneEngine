@@ -837,6 +837,7 @@ CY_TEST_CASE("an arrow of one who is gone still strikes") {
 CY_TEST_CASE("those sent at one who falls fight on among the living") {
     Field field;
     std::vector<CyEntity> blues;
+    blues.reserve(4);
     for (u32 index = 0; index < 4; ++index) {
         blues.push_back(
             field.unit(soldier(kBlue), Vec3{10.0F, 0.0F, 10.0F + static_cast<f32>(index)}));

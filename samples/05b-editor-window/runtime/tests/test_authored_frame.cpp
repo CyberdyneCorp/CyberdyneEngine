@@ -2702,8 +2702,7 @@ CY_TEST_CASE("authored native frame leaves out the hidden, draws the flown and d
         draw(fogged);
         CY_CHECK_EQ(fog.drawn(), rendering::fog_of_war::FogOfWarPass::supported(*native));
         if (fog.drawn()) {
-            CY_CHECK(differing_half(both, fogged, true) >
-                     4 * differing_half(both, fogged, false));
+            CY_CHECK(differing_half(both, fogged, true) > 4 * differing_half(both, fogged, false));
             CY_CHECK(differing_half(both, fogged, true) > 500);
         }
         fog.show(nullptr, 1);
