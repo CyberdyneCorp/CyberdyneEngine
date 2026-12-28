@@ -63,6 +63,11 @@ enum class TemporalInvalidation : u8 {
     SceneLoad,
     /// An application-triggered cut. `signal_cut()`.
     Explicit,
+    /// The surfaces in the picture are not to be followed from the last frame: the camera turned
+    /// too fast, or they are shaded another way. The same place in the same world all the same, so
+    /// a history declared `of_the_world` keeps. Signalled, never detected, and any other cause of
+    /// the same frame goes before it. Appended.
+    Surfaces,
     Count,
 };
 

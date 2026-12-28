@@ -58,6 +58,8 @@ const char* temporal_invalidation_name(TemporalInvalidation cause) noexcept {
             return "ResolutionChange";
         case TemporalInvalidation::SceneLoad:
             return "SceneLoad";
+        case TemporalInvalidation::Surfaces:
+            return "Surfaces";
         case TemporalInvalidation::Explicit:
             return "Explicit";
         case TemporalInvalidation::Count:
@@ -129,7 +131,10 @@ void TemporalFramework::release_history(HistoryId id) noexcept {
 void TemporalFramework::signal_cut(TemporalInvalidation cause) noexcept {
     // Recorded and applied at the next `begin_frame()`, so that a cut signalled halfway through a
     // frame's work reaches every consumer on the same frame boundary rather than some of them.
-    pending_ = cause;
+    // What ends every history is not weakened by what ends some of them.
+    if (cause != TemporalInvalidation::Surfaces || pending_ == TemporalInvalidation::None) {
+        pending_ = cause;
+    }
 }
 
 void TemporalFramework::begin_frame(const TemporalView& view) noexcept {
@@ -149,7 +154,7 @@ void TemporalFramework::begin_frame(const TemporalView& view) noexcept {
     const bool teleported = !first && travelled > config_.teleport_distance;
 
     TemporalInvalidation cause = TemporalInvalidation::None;
-    if (pending_ != TemporalInvalidation::None) {
+    if (pending_ != TemporalInvalidation::None && pending_ != TemporalInvalidation::Surfaces) {
         cause = pending_;
     } else if (resized) {
         cause = TemporalInvalidation::ResolutionChange;
@@ -157,6 +162,8 @@ void TemporalFramework::begin_frame(const TemporalView& view) noexcept {
         cause = TemporalInvalidation::Teleport;
     } else if (projection_changed) {
         cause = TemporalInvalidation::ProjectionChange;
+    } else {
+        cause = pending_;
     }
     pending_ = TemporalInvalidation::None;
     projection_key_ = key;
@@ -179,7 +186,9 @@ void TemporalFramework::begin_frame(const TemporalView& view) noexcept {
 
 void TemporalFramework::invalidate_all(TemporalInvalidation cause) noexcept {
     for (HistoryResource& resource : histories_.span()) {
-        resource.valid = false;
+        const bool kept =
+            cause == TemporalInvalidation::Surfaces && resource.declaration.of_the_world;
+        resource.valid = resource.valid && kept;
     }
     invalidated_this_frame_ = true;
     ++stats_.invalidations[static_cast<usize>(cause)];

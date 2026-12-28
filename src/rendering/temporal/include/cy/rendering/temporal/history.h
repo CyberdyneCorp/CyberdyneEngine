@@ -80,6 +80,10 @@ struct HistoryDeclaration {
     /// view. A resize still invalidates it, as every other. Appended.
     u32 fixed_width = 0;
     u32 fixed_height = 0;
+    /// The history is of places in the world and not of the surfaces in the picture, and its
+    /// consumer finds for itself what changed there: `TemporalInvalidation::Surfaces` leaves it
+    /// valid, and every other cause ends it. Appended.
+    bool of_the_world = false;
 };
 
 /// A handle. Opaque, and only the framework mints one.

@@ -320,6 +320,8 @@ struct AssemblyView {
     /// Signalled to the temporal framework rather than inferred. A cinematic cut and a teleport
     /// both invalidate history and neither is a camera that moved fast.
     bool cut = false;
+    /// Only what is kept of the picture's surfaces is to go (`TemporalInvalidation::Surfaces`).
+    bool cut_surfaces = false;
     /// The virtual texture's page table as the residency system left it this frame, or null when
     /// the assembly has no virtual texture attached. Uploaded once per frame, because the sampling
     /// shader reads the buffer and not this.
