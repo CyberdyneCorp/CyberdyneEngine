@@ -3708,9 +3708,8 @@ Status AuthoredFrame::light_fog(u32 shadow_light, bool editor_lighting) noexcept
     const LightBuffers lists = bindings_.light_buffers();
     fog::FogLight light = fog_light(shadow_light, editor_lighting);
     const fog::FogLamps lamps = fog_lamps();
-    const bool any =
-        std::any_of(lamps.lights.begin(), lamps.lights.end(),
-                    [](const GpuLight& lamp) { return fog::fog_takes_light(lamp.kind); });
+    const bool any = std::ranges::any_of(
+        lamps.lights, [](const GpuLight& lamp) { return fog::fog_takes_light(lamp.kind); });
     light.lamps = any ? &lamps : nullptr;
     return fog_.relight(light, {lists.lights, lists.cluster_headers, lists.cluster_indices});
 }
