@@ -338,6 +338,8 @@ struct JobSystemImpl {
     void complete(u32 participant, u32 task, bool ran) noexcept;
     /// Run one ready task if there is one. The unit both `wait()` and a worker loop are built from.
     bool run_one(u32 participant) noexcept;
+    /// Sleep until a task is ready or the system stops; false when the sleep ran out first.
+    bool sleep_until_ready() noexcept;
 
     u32 claim_participant() const noexcept;
     void release_participant(u32 participant) const noexcept;

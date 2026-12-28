@@ -98,6 +98,7 @@ struct NullDescriptorSet {
 struct NullPipeline {
     StoredName name{};
     u64 state_hash = 0;
+    u32 journal = 0;  // the pipeline's number in the device's journal
     bool compute = false;
 };
 
@@ -150,9 +151,13 @@ struct RecordedCounts {
 /// The recording interface. Every call appends to the device's log and returns; nothing executes.
 class NullCommandBuffer final : public CommandBuffer {
 public:
-    NullCommandBuffer(NullDevice* /*device*/, Allocator& allocator, QueueKind queue, bool secondary,
+    NullCommandBuffer(NullDevice* device, Allocator& allocator, QueueKind queue, bool secondary,
                       u32 frame_slot) noexcept
-        : log_(allocator), queue_(queue), secondary_(secondary), frame_slot_(frame_slot) {}
+        : device_(device),
+          log_(allocator),
+          queue_(queue),
+          secondary_(secondary),
+          frame_slot_(frame_slot) {}
 
     [[nodiscard]] CommandBufferHandle handle() const noexcept override { return handle_; }
     /// The pool issues the handle after the object exists, so it is set once, immediately, by
@@ -204,7 +209,13 @@ public:
     void insert_debug_label(const char* name) noexcept override;
     void write_timestamp(QueryPoolHandle pool, u32 index) noexcept override;
     void reset_queries(QueryPoolHandle pool, u32 first, u32 count) noexcept override;
-    void write_breadcrumb(u32 slot, u32 value) noexcept override;
+    void scope_pass(PassSerial pass) noexcept override { pass_ = pass; }
+    void begin_pass_marker(PassSerial pass) noexcept override;
+    void end_pass_marker(PassSerial pass) noexcept override;
+
+    /// The passes marked in this buffer, which are consecutive.
+    [[nodiscard]] PassSerial first_pass() const noexcept { return first_pass_; }
+    [[nodiscard]] u32 pass_count() const noexcept { return pass_count_; }
 
     /// Null: there is no backend object to escape to, which is the correct amount of friction for
     /// code that reached for the escape hatch. See CommandBuffer::native_handle().
@@ -225,6 +236,10 @@ public:
     [[nodiscard]] Array<RecordedCommand>& mutable_log() noexcept { return log_; }
 
 private:
+    NullDevice* device_ = nullptr;
+    PassSerial pass_ = 0;
+    PassSerial first_pass_ = 0;
+    u32 pass_count_ = 0;
     Array<RecordedCommand> log_;
     RecordedCounts counts_;
     CommandBufferHandle handle_;
@@ -268,6 +283,10 @@ public:
 
     [[nodiscard]] bool has_queue(QueueKind queue) const noexcept override;
     void set_validation_callback(ValidationCallback callback, void* user) noexcept override;
+
+    [[nodiscard]] DeviceJournal* journal() noexcept override { return &journal_; }
+    /// The journal's memory, once, before the device is handed out.
+    [[nodiscard]] Status create_journal() noexcept;
 
     // --- Resources -----------------------------------------------------------------------------
 
@@ -417,7 +436,21 @@ public:
     }
     [[nodiscard]] DeviceStatistics& mutable_statistics() noexcept { return stats_; }
 
+    /// The number a command buffer's bind notes. Zero for a stale handle.
+    [[nodiscard]] u32 journal_pipeline(GraphicsPipelineHandle handle) const noexcept {
+        const NullPipeline* pipeline = graphics_pipelines_.resolve(handle);
+        return pipeline != nullptr ? pipeline->journal : 0;
+    }
+    [[nodiscard]] u32 journal_pipeline(ComputePipelineHandle handle) const noexcept {
+        const NullPipeline* pipeline = compute_pipelines_.resolve(handle);
+        return pipeline != nullptr ? pipeline->journal : 0;
+    }
+
 private:
+    /// "Execute" a buffer's passes: every marker a device would have written.
+    void mark_executed(const NullCommandBuffer& buffer, u64 timeline) noexcept;
+    /// The submission a test asked to lose: its markers part written, the report, and the error.
+    [[nodiscard]] Error lose(const SubmitInfo& info) noexcept;
     void absorb(NullCommandBuffer& buffer) noexcept;
     void charge(GpuMemoryCategory category, u64 bytes) noexcept;
     void discharge(GpuMemoryCategory category, u64 bytes) noexcept;
@@ -429,6 +462,9 @@ private:
     Allocator* allocator_ = nullptr;
     DeviceCapabilities capabilities_;
     DeviceStatistics stats_{};
+    DeviceJournal journal_;
+    MarkerLevel markers_ = MarkerLevel::DrawGroups;
+    InjectedLoss injected_;
     GpuMemoryReport memory_{};
     /// Device-local bytes already reported into `MemoryDomain::Gpu`. The heap usage is a LEVEL and
     /// the domain counters take a DELTA, so the previous level has to be remembered to produce one.

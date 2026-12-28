@@ -23,6 +23,16 @@
 
 namespace cy::diag {
 
+/// What a subsystem adds to a report about a fault it detected itself: the graphics device's own
+/// section, after a device loss. Text, already rendered, one fact a line. The report writes it line
+/// by line, cuts every path in it to its file name, and leaves the whole of it out when the
+/// report's policy does not admit its classification.
+struct CrashSection {
+    const char* name = "";  // the heading, without its brackets — a literal
+    const char* text = "";
+    Privacy privacy = Privacy::Developer;
+};
+
 /// What the operating system reported. Filled by the platform handler, or by a caller reporting a
 /// fault it detected itself.
 struct CrashSignal {
@@ -37,6 +47,13 @@ struct CrashSignal {
     const char* file = "";
     u32 line = 0;
     const char* message = "";
+    /// Written after [fault], in order. A signal handler has none.
+    const CrashSection* sections = nullptr;
+    u32 section_count = 0;
+    /// Set by a caller whose process carries on after the report. The report then takes a file of
+    /// its own beside the prepared one — `crash-<process>-<time>-<suffix>.txt` — so that a crash
+    /// later in the same process still has its path. A literal; empty uses the prepared path.
+    const char* suffix = "";
 };
 
 struct CrashConfig {
@@ -64,8 +81,13 @@ void uninstall_crash_handler() noexcept;
 /// nothing. Empty when no handler is installed.
 const char* crash_report_path() noexcept;
 
+/// The file the last `write_crash_report` of this process wrote, for a message that tells a player
+/// where it is. Empty when it has written none.
+const char* last_crash_report_path() noexcept;
+
 /// Write a report for a fault the caller detected — a fatal assertion, a device removal — without a
-/// signal having been raised. Returns the bytes written. Uses the same path as the handler.
+/// signal having been raised. Returns the bytes written. Uses the same path as the handler, unless
+/// `CrashSignal::suffix` gives the report one of its own.
 Expected<u64, cy::Error> write_crash_report(const CrashSignal& signal) noexcept;
 
 /// The report body, as the signal handler writes it: an open file descriptor and nothing else.

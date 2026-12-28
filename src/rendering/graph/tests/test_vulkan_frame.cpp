@@ -33,6 +33,8 @@
 
 #include <cstdio>
 
+#include "loss_frame.h"
+
 namespace {
 
 using cy::rendering::ResourceId;
@@ -542,4 +544,35 @@ CY_TEST_CASE("passes recorded on job workers reach the device with the same byte
     device.destroy_buffer(*upload);
     device.destroy_buffer(*readback);
     jobs.shutdown();
+}
+
+CY_TEST_CASE("the markers around passes and pipelines trip no validation, frame over frame") {
+    // Compute passes that bind pipelines, which the frames above have none of: each writes four
+    // markers, on two queues where the device has them, with the frames overlapping on the device.
+    VulkanFixture fixture;
+    if (!fixture.have_vulkan()) {
+        CY_TEST_MESSAGE("no Vulkan device on this machine; skipping");
+        return;
+    }
+    cy::rhi::Device& device = fixture.device();
+    {
+        cy::rendering::test::LossFrame frame(fixture.allocator(), device);
+        CY_REQUIRE(frame.create().has_value());
+        cy::rendering::ExecuteOptions options;
+        options.wait_previous_submissions = true;
+        for (cy::u32 index = 0; index < 8; ++index) {
+            CY_REQUIRE(frame.run(options).has_value());
+        }
+        CY_REQUIRE(device.wait_idle().has_value());
+    }
+    cy::rhi::DeviceJournal* journal = device.journal();
+    CY_REQUIRE_NE(journal, nullptr);
+    const cy::Span<const cy::rhi::PassRecord* const> passes = journal->in_order();
+    CY_CHECK_EQ(passes.size(), 24U);
+    for (const cy::rhi::PassRecord* pass : passes) {
+        CY_CHECK_EQ(cy::rhi::read_progress(*pass, journal->markers(pass->serial)),
+                    cy::rhi::PassProgress::Completed);
+    }
+    CY_CHECK_FALSE(device.is_lost());
+    CY_CHECK_EQ(device.statistics().validation_errors, 0U);
 }

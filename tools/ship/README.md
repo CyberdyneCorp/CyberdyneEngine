@@ -52,7 +52,8 @@ CyberdyneRTS-0.5.0-linux-x86_64/
 
 A packaged world is named by its project ([the guide](../../docs/guides/shipping.md#a-world-made-in-the-editor))
 and also has `share/`: its menu entry and icon, laid out to be copied into `~/.local`. Its manifest has one more
-line, `application`, the folder its player's files are kept in.
+line, `application`, the folder its player's files are kept in. A project with `"fast_cores": false` has a
+second, `cores any`, which starts the game with `--any-core`.
 
 Windows is the same tree with `bin/` holding the executable and its DLLs, zipped. macOS is
 `CyberdyneRTS.app/Contents/{MacOS,Frameworks,Resources}` with the manifest and the chunks in

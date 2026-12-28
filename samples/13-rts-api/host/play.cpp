@@ -491,12 +491,21 @@ public:
 
     /// Until the game, the window, the script, the frame count or the replay says to stop.
     [[nodiscard]] cy::Status run() noexcept {
-        while (report_.ended[0] == '\0') {
-            if (cy::Status stepped = step(); !stepped) {
-                return stepped;
-            }
+        // Here, when the session's workers and the device's threads have been made by a thread that
+        // had the whole machine.
+        cy::MainThreadPlacement cores;
+        if (options_.window && options_.fast_cores) {
+            (void)cores.place();
         }
-        return cy::ok();
+        cy::Status stepped = cy::ok();
+        while (stepped && report_.ended[0] == '\0') {
+            stepped = step();
+            cores.tick(std::chrono::steady_clock::now().time_since_epoch() /
+                       std::chrono::nanoseconds(1));
+        }
+        cores.release();
+        report_.cores = cores.report();
+        return stepped;
     }
 
 private:
@@ -881,6 +890,9 @@ void print_play_report(const PlayReport& report) noexcept {
         static_cast<unsigned long long>(audio.null_frames), static_cast<double>(audio.device_peak),
         audio.losses, audio.recoveries, audio.failed_opens,
         cy::play::settings_source_name(report.settings_source), report.settings_saves);
+    char cores[256];
+    cy::format_placement(report.cores, cores, sizeof(cores));
+    std::printf("rts cores    %s\n", cores);
 }
 
 }  // namespace sample::rts

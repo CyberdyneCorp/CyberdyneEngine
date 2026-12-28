@@ -83,6 +83,7 @@ struct VulkanSampler {
 struct VulkanShaderModule {
     VkShaderModule module = VK_NULL_HANDLE;
     ShaderStage stage = ShaderStage::None;
+    StoredName name{};
     StoredName entry_point{};
     u64 code_hash = 0;
 };
@@ -106,6 +107,7 @@ struct VulkanPipeline {
     VkPipeline pipeline = VK_NULL_HANDLE;
     VkPipelineBindPoint bind_point = VK_PIPELINE_BIND_POINT_GRAPHICS;
     u64 state_hash = 0;
+    u32 journal = 0;  // the pipeline's number in the device's journal
 };
 
 struct VulkanQueryPool {
@@ -198,7 +200,13 @@ public:
     void insert_debug_label(const char* name) noexcept override;
     void write_timestamp(QueryPoolHandle pool, u32 index) noexcept override;
     void reset_queries(QueryPoolHandle pool, u32 first, u32 count) noexcept override;
-    void write_breadcrumb(u32 slot, u32 value) noexcept override;
+    void scope_pass(PassSerial pass) noexcept override { pass_ = pass; }
+    void begin_pass_marker(PassSerial pass) noexcept override;
+    void end_pass_marker(PassSerial pass) noexcept override;
+
+    /// The passes marked in this buffer, which are consecutive.
+    [[nodiscard]] PassSerial first_pass() const noexcept { return first_pass_; }
+    [[nodiscard]] u32 pass_count() const noexcept { return pass_count_; }
     void build_acceleration_structures(
         Span<const AccelerationStructureBuild> builds) noexcept override;
 
@@ -208,8 +216,14 @@ public:
     [[nodiscard]] void* native_handle() noexcept override { return commands_; }
 
 private:
+    /// A pipeline is bound: the draw group it starts, journalled and marked.
+    void mark_pipeline(u32 pipeline) noexcept;
+
     VulkanDevice* device_ = nullptr;
     VkCommandBuffer commands_ = VK_NULL_HANDLE;
+    PassSerial pass_ = 0;
+    PassSerial first_pass_ = 0;
+    u32 pass_count_ = 0;
     CommandBufferHandle handle_;
     QueueKind queue_ = QueueKind::Graphics;
     /// Which bind point `bind_descriptor_sets` and `push_constants` act on: the one the last
@@ -482,15 +496,16 @@ public:
         return ray_tracing_.enabled_on_the_device;
     }
     [[nodiscard]] VkDeviceAddress buffer_address(BufferHandle handle) noexcept;
-    [[nodiscard]] VkBuffer breadcrumb_buffer() const noexcept { return breadcrumb_buffer_; }
-    [[nodiscard]] static u32 breadcrumb_slots() noexcept { return kBreadcrumbSlots; }
+    [[nodiscard]] DeviceJournal* journal() noexcept override { return &journal_; }
+    /// Record the command that writes one of a pass's words (vulkan_loss.cpp).
+    void write_marker(VkCommandBuffer commands, PassSerial pass, MarkerWord word, u32 value,
+                      u32 group = 1) const noexcept;
 
     void report_validation(ValidationSeverity severity, const char* message) noexcept;
     void name_object(u64 handle, VkObjectType type, const char* name) noexcept;
 
 private:
     static constexpr u32 kBindlessCapacity = 16384;
-    static constexpr u32 kBreadcrumbSlots = 1024;
 
     Status create_instance(const DeviceDescription& desc) noexcept;
     Status select_physical_device() noexcept;
@@ -498,7 +513,37 @@ private:
     Status create_allocator() noexcept;
     Status create_frames(const DeviceDescription& desc) noexcept;
     Status create_bindless_table() noexcept;
-    Status create_breadcrumbs() noexcept;
+    Status create_breadcrumbs(MarkerLevel asked) noexcept;
+
+    // --- Loss (vulkan_loss.cpp) -----------------------------------------------------------------
+
+    /// What a wait waits for: the semaphores, or without them the fence.
+    struct WaitTarget {
+        const VkSemaphoreWaitInfo* semaphores = nullptr;
+        VkFence fence = VK_NULL_HANDLE;
+    };
+    /// Zero or all ones is no limit of the caller's: the wait then lasts while the device makes
+    /// progress, and a device that makes none is lost.
+    [[nodiscard]] Status wait_bounded(const WaitTarget& target, u64 timeout_ns,
+                                      const char* what) noexcept;
+    /// One slice of a wait ended with the work pending: whether the device has hung.
+    [[nodiscard]] bool stalled(HangWatch& watch) const noexcept;
+    [[nodiscard]] u64 completed_value(u32 queue, bool& known) const noexcept;
+    /// The error for a failed call, and the report when the failure is the device's loss.
+    [[nodiscard]] Error failed(VkResult result, const char* what) noexcept;
+    void lose(LossKind kind, VkResult result, const char* where) noexcept;
+    void read_driver_fault(DeviceFault& fault) const noexcept;
+    /// Count a submission, and lose the device on the one a test chose.
+    [[nodiscard]] bool lose_as_asked(PassSerial first_pass, u32 pass_count) noexcept;
+    /// The passes of a submission about to be made, given its timeline value; true when a test
+    /// chose this one to lose the device at.
+    [[nodiscard]] bool journal_submission(Span<const CommandBufferHandle> buffers,
+                                          u64 timeline) noexcept;
+    /// A pipeline's number in the journal: its name, its shaders' and a hash of their code.
+    [[nodiscard]] u32 journal_pipeline(const char* name, const VulkanShaderModule* first,
+                                       const VulkanShaderModule* second) noexcept;
+    [[nodiscard]] MarkerLevel choose_marker_level(MarkerLevel asked) const noexcept;
+
     void fill_capabilities() noexcept;
     /// The command pool for `queue` in the current frame, for the calling thread. Created on first
     /// use, under the acquire lock.
@@ -579,11 +624,21 @@ private:
     u64 transient_bytes_ = 0;
     u32 transient_memory_type_ = ~0U;
 
-    // Breadcrumbs: a host-visible buffer the GPU writes a value into per pass, read back after a
-    // device loss to name the pass the GPU reached.
+    // Breadcrumbs: a host-visible buffer the GPU writes the journal's markers into, read back after
+    // a device loss to name the pass the GPU reached.
+    DeviceJournal journal_;
     VkBuffer breadcrumb_buffer_ = VK_NULL_HANDLE;
     VmaAllocation breadcrumb_allocation_ = nullptr;
-    u32* breadcrumb_mapped_ = nullptr;
+    bool buffer_marker_ = false;  // VK_AMD_buffer_marker, enabled
+    bool device_fault_ = false;   // VK_EXT_device_fault, enabled
+    /// Called lost while the driver still held its work: nothing given to it may be released.
+    bool hung_ = false;
+    u64 hang_limit_ns_ = 0;
+    u64 submissions_ = 0;
+    InjectedLoss injected_;
+    /// The last value each queue was really given. `timeline_values_` runs ahead of it when a
+    /// submission is refused.
+    u64 submitted_values_[kQueueKindCount] = {};
 
     HandlePool<VulkanBuffer, BufferTag> buffers_;
     HandlePool<VulkanTexture, TextureTag> textures_;

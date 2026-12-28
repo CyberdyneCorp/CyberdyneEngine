@@ -55,6 +55,10 @@ Render-graph pass labels use Microsoft's pinned PixEvents encoder. Raw strings p
 `ID3D12CommandList::BeginEvent` are an obsolete diagnostic format that the current D3D12 debug
 layer rejects; the encoded markers remain visible to PIX without requiring its CPU event runtime.
 
+A removed device leaves the RHI's report (`device_loss.cpp`): markers by `WriteBufferImmediate` into
+memory the process allocated, DRED's page faults and the removed reason. This half was type-checked
+against Microsoft's headers and has not been built or run on Windows.
+
 `Capability::ParallelPassRecording` is false. D3D12 can record direct command lists concurrently,
 but the RHI's secondary form spans complete passes while graph barriers are recorded between them.
 Claiming the capability without changing that ordering contract would be incorrect.

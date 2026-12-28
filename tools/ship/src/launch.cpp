@@ -74,10 +74,11 @@ void print_refusal(const Location& location, const Verification& verification) {
     return true;
 }
 
-/// The arguments a packaged game runs with: its settings, then the player's — or its defaults.
+/// The arguments a packaged game runs with: what its project turned off, its settings, then the
+/// player's — or its defaults.
 [[nodiscard]] std::vector<std::string> packaged_arguments(const LaunchSpec& spec,
                                                           std::vector<std::string> player,
-                                                          Settings& settings) {
+                                                          bool any_core, Settings& settings) {
     if (player.empty()) {
         player.assign(spec.default_arguments, spec.default_arguments + spec.default_argument_count);
     }
@@ -85,6 +86,10 @@ void print_refusal(const Location& location, const Verification& verification) {
                          std::ranges::find(player, spec.settings_when) != player.end();
     std::vector<std::string> arguments;
     if (applies) {
+        // Ahead of the player's file and flags, as every other default is.
+        if (any_core) {
+            arguments.emplace_back("--any-core");
+        }
         settings_arguments(spec.settings, spec.setting_count, settings, arguments);
     }
     arguments.insert(arguments.end(), player.begin(), player.end());
@@ -230,7 +235,8 @@ bool start_at(const fs::path& executable, int argc, char** argv, const LaunchSpe
         std::fprintf(stderr, "ship: the settings are the defaults: %s\n", error.c_str());
     }
     const bool crash = take_crash_flag(player);
-    std::vector<std::string> arguments = packaged_arguments(spec, std::move(player), settings);
+    std::vector<std::string> arguments =
+        packaged_arguments(spec, std::move(player), manifest.any_core, settings);
     for (const std::string& warning : settings.warnings) {
         std::fprintf(stderr, "ship: %s: %s\n", out.settings_file_.string().c_str(),
                      warning.c_str());

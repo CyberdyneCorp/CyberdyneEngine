@@ -1,0 +1,16 @@
+Each fault put into the code, and what failed. unit.core_classes, unit.crowd_watch and
+integration.thread_placement pass without them. i9-12900K, dev.
+
+  the C library's default attributes not set      a worker started by a placed main thread has the whole machine
+  no look for threads that inherited              a thread that inherited the fast cores is freed, ...
+  a thread's own choice of cores ignored          the same case: the thread that chose them was freed
+  a narrower affinity ignored                     a restricted process stays exactly as restricted as it was;
+                                                  and the unit case for it
+  a container or a quota ignored                  the unit case for it
+  the time waited never known                     a main thread that has to wait for a fast core gets the whole
+                                                  machine for a while
+  does not step aside                             the same case
+  does not come back                              the same case
+
+The placing cases need a machine with two kinds of core. Under `taskset -c 0-9` they print SKIPPED and the rest
+pass.

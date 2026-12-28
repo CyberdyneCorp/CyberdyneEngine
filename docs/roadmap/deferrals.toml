@@ -85,10 +85,10 @@ recorded_at = "m11e"
 
 [[deferral]]
 capability = "audio"
-requirements = ["Audio assets and streaming", "Spatial audio", "Steam Audio as the spatial acoustics backend", "Acoustic geometry and materials", "Effects", "Asynchronous acoustic simulation"]
-unmet = "No Opus or ADPCM decoder; no HRTF front/back distinction, two-listener mix or cross-faded demotion; Steam Audio does not configure because its upstream needs PFFFT, IPP and FFTS; nothing extracts acoustic geometry from physics collision; no algorithmic or convolution reverb; and nothing schedules the acoustics update on the job system at its own rate: every caller runs `simulate_update` inline."
-reason = "Decided at the M11.e sweep: the played games mix Vorbis through miniaudio with occlusion and panning, which is mapped. HRTF and acoustic geometry are Steam Audio's scope, and Steam Audio is blocked by unpackaged upstream dependencies (thirdparty-dependencies). The scheduled acoustics job is deferred with them (lean variant), because the simulation it would schedule is what those features feed; the double-buffered result store it publishes into is mapped."
-returns_when = "Steam Audio's upstream dependencies are provided by the manifest so the backend configures, or a project needs HRTF, physics-derived occlusion, convolution reverb or an Opus/ADPCM asset."
+requirements = ["Audio assets and streaming", "Spatial audio", "Steam Audio as the spatial acoustics backend", "Acoustic geometry and materials", "Effects", "Asynchronous acoustic simulation", "Optional middleware backends"]
+unmet = "No Opus or ADPCM decoder; no HRTF front/back distinction, two-listener mix or cross-faded demotion; Steam Audio does not configure because its upstream needs PFFFT, IPP and FFTS; nothing extracts acoustic geometry from physics collision; no algorithmic or convolution reverb; and nothing schedules the acoustics update on the job system at its own rate: every caller runs `simulate_update` inline. No FMOD or Wwise backend exists as a plugin or optional module, and no document lists which engine features one would replace. The default build fetches, links and requires neither, and the dependency policy refuses a licence outside the permissive set."
+reason = "Decided at the M11.e sweep: the played games mix Vorbis through miniaudio with occlusion and panning, which is mapped. HRTF and acoustic geometry are Steam Audio's scope, and Steam Audio is blocked by unpackaged upstream dependencies (thirdparty-dependencies). The scheduled acoustics job is deferred with them (lean variant), because the simulation it would schedule is what those features feed; the double-buffered result store it publishes into is mapped. The optional middleware backends were added by the project owner on 2026-12-27: the engine's own audio is what every game here plays, and no studio has asked to bring its own."
+returns_when = "Steam Audio's upstream dependencies are provided by the manifest so the backend configures, or a project needs HRTF, physics-derived occlusion, convolution reverb or an Opus/ADPCM asset. Or a studio with an existing FMOD or Wwise pipeline adopts the engine and supplies the plugin's licence."
 reenters_at = "m14"
 owner = "audio"
 recorded_at = "m11e"
@@ -105,20 +105,20 @@ recorded_at = "m11e"
 
 [[deferral]]
 capability = "build-system-and-platforms"
-requirements = ["Dependency management", "Build performance"]
-unmet = "There is no `CY_USE_SYSTEM_<NAME>` option, so a distribution packager cannot link system packages instead of the vendored copies; the build has a ccache launcher but no precompiled headers, unity-build option or sccache support, and no CI job records clean and incremental build times."
-reason = "Decided at the M11.e sweep (lean variant): the engine builds, tests and ships on every desktop leg and iOS from the pinned manifest, and neither system-package substitution nor build acceleration changes what 1.0 ships; no packager or build-time budget asks for either."
-returns_when = "A distribution packager needs to build the engine against system packages, or clean or incremental build times become a measured bottleneck for contributors or the CI matrix."
+requirements = ["Dependency management", "Build performance", "Precompiled game Swift packages", "Continuous integration of the remaining desktop targets", "Continuous integration of benchmarks"]
+unmet = "There is no `CY_USE_SYSTEM_<NAME>` option, so a distribution packager cannot link system packages instead of the vendored copies; the build has a ccache launcher but no precompiled headers, unity-build option or sccache support, and no CI job records clean and incremental build times. A packaged game's Swift is compiled ahead of time with the Swift runtime inside it, but as a module the game opens when it starts: cy_swift_module.py builds a static archive for integration.swift_static alone, and package.py never links one. CI has no macOS x86-64 and no Windows ARM64 leg. No scheduled job runs `just test-bench`; only the job system's throughput is measured in CI."
+reason = "Decided at the M11.e sweep (lean variant): the engine builds, tests and ships on every desktop leg and iOS from the pinned manifest, and neither system-package substitution nor build acceleration changes what 1.0 ships; no packager or build-time budget asks for either. Decided by the project owner on 2026-12-27, reading the requirements 1.0 left open. The three are its precompiled Swift packages, Intel Mac and Windows ARM builds, and scheduled benchmarks. A game with a module beside it ships and plays on all three desktops today; the owner has no Intel Mac or Windows ARM machine to look at a failure on; and shared runners are too noisy to place a regression."
+returns_when = "A distribution packager needs to build the engine against system packages, or clean or incremental build times become a measured bottleneck for contributors or the CI matrix. Or a platform or store refuses a game that opens a module, a player base on macOS x86-64 or Windows ARM64 is wanted, or a machine of known speed is available to a scheduled job."
 reenters_at = "m14"
 owner = "build-system-and-platforms"
 recorded_at = "m11e"
 
 [[deferral]]
 capability = "diagnostics-profiling-and-crash"
-requirements = ["Profiler views", "Remote and server diagnostics", "Telemetry export", "Capture artefacts"]
-unmet = "No profiler assembles the subsystem views (ECS, memory, GPU, streaming, network) over the critical path, and no transport carries traces and logs from a remote or headless server to a reader; no opt-in exporter sends aggregated metrics anywhere; and captures carry no index for loading one region of a long capture without reading the whole file."
-reason = "Decided at the M11.e sweep. The first workload that needs a live multi-subsystem view and a remote server's trace is the M12 slice (its task 2.1 measures frame cost at unit count, task 2.2 runs two clients), but telemetry export and indexed captures were deferred with them in the lean variant and have no consumer before M14. One deferral names one rung, so all four re-enter at the later one, M14; the M12 slice may build the first two sooner."
-returns_when = "A profiled workload (the M12 slice's frame cost at unit count is the first) is read from an assembled profiler view and from a remote peer's streamed traces, a shipped title opts in to exporting aggregated metrics, or a multi-minute capture has to be inspected region by region."
+requirements = ["Profiler views", "Remote and server diagnostics", "Telemetry export", "Capture artefacts", "Assertions and health"]
+unmet = "No profiler assembles the subsystem views (ECS, memory, GPU, streaming, network) over the critical path, and no transport carries traces and logs from a remote or headless server to a reader; no opt-in exporter sends aggregated metrics anywhere; and captures carry no index for loading one region of a long capture without reading the whole file. Engine health monitoring is unfed: the assertion levels are declared and tested in every configuration, and the health model aggregates what it is told, but nothing outside its own tests opens the rolling buffer or reports to it, so a session that behaves badly reads as nominal."
+reason = "Decided at the M11.e sweep. The first workload that needs a live multi-subsystem view and a remote server's trace is the M12 slice (its task 2.1 measures frame cost at unit count, task 2.2 runs two clients), but telemetry export and indexed captures were deferred with them in the lean variant and have no consumer before M14. One deferral names one rung, so all four re-enter at the later one, M14; the M12 slice may build the first two sooner. Health monitoring was added by the project owner on 2026-12-27: crash reports, the log and the trace already say what happened in a session that ended badly, and no shipped game or operator reads a live health report."
+returns_when = "A profiled workload (the M12 slice's frame cost at unit count is the first) is read from an assembled profiler view and from a remote peer's streamed traces, a shipped title opts in to exporting aggregated metrics, or a multi-minute capture has to be inspected region by region. Or somebody operates a running game or a dedicated server and has to know that it is unwell while it runs."
 reenters_at = "m14"
 owner = "diagnostics-profiling-and-crash"
 recorded_at = "m11e"
@@ -451,4 +451,44 @@ reason = "Decided at the M11.e sweep: the open-world samples stream cooked cells
 returns_when = "A project authors a large world in the editor, cooks it incrementally into cells, and streams it from Swift through a world API with every subsystem honouring cell lifecycle."
 reenters_at = "m14"
 owner = "world-partition-and-streaming"
+recorded_at = "m11e"
+
+[[deferral]]
+capability = "developer-workflow-and-just"
+requirements = ["Isolated build environments", "Cross-platform and cross-compilation"]
+unmet = "There is no container or other isolated environment definition, and so no CI job that builds in one. `just deploy-device` refuses because there is no transport to a device, so a deploy does not produce a runtime the editor can host remotely. The rest of the second requirement is held: every recipe takes a target, `just env-targets` says what this host cannot build and why, and the gate `rust-toolchain` runs its selftest."
+reason = "Decided by the project owner on 2026-12-27, reading the requirements 1.0 left open. These are its ready-made CI container and deploy to device. CI installs the versions the repository pins and `just env-doctor` names any that differ, so a container would be a second statement of the same pins; and 1.0 ships on the desktop, where the machine that builds a game also runs it."
+returns_when = "A contributor or build host cannot install the pinned toolchains and needs them ready-made, or a device that is not the build machine is on hand to receive a build and be hosted by the editor."
+reenters_at = "m14"
+owner = "developer-workflow-and-just"
+recorded_at = "m11e"
+
+[[deferral]]
+capability = "testing-and-quality"
+requirements = ["Perceptual image comparison", "Scheduled benchmark runs"]
+unmet = "Golden images are compared channel by channel (kChannelTolerance in tests/render), with no perceptual metric. `just test-bench` compares a run with benchmarks/baseline.json, but no schedule runs it, nothing keeps its results over time and no regression is placed between two commits."
+reason = "Decided by the project owner on 2026-12-27, reading the requirements 1.0 left open. These are its perceptual golden-image metric and scheduled benchmarks. The threshold of two eight-bit steps per channel is stricter than a perceptual metric would be, so what is missing is tolerance and not detection; and hosted runners differ from one night to the next by more than the regressions a history would have to show."
+returns_when = "Goldens that differ only invisibly between devices or drivers fail often enough to be regenerated unread, or a machine of known speed is available to run the benchmarks on a schedule."
+reenters_at = "m14"
+owner = "testing-and-quality"
+recorded_at = "m11e"
+
+[[deferral]]
+capability = "core-platform-abstraction"
+requirements = ["Supported platforms"]
+unmet = "macOS on x86-64 and Windows on ARM64 are neither built nor tested anywhere. The rest is held: Linux on both architectures, macOS on ARM64 and Windows on x86-64 build and test on every pull request, the runtime's tick() is driven by its caller, and a port changes no engine layer."
+reason = "Decided by the project owner on 2026-12-27, reading the requirements 1.0 left open. These are its Intel Mac and Windows ARM builds. Apple sells no Intel Mac, a Windows ARM machine runs the x86-64 build, and the project owns neither to look at a failure on."
+returns_when = "A game made with the engine has players on macOS x86-64 or Windows ARM64 who the present builds do not serve, and a machine of that kind is available to judge a failure."
+reenters_at = "m14"
+owner = "core-platform-abstraction"
+recorded_at = "m11e"
+
+[[deferral]]
+capability = "thirdparty-dependencies"
+requirements = ["Vendoring and patching", "Optional proprietary middleware"]
+unmet = "Every dependency is fetched by pinned commit and none is patched, and there is no mechanism that would apply a patch file or check that it states a reason. No fixture shows a proprietary backend loading through the plugin mechanism. The rest of the second requirement is held: the manifest requires no proprietary library, and tools/deps/policy.py refuses one that states no exception."
+reason = "Decided by the project owner on 2026-12-27, reading the requirements 1.0 left open. These are its patching of third-party libraries and optional paid middleware. No dependency the engine links needs a patch today, Steam Audio, the one that would, does not configure for other reasons as well, and no project has a paid backend to load."
+returns_when = "A pinned library has a defect the engine cannot wait for upstream to fix, or a project brings a licensed middleware library to put behind an engine interface."
+reenters_at = "m14"
+owner = "thirdparty-dependencies"
 recorded_at = "m11e"

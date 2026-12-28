@@ -384,7 +384,11 @@ the 1 200-frame battle with no window takes 11.0 s instead of 19.9 s
 **The check's worst frame still depends on the scheduler.** The 99th percentile holds the budget in
 every run. The worst frame holds it on the i9-12900K's performance cores (15.3 and 15.5 ms with
 `taskset -c 0-15`). Otherwise a few frames in a thousand run with every host stage two to three
-times slower and miss it. Placing the game's thread is the platform layer's next step.
+times slower and miss it. So a windowed run keeps its main thread on the fast cores itself
+(`cy/platform/thread_placement.h`): the `rts cores` line says so, and `--any-core` leaves it to the
+system. On a machine busy with other work that has not made this battle's frames any steadier
+(`openspec/changes/keep-the-main-thread-on-fast-cores/evidence/frame-times.txt`, 19 pairs of runs); it
+does for samples/12-rts.
 
 What the frame log found, each fixed at its root:
 
@@ -462,7 +466,7 @@ digest. `--inject-desync 100:30` is reported on both machines as `entity 30, com
 executable, its Swift module, its cooked content cut into chunks under a signed manifest, the
 licences and the changelog. Unpacked anywhere, `./bin/cyberdyne-rts` verifies every file before it
 starts and plays with no arguments; its settings file, crash reports and unpacked content live in the
-user's directories. Its settings are `vsync`, `width` and `validation`. [`docs/guides/shipping.md`](../../docs/guides/shipping.md) is the guide.
+user's directories. Its settings are `vsync`, `width`, `validation` and `fast_cores`. [`docs/guides/shipping.md`](../../docs/guides/shipping.md) is the guide.
 
 ## What is here
 

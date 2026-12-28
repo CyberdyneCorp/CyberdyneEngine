@@ -17,8 +17,8 @@ editor's node-graph canvas, compiled by the material compiler and bound as BC7 a
 > [M11.e · Ship](docs/ROADMAP.md#m11e--ship) and 1.0, then [M12 · The Game](docs/ROADMAP.md#m12--the-game),
 > an RTS written in Swift that proves the engine by using it; its [test map](#rts-showcase) already runs.
 
-[`openspec/specs/`](openspec/specs/README.md) holds **76 capabilities, 1,274 requirements and 2,879
-scenarios** — the contract the implementation must satisfy. Today 20 are Complete, 52 Working, 3
+[`openspec/specs/`](openspec/specs/README.md) holds **76 capabilities, 1,281 requirements and 2,894
+scenarios** — the contract the implementation must satisfy. Today 18 are Complete, 54 Working, 3
 Seed and 1 not started ([`status.yaml`](docs/roadmap/status.yaml), reported by `just roadmap-status`).
 
 ---
@@ -321,8 +321,8 @@ every requirement is. The table groups what is in the tree now.
 
 What is not there yet is stated too: `build-system-and-platforms`, `thirdparty-dependencies` and
 `ml-inference` are at Seed, `xr-support` is deferred to M13, and there is no game — that is M12.
-Forty rows carry a [recorded deferral](docs/roadmap/deferrals.toml) past 1.0: eight re-enter at M12,
-whose RTS exercises them, and thirty-two of feature breadth at M14 (the
+Forty-four rows carry a [recorded deferral](docs/roadmap/deferrals.toml) past 1.0: eight re-enter at M12,
+whose RTS exercises them, and thirty-six of feature breadth at M14 (the
 [1.0 record](docs/roadmap/1.0-record.md) lists each).
 
 ---

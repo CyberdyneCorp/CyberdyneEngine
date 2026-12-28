@@ -15,6 +15,7 @@ cy_add_module(
         src/backend.cpp
         src/command_buffer.cpp
         src/device.cpp
+        src/device_loss.cpp
     PUBLIC_INCLUDE_DIRS "${CMAKE_CURRENT_SOURCE_DIR}/include"
     PRIVATE_INCLUDE_DIRS "${CMAKE_CURRENT_SOURCE_DIR}/src"
     PUBLIC_DEPENDENCIES cy::rhi

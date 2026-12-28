@@ -2,6 +2,9 @@
 # SPDX-License-Identifier: MIT
 """What a project calls its game: the name, version and icon a packaged world carries.
 
+It also declares whether the game may keep its main thread on a hybrid processor's fast cores:
+`"fast_cores": false` turns that off (cy/platform/thread_placement.h).
+
 A project declares them in `project.json`, beside its other facts and in either shape that file has:
 
     {"name": "Yard", "version": "1.2.0", "icon": "icon.png", ...}               the editor's
@@ -48,6 +51,7 @@ class Identity:
     name: str | None = None
     version: str | None = None
     icon: Path | None = None
+    fast_cores: bool = True
 
 
 def name_problem(name: str) -> str | None:
@@ -105,8 +109,8 @@ def icon_size(icon: Path) -> int:
     return int.from_bytes(icon.read_bytes()[16:20], "big")
 
 
-def declared(project: Path) -> dict[str, str]:
-    """The three members as written, without the ones absent or empty."""
+def section(project: Path) -> dict[str, object]:
+    """The project's own facts, whichever shape its file has; empty when it has none."""
     manifest = project / MANIFEST
     if not manifest.is_file():
         return {}
@@ -114,14 +118,19 @@ def declared(project: Path) -> dict[str, str]:
         document = json.loads(manifest.read_text(encoding="utf-8"))
     except ValueError as error:
         raise IdentityError(f"{manifest} is not valid JSON: {error}") from error
-    section = document.get("project", document) if isinstance(document, dict) else None
-    if not isinstance(section, dict):
+    facts = document.get("project", document) if isinstance(document, dict) else None
+    if not isinstance(facts, dict):
         raise IdentityError(f"{manifest} does not describe a project")
+    return facts
+
+
+def declared(project: Path, facts: dict[str, object]) -> dict[str, str]:
+    """The three members as written, without the ones absent or empty."""
     found = {}
     for member in ("name", "version", "icon"):
-        value = section.get(member, "")
+        value = facts.get(member, "")
         if not isinstance(value, str):
-            raise IdentityError(f"{manifest}: the project's {member} is not text")
+            raise IdentityError(f"{project / MANIFEST}: the project's {member} is not text")
         if value:
             found[member] = value
     return found
@@ -129,7 +138,11 @@ def declared(project: Path) -> dict[str, str]:
 
 def read(project: Path) -> Identity:
     """What `project` declares, or IdentityError naming the member that cannot be used."""
-    found = declared(project)
+    facts = section(project)
+    found = declared(project, facts)
+    fast_cores = facts.get("fast_cores", True)
+    if not isinstance(fast_cores, bool):
+        raise IdentityError(f"{project / MANIFEST}: the project's fast_cores is not true or false")
     problems = {"name": name_problem, "version": version_problem,
                 "icon": lambda icon: icon_problem(project, icon)}
     for member, value in found.items():
@@ -138,7 +151,7 @@ def read(project: Path) -> Identity:
             raise IdentityError(f"{project / MANIFEST}: the project's {member} cannot be "
                                 f"{value!r}: {why}")
     return Identity(found.get("name"), found.get("version"),
-                    project / found["icon"] if "icon" in found else None)
+                    project / found["icon"] if "icon" in found else None, fast_cores)
 
 
 def desktop_entry(title: str, executable: str, summary: str, icon: Path | None) -> str:

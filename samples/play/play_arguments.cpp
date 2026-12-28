@@ -44,6 +44,10 @@ namespace {
         options.pause_on_focus_loss = false;
     } else if (std::strcmp(flag, "--fixed-clock") == 0) {
         options.fixed_clock = true;
+    } else if (std::strcmp(flag, "--any-core") == 0) {
+        options.cores = MainThreadCores::Any;
+    } else if (std::strcmp(flag, "--fast-cores") == 0) {
+        options.cores = MainThreadCores::Fast;
     } else if (std::strcmp(flag, "--validation") == 0) {
         options.validation = true;
     } else {
@@ -164,6 +168,9 @@ void print_play_report(const PlayReport& report) noexcept {
         static_cast<unsigned long long>(audio.null_frames), static_cast<double>(audio.device_peak),
         audio.losses, audio.recoveries, audio.failed_opens,
         settings_source_name(report.settings_source), report.settings_saves);
+    char cores[256];
+    format_placement(report.cores, cores, sizeof(cores));
+    std::printf("play cores   %s\n", cores);
 }
 
 }  // namespace cy::play

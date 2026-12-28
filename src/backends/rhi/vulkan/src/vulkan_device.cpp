@@ -117,8 +117,14 @@ VkImageCreateInfo image_info_for(const TextureDescription& desc) noexcept {
 }  // namespace
 
 VulkanDevice::~VulkanDevice() {
+    if (hung_) {
+        // The driver still holds this device's work and may be reading any of it. Releasing it
+        // would be the fault this device did not have, and waiting would be the hang itself: the
+        // process is ending, and its memory goes back with it.
+        return;
+    }
     if (device_ != VK_NULL_HANDLE) {
-        (void)vkDeviceWaitIdle(device_);
+        (void)wait_idle();
         release_retirements(~0ULL);
         release_transient_resources();
 
@@ -567,7 +573,7 @@ Expected<u32, Error> VulkanDevice::read_query_results(QueryPoolHandle pool, u32 
         return fail(ErrorCode::Unavailable, "the queries have not resolved yet");
     }
     if (result != VK_SUCCESS) {
-        return make_unexpected(error_from(result, "vkGetQueryPoolResults"));
+        return make_unexpected(failed(result, "vkGetQueryPoolResults"));
     }
     if (stored->kind == QueryKind::Timestamp) {
         // Already in nanoseconds, so a caller never multiplies by a backend constant. That is what
@@ -705,7 +711,9 @@ Status VulkanDevice::reserve_transient_memory(u64 bytes, MemoryPoolClass pool_cl
 
     if (transient_memory_ != VK_NULL_HANDLE) {
         // Retired rather than freed: the previous frame may still be reading from it.
-        (void)vkDeviceWaitIdle(device_);
+        if (Status idle = wait_idle(); !idle) {
+            return idle;
+        }
         vkFreeMemory(device_, transient_memory_, nullptr);
         discharge(GpuMemoryCategory::Transient, transient_bytes_);
     }
@@ -789,6 +797,7 @@ Expected<ShaderModuleHandle, Error> VulkanDevice::create_shader_module(
 
     VulkanShaderModule module;
     module.stage = desc.stage;
+    module.name.assign(desc.name);
     module.entry_point.assign(desc.entry_point);
     module.code_hash = hash_bytes(kFnvOffset, desc.spirv.data(), info.codeSize);
     CY_VK_TRY(vkCreateShaderModule(device_, &info, nullptr, &module.module),
@@ -1358,6 +1367,7 @@ Expected<GraphicsPipelineHandle, Error> VulkanDevice::create_graphics_pipeline(
     VulkanPipeline pipeline;
     pipeline.bind_point = VK_PIPELINE_BIND_POINT_GRAPHICS;
     pipeline.state_hash = hash_bytes(kFnvOffset, &vertex->code_hash, sizeof(vertex->code_hash));
+    pipeline.journal = journal_pipeline(desc.name, vertex, shaders_.resolve(desc.fragment_shader));
     CY_VK_TRY(
         vkCreateGraphicsPipelines(device_, pipeline_cache_, 1, &info, nullptr, &pipeline.pipeline),
         "vkCreateGraphicsPipelines");
@@ -1422,6 +1432,7 @@ Expected<ComputePipelineHandle, Error> VulkanDevice::create_compute_pipeline(
     VulkanPipeline pipeline;
     pipeline.bind_point = VK_PIPELINE_BIND_POINT_COMPUTE;
     pipeline.state_hash = hash_bytes(kFnvOffset, &module->code_hash, sizeof(module->code_hash));
+    pipeline.journal = journal_pipeline(desc.name, module, nullptr);
     CY_VK_TRY(
         vkCreateComputePipelines(device_, pipeline_cache_, 1, &info, nullptr, &pipeline.pipeline),
         "vkCreateComputePipelines");
@@ -1500,6 +1511,9 @@ Expected<u32, Error> VulkanDevice::begin_frame() {
     if (frame_open_) {
         return fail(ErrorCode::InvalidArgument, "begin_frame() while a frame is already open");
     }
+    if (journal_.lost()) {
+        return make_unexpected(device_lost_error());
+    }
     frame_slot_ = static_cast<u32>(frame_index_ % frames_in_flight_);
     FrameContext& frame = frames_[frame_slot_];
 
@@ -1524,7 +1538,11 @@ Expected<u32, Error> VulkanDevice::begin_frame() {
             wait.semaphoreCount = count;
             wait.pSemaphores = semaphores;
             wait.pValues = values;
-            CY_VK_TRY(vkWaitSemaphores(device_, &wait, ~0ULL), "vkWaitSemaphores (frame pacing)");
+            if (Status waited = wait_bounded(WaitTarget{&wait, VK_NULL_HANDLE}, 0,
+                                             "vkWaitSemaphores (frame pacing)");
+                !waited) {
+                return make_unexpected(waited.error());
+            }
         }
         for (const auto& per_queue : frame.command_pools) {
             for (VkCommandPool pool : per_queue) {
@@ -1718,6 +1736,9 @@ Expected<u64, Error> VulkanDevice::submit(const SubmitInfo& info) {
     if (queue_index >= kQueueKindCount) {
         return fail(ErrorCode::InvalidArgument, "submit(): queue outside the enumeration");
     }
+    if (journal_.lost()) {
+        return make_unexpected(device_lost_error());
+    }
 
     Array<VkCommandBufferSubmitInfo> commands(*allocator_);
     for (const CommandBufferHandle handle : info.command_buffers) {
@@ -1811,7 +1832,14 @@ Expected<u64, Error> VulkanDevice::submit(const SubmitInfo& info) {
         fence = stored->fence;
     }
 
-    CY_VK_TRY(vkQueueSubmit2(queues_[queue_index], 1, &submit, fence), "vkQueueSubmit2");
+    if (journal_submission(info.command_buffers, signal_value)) {
+        return make_unexpected(device_lost_error());
+    }
+    if (const VkResult result = vkQueueSubmit2(queues_[queue_index], 1, &submit, fence);
+        result != VK_SUCCESS) {
+        return make_unexpected(failed(result, "vkQueueSubmit2"));
+    }
+    submitted_values_[queue_index] = signal_value;
     frames_[frame_slot_].timeline[queue_index] = signal_value;
     ++stats_.submissions;
     return signal_value;
@@ -1832,14 +1860,7 @@ Status VulkanDevice::wait_timeline(QueueKind queue, u64 value, u64 timeout_ns) {
     wait.semaphoreCount = 1;
     wait.pSemaphores = &timelines_[index];
     wait.pValues = &value;
-    CY_VK_TRY(vkWaitSemaphores(device_, &wait, timeout_ns == 0 ? ~0ULL : timeout_ns),
-              "vkWaitSemaphores");
-    return ok();
-}
-
-Status VulkanDevice::wait_idle() {
-    CY_VK_TRY(vkDeviceWaitIdle(device_), "vkDeviceWaitIdle");
-    return ok();
+    return wait_bounded(WaitTarget{&wait, VK_NULL_HANDLE}, timeout_ns, "vkWaitSemaphores");
 }
 
 Expected<FenceHandle, Error> VulkanDevice::create_fence(bool signalled) {
@@ -1870,10 +1891,7 @@ Status VulkanDevice::wait_fence(FenceHandle handle, u64 timeout_ns) {
     if (fence == nullptr) {
         return fail(ErrorCode::NotFound, "wait_fence(): stale handle");
     }
-    CY_VK_TRY(
-        vkWaitForFences(device_, 1, &fence->fence, VK_TRUE, timeout_ns == 0 ? ~0ULL : timeout_ns),
-        "vkWaitForFences");
-    return ok();
+    return wait_bounded(WaitTarget{nullptr, fence->fence}, timeout_ns, "vkWaitForFences");
 }
 
 Status VulkanDevice::reset_fence(FenceHandle handle) {
