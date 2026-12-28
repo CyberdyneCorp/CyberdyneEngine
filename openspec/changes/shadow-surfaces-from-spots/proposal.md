@@ -18,7 +18,8 @@ The specification asks for spot shadows on surfaces.
 - **Package worlds again after this.** `cy/frame.slang` and every material shader compiled from it change. A game built
   after this refuses a world that was packaged before it, by name: `its stored shaders were compiled from other shader
   sources than this game's; package the world again`. A package already shipped carries its own game and is not affected;
-  an editor project stores no shader and needs nothing.
+  an editor project stores no shader and needs nothing. A world without a compiled material stores none either and still
+  loads.
 - **Worlds with a casting spot look different**, which is the point: what stood in the light and let it through now does not.
 - A world's materials have 122 texture slots where it has a casting spot. The most that a world of this repository uses is
   28.
