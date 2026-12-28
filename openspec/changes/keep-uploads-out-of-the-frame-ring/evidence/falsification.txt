@@ -1,0 +1,21 @@
+# Each fault applied to the shipped sources, rebuilt, the suite run, the source restored and rebuilt.
+# Host: Linux, NVIDIA RTX 5060 (driver 580.95.05), Development build. Every suite is green on the
+# restored tree.
+
+== F1 execute_between_frames wraps its graph in begin_frame / end_frame, as the call sites did
+   integration.table_uploads: RED, every ring case (7 of 7), e.g.
+     CHECK_EQ( host.frames_out_of_order(), 0U )                      values: CHECK_EQ( 3, 0 )
+     CHECK_EQ( host.device().statistics().frames_begun, host.frames() )  values: CHECK_EQ( 9, 6 )
+   smoke.vulkan_frame: RED, "work between two frames moves neither the frame ring nor the retirements"
+     CHECK_EQ( *slot, frame % ring )                                 values: CHECK_EQ( 0, 1 )
+     CHECK_EQ( device.statistics().resources_freed, ... )            values: CHECK_EQ( 1, 0 )
+     CHECK_EQ( device.frame_index(), index )                         values: CHECK_EQ( 2, 1 )
+
+== F2 the GI's structure build inside a begin_frame / end_frame of its own
+   smoke.gi_gpu_probe_quality: RED, "the hardware tier's structures are built without a device frame of
+   their own"
+     CHECK_EQ( counted.frames_begun, begun )                         values: CHECK_EQ( 1, 0 )
+
+== F3 the material table keeps no staging (kStagingKept = 0)
+   integration.table_uploads: RED, "textures loaded one at a time share their staging"
+     CHECK_EQ( host.device().statistics().resources_freed, freed )   values: CHECK_EQ( 8, 0 )

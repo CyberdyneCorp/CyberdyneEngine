@@ -2,10 +2,11 @@
 
 #include <cy/backends/rhi/access.h>
 #include <cy/backends/rhi/command_buffer.h>
-#include <cy/rendering/graph/executor.h>
 #include <cy/rendering/graph/graph.h>
+#include <cy/rendering/graph/upload.h>
 #include <cy/servers/render/types.h>
 
+#include <algorithm>
 #include <cstring>
 
 namespace cy::rendering::pipeline {
@@ -204,21 +205,8 @@ struct UploadPlan {
 /// a wait per texture costs a device round trip each, and a batch is what a level load actually
 /// has.
 [[nodiscard]] Status run_uploads(rhi::Device& device, Allocator& allocator, const UploadPlan& plan,
-                                 Span<const TextureUpload> uploads) noexcept {
-    rhi::BufferDescription staging;
-    staging.name = "material texture staging";
-    staging.size = plan.staging_bytes;
-    staging.usage = rhi::BufferUsage::TransferSource;
-    staging.memory = rhi::MemoryUse::Upload;
-    Expected<rhi::BufferHandle, Error> buffer = device.create_buffer(staging);
-    if (!buffer) {
-        return make_unexpected(buffer.error());
-    }
-    auto* mapped = static_cast<u8*>(device.buffer_mapped_pointer(*buffer));
-    if (mapped == nullptr) {
-        device.destroy_buffer(*buffer);
-        return fail(ErrorCode::Internal, "the material texture staging buffer is not mapped");
-    }
+                                 Span<const TextureUpload> uploads, rhi::BufferHandle staging,
+                                 u8* mapped) noexcept {
     for (usize index = 0; index < uploads.size(); ++index) {
         std::memcpy(mapped + plan.starts[index], uploads[index].pixels.data(),
                     uploads[index].pixels.size());
@@ -227,29 +215,11 @@ struct UploadPlan {
     RenderGraph graph(allocator);
     UploadRecording recording;
     recording.copies = &plan.copies;
-    recording.staging = *buffer;
-    Status executed = declare_passes(graph, plan, recording, device, allocator);
-    if (executed) {
-        if (const Expected<u32, Error> began = device.begin_frame(); !began) {
-            executed = make_unexpected(began.error());
-        } else {
-            {
-                GraphExecutor executor(allocator, device);
-                if (auto result = executor.execute(graph, CompileOptions{}, ExecuteOptions{});
-                    !result) {
-                    executed = make_unexpected(result.error());
-                } else {
-                    executed = device.wait_idle();
-                }
-                executor.release();
-            }
-            if (Status ended = device.end_frame(); !ended && executed) {
-                executed = ended;
-            }
-        }
+    recording.staging = staging;
+    if (Status declared = declare_passes(graph, plan, recording, device, allocator); !declared) {
+        return declared;
     }
-    device.destroy_buffer(*buffer);
-    return executed;
+    return execute_between_frames(graph, allocator, device);
 }
 
 }  // namespace
@@ -340,6 +310,7 @@ void MaterialTextureTable::shutdown() noexcept {
         device_->destroy_texture(entry.image);
     }
     entries_.clear();
+    release_staging();
     device_->destroy_sampler(sampler_);
     sampler_ = rhi::SamplerHandle{};
     resident_bytes_ = 0;
@@ -457,6 +428,37 @@ Status MaterialTextureTable::publish(const render::RenderServer& server,
     return ok();
 }
 
+Expected<u8*, Error> MaterialTextureTable::reserve_staging(u64 bytes) noexcept {
+    if (bytes > staging_bytes_) {
+        release_staging();
+        rhi::BufferDescription description;
+        description.name = "material texture staging";
+        // Room to spare, so that textures of slowly growing sizes do not each make another.
+        description.size = std::max(bytes, std::min(bytes + (bytes / 2U), kStagingKept));
+        description.usage = rhi::BufferUsage::TransferSource;
+        description.memory = rhi::MemoryUse::Upload;
+        const Expected<rhi::BufferHandle, Error> made = device_->create_buffer(description);
+        if (!made) {
+            return make_unexpected(made.error());
+        }
+        staging_ = *made;
+        staging_bytes_ = description.size;
+    }
+    auto* mapped = static_cast<u8*>(device_->buffer_mapped_pointer(staging_));
+    if (mapped == nullptr) {
+        return fail(ErrorCode::Internal, "the material texture staging buffer is not mapped");
+    }
+    return mapped;
+}
+
+void MaterialTextureTable::release_staging() noexcept {
+    if (!staging_.is_null()) {
+        device_->destroy_buffer(staging_);
+    }
+    staging_ = rhi::BufferHandle{};
+    staging_bytes_ = 0;
+}
+
 Status MaterialTextureTable::upload(const render::RenderServer& server,
                                     Span<const TextureUpload> uploads) noexcept {
     if (device_ == nullptr) {
@@ -470,7 +472,12 @@ Status MaterialTextureTable::upload(const render::RenderServer& server,
     UploadPlan plan(*allocator_);
     Status planned = plan_uploads(device, server, uploads, plan);
     if (planned) {
-        planned = run_uploads(device, *allocator_, plan, uploads);
+        const Expected<u8*, Error> mapped = reserve_staging(plan.staging_bytes);
+        planned = mapped ? run_uploads(device, *allocator_, plan, uploads, staging_, mapped.value())
+                         : make_unexpected(mapped.error());
+        if (staging_bytes_ > kStagingKept) {
+            release_staging();
+        }
     }
     if (planned) {
         planned = publish(server, uploads,

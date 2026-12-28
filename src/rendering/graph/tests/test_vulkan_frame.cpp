@@ -29,6 +29,7 @@
 #include <cy/rendering/graph/executor.h>
 #include <cy/rendering/graph/graph.h>
 #include <cy/rendering/graph/pass_clock.h>
+#include <cy/rendering/graph/upload.h>
 #include <cy/rendering/graph/visualise.h>
 
 #include <cstdio>
@@ -544,6 +545,91 @@ CY_TEST_CASE("passes recorded on job workers reach the device with the same byte
     device.destroy_buffer(*upload);
     device.destroy_buffer(*readback);
     jobs.shutdown();
+}
+
+namespace {
+
+struct CopyBetweenFrames {
+    cy::rhi::BufferHandle from;
+    cy::rhi::BufferHandle to;
+};
+
+void record_between_frames(const cy::rendering::PassContext& context, void* user) noexcept {
+    const auto* copy = static_cast<const CopyBetweenFrames*>(user);
+    cy::rhi::BufferCopy region;
+    region.size = sizeof(cy::u32);
+    context.commands->copy_buffer(copy->from, copy->to,
+                                  cy::Span<const cy::rhi::BufferCopy>(&region, 1));
+}
+
+/// Copy one word between two of the host's frames.
+cy::Status copy_between_frames(cy::Allocator& allocator, cy::rhi::Device& device,
+                               CopyBetweenFrames& copy) {
+    cy::rendering::RenderGraph graph(allocator);
+    cy::rendering::BufferRequest request;
+    request.name = "between frames";
+    request.size = sizeof(cy::u32);
+    const ResourceId from = graph.import_buffer(request, copy.from);
+    const ResourceId to = graph.import_buffer(request, copy.to);
+    graph.add_pass("copy", QueueKind::Graphics)
+        .read(from, Access::TransferRead)
+        .write(to, Access::TransferWrite)
+        .record(&record_between_frames, &copy);
+    graph.add_pass("host", QueueKind::Graphics).read(to, Access::HostRead).side_effect();
+    if (cy::Status declared = graph.status(); !declared) {
+        return declared;
+    }
+    return cy::rendering::execute_between_frames(graph, allocator, device);
+}
+
+}  // namespace
+
+CY_TEST_CASE("work between two frames moves neither the frame ring nor the retirements") {
+    // What a table upload is (cy/rendering/graph/upload.h). In a device frame of its own it took
+    // the host's next slot, and what a host's frame retired was freed one host's frame later
+    // instead of `ring`; the null device frees at once and cannot show that half, so it is here.
+    VulkanFixture fixture;
+    if (!fixture.have_vulkan()) {
+        CY_TEST_MESSAGE("no Vulkan device on this machine; skipping");
+        return;
+    }
+    cy::rhi::Device& device = fixture.device();
+    cy::rhi::BufferDescription description;
+    description.name = "between frames";
+    description.size = sizeof(cy::u32);
+    description.usage =
+        cy::rhi::BufferUsage::TransferSource | cy::rhi::BufferUsage::TransferDestination;
+    description.memory = cy::rhi::MemoryUse::Upload;
+    const auto from = device.create_buffer(description);
+    description.memory = cy::rhi::MemoryUse::Readback;
+    const auto to = device.create_buffer(description);
+    CY_REQUIRE(from.has_value());
+    CY_REQUIRE(to.has_value());
+    CopyBetweenFrames copy{*from, *to};
+
+    const cy::u32 ring = device.frames_in_flight();
+    for (cy::u32 frame = 0; frame < 4U * ring; ++frame) {
+        const cy::Expected<cy::u32, cy::Error> slot = device.begin_frame();
+        CY_REQUIRE(slot.has_value());
+        CY_CHECK_EQ(*slot, frame % ring);
+        // Each frame gives one buffer back, freed when `ring` more of the host's frames have begun.
+        CY_CHECK_EQ(device.statistics().resources_freed, frame < ring ? 0U : frame - ring + 1U);
+        const auto retired = device.create_buffer(description);
+        CY_REQUIRE(retired.has_value());
+        device.destroy_buffer(*retired);
+        CY_REQUIRE(device.end_frame().has_value());
+
+        const cy::u64 index = device.frame_index();
+        *static_cast<cy::u32*>(device.buffer_mapped_pointer(*from)) = 0xBEE0U + frame;
+        const cy::Status copied = copy_between_frames(fixture.allocator(), device, copy);
+        CY_REQUIRE(copied.has_value());
+        CY_CHECK_EQ(*static_cast<const cy::u32*>(device.buffer_mapped_pointer(*to)),
+                    0xBEE0U + frame);
+        CY_CHECK_EQ(device.frame_index(), index);
+    }
+    CY_CHECK_EQ(device.statistics().validation_errors, 0U);
+    device.destroy_buffer(*from);
+    device.destroy_buffer(*to);
 }
 
 CY_TEST_CASE("the markers around passes and pipelines trip no validation, frame over frame") {

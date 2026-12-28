@@ -333,6 +333,13 @@ note = "The run crosses the frame-slot ring more than twice and requires the fin
 
 [[coverage]]
 row = "rhi-and-render-graph"
+requirement = "Work between frames leaves the frame ring to the host"
+evidence = "test:integration.table_uploads"
+case = "table uploads: material textures leave the frame ring alone"
+note = "On the null device, every leg, one case a module: material textures, the decal, grading and LTC tables, the irradiance volume, lightmaps and the GI overlay submit and begin no frame, and the host's frames take the slots in order. `smoke.vulkan_frame` holds the retirements' age on a Vulkan device and `smoke.gi_gpu_probe_quality` the GI's structure build, where the device has ray queries."
+
+[[coverage]]
+row = "rhi-and-render-graph"
 requirement = "Shader modules and pipelines"
 evidence = "test:integration.rhi_pipeline_cache"
 case = "the pipeline cache round-trips through a path, and an absent one is a cold start"

@@ -48,8 +48,8 @@ public:
     void initialize(rhi::Device& device, Allocator& allocator) noexcept;
     void shutdown() noexcept;
 
-    /// Copy the volume's probes to the device if they changed since the last upload, in a device
-    /// frame of its own: call it OUTSIDE the host's `begin_frame`/`end_frame`, as
+    /// Copy the volume's probes to the device if they changed since the last upload, in a
+    /// submission of its own: call it OUTSIDE the host's `begin_frame`/`end_frame`, as
     /// `MaterialTextureTable::upload` is. Recreates the texture when the grid's size changed.
     [[nodiscard]] Status upload(const gi::IrradianceVolume& volume) noexcept;
 
