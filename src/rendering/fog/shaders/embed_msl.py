@@ -12,6 +12,7 @@ Usage:
 """
 
 import pathlib
+import re
 import sys
 
 SPLIT_LINES = 300
@@ -33,6 +34,14 @@ def chunks(source: str) -> list[str]:
     return out
 
 
+def pack_lights(source: str) -> str:
+    """Lay the storage buffer's light out as the CPU's `GpuLight` does: each float3 is 12 bytes, and
+    Metal's own float3 is 16, which reads every field after the first from the wrong offset."""
+    return re.sub(r"struct Light_\d+\n\{.*?\n\};",
+                  lambda light: re.sub(r"\bfloat3 ", "packed_float3 ", light.group(0)),
+                  source, flags=re.DOTALL)
+
+
 def main() -> int:
     if len(sys.argv) < 3:
         print(f"usage: {sys.argv[0]} <output.h> <name>=<module.metal> ...", file=sys.stderr)
@@ -47,7 +56,7 @@ def main() -> int:
     for item in sys.argv[2:]:
         name, raw_path = item.split("=", 1)
         path = pathlib.Path(raw_path)
-        source = path.read_text(encoding="utf-8")
+        source = pack_lights(path.read_text(encoding="utf-8"))
         if ")cy_msl\"" in source:
             raise ValueError(f"{path}: source contains the raw-string delimiter")
         body = "\n    ".join(f'R"cy_msl({part})cy_msl"' for part in chunks(source))
