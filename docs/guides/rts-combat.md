@@ -253,5 +253,5 @@ holds it. Those of one side still pass through each other when they are stuck.
 > take it out of your own lists at once.
 
 **What it does not do.** A shot lands in the tick it is shot in: there are no projectiles, and nothing between the two
-stops it. A building's footprint does not
-turn. When the target of an `.attack` falls, those who were sent stand where they are.
+stops it. A building's footprint does not turn. When the target of an `.attack` falls, those who were sent stand where
+they are.

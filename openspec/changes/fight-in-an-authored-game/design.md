@@ -60,5 +60,6 @@ The lockstep session is left as it was: there a melee blow counts at once, and t
 Landing them together was tried, and it changes the committed digest of its battle. Its projectiles land together
 already.
 
-When a unit looks round for a better target goes by how many were armed before it, not by its entity's bits, which are
-the host's to give. So a battle is the same in a world that has made other entities first.
+A unit looks round for a better target every fifteen ticks. Which of the fifteen goes by how many were armed before it,
+not by its entity's bits, which are the host's to give. So a battle is the same in a world that has made other entities
+first.
