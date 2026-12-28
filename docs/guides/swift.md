@@ -968,6 +968,9 @@ order that names something that is not an agent is refused, and then nobody move
 waits a second and passes through, unless somebody stands where it was sent. For one that must not wait, a worker
 with a load, set `priority: NavAgent.Parameters.unyielding`: it steers round nobody, and the others round it.
 
+**Sides.** Agents armed for combat (below) have a side. Those of different sides never pass through each other,
+however long they wait and whatever their priority; those of one side do as above.
+
 Two ways to get a path without an agent. `Navigation.findPath(from:to:options:)` answers now, in
 any phase, at the cost of the whole search in the calling tick; `Path` has `points`, `found`,
 `isPartial`, `budgetExceeded`, `cost`, `length`. `Navigation.requestPath(from:to:options:)` queues
@@ -975,6 +978,18 @@ it (fixed step only) and `PathQuery.poll()` answers `.pending` until it lands, t
 `.ready(Path)`; `.cancelled` after `cancel()`. It lands in the next step, or a few later when many were
 asked for before it: the same step on every run, however busy the machine is. An agent waits its turn in
 the same way, standing still ([navigation](navigation.md)). Poll until it is ready; do not count steps.
+
+### Combat (ABI 1.25)
+
+```swift
+try Combatant(entity).arm(.init(
+    side: 0, health: 60, armour: 2, damage: 10, cooldown: 1, range: 0.8, sight: 10))
+try Combatant.order(chosen.map(Combatant.init), .attackMove(to: point))     // F only
+let state = try Combatant(entity).state                                     // any phase
+```
+
+The engine finds targets, chases, strikes and counts health; the game gives the numbers and the orders, and removes
+who has fallen. [RTS combat](rts-combat.md#11-combat-in-a-game-made-in-the-editor) has the rules.
 
 ### Audio
 

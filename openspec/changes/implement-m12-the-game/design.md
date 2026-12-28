@@ -38,6 +38,7 @@ a fix.
 | D24 | A group's field had cells of its own size, laid across those of the mesh, and what each may be off by added up: at the end of a wall a soldier was pressed 4 cm into it | `navigation` | working | regression test "nobody of a group cuts the end of a wall", `integration.game_backend_navigation` |
 | D25 | The whole way of a group was searched in the update of the order: a frame of 16 to 22 ms on the strategy game's map, and another whenever a building came or went under it | `navigation` | working | regression test "an order across a large map holds no update up", `integration.game_backend_navigation` |
 | D26 | A building that came or went had the tiles it touches, and those beside them, taken apart and joined anew, whole: up to 8 ms of a tick for a barracks on the strategy game's map | `navigation` | working | regression test "a house that comes or goes costs what lies along its walls, not its tiles", `integration.navigation_carve` |
+| D27 | An agent on a path of its own went wherever the others pushed it, off the mesh too, and stayed there | `navigation` | working | regression test "one that is pressed at the edge of the mesh stays on it", `integration.game_backend_navigation` |
 
 ### Capability gaps: closed by step 1
 
@@ -52,6 +53,12 @@ recorded hand.
 project's game while it runs, with their behaviours, bodies, agents and models; nodes shown, hidden, enabled and
 disabled; obstacles that come and go, with agents sent round them; and an agent that passes through others.
 
+### Capability gaps: closed by step 3, its first part
+
+`fight-in-an-authored-game` adds each with its test: health, damage, range, cooldown and orders to attack, stop and hold
+for a project's game, under the lockstep session's rules; sides that block each other; and a tick in which a hundred
+die or a dozen buildings fall within the frame's time.
+
 ### Capability gaps: open
 
 Declared, not fixed. The step that meets each first is named.
@@ -62,7 +69,6 @@ Declared, not fixed. The step that meets each first is named.
 | The system may move the game's thread to one of a processor's slow cores: 25 to 41 of 1,250 frames over 16.7 ms, 0 and 2 when kept to the fast ones | M13 |
 | A posed model takes no material graph, so two factions cannot wear two colours | Step 3 |
 | The fog of war is not reachable from a project | Step 3 |
-| An agent sent alone, not in a group, can still be pushed off the mesh by the others; avoidance is soft for all | Step 3: fights are crowded |
 | A crowd fills from its near side as well as its far one, so the last arrive slowly: of 200 sent through the pass, 162 stand after 22 s and the last after 35 s, or 42 s in the worst of 2,000 marches | Step 3 |
 | The ABI has no strategy camera; the game drives the camera's pose itself | none yet |
 | The picture keeps the size the window started with, and is letterboxed after | M13 |
@@ -73,7 +79,8 @@ Declared, not fixed. The step that meets each first is named.
 | Nodes are looked up one after another when they are drawn: fine at 200, not at 2,000 | M13 |
 | A prefab's instance cannot be duplicated | none yet |
 | A script of editor commands names an entity by its identity only | none yet |
-| A crowd that stands is no obstacle to a path or a field: whoever comes up to it waits a second and passes through, and would through an enemy's too | Step 3, when two armies meet |
+| A crowd that stands is no obstacle to a path or a field: whoever comes up to one of their own side waits a second and passes through, and nobody plans a way round a line of enemies | none yet |
+| Nothing between a shooter and its target stops the shot | Step 3, with projectiles |
 | A node with a material graph takes one of 128 places and never gives it back, so what a game copies has imported materials | Step 3: two factions' colours |
 | The colour of a `MeshRenderer` is not in the editor's schema, so a plan in green and red is two models | none yet |
 | `@System`s do not run in a project's game, and it has no prefab assets: what it copies stands hidden in its world | none yet |

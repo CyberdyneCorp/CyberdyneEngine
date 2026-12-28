@@ -18,6 +18,9 @@ melee with arrows and catapult shot, the watchtower's fall, the barracks burning
 | [`src/ui/render/`](../../src/ui/render/README.md) | `UiRenderer::stage_atlas`: a page updated inside the frame |
 | [`samples/13-rts-api/`](../../samples/13-rts-api/README.md) | `game/Battle.swift`, `host/battle.h` (the C++ twin), `host/battle_host.*`, `host/battle_effects.*`, `map/map_minimap.*` |
 
+A game made in the editor fights through another door, on its `NavAgent`s and with the same rules:
+[section 11](#11-combat-in-a-game-made-in-the-editor).
+
 ## 1. Arming a session
 
 A lockstep session (ABI 1.8, [deterministic math](deterministic-math.md)) moves units from a command
@@ -196,3 +199,55 @@ frames with `--minimap-upload`, its stills byte-identical to `stage_atlas`'s. Th
 The other modules that upload between frames — material textures, decals, grading, lightmaps, probes, the
 LTC table, the GI's overlay and structures — submit without a device frame too
 (`execute_between_frames`, `cy/rendering/graph/upload.h`); `integration.table_uploads` holds them to it.
+
+## 11. Combat in a game made in the editor
+
+ABI 1.25, `Combatant` in Swift, `CombatAdapter` in
+[`combat_backend.h`](../../src/game_backend/include/cy/game_backend/combat_backend.h);
+[`samples/12-rts`](../../samples/12-rts/README.md) is the game that uses it.
+
+```swift
+override func onReady() throws {
+    try NavAgent(entity).configure(.init(radius: 0.35, maxSpeed: 4))
+    try Combatant(entity).arm(.init(
+        side: 1, health: 60, armour: 2, damage: 10, cooldown: 1, range: 0.8, sight: 10))
+}
+
+override func onFixedUpdate(_ delta: Double) throws {
+    guard try Combatant(entity).state.isAlive else {
+        try Spawn.destroy(entity)
+        return
+    }
+}
+```
+
+A building has `structure:`, half its width and depth, and does not walk. Give it `damage` and it shoots. Its node's
+`NavObstacle` keeps the way closed while it stands: destroy the node, and whoever is on the way round it takes the
+short way.
+
+| Order | They |
+|---|---|
+| `.move(to:)` | go there, whoever is met |
+| `.attackMove(to:)` | go there, fight whoever is met on the way, and go on |
+| `.attack(enemy)` | go after that one until it falls, then stand |
+| `.stop` | stand, and go after whoever comes in sight |
+| `.hold` | stand whatever happens, and fight whoever comes in range |
+
+**The rules** are [`combat_rules.h`](../../src/gameplay/include/cy/gameplay/combat_rules.h)'s, which the lockstep
+session uses too. A hit takes the damage less the armour, at least one point. Distances are from edge to edge. Whoever
+is not on a plain move picks the nearest enemy in its sight by itself, one that can strike back before one that cannot,
+and lets go of it once it is well out of sight. One that finds no way to an enemy does not go after that one for ten
+seconds.
+
+**Sides block.** No step brings two of different sides nearer than their bodies, so a line of soldiers across a pass
+holds it. Those of one side still pass through each other when they are stuck.
+
+**In a replay**, everybody's side, health, stance, target and cooldown are in the state that a run is compared by.
+
+> **Pitfall: the dead stay until you destroy them.** They are in nobody's way and nobody's target from the tick they
+> fall in, but their node stands there. `state.isAlive` is false; read it in the fixed step and destroy the node, and
+> take it out of your own lists at once.
+
+**What it does not do.** A shot lands in the tick it is shot in: there are no projectiles, and nothing between the two
+stops it. Of two who would kill each other in one tick, the first in entity order does. A building's footprint does not
+turn. When the target of an `.attack` falls, those who were sent stand where they are.

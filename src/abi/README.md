@@ -614,6 +614,21 @@ Tests: `unit.abi` (the phases, the refusals, the table's order), `integration.au
 `integration.game_backend_navigation` (one that yields to nobody), and `CyberdyneKitTests`' `SpawnTests` and
 `NavigationTests`.
 
+## What ABI 1.25 adds, and why
+
+Combat was the lockstep session's (1.16): fixed point, everybody enlisted before the first tick. A game made in the
+editor walks on agents, trains units and puts buildings up while it runs, and had none
+(`fight-in-an-authored-game`).
+
+| Addition | Notes |
+|---|---|
+| `combat_arm` | an entity's side, health, armour, damage, cooldown, range and sight; for a structure, half its footprint. With no phase set or in `CY_PHASE_FIXED_UPDATE`. Again for one that is armed: new numbers, and it keeps the harm it has taken. A unit is a `nav_agent` first |
+| `combat_order` | move, attack-move, attack, stop or hold, for a group. `CY_PHASE_FIXED_UPDATE` only. All or none, as `nav_group_move_to`; the dead are passed over |
+| `combat_state` | health, stance, target, cooldown, kills, and flags for alive, engaged, chasing and struck. Every phase |
+
+Tests: `unit.abi` (the phases, the refusals, the layouts, the table's order), `integration.game_backend_combat` (what
+the numbers and orders mean), and `CyberdyneKitTests.CombatTests`.
+
 ## Reload while the runtime is live
 
 `include/cy/abi/live_reload.h`, M5's task 1.1. `module.h` has the reload *sequence* and M4 proved

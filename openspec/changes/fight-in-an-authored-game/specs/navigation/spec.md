@@ -16,8 +16,25 @@ agents without a side, SHALL pass each other as before.
 - **THEN** all of the group SHALL get through
 
 ### Requirement: An agent that walks alone stays on the mesh
-An agent that is on the mesh and walks a path of its own SHALL NOT be pushed off it by others.
+An agent that is on the mesh and walks a path of its own SHALL NOT be pushed off it by others. It is on the mesh when it
+is over or under it, seen from above, however far it is from the ground's height within the reach that it is looked for.
 
 #### Scenario: Pushed at a wall
 - **WHEN** others press an agent that walks along a wall
 - **THEN** it SHALL be on the mesh in every tick
+
+#### Scenario: Over a slope
+- **WHEN** an agent whose place is a metre over a slope, or under it, comes to the edge between two polygons
+- **THEN** it SHALL walk on
+
+### Requirement: Obstacles that come or go are settled a few in a step
+An authored game SHALL settle at most a fixed number of its obstacles in one step, and every other in turn in the steps
+after, the same in every run.
+
+#### Scenario: Buildings that fall together
+- **WHEN** nine buildings that close a passage are destroyed in one step
+- **THEN** those on the way SHALL get through the passage
+
+#### Scenario: One that never stands still
+- **WHEN** other obstacles move in every step
+- **THEN** one that is destroyed SHALL still open its way

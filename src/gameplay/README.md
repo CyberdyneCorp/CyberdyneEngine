@@ -57,6 +57,7 @@ in one place, rather than a capability every system quietly has.
 | `rules.h` | M8.b 3.1, 3.2 | Composable rule pieces, the rules asset, and phases as gameplay tags. |
 | `time.h` | M8.b 3.3 | Time domains with their own scale and pause, and per-domain tick-exact timers. |
 | `events.h` | M8.b 3.3 | Typed events, declared delivery, tagged message channels, and the three relevance flags. |
+| `combat_rules.h` | `fight-in-an-authored-game` | When a unit acquires, chases, strikes and goes on its way, and what a hit takes: one template for the lockstep session's fixed point and an authored game's `f32`. |
 | `interaction.h` | M8.b 3.3 | Interactables, their options, the batched spatial query, and `select()` producing a command. |
 | `features.h` | M8.b 3.3 | Gameplay features, their contributions, their states, and dependency-ordered activation. |
 | `indexes.h` | M8.b 3.3 | The derived indexes — by owner, team, affiliation and tag — and the digest that proves they are a cache. |

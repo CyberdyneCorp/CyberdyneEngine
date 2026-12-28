@@ -27,8 +27,27 @@ Who spawns inside an enemy may leave.
 
 ## A tick in which many fall
 
-The dead leave the crowd in the tick they die in, which is cheap. What costs is the game destroying their nodes, and
-the mesh being put back where a building stood. Both are bounded per tick; see the measurements in `evidence/`.
+The dead leave the crowd in the tick they die in, which is cheap. What cost was the game destroying their nodes, and
+the mesh being put back where a building stood: 8 ms of a tick for 185 dead, and 10 ms for eleven buildings.
+
+The first was the siblings of each being numbered again by a sort whose every comparison looked two components up.
+Their numbers are read once now, and written only where they change.
+
+Of the second, two obstacles are settled in a step and the rest wait for the next, in turn, so one that moves all the
+time does not keep the others waiting. A dozen that fall at once have all opened the way within six steps. It is the
+same in every run, as it counts obstacles and not milliseconds. `evidence/cost.txt` has the frames.
+
+## Seen from above
+
+Whether an agent is on the mesh is asked with `NavMesh::find_under`, which measures as seen from above. The nearest
+place in three dimensions to one that floats over a slope is uphill, so it was said to be off the mesh, and one that
+came to the edge of a polygon was led back there for ever.
+
+## No way there
+
+An enemy may be in sight and out of reach, over a ravine. A path to it is partial, or there is none. Whoever finds that
+out does not go after that enemy again for ten seconds, unless it comes in range, and gets on with what it was at. One
+that was ordered to attack it stays at the end of the way there.
 
 ## The order of blows
 

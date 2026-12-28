@@ -16,7 +16,8 @@ A game made in the editor SHALL be able to give any entity a side, health, armou
 sight, at any time, and order those that walk to move, attack-move, attack, stop or hold. A unit that is not on a plain
 move SHALL choose the nearest enemy in its sight for itself, one that can strike back before one that cannot. One that
 holds SHALL NOT leave its place. One on an attack-move SHALL go on to where it was sent once nobody is left to fight.
-The dead SHALL be in nobody's way from the tick they fall in.
+The dead SHALL be in nobody's way from the tick they fall in. One that chose an enemy for itself and finds no way to it
+SHALL go on with what it was at.
 
 #### Scenario: Blow by blow
 - **WHEN** two armed units with stated numbers stand in reach of each other
