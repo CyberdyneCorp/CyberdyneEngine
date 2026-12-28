@@ -142,7 +142,8 @@ struct Object {
     const char* mesh = kMesh;
 };
 
-enum class Light : u8 { Sun, Spot };
+/// `SpotThrough` is the spot without a shadow of its own.
+enum class Light : u8 { Sun, Spot, SpotThrough };
 
 /// The node of the light, which shines from the same side whichever it is.
 std::string light_node(Light light) {
@@ -157,7 +158,8 @@ std::string light_node(Light light) {
     field 7 )" +
            (sun ? "0\n    field 8 60000" : "2\n    field 8 6000000") + R"(
     field 9 true
-    field 10 true
+    field 10 )" +
+           (light == Light::SpotThrough ? "false" : "true") + R"(
     field 11 30
     field 12 0.4
     field 13 0.5
@@ -517,11 +519,19 @@ CY_TEST_CASE("a compiled graph takes a spot's shadow, and throws one, as the sta
     CY_CHECK_LE(differing(drawn, expected), 8U);
     CY_CHECK(stage.frame().material_problems().empty());
     CY_CHECK_GT(stage.frame().spot_shadow_device_ms(), 0.0);
-    // The middle of the lower block, with what is over it gone.
-    auto alone = pair(graph);
-    alone.pop_back();
-    const auto lit = stage.draw(alone, "spot-graph-alone", Light::Spot);
-    CY_CHECK_GT(differing(drawn, lit), 1500U);
+    // The top of the lower block, which the other one covers from the lamp.
+    const auto through = stage.draw(pair(graph), "spot-graph-through", Light::SpotThrough);
+    const auto top = [](const std::vector<u32>& pixels) {
+        u32 sum = 0;
+        for (u32 y = 54; y < 60; ++y) {
+            for (u32 x = 92; x < 102; ++x) {
+                sum += pixels[(y * kWidth) + x] & 0xFFU;
+            }
+        }
+        return sum / 60U;
+    };
+    std::printf("the covered top: %u, and %u with no map\n", top(drawn), top(through));
+    CY_CHECK_LT(top(drawn) + 50U, top(through));
 }
 
 CY_TEST_CASE("a world with more images than a spot's map leaves room for says so") {

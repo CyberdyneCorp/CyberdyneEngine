@@ -412,36 +412,43 @@ CY_TEST_CASE("a shadow begins where the object that throws it stands") {
     if (!studio.usable()) {
         return;
     }
-    // A block on the ground, lit from the -Z side; its shadow lies towards the camera from z = 0.5.
+    // On the ground, lit from the -Z side; the shadow lies towards the camera from z = 0.5. The low
+    // one is what a bias of more than a few texels takes the shadow from.
     constexpr f32 kFoot = 0.5F;
     const Spot lamp{
         .at = Vec3{0.0F, 5.0F, -5.0F}, .towards = Vec3{0.0F, -1.0F, 1.0F}, .intensity = 3.0e7F};
-    const auto block = [&](Lamp state) {
-        Scene scene(state);
-        scene.ground().box(Vec3{0.0F, 0.5F, 0.0F}, Vec3{1.0F, 1.0F, 1.0F}).spot(lamp);
-        return scene;
-    };
-    // Close, so that a map texel is several pixels.
-    const Camera camera = look(Vec3{0.0F, 0.8F, 1.6F}, Vec3{0.0F, 0.0F, kFoot + 0.1F});
-    const Reached light = reached(studio, block, camera, "contact");
     const f32 texel =
         2.0F * 7.4F * std::tan(0.5F) / static_cast<f32>(rendering::pipeline::kSpotShadowTile);
-    // Every row of the ground from the foot out to well inside the shadow.
-    f32 most = 0.0F;
-    u32 rows = 0;
-    for (u32 row = 0; row < kHeight; ++row) {
-        const Vec3 at = on_ground(camera, f32{kWidth} * 0.5F, static_cast<f32>(row) + 0.5F);
-        if (at.z > kFoot + 0.002F && at.z < kFoot + 0.5F) {
-            most = std::max(most, light.at(kWidth / 2, row));
-            ++rows;
+    // Close, so that a map texel is several pixels.
+    const Camera camera = look(Vec3{0.0F, 0.8F, 1.6F}, Vec3{0.0F, 0.0F, kFoot + 0.1F});
+    for (const f32 height : {1.0F, 0.12F}) {
+        const auto block = [&](Lamp state) {
+            Scene scene(state);
+            scene.ground()
+                .box(Vec3{0.0F, height * 0.5F, 0.0F}, Vec3{1.0F, height, 1.0F})
+                .spot(lamp);
+            return scene;
+        };
+        const Reached light =
+            reached(studio, block, camera, height == 1.0F ? "contact" : "contact-low");
+        // Every row of the ground from the foot out to half way along the shadow.
+        f32 most = 0.0F;
+        u32 rows = 0;
+        for (u32 row = 0; row < kHeight; ++row) {
+            const Vec3 at = on_ground(camera, f32{kWidth} * 0.5F, static_cast<f32>(row) + 0.5F);
+            if (at.z > kFoot + 0.002F && at.z < kFoot + (height * 0.5F)) {
+                most = std::max(most, light.at(kWidth / 2, row));
+                ++rows;
+            }
         }
+        std::printf(
+            "%.2f m high, %u rows from its foot out: at most %.3f of the light; a map "
+            "texel is %.1f mm\n",
+            static_cast<double>(height), rows, static_cast<double>(most),
+            static_cast<double>(texel * 1000.0F));
+        CY_CHECK_GE(rows, 10U);
+        CY_CHECK_LT(most, 0.02F);
     }
-    std::printf(
-        "%u rows from the block's foot out: at most %.3f of the light; a map texel is "
-        "%.1f mm\n",
-        rows, static_cast<double>(most), static_cast<double>(texel * 1000.0F));
-    CY_CHECK_GT(rows, 100U);
-    CY_CHECK_LT(most, 0.02F);
 }
 
 CY_TEST_CASE("a shadow's edge is soft and stands still while the camera moves") {
