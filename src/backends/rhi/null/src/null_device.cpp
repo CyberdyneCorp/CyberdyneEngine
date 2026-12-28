@@ -110,6 +110,9 @@ void StoredName::assign(const char* source) noexcept {
 
 NullDevice::NullDevice(Allocator& allocator, const DeviceDescription& desc) noexcept
     : allocator_(&allocator),
+      journal_(allocator),
+      markers_(desc.markers),
+      injected_(desc.injected_loss),
       buffers_(MemoryDomain::Gpu, "rhi.null.buffers"),
       textures_(MemoryDomain::Gpu, "rhi.null.textures"),
       views_(MemoryDomain::Gpu, "rhi.null.views"),
@@ -873,6 +876,17 @@ Expected<GraphicsPipelineHandle, Error> NullDevice::create_graphics_pipeline(
         hash = hash_bytes(hash, &constant, sizeof(constant));
     }
     pipeline.state_hash = hash;
+    PipelineIdentity identity;
+    identity.name.assign(desc.name);
+    identity.code_hash = hash;
+    if (const NullShaderModule* vertex = shaders_.resolve(desc.vertex_shader); vertex != nullptr) {
+        identity.shaders[0].assign(vertex->name.text);
+    }
+    if (const NullShaderModule* fragment = shaders_.resolve(desc.fragment_shader);
+        fragment != nullptr) {
+        identity.shaders[1].assign(fragment->name.text);
+    }
+    pipeline.journal = journal_.register_pipeline(identity);
     ++stats_.pipeline_cache_misses;
     return graphics_pipelines_.create(pipeline);
 }
@@ -898,6 +912,11 @@ Expected<ComputePipelineHandle, Error> NullDevice::create_compute_pipeline(
         hash = hash_bytes(hash, &constant, sizeof(constant));
     }
     pipeline.state_hash = hash;
+    PipelineIdentity identity;
+    identity.name.assign(desc.name);
+    identity.code_hash = hash;
+    identity.shaders[0].assign(module->name.text);
+    pipeline.journal = journal_.register_pipeline(identity);
     ++stats_.pipeline_cache_misses;
     return compute_pipelines_.create(pipeline);
 }
@@ -929,7 +948,59 @@ Status NullDevice::load_pipeline_cache(const char* path) {
 // --- Frames
 // ----------------------------------------------------------------------------------------
 
+Status NullDevice::create_journal() noexcept {
+    if (Status created = journal_.create(); !created) {
+        return created;
+    }
+    journal_.attach(nullptr, markers_);
+    return ok();
+}
+
+void NullDevice::mark_executed(const NullCommandBuffer& buffer, u64 timeline) noexcept {
+    const PassSerial first = buffer.first_pass();
+    journal_.note_submitted(first, buffer.pass_count(), timeline);
+    for (u32 index = 0; first != 0 && index < buffer.pass_count(); ++index) {
+        const PassSerial pass = first + index;
+        const PassRecord* record = journal_.record(pass);
+        const u32 groups = record != nullptr ? record->group_count : 0;
+        journal_.write_word(pass, MarkerWord::Begun, pass);
+        journal_.write_groups(pass, groups, groups);
+        journal_.write_word(pass, MarkerWord::Ended, pass);
+    }
+}
+
+Error NullDevice::lose(const SubmitInfo& info) noexcept {
+    const auto queue = static_cast<u32>(info.queue);
+    ++timelines_[queue];
+    for (const CommandBufferHandle handle : info.command_buffers) {
+        const NullCommandBuffer* buffer = command_buffers_.resolve(handle);
+        if (buffer != nullptr && buffer->first_pass() != 0) {
+            journal_.note_submitted(buffer->first_pass(), buffer->pass_count(), timelines_[queue]);
+            write_injected_markers(journal_, injected_, buffer->first_pass(), buffer->pass_count());
+        }
+    }
+    if (journal_.mark_lost()) {
+        DeviceFault fault;
+        fault.kind = LossKind::Injected;
+        fault.where = "submit";
+        fault.reason = loss_reason(LossKind::Injected, "");
+        fault.marker_source = "the null device";
+        for (u32 index = 0; index < kQueueKindCount; ++index) {
+            QueueProgress& progress = fault.queues[index];
+            progress.present = has_queue(static_cast<QueueKind>(index));
+            progress.submitted = timelines_[index];
+            progress.completed = index == queue ? timelines_[index] - 1 : timelines_[index];
+            progress.completed_known = true;
+        }
+        report_device_loss(*allocator_, *this, journal_, fault);
+    }
+    return device_lost_error();
+}
+
 Expected<u32, Error> NullDevice::begin_frame() {
+    if (journal_.lost()) {
+        return make_unexpected(device_lost_error());
+    }
     if (frame_open_) {
         return fail(ErrorCode::InvalidArgument, "begin_frame() while a frame is already open");
     }
@@ -1090,10 +1161,16 @@ Expected<u64, Error> NullDevice::submit(const SubmitInfo& info) {
         return fail(ErrorCode::NotFound, "submit(): stale binary semaphore handle");
     }
 
+    if (journal_.lost() ||
+        (injected_.at_submission != 0 && stats_.submissions + 1 == injected_.at_submission)) {
+        return make_unexpected(journal_.lost() ? device_lost_error() : lose(info));
+    }
+
     // The device's stream is assembled here, in submission order, from command buffers that were
     // each recorded by exactly one thread.
     for (const CommandBufferHandle handle : info.command_buffers) {
         if (NullCommandBuffer* buffer = command_buffers_.resolve(handle); buffer != nullptr) {
+            mark_executed(*buffer, timelines_[queue_index] + 1);
             absorb(*buffer);
         }
     }
@@ -1114,12 +1191,18 @@ Status NullDevice::wait_timeline(QueueKind queue, u64 value, u64 timeout_ns) {
     if (index >= kQueueKindCount) {
         return fail(ErrorCode::InvalidArgument, "wait_timeline(): queue outside the enumeration");
     }
+    if (journal_.lost()) {
+        return make_unexpected(device_lost_error());
+    }
     return value <= timelines_[index]
                ? ok()
                : fail(ErrorCode::Timeout, "wait_timeline(): value was never signalled");
 }
 
 Status NullDevice::wait_idle() {
+    if (journal_.lost()) {
+        return make_unexpected(device_lost_error());
+    }
     return ok();
 }
 
@@ -1136,6 +1219,9 @@ Status NullDevice::wait_fence(FenceHandle handle, u64 timeout_ns) {
     const NullFence* fence = fences_.resolve(handle);
     if (fence == nullptr) {
         return fail(ErrorCode::NotFound, "wait_fence(): stale handle");
+    }
+    if (journal_.lost()) {
+        return make_unexpected(device_lost_error());
     }
     return ok();
 }
@@ -1213,6 +1299,7 @@ Expected<SwapchainHandle, Error> NullDevice::create_swapchain(const SwapchainDes
             return make_unexpected(pushed.error());
         }
     }
+    journal_.note_resolution(desc.extent);
     return swapchains_.create(std::move(swapchain));
 }
 
@@ -1239,6 +1326,7 @@ Status NullDevice::resize_swapchain(SwapchainHandle handle, Extent2D extent) {
         return fail(ErrorCode::InvalidArgument, "resize_swapchain(): a zero extent");
     }
     swapchain->info.extent = extent;
+    journal_.note_resolution(extent);
     for (TextureHandle texture : swapchain->textures) {
         if (NullTexture* stored = textures_.resolve(texture); stored != nullptr) {
             stored->desc.extent = Extent3D{extent.width, extent.height, 1};
@@ -1262,6 +1350,9 @@ Expected<u32, Error> NullDevice::acquire_next_image(SwapchainHandle handle, Sema
     }
     if (!signal.is_null() && semaphores_.resolve(signal) == nullptr) {
         return fail(ErrorCode::NotFound, "acquire_next_image(): stale semaphore handle");
+    }
+    if (journal_.lost()) {
+        return make_unexpected(device_lost_error());
     }
     const u32 index = swapchain->next_image;
     swapchain->next_image = (swapchain->next_image + 1) % swapchain->info.image_count;
@@ -1294,6 +1385,9 @@ Status NullDevice::present(SwapchainHandle handle, u32 image_index, SemaphoreHan
     }
     if (!wait.is_null() && semaphores_.resolve(wait) == nullptr) {
         return fail(ErrorCode::NotFound, "present(): stale semaphore handle");
+    }
+    if (journal_.lost()) {
+        return make_unexpected(device_lost_error());
     }
     return ok();
 }
@@ -1419,7 +1513,12 @@ Expected<Device*, Error> create_null_device(Allocator& allocator,
     if (storage == nullptr) {
         return fail(ErrorCode::OutOfMemory, "no memory for a null device");
     }
-    return static_cast<Device*>(::new (storage) NullDevice(allocator, desc));
+    auto* device = ::new (storage) NullDevice(allocator, desc);
+    if (Status made = device->create_journal(); !made) {
+        destroy_null_device(allocator, device);
+        return make_unexpected(made.error());
+    }
+    return static_cast<Device*>(device);
 }
 
 void destroy_null_device(Allocator& allocator, Device* device) noexcept {

@@ -34,6 +34,8 @@ cy_add_module(
         src/access.cpp
         src/backend.cpp
         src/device_identity.cpp
+        src/device_journal.cpp
+        src/device_loss.cpp
         src/mapped_memory.cpp
         src/pipeline_cache_file.cpp
         src/types.cpp
@@ -44,7 +46,9 @@ cy_add_module(
     # cy::core-assets is here for ONE reason and it is Metal gap 6: `save_pipeline_cache` takes a
     # path rather than a blob, because MTLBinaryArchive serialises to a URL, and the file read and
     # write that follows from that is written once here rather than once per backend.
-    PUBLIC_DEPENDENCIES cy::core-base cy::core-values cy::core-memory cy::core-assets)
+    PUBLIC_DEPENDENCIES cy::core-base cy::core-values cy::core-memory cy::core-assets
+    # The crash report a lost device writes (device_loss.h).
+    PRIVATE_DEPENDENCIES cy::core-diagnostics)
 
 # The null backend, first (design.md §1) and always built: it is the last link in the fallback chain
 # and the reason a rendering test can run in continuous integration on a machine with no GPU.

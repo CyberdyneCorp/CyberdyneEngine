@@ -79,8 +79,9 @@ struct ExecuteOptions {
     jobs::JobSystem* job_system = nullptr;
 
     /// Write a breadcrumb per pass. `rhi-and-render-graph` requires it "so that they survive into a
-    /// crash artefact when the trace tail does not". On in development builds, and cheap: one
-    /// 32-bit write into a device-visible buffer.
+    /// crash artefact when the trace tail does not". Each pass is a record in the device's journal
+    /// and markers the device writes around it (cy/backends/rhi/device_journal.h); what a device
+    /// marks at all is `DeviceDescription::markers`.
     bool breadcrumbs = true;
     /// Emit a debug label per pass, which is what a RenderDoc or PIX capture is read by.
     bool debug_labels = true;
@@ -180,7 +181,6 @@ private:
     /// The device timeline value each plan submit actually signalled. The plan counts from 1 per
     /// frame; a device timeline is monotonic for the device's life, so a wait has to be translated.
     Array<u64> submit_signals_;
-    u32 breadcrumb_next_ = 0;
 };
 
 }  // namespace cy::rendering

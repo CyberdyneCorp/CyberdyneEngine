@@ -375,6 +375,13 @@ note = "The unit graph suite structurally asserts ownership and alias edges wher
 
 [[coverage]]
 row = "rhi-and-render-graph"
+requirement = "Device loss is bounded and terminal"
+evidence = "test:integration.render_graph_scale"
+case = "the frame that loses the device fails, and so does every call after it, at once"
+note = "The loss is injected at the API. unit.rhi holds the rest: the hang watch ends a wait only when nothing has moved for the whole limit, a torn word is unreadable, overlapping frames keep their own words, and an injected loss says it is simulated. integration.device_loss_null fails if one loss writes two reports."
+
+[[coverage]]
+row = "rhi-and-render-graph"
 requirement = "Null backend"
 evidence = "test:render.null_frame"
 case = "render.null_frame: the sample's frame runs with no GPU at all"
@@ -5565,8 +5572,9 @@ note = "A tick and every stage that runs leave a breadcrumb in the ring. The oth
 [[coverage]]
 row = "diagnostics-profiling-and-crash"
 requirement = "Graphics device diagnostics"
-evidence = "exempt:m11e"
-note = "No case in the tree loses a device and inspects what was captured. Missing: a device-loss artefact carrying the frame's render graph, the last submitted and completed passes, pipeline and resource identities, and the driver reason. Re-enter with a device or null-backend case that injects a loss mid-frame and requires the artefact to name the last executing pass and its pipeline."
+evidence = "test:unit.rhi"
+case = "the report names the running pass and the pipeline of the draw group it was in"
+note = "The artefact is written from marker states a test chose: the likely pass, pipeline and draw group, the passes completed, running and not begun on each queue, resources with their states, barriers, the driver's reason and fault addresses. integration.device_loss_null and smoke.device_loss_vulkan lose the device of a real program and read the report back through crash_inspect.py; smoke.ship_games does it to a packaged game. Every one of those losses is simulated at the API: no test hangs a card."
 
 [[coverage]]
 row = "diagnostics-profiling-and-crash"

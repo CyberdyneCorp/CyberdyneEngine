@@ -26,6 +26,8 @@
 #include <cy/backends/rhi/barrier.h>
 #include <cy/backends/rhi/capabilities.h>
 #include <cy/backends/rhi/command_buffer.h>
+#include <cy/backends/rhi/device_journal.h>
+#include <cy/backends/rhi/device_loss.h>
 #include <cy/backends/rhi/handles.h>
 #include <cy/backends/rhi/pipeline.h>
 #include <cy/backends/rhi/resources.h>
@@ -193,6 +195,14 @@ struct DeviceDescription {
     /// the first frame from reallocating five times.
     u64 transient_pool_bytes = 64ULL * 1024 * 1024;
     u64 upload_ring_bytes = 16ULL * 1024 * 1024;
+    /// What the device marks while it executes, for the report a lost device leaves
+    /// (device_loss.h). A device with no cheap way to mark inside a pass marks passes only.
+    MarkerLevel markers = MarkerLevel::DrawGroups;
+    /// How long a wait with no limit of its own goes on while the device makes no progress at all,
+    /// before the device is called hung and lost. Zero takes `default_hang_limit_ns`.
+    u64 hang_limit_ns = 0;
+    /// A TEST AID: lose the device at a chosen submission. The submission is not executed.
+    InjectedLoss injected_loss;
 };
 
 /// Where a device sends validation messages. Installed by the caller so that
@@ -229,6 +239,18 @@ public:
     [[nodiscard]] virtual bool has_queue(QueueKind queue) const noexcept = 0;
 
     virtual void set_validation_callback(ValidationCallback callback, void* user) noexcept = 0;
+
+    /// What the device has been given to do, pass by pass (device_journal.h). Null on a backend
+    /// that keeps none.
+    [[nodiscard]] virtual DeviceJournal* journal() noexcept { return nullptr; }
+
+    /// THE DEVICE IS LOST: every call that would wait for it, submit to it or present with it
+    /// fails at once, the report is written, and nothing brings it back. The caller releases it and
+    /// ends, or makes another.
+    [[nodiscard]] bool is_lost() noexcept {
+        const DeviceJournal* kept = journal();
+        return kept != nullptr && kept->lost();
+    }
 
     // --- Resources ------------------------------------------------------------------------------
     //

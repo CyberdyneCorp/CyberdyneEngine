@@ -264,6 +264,8 @@ private:
     [[nodiscard]] Status simulate(const StepPlan& plan, Nanoseconds now) noexcept;
     /// The game's picture presented; `waited_ms` is the presenter's share, v-sync included.
     [[nodiscard]] Status present_frame(f64& waited_ms) noexcept;
+    /// A person is at the window, so a dialogue has somebody to answer it.
+    [[nodiscard]] bool watched() const noexcept;
     void record_time(const FramePhases& phases) noexcept;
     [[nodiscard]] Vec2 viewport() const noexcept;
     void read_settings(PlayOptions& options) noexcept;
