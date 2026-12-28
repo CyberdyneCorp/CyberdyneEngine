@@ -29,6 +29,8 @@ static_assert(static_cast<u32>(Stance::Hold) == CY_COMBAT_STANCE_HOLD);
 /// How far one that a unit picked for itself may get away, in the unit's sights, before it is let
 /// go.
 constexpr f32 kLosesSight = 1.5F;
+/// For how many ticks one that found no way to an enemy does not go after it.
+constexpr u32 kBeyond = 600;
 /// The cells that units are sorted into, in metres: about the sight of one.
 constexpr f32 kCell = 8.0F;
 
@@ -262,7 +264,7 @@ u64 CombatAdapter::digest(u32 index) const noexcept {
                        target == nullptr ? 0U : static_cast<u64>(target - fighters_.begin()) + 1U);
     out = hash_combine(out, (state.engaged ? 1U : 0U) | (state.chasing ? 2U : 0U) |
                                 (fighter.diverted ? 4U : 0U) | (fighter.under_way ? 8U : 0U));
-    out = hash_combine(out, fighter.repath_at);
+    out = hash_combine(hash_combine(out, fighter.repath_at), fighter.beyond_until);
     out = hash_combine(hash_combine(out, fighter.spec.side), fighter.spec.health);
     out = hash_combine(hash_combine(out, fighter.spec.armour), fighter.spec.damage);
     return fold(fold(fold(out, fighter.spec.cooldown_seconds), fighter.spec.range),
@@ -349,7 +351,9 @@ CombatAdapter::Target CombatAdapter::acquire(const Fighter& fighter, f32 reach) 
         const Pick pick{other.spec.damage > 0 ? 0U : harmless, gap(fighter, other), other.entity};
         const bool better = best.entity == 0 || std::tie(pick.kind, pick.apart, pick.entity) <
                                                     std::tie(best.kind, best.apart, best.entity);
-        if (pick.apart <= reach && better) {
+        const bool passed_by =
+            fighter.beyond.entity == other.entity && pick.apart > fighter.spec.range;
+        if (pick.apart <= reach && better && !passed_by) {
             best = pick;
         }
     };
@@ -400,13 +404,23 @@ void CombatAdapter::fall(Fighter& fighter) noexcept {
 
 // --- One tick ---
 
-void CombatAdapter::refresh_unit(Fighter& fighter) noexcept {
+void CombatAdapter::refresh_unit(Fighter& fighter, u64 tick) noexcept {
     NavigationAdapter::Body body;
     if (!navigation_->body(fighter.entity, body)) {
         return;
     }
     fighter.position = body.position;
     fighter.radius = body.radius;
+    const bool in_vain = body.status == NavPathStatus::Failed ||
+                         (body.status == NavPathStatus::Arrived && body.partial);
+    if (body.away && in_vain && fighter.state.chasing && fighter.state.stance != Stance::Attack) {
+        fighter.beyond = std::exchange(fighter.state.target, Target{});
+        fighter.beyond_until = tick + kBeyond;
+        fighter.state.chasing = false;
+    }
+    if (tick >= fighter.beyond_until) {
+        fighter.beyond = Target{};
+    }
     const bool heard = !std::exchange(fighter.ordered, false);
     if (heard && fighter.under_way && !body.away && stands_still(body.status)) {
         // It is where it was sent, or as near as it gets.
@@ -417,7 +431,7 @@ void CombatAdapter::refresh_unit(Fighter& fighter) noexcept {
     }
 }
 
-void CombatAdapter::refresh(f32 dt) noexcept {
+void CombatAdapter::refresh(u64 tick, f32 dt) noexcept {
     for (usize index = fighters_.size(); index > 0; --index) {
         if (!world_->is_alive(ecs::Entity::from_bits(fighters_[index - 1U].entity))) {
             fighters_.erase(index - 1U);
@@ -428,7 +442,7 @@ void CombatAdapter::refresh(f32 dt) noexcept {
         fighter.spec.cooldown =
             std::max(1U, static_cast<u32>(std::lround(fighter.spec.cooldown_seconds / dt)));
         if (fighter.alive() && !fighter.spec.structure) {
-            refresh_unit(fighter);
+            refresh_unit(fighter, tick);
         }
     }
 }
@@ -471,7 +485,7 @@ Status CombatAdapter::update(u64 tick, f32 dt) noexcept {
     if (dt <= 0.0F) {
         return ok();
     }
-    refresh(dt);
+    refresh(tick, dt);
     if (Status sorted = sort_sides(); !sorted) {
         return sorted;
     }

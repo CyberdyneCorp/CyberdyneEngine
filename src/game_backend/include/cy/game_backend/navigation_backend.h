@@ -166,6 +166,8 @@ public:
         navigation::NavPathStatus status = navigation::NavPathStatus::Idle;
         /// It left its way by `pursue` or `stand_by`.
         bool away = false;
+        /// The path of its own that it walks, or walked last, ends short of where it was to go.
+        bool partial = false;
     };
     /// False for one that is no agent.
     [[nodiscard]] bool body(CyEntity entity, Body& out) const noexcept;

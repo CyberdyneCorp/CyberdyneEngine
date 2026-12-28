@@ -17,7 +17,8 @@
 // nearest of those who can strike back, if there is any, then of those who walk, then of the
 // structures: a soldier under fire does not hack at a storehouse. One that has picked somebody
 // harmless looks round again now and then. And it lets go of whom it picked once that is well out
-// of its sight. An enemy that an order named is fought whatever and wherever it is.
+// of its sight, or when no way leads there: then it does not go after that one for ten seconds.
+// An enemy that an order named is fought whatever and wherever it is.
 //
 // SENT AT SOMEBODY FAR AWAY, a group walks there as one, and each goes for the target by itself
 // from within its sight. On an attack-move who meets an enemy steps off the way and later back on
@@ -109,6 +110,9 @@ private:
         /// A unit's; a structure has extents.
         f32 radius = 0.0F;
         u64 repath_at = 0;
+        /// Whom it found no way to, and until when it does not go after them again.
+        Target beyond;
+        u64 beyond_until = 0;
         bool diverted = false;
         /// It was sent somewhere and is on its way: not since this tick, and not off it to fight.
         bool under_way = false;
@@ -124,8 +128,8 @@ private:
     [[nodiscard]] Fighter* find(u64 entity) noexcept;
     [[nodiscard]] const Fighter* find(u64 entity) const noexcept;
     /// Forget those whose entities are gone, and see where the others are.
-    void refresh(f32 dt) noexcept;
-    void refresh_unit(Fighter& fighter) noexcept;
+    void refresh(u64 tick, f32 dt) noexcept;
+    void refresh_unit(Fighter& fighter, u64 tick) noexcept;
     [[nodiscard]] Status sort_sides() noexcept;
     [[nodiscard]] Status think(u64 tick) noexcept;
     /// Whom `fighter` picks within `reach`, by who is worth it most and then by who is nearest.

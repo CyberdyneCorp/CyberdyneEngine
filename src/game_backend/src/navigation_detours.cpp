@@ -41,7 +41,8 @@ bool NavigationAdapter::body(CyEntity entity, Body& out) const noexcept {
     if (component == nullptr) {
         return false;
     }
-    out = Body{component->position, component->avoidance.radius, component->status, agent->away};
+    out = Body{component->position, component->avoidance.radius, component->status, agent->away,
+               agent->partial};
     return true;
 }
 

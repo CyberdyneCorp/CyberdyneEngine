@@ -394,6 +394,31 @@ CY_TEST_CASE("nobody sees farther than their sight, or lets go of whom they pick
     CY_CHECK_LT(farthest, 12.5F);
 }
 
+CY_TEST_CASE("one that finds no way to an enemy goes on with its own") {
+    Field field;
+    // Ground of its own, a tile off the rest.
+    CY_REQUIRE(field.mesh.add_tile(ground(TileCoord{1, 4, 0})).has_value());
+    const CyEntity blue = field.unit(soldier(kBlue), Vec3{4.0F, 0.0F, 44.0F});
+    const CyEntity far = field.unit(harmless(kRed), Vec3{24.0F, 0.0F, 65.0F});
+    CyCombatSpec watchful = soldier(kBlue);
+    watchful.sight = 25.0F;
+    CY_REQUIRE(table().combat_arm(field.engine(), blue, &watchful) == CY_RESULT_OK);
+    const Vec3 there{44.0F, 0.0F, 44.0F};
+    CY_CHECK_EQ(field.order({blue}, CY_COMBAT_ORDER_ATTACK_MOVE, there), CY_RESULT_OK);
+    bool saw = false;
+    for (u32 tick = 0; tick < 1500U; ++tick) {
+        field.run(1);
+        saw = saw || field.state(blue).target == far;
+    }
+    CY_CHECK(saw);
+    CY_CHECK(field.alive(far));
+    CY_CHECK_LT(length(field.at(blue) - there), 1.0F);
+    // What an order names is another thing.
+    CY_CHECK_EQ(field.order({blue}, CY_COMBAT_ORDER_ATTACK, {}, far), CY_RESULT_OK);
+    field.run(300);
+    CY_CHECK_EQ(field.state(blue).target, far);
+}
+
 CY_TEST_CASE("a unit picks who can strike back, then who walks, then what stands") {
     Field field;
     const CyEntity wall = field.building(harmless(kRed), Vec3{13.5F, 0.0F, 10.0F});
