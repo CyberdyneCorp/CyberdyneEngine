@@ -479,11 +479,31 @@ Create > Volumetric Fog and Create > Fog Volume, or `scene.create-fog` and `scen
 - **One picture.** The viewport, Play and a packaged game read the components from the world on every frame. A world
   without them is the frame it was.
 - **Point and spot lights glow in it.** The eight spots that matter most have shadows in the fog, as they have on
-  surfaces; other spots and all point lights shine through walls there. The picture's exposure is set for daylight, so a lamp that shows needs a high
-  intensity: the dusk world of [`samples/17-authored-world`](../17-authored-world/README.md) uses 9 to 36 million candela.
+  surfaces; other spots and all point lights shine through walls there. A lamp as bright as a real one shows only in a
+  world whose [exposure](#exposure) is set for it.
 - **Not in the fog**: the authored ocean and particles.
 
 `smoke.editor_volumetric_fog` draws it, and with `CY_EDITOR_FOG_CAPTURE=<path>` keeps the pictures.
+
+## Exposure
+
+Create > Exposure, or `scene.create-exposure` over MCP, for a world that is not daylit. `runtime/authored_exposure.h` lists
+the fields. Without one the picture is set for daylight, at EV 15.74, as it always was.
+
+- **Manual**: `ev100` is what a light meter says at ISO 100. 15 is a sunny noon, 7 a lit room, 4 a street at night. One less
+  is twice as bright.
+- **Automatic**: metered from the picture, between `min_ev100` and `max_ev100`, and followed at so many stops a second or
+  faster. `compensation_stops` above 0 shows it brighter than metered. It follows the world's clock and not the frames a
+  machine manages, so a capture repeats; it lands at once where the view is of another place. The very first frame is
+  drawn at `ev100`.
+- **The sky's own light is a clear noon's**, whatever the lights are. `sky_stops` makes the ambient light, the drawn sky, and
+  what the fog and the sea take from them darker: -12 for dusk. Without it a night's exposure shows a white sky.
+- **The Editor view has a flat light of its own**, which would drown a street lamp. In a world with an exposure and a light
+  it is off, and the view is the game's.
+- **Not scaled by it**: particles, whose brightness is authored as it is. The GI's and lightmaps' debug views keep `ev100`.
+
+[`samples/17-authored-world`](../17-authored-world/README.md)'s dusk world has one, with lamps of 600 to 9000 candela.
+`smoke.editor_exposure` draws it, and `CY_EXPOSURE_SHOTS=<directory>` keeps the pictures.
 
 ## Spot light shadows
 

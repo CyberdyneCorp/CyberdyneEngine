@@ -58,6 +58,7 @@ cy_add_module(
     TYPE EXECUTABLE
     SOURCES
         authored_components.cpp
+        authored_exposure.cpp
         authored_fog.cpp
         authored_frame.cpp
         skinned_characters.cpp
@@ -109,6 +110,7 @@ cy_add_module(
         cy::editor-backend
         cy::rendering-lightmaps
         cy::rendering-fog
+        cy::rendering-grading
         cy::rendering-gi-gpu
         cy::game-backend-illumination
         cy::navigation

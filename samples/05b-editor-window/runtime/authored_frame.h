@@ -25,6 +25,7 @@
 #endif
 
 #include "animated_node.h"
+#include "authored_exposure.h"
 #include "authored_fog.h"
 #include "authored_gi.h"
 #include "frame_history.h"
@@ -298,10 +299,14 @@ public:
     [[nodiscard]] f64 spot_shadow_device_ms() const noexcept { return spot_atlas_.device_ms(); }
     /// The last frame's fog: whether it had any, what the world says of it, and what it cost.
     [[nodiscard]] const AuthoredFog& fog() const noexcept { return fog_; }
+    [[nodiscard]] const AuthoredExposure& exposure() const noexcept { return exposure_; }
     /// The flat ambient radiance the frame shades with where nothing replaces it: the sky's, and
     /// the Editor view's studio fill. What the GI's sky is set to, so the GI that replaces the
     /// ambient holds the same light for an open surface and the bounce and occlusion besides.
     [[nodiscard]] Vec3 ambient_radiance(bool editor_lighting) const noexcept;
+    /// The Editor view's flat light, which no game has. A world that sets its exposure and has
+    /// lights is seen without it, as its game is.
+    [[nodiscard]] f32 studio_fill() const noexcept;
     [[nodiscard]] static bool scene_camera(const scene::serialization::World& world, u64 identity,
                                            first_light::Camera& camera) noexcept;
 
@@ -613,6 +618,9 @@ private:
     rhi::BindlessIndex gi_specular_slot_ = rhi::kInvalidBindlessIndex;
     /// The world's fog, and where its volume is bound: the slot below the GI's.
     AuthoredFog fog_;
+    AuthoredExposure exposure_;
+    /// Whether the world has a light of its own, lit or not.
+    bool world_lit_ = false;
     rhi::BindlessIndex fog_slot_ = rhi::kInvalidBindlessIndex;
     /// Where the spot shadow maps are bound: the slot below the fog's, and the first the frame
     /// keeps for itself.

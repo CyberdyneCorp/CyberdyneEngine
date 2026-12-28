@@ -650,8 +650,12 @@ void GradingRenderer::set_manual_ev100(f32 ev100) noexcept {
 void GradingRenderer::set_automatic(const AutoExposureSettings& settings,
                                     f32 starting_ev100) noexcept {
     automatic_ = true;
-    settings_constants_ = exposure_constants(settings, 0.0F, false, 0.0F, 0, 0);
+    adjust_automatic(settings);
     restart(starting_ev100);
+}
+
+void GradingRenderer::adjust_automatic(const AutoExposureSettings& settings) noexcept {
+    settings_constants_ = exposure_constants(settings, 0.0F, false, 0.0F, 0, 0);
 }
 
 void GradingRenderer::restart(f32 ev100) noexcept {

@@ -401,7 +401,8 @@ AuthoredFrame::AuthoredFrame(Allocator& allocator, rhi::Device& device) noexcept
       pixels_(allocator),
       motion_texels_(allocator),
       terrain_detail_(allocator),
-      fog_(allocator, device) {
+      fog_(allocator, device),
+      exposure_(allocator, device) {
 }
 
 const ser::WorldValue* AuthoredFrame::ObjectParameters::override_of(
@@ -750,7 +751,7 @@ struct AuthoredFrame::CloudPreview {
     /// colour below. What stands in that sky's light — the fog, which ends in it at the horizon —
     /// takes it from here, since the picture's sky is brighter than the atmosphere the surfaces'
     /// ambient is integrated from.
-    static Vec3 mean_radiance(const CloudActorSettings& settings) noexcept {
+    static Vec3 mean_radiance(const CloudActorSettings& settings, f32 sky_scale) noexcept {
         // The mean of `lerp(horizon, zenith, sqrt(altitude))` over a hemisphere is two thirds in.
         constexpr Vec3 kHorizon{0.58F, 0.69F, 0.80F};
         constexpr Vec3 kAbove{0.2533F, 0.4033F, 0.6733F};
@@ -761,8 +762,11 @@ struct AuthoredFrame::CloudPreview {
             return lerp(clear, Vec3{grey, grey, grey}, diffuse);
         };
         const Vec3 above = lerp(drawn(kAbove), kCloud, math::clamp(settings.coverage, 0.0F, 1.0F));
-        return (above + drawn(kHorizon)) * (0.5F * 65536.0F);
+        return (above + drawn(kHorizon)) * (0.5F * kSkyRadiance * sky_scale);
     }
+
+    /// The radiance of the shader's one: a clear noon's sky, at the exposure it was painted for.
+    static constexpr f32 kSkyRadiance = 65536.0F;
 
     /// How far the sky behind the clouds has gone from blue to grey.
     static f32 diffuse_blend(const CloudActorSettings& settings) noexcept {
@@ -773,7 +777,8 @@ struct AuthoredFrame::CloudPreview {
     /// The fragment's camera basis, sun, step budget, styles and projection.
     void write_push(const CloudActorSettings& settings, const sky::CloudRenderProfile& preset,
                     const rendering::assembly::FrameAssembly& assembly,
-                    const first_light::Camera& camera, Vec3 eye, f32 fov, Vec3 to_sun) noexcept {
+                    const first_light::Camera& camera, Vec3 eye, f32 fov, Vec3 to_sun,
+                    f32 sky_scale) noexcept {
         const Vec3 forward = normalized_or(camera.forward, Vec3{0.0F, 0.0F, -1.0F});
         const Vec3 right = normalized_or(cross(forward, camera.up), Vec3{1.0F, 0.0F, 0.0F});
         const Vec3 up = normalized_or(cross(right, forward), Vec3{0.0F, 1.0F, 0.0F});
@@ -785,13 +790,14 @@ struct AuthoredFrame::CloudPreview {
         push = Push{{forward.x, forward.y, forward.z, static_cast<f32>(preset.max_view_steps)},
                     {right.x, right.y, right.z, static_cast<f32>(settings.self_shadow)},
                     {up.x, up.y, up.z, diffuse},
-                    {to_sun.x, to_sun.y, to_sun.z, 0.0F},
+                    {to_sun.x, to_sun.y, to_sun.z, kSkyRadiance * sky_scale},
                     {eye.x, eye.z, tangent * aspect, tangent}};
     }
 
     Status prepare(const CloudActorSettings& settings, rendering::RenderGraph& graph,
                    const rendering::assembly::FrameAssembly& assembly,
-                   const first_light::Camera& camera, f32 time, f32 fov, Vec3 to_sun) noexcept {
+                   const first_light::Camera& camera, f32 time, f32 fov, Vec3 to_sun,
+                   f32 sky_scale) noexcept {
         if (Status status = create(assembly.description().color_format); !status) {
             return status;
         }
@@ -828,7 +834,7 @@ struct AuthoredFrame::CloudPreview {
         framebuffer = &assembly;
         binding = profile.draw_set;
         read = {volume_resource, rhi::Access::FragmentStorageRead};
-        write_push(settings, preset, assembly, camera, frame.eye, fov, to_sun);
+        write_push(settings, preset, assembly, camera, frame.eye, fov, to_sun, sky_scale);
         return ok();
     }
 
@@ -2271,8 +2277,13 @@ Status AuthoredFrame::set_device_gi_view(render::DebugViewMode mode) noexcept {
 }
 
 Vec3 AuthoredFrame::ambient_radiance(bool editor_lighting) const noexcept {
-    const f32 fill = editor_lighting ? kStudioFill : 0.0F;
+    const f32 fill = editor_lighting ? studio_fill() : 0.0F;
     return assembly_.sky_irradiance() + Vec3{fill, fill, fill};
+}
+
+f32 AuthoredFrame::studio_fill() const noexcept {
+    const AuthoredExposureSettings& exposure = exposure_.settings();
+    return exposure.authored && world_lit_ ? 0.0F : kStudioFill * exposure.studio_scale();
 }
 
 f64 AuthoredFrame::gi_device_ms() const noexcept {
@@ -2456,10 +2467,11 @@ Status AuthoredFrame::build_instances(const ser::World& world, Vec3 eye,
     if (Status status = cut_on_changed_objects(eye); !status) {
         return status;
     }
+    world_lit_ = authored_light_present;
     if (lights_.empty() && editor_lighting && !authored_light_present) {
         render::LightDescription preview;
         preview.kind = render::LightKind::Directional;
-        preview.intensity = 22000.0F;
+        preview.intensity = 22000.0F * exposure_.settings().studio_scale();
         preview.transform.rotation =
             Quat::look_rotation(normalize(Vec3{-0.28F, -0.82F, -0.50F}), Vec3{0, 1, 0});
         preview.color[1] = 0.96F;
@@ -3093,6 +3105,10 @@ Status AuthoredFrame::render(const ser::World& world, const first_light::Camera&
     if (Status status = resolve_meshes(world); !status) {
         return status;
     }
+    exposure_.read(world);
+    if (Status made = exposure_.prepare(kOutputFormat); !made) {
+        return made;
+    }
     const Vec3 eye{static_cast<f32>(camera.position[0]), static_cast<f32>(camera.position[1]),
                    static_cast<f32>(camera.position[2])};
     field_camera_ =
@@ -3148,6 +3164,11 @@ Status AuthoredFrame::render(const ser::World& world, const first_light::Camera&
         sign_shading(clouds->coverage);
         sign_shading(clouds->quality);
         sign_shading(clouds->self_shadow);
+    }
+    // The exposure itself is applied to the finished picture, history and all.
+    if (exposure_.settings().authored) {
+        sign_shading(exposure_.settings().sky_stops);
+        sign_shading(studio_fill());
     }
     if (Status made = fog_.update(world, assembly_.description().color_format); !made) {
         return made;
@@ -3450,6 +3471,7 @@ Status AuthoredFrame::capture(u32 slot, const ser::World& world, const first_lig
     view.cull.fov_y_radians = view.fov_y_radians;
     view.lights = lights_.span();
     view.sun_direction = Vec3{0.28F, 0.82F, 0.50F};
+    view.atmosphere.stellar_illuminance *= exposure_.settings().sky_scale();
     view.cut = history_.settle({view_identity_, eye, forward});
     TextureRequest output;
     output.name = "editor authored output";
@@ -3476,6 +3498,7 @@ Status AuthoredFrame::capture(u32 slot, const ser::World& world, const first_lig
         shadow.format = rhi::Format::D32Sfloat;
         view.shadow_depth = graph_.import_texture(shadow, shadow_depth_, rhi::ImageUse::Undefined);
     }
+    recorder_.set_black_background(exposure_.settings().authored);
     recorder_.set_shadow_targets(view.shadow_color, view.shadow_depth, kShadowExtent);
     if (Status status = recorder_.bind(assembly_); !status) {
         return status;
@@ -3579,7 +3602,8 @@ Status AuthoredFrame::capture(u32 slot, const ser::World& world, const first_lig
         const f32 seconds = time_seconds.value_or(
             std::chrono::duration<f32>(std::chrono::steady_clock::now() - time_origin_).count());
         if (Status prepared =
-                cloud_preview_->prepare(*clouds, graph_, assembly_, camera, seconds, fov, to_sun);
+                cloud_preview_->prepare(*clouds, graph_, assembly_, camera, seconds, fov, to_sun,
+                                        exposure_.settings().sky_scale());
             !prepared) {
             cloud_preview_.reset();
             return prepared;
@@ -3587,7 +3611,7 @@ Status AuthoredFrame::capture(u32 slot, const ser::World& world, const first_lig
         auto& sky_pass = sinks.passes[static_cast<usize>(FramePassKind::Sky)];
         sky_pass = FramePassCallback{&CloudPreview::record, cloud_preview_.get(), {}};
         sky_pass.reads = Span<const FrameResourceRead>(&cloud_preview_->read, 1);
-        drawn_sky_ = CloudPreview::mean_radiance(*clouds);
+        drawn_sky_ = CloudPreview::mean_radiance(*clouds, exposure_.settings().sky_scale());
     }
     // After whatever draws the sky, which the fog stands in front of.
     if (fog_.active()) {
@@ -3607,6 +3631,11 @@ Status AuthoredFrame::capture(u32 slot, const ser::World& world, const first_lig
         casters.sweep_distance = fit.radius * 4.0F;
         view.shadow_casters = &casters;
     }
+    // The GI's and the lightmaps' views are colours with a meaning, and no light of the scene's.
+    exposure_.attach(
+        graph_,
+        gi_mode_ == render::DebugViewMode::Off && gi_device_mode_ == render::DebugViewMode::Off,
+        sinks.passes[static_cast<usize>(FramePassKind::PostProcess)]);
     AssemblyReport report;
     if (Status status = assembly_.assemble(index_, view, sinks, graph_, report); !status) {
         return status;
@@ -3624,7 +3653,12 @@ Status AuthoredFrame::capture(u32 slot, const ser::World& world, const first_lig
     globals.delta_seconds = has_frame_time_ ? globals.time_seconds - previous_frame_time_ : 0.0F;
     previous_frame_time_ = globals.time_seconds;
     has_frame_time_ = true;
-    globals.exposure_stops = -16.0F;
+    globals.exposure_stops = exposure_.settings().stops();
+    if (Status metered = exposure_.meter(graph_, assembly_.resources(), width_, height_,
+                                         {view_identity_, eye, globals.time_seconds});
+        !metered) {
+        return metered;
+    }
     FrameUpload data = upload_for(assembly_, report, projection * relative_view, relative_view,
                                   transforms_.span(), globals, material_offsets_);
     data.instance_ids = row_identities_.span();
@@ -3800,7 +3834,7 @@ void AuthoredFrame::apply_lighting(FrameUpload& data, Vec3 eye, bool editor_ligh
     // silently adding a light the scene does not contain.
     if (editor_lighting) {
         for (u32 channel = 0; channel < 3; ++channel) {
-            data.view.ambient_and_occlusion[channel] += kStudioFill;
+            data.view.ambient_and_occlusion[channel] += studio_fill();
         }
     }
     if (!texture_handles_.empty() || plants_->loaded()) {

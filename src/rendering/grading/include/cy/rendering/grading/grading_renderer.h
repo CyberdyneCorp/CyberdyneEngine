@@ -179,6 +179,8 @@ public:
     void set_manual_ev100(f32 ev100) noexcept;
     /// Automatic exposure, starting — on the next frame — from `starting_ev100`.
     void set_automatic(const AutoExposureSettings& settings, f32 starting_ev100) noexcept;
+    /// Change what an automatic exposure in force meters by, and go on from where it is.
+    void adjust_automatic(const AutoExposureSettings& settings) noexcept;
     /// Start the adaptation again from `ev100` on the next frame: a camera cut.
     void restart(f32 ev100) noexcept;
     void set_delta_seconds(f32 seconds) noexcept { delta_seconds_ = seconds; }

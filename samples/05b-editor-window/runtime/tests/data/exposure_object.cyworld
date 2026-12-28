@@ -1,0 +1,22 @@
+cyworld 1
+type 1 runtime "Exposure"
+  field 1 bool "enabled" "The authored enabled value."
+  field 2 text "mode" "The authored mode value."
+  field 3 float "ev100" "The authored ev100 value."
+  field 4 float "sky_stops" "The authored sky_stops value."
+  field 5 float "compensation_stops" "The authored compensation_stops value."
+  field 6 float "min_ev100" "The authored min_ev100 value."
+  field 7 float "max_ev100" "The authored max_ev100 value."
+  field 8 float "brightening_per_second" "The authored brightening_per_second value."
+  field 9 float "darkening_per_second" "The authored darkening_per_second value."
+node 0 - "" "Exposure"
+  component 1
+    field 1 true
+    field 2 "automatic"
+    field 3 4.5
+    field 4 -12
+    field 5 0.75
+    field 6 2
+    field 7 12
+    field 8 4
+    field 9 0.5
