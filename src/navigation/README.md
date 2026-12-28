@@ -46,7 +46,7 @@ still runs.
 | Sparse-voxel 3D paths and surface/volume query dispatch | `volume.h` |
 | Renderer-neutral debug overlays and aggregate diagnostics | `debug.h` |
 | Regions, the abstract graph, deferred refinement | `hierarchy.h` |
-| Flow fields and the cache that shares them | `flow_field.h` |
+| Flow fields, whole or a part at a time, and the cache that shares them | `flow_field.h` |
 | Local avoidance, the crowd, path and field following | `crowd.h`; the solver over a scalar policy, `crowd_solver.h` and `crowd_solver_impl.h` |
 | `NavMeshSurface`, `NavAgent`, `NavObstacle`, `NavLink`, `NavArea` | `components.h` |
 | Path following written once, for `f32` and `Fixed` arithmetic | `follow.h` |

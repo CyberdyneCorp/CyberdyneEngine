@@ -16,11 +16,14 @@
 #include <cy/ecs/world.h>
 #include <cy/game_backend/navigation_backend.h>
 #include <cy/navigation/components.h>
+#include <cy/navigation/flow_field.h>
 #include <cy/navigation/navmesh.h>
 #include <cy/navigation/query.h>
+#include <cy/test/quiet_host.h>
 #include <cy/test/test.h>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstring>
 #include <span>
@@ -57,15 +60,17 @@ constexpr f32 kDelta = 1.0F / 60.0F;
 ///
 /// `open(row, column)` says which quads there are.
 template <class Open>
-NavTileData grid_of(u32 cells, const Open& open) noexcept {
+NavTileData grid_of(u32 cells, const Open& open, TileCoord coord = {}) noexcept {
     NavTileData data(allocator());
-    data.coord = TileCoord{0, 0, 0};
+    data.coord = coord;
+    const Vec3 corner_of_tile{static_cast<f32>(coord.x) * kTileSize, 0.0F,
+                              static_cast<f32>(coord.z) * kTileSize};
     const f32 step = kTileSize / static_cast<f32>(cells);
     for (u32 row = 0; row <= cells; ++row) {
         for (u32 column = 0; column <= cells; ++column) {
             CY_REQUIRE(data.vertices()
-                           .push_back(Vec3{static_cast<f32>(column) * step, 0.0F,
-                                           static_cast<f32>(row) * step})
+                           .push_back(corner_of_tile + Vec3{static_cast<f32>(column) * step, 0.0F,
+                                                            static_cast<f32>(row) * step})
                            .has_value());
         }
     }
@@ -116,14 +121,33 @@ struct Level {
 
     explicit Level(bool walled = false, bool carving = false) noexcept {
         mesh.set_carving(carving);
+        CY_REQUIRE(mesh.add_tile(grid_tile(walled)).has_value());
+        start({});
+    }
+
+    /// Open ground of `side` by `side` tiles, each of `cells` by `cells` quads, whose fields have
+    /// cells of 0.4 m.
+    Level(u32 side, u32 cells, const game_backend::NavigationAdapter::Config& config) noexcept {
+        for (u32 index = 0; index < side * side; ++index) {
+            const TileCoord at{static_cast<i32>(index % side), static_cast<i32>(index / side), 0};
+            const auto open = [](u32 /*row*/, u32 /*column*/) noexcept { return true; };
+            CY_REQUIRE(mesh.add_tile(grid_of(cells, open, at)).has_value());
+        }
+        AgentProfile profile;
+        profile.radius = 0.3F;
+        profile.cell_size = 0.4F;
+        mesh.set_profile(profile);
+        start(config);
+    }
+
+    void start(const game_backend::NavigationAdapter::Config& config) noexcept {
         CY_REQUIRE(world.initialize().has_value());
         const Expected<NavComponents, Error> ids = NavComponents::register_all(world);
         CY_REQUIRE(ids.has_value());
         components = *ids;
-        CY_REQUIRE(mesh.add_tile(grid_tile(walled)).has_value());
         CY_REQUIRE(worlds.bind(0, mesh, queue).has_value());
         adapter = new (storage) game_backend::NavigationAdapter(allocator(), world, components,
-                                                                worlds, host.game.clock);
+                                                                worlds, host.game.clock, config);
         game_backend::bind(host, adapter);
         host.bind_world(&binding);
         host.game.clock.tick = 1;
@@ -1074,4 +1098,254 @@ CY_TEST_CASE("the query of an agent that is gone is taken back") {
     CY_REQUIRE(level.world.destroy(ecs::Entity::from_bits(walker)).has_value());
     level.tick();
     CY_CHECK_EQ(level.queue.pending(), 0U);
+}
+
+// --- Orders over a large map ---------------------------------------------------------------------
+
+namespace {
+
+using Squad = std::array<CyEntity, 6>;
+
+/// Six in two rows, the first at `corner`.
+Squad squad_at(Level& level, Vec3 corner) noexcept {
+    Squad squad{};
+    for (u32 index = 0; index < squad.size(); ++index) {
+        const u32 row = index / 3U;
+        squad[index] = level.agent(
+            corner + Vec3{static_cast<f32>(index % 3U), 0.0F, static_cast<f32>(row)}, 0.3F);
+    }
+    return squad;
+}
+
+void send(Level& level, const Squad& squad, Vec3 target) noexcept {
+    const float xyz[3] = {target.x, target.y, target.z};
+    CY_REQUIRE(table().nav_group_move_to(level.engine(), squad.data(), 6U, xyz, 1.0F) ==
+               CY_RESULT_OK);
+}
+
+[[nodiscard]] bool all_are(Level& level, const Squad& squad, u32 status) noexcept {
+    return std::ranges::all_of(squad,
+                               [&](CyEntity one) { return level.state(one).status == status; });
+}
+
+/// Ticks until all of `squad` have `status`, or `most`.
+u32 ticks_until(Level& level, const Squad& squad, u32 status, u32 most) noexcept {
+    u32 ticks = 0;
+    while (ticks < most && !all_are(level, squad, status)) {
+        level.tick();
+        ++ticks;
+    }
+    return ticks;
+}
+
+[[nodiscard]] f64 cpu_millis() noexcept {
+    return static_cast<f64>(cy::test::thread_cpu_ns()) / 1e6;
+}
+
+constexpr auto kComputing = static_cast<u32>(CY_NAV_PATH_STATUS_COMPUTING);
+constexpr auto kFollowing = static_cast<u32>(CY_NAV_PATH_STATUS_FOLLOWING);
+constexpr auto kArrived = static_cast<u32>(CY_NAV_PATH_STATUS_ARRIVED);
+
+/// The 57,600 cells of the strategy game's map, which the mesh here has fewer polygons over: tiles
+/// of 16 m by quads of 2 m.
+constexpr u32 kMapSide = 6;
+constexpr u32 kMapQuads = 8;
+constexpr Vec3 kHere{2.0F, 0.0F, 2.0F};
+constexpr Vec3 kFarOff{90.0F, 0.0F, 90.0F};
+
+}  // namespace
+
+CY_TEST_CASE("an order across a large map holds no update up") {
+    // REGRESSION. The whole field was searched in the update of the order: 11 to 14 ms of a frame's
+    // 16.7 on the strategy game's map. Against the time that such a search takes, for any machine.
+    f64 longest = 1e9;
+    f64 whole = 1e9;
+    for (u32 round = 0; round < 3U; ++round) {
+        Level level(kMapSide, kMapQuads, {});
+        const Squad squad = squad_at(level, kHere);
+        f64 worst = 0.0;
+        for (u32 tick = 0; tick < 24U; ++tick) {
+            const f64 before = cpu_millis();
+            level.tick([&] {
+                if (tick % 12U == 0U) {
+                    send(level, squad, tick == 0U ? kHere + Vec3{9.0F, 0.0F, 9.0F} : kFarOff);
+                }
+            });
+            worst = std::max(worst, cpu_millis() - before);
+        }
+        CY_CHECK(all_are(level, squad, kFollowing));
+        longest = std::min(longest, worst);
+
+        FlowFieldParams params;
+        params.region = Aabb::from_min_max(Vec3{0.0F, 0.0F, 0.0F}, Vec3{96.0F, 1.0F, 96.0F});
+        params.cell_size = 0.4F;
+        params.centres_only = true;
+        FlowField field(allocator(), params);
+        const f64 before = cpu_millis();
+        CY_REQUIRE(field.build(level.mesh, {&kFarOff, 1}).has_value());
+        whole = std::min(whole, cpu_millis() - before);
+    }
+    CY_TEST_MESSAGE("longest update ", longest, " ms, the whole field ", whole, " ms");
+    CY_CHECK_LT(longest, whole * 0.6);
+}
+
+CY_TEST_CASE("however many are ordered at once, an update searches no more than its cells") {
+    game_backend::NavigationAdapter::Config config;
+    config.cells_per_update = 4000;
+    Level level(kMapSide, kMapQuads, config);
+    std::array<Squad, 4> squads{};
+    for (u32 index = 0; index < squads.size(); ++index) {
+        squads[index] = squad_at(level, kHere + Vec3{0.0F, 0.0F, 4.0F * static_cast<f32>(index)});
+    }
+    level.tick([&] {
+        for (const Squad& squad : squads) {
+            send(level, squad, kFarOff);
+        }
+    });
+    u32 ticks = 1;
+    u32 searched = level.adapter->cells_searched();
+    u32 most = searched;
+    const auto wait = [&](const Squad& squad) { return !all_are(level, squad, kFollowing); };
+    while (ticks < 200U && std::ranges::any_of(squads, wait)) {
+        level.tick();
+        ++ticks;
+        searched += level.adapter->cells_searched();
+        most = std::max(most, level.adapter->cells_searched());
+    }
+    CY_CHECK_LT(ticks, 200U);
+    CY_CHECK_LE(most, 4000U);
+    // Four times over nearly all of the map, corner to corner.
+    CY_CHECK_GT(searched, 4U * 50'000U);
+}
+
+CY_TEST_CASE("one sent near by does not wait for the way of one sent far") {
+    game_backend::NavigationAdapter::Config config;
+    config.cells_per_update = 2000;
+    Level level(kMapSide, kMapQuads, config);
+    const Squad far = squad_at(level, kHere);
+    const Squad near = squad_at(level, kHere + Vec3{0.0F, 0.0F, 8.0F});
+    // The ground is sampled for the first order, whoever that is for.
+    level.tick([&] { send(level, near, kHere + Vec3{3.0F, 0.0F, 8.0F}); });
+    CY_REQUIRE(ticks_until(level, near, kArrived, 400U) < 400U);
+    level.tick([&] {
+        send(level, far, kFarOff);
+        send(level, near, kHere + Vec3{8.0F, 0.0F, 8.0F});
+    });
+    const u32 soon = ticks_until(level, near, kFollowing, 100U);
+    CY_CHECK_LE(soon, 4U);
+    CY_CHECK_GT(ticks_until(level, far, kFollowing, 100U), 10U);
+}
+
+CY_TEST_CASE("one ordered on its way walks on until the new way is found, and has not arrived") {
+    game_backend::NavigationAdapter::Config config;
+    config.cells_per_update = 700;
+    Level level(kMapSide, kMapQuads, config);
+    const Squad squad = squad_at(level, kHere);
+    level.tick([&] { send(level, squad, kHere + Vec3{6.0F, 0.0F, 0.5F}); });
+    CY_REQUIRE(ticks_until(level, squad, kFollowing, 200U) < 200U);
+    for (u32 tick = 0; tick < 30U; ++tick) {
+        level.tick();
+    }
+    level.tick([&] { send(level, squad, kFarOff); });
+    const f32 from = level.state(squad[0]).position[0];
+    bool told = false;
+    bool stopped = false;
+    u32 waited = 0;
+    // At 700 cells in an update it is 80 updates and more: they come to where they first went.
+    for (u32 tick = 0; tick < 200U && level.state(squad[0]).target[0] < 50.0F; ++tick) {
+        level.tick();
+        ++waited;
+        for (const CyEntity one : squad) {
+            told |= (level.state(one).flags & CY_NAV_AGENT_EVENT) != 0U;
+        }
+        stopped |= waited == 5U && level.state(squad[0]).velocity[0] < 1.0F;
+    }
+    CY_CHECK_GT(waited, 60U);
+    CY_CHECK_GT(level.state(squad[0]).position[0], from + 2.0F);
+    CY_CHECK_FALSE(stopped);
+    CY_CHECK_FALSE(told);
+    CY_CHECK(all_are(level, squad, kFollowing));
+}
+
+CY_TEST_CASE("one told to stop while its way is searched for stays where it is") {
+    game_backend::NavigationAdapter::Config config;
+    config.cells_per_update = 2000;
+    Level level(kMapSide, kMapQuads, config);
+    const Squad squad = squad_at(level, kHere);
+    level.tick([&] { send(level, squad, kFarOff); });
+    CY_CHECK(all_are(level, squad, kComputing));
+    level.tick([&] {
+        for (const CyEntity one : squad) {
+            CY_REQUIRE(table().nav_agent_stop(level.engine(), one) == CY_RESULT_OK);
+        }
+    });
+    for (u32 tick = 0; tick < 60U; ++tick) {
+        level.tick();
+    }
+    CY_CHECK(all_are(level, squad, static_cast<u32>(CY_NAV_PATH_STATUS_IDLE)));
+    CY_CHECK_EQ(level.adapter->field_count(), 0U);
+}
+
+CY_TEST_CASE("what is built while a way is searched for is gone round, and one on the target too") {
+    game_backend::NavigationAdapter::Config config;
+    config.cells_per_update = 300;
+    Level level(1U, 40U, config);
+    const Squad squad = squad_at(level, Vec3{1.0F, 0.0F, 2.0F});
+    const Vec3 target{13.0F, 0.0F, 3.0F};
+    level.tick([&] { send(level, squad, target); });
+    // One before the search has begun, one while it goes on, and one on the way.
+    NavObstacleShape house;
+    house.bounds = Aabb::from_min_max(Vec3{12.0F, -1.0F, 2.0F}, Vec3{14.0F, 3.0F, 4.0F});
+    NavObstacleShape post;
+    post.bounds = Aabb::from_min_max(Vec3{5.0F, -1.0F, 6.0F}, Vec3{6.0F, 3.0F, 7.0F});
+    CY_REQUIRE(level.mesh.add_obstacle(post).has_value());
+    for (u32 tick = 0; tick < 3U; ++tick) {
+        level.tick();
+    }
+    CY_REQUIRE(level.mesh.add_obstacle(house).has_value());
+    CY_REQUIRE(ticks_until(level, squad, kFollowing, 100U) < 100U);
+    for (u32 tick = 0; tick < 30U; ++tick) {
+        level.tick();
+    }
+    CY_REQUIRE(level.mesh.add_obstacle(barrier()).has_value());
+    bool entered = false;
+    CY_CHECK_LT(walk_all(level, squad, barrier(), 1500U, entered), 1500U);
+    CY_CHECK_FALSE(entered);
+    CY_CHECK(all_are(level, squad, kArrived));
+    for (const CyEntity one : squad) {
+        CY_CHECK_FALSE(inside(house, level.state(one).position));
+        CY_CHECK_GT(level.state(one).position[0], 9.0F);
+    }
+    CY_CHECK_EQ(level.adapter->agent_paths(), 0U);
+}
+
+CY_TEST_CASE("a group whose target is built on walks on while the way beside it is searched for") {
+    game_backend::NavigationAdapter::Config config;
+    config.cells_per_update = 700;
+    Level level(kMapSide, kMapQuads, config);
+    const Squad squad = squad_at(level, kHere);
+    const Vec3 target{40.0F, 0.0F, 3.0F};
+    level.tick([&] { send(level, squad, target); });
+    CY_REQUIRE(ticks_until(level, squad, kFollowing, 200U) < 200U);
+    for (u32 tick = 0; tick < 30U; ++tick) {
+        level.tick();
+    }
+    NavObstacleShape house;
+    house.bounds =
+        Aabb::from_min_max(target - Vec3{2.0F, 1.0F, 2.0F}, target + Vec3{2.0F, 3.0F, 2.0F});
+    CY_REQUIRE(level.mesh.add_obstacle(house).has_value());
+    f32 slowest = 100.0F;
+    u32 most_fields = 0;
+    for (u32 tick = 0; tick < 100U; ++tick) {
+        level.tick();
+        slowest = std::min(slowest, level.state(squad[2]).velocity[0]);
+        most_fields = std::max(most_fields, level.adapter->field_count());
+    }
+    CY_CHECK_GT(slowest, 2.0F);
+    CY_CHECK_EQ(most_fields, 2U);
+    CY_CHECK_LT(ticks_until(level, squad, kArrived, 1200U), 1200U);
+    CY_CHECK_EQ(level.adapter->agent_paths(), 0U);
+    for (const CyEntity one : squad) {
+        CY_CHECK_FALSE(inside(house, level.state(one).position));
+    }
 }

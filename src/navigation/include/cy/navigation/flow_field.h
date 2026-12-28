@@ -32,6 +32,18 @@
 //     unreset cells that touch a reset one — reaches them, because a fall propagates outward from
 //     the change like any other Dijkstra improvement.
 //
+// ================================================================================================
+// A LITTLE AT A TIME
+// ================================================================================================
+//
+// A field over a whole map takes many milliseconds, which is a pause when it is done between two
+// frames. So the ground is sampled once for every field over it (`FlowGround`), and `begin`,
+// `advance` and `follow` search in steps of so many cells. The search goes outward from the
+// destination and a cell it has passed is as it will stay, so whoever stands on one can set off
+// (`covers`). When the ground changes, those on their way keep the ways they have, less what is now
+// blocked, until the new ones reach them (`take`). A count of cells and not of time: a run then
+// does the same work in the same tick on every machine.
+//
 // `FlowFieldUpdate::cells_visited` is what makes "incrementally rather than the whole field" a
 // measurement rather than a claim, and the test asserts it against the cell count.
 
@@ -66,6 +78,71 @@ struct FlowFieldUpdate {
     bool full_rebuild = false;
 };
 
+/// The cells of a region seen from above.
+class FlowGrid {
+public:
+    explicit FlowGrid(const FlowFieldParams& params) noexcept;
+
+    /// From the first column and row to before the last.
+    struct Cells {
+        i32 from_x = 0;
+        i32 from_z = 0;
+        i32 to_x = 0;
+        i32 to_z = 0;
+        [[nodiscard]] bool empty() const noexcept { return from_x >= to_x || from_z >= to_z; }
+    };
+
+    [[nodiscard]] u32 count() const noexcept { return width * depth; }
+    [[nodiscard]] i32 cell_x(f32 x) const noexcept;
+    [[nodiscard]] i32 cell_z(f32 z) const noexcept;
+    [[nodiscard]] bool outside(i32 x, i32 z) const noexcept;
+    /// Of a cell that is not outside.
+    [[nodiscard]] u32 index(i32 x, i32 z) const noexcept {
+        return (static_cast<u32>(z) * width) + static_cast<u32>(x);
+    }
+    [[nodiscard]] Vec3 centre(u32 index) const noexcept;
+    [[nodiscard]] Cells all() const noexcept;
+    /// The cells `bounds` touches and those beside them.
+    [[nodiscard]] Cells touched(const Aabb& bounds) const noexcept;
+
+    Aabb region;
+    f32 cell_size = 1.0f;
+    u32 width = 0;
+    u32 depth = 0;
+};
+
+/// What it costs to cross each cell of a mesh: what every field over it for the same areas and
+/// costs begins from, sampled once.
+class FlowGround {
+public:
+    FlowGround(Allocator& allocator, const FlowFieldParams& params) noexcept;
+
+    /// Sample more of `mesh`, a tile at a time, until some `budget` polygons are done. What it did.
+    [[nodiscard]] Expected<u32, Error> advance(const NavMesh& mesh, u32 budget) noexcept;
+    /// Whether all of it is sampled.
+    [[nodiscard]] bool complete() const noexcept { return complete_; }
+    /// Sample again where the mesh has changed. A field over it then has to `follow`.
+    [[nodiscard]] Status follow(const NavMesh& mesh, const Aabb& dirty) noexcept;
+
+    [[nodiscard]] const FlowFieldParams& params() const noexcept { return params_; }
+    [[nodiscard]] const FlowGrid& grid() const noexcept { return grid_; }
+    [[nodiscard]] Span<const f32> costs() const noexcept { return costs_.span(); }
+    /// The version of the mesh it was last brought up to.
+    [[nodiscard]] u32 mesh_version() const noexcept { return mesh_version_; }
+
+private:
+    [[nodiscard]] Status allocate(const NavMesh& mesh) noexcept;
+
+    FlowFieldParams params_;
+    FlowGrid grid_;
+    Array<f32> costs_;  ///< traversal cost multiplier, or infinity where not navigable
+    /// How far from the middle the polygon is that gave a cell its cost: the nearest one does.
+    Array<f32> taken_;
+    u32 next_ = 0;  ///< the tile to sample next, or the row
+    u32 mesh_version_ = 0;
+    bool complete_ = false;
+};
+
 /// A direction per cell toward the nearest destination, and the integrated cost that produced it.
 ///
 /// Deterministic: `navigation` requires it outright ("Flow-field generation SHALL be
@@ -81,9 +158,9 @@ public:
     FlowField& operator=(FlowField&&) noexcept = default;
 
     [[nodiscard]] const FlowFieldParams& params() const noexcept { return params_; }
-    [[nodiscard]] u32 width() const noexcept { return width_; }
-    [[nodiscard]] u32 depth() const noexcept { return depth_; }
-    [[nodiscard]] u32 cell_count() const noexcept { return width_ * depth_; }
+    [[nodiscard]] u32 width() const noexcept { return grid_.width; }
+    [[nodiscard]] u32 depth() const noexcept { return grid_.depth; }
+    [[nodiscard]] u32 cell_count() const noexcept { return grid_.count(); }
     /// The mesh version the field was built against. A field older than the mesh is stale.
     [[nodiscard]] u32 mesh_version() const noexcept { return mesh_version_; }
 
@@ -96,19 +173,46 @@ public:
     [[nodiscard]] Expected<FlowFieldUpdate, Error> regenerate(const NavMesh& mesh,
                                                               const Aabb& dirty) noexcept;
 
+    // --- A little at a time -------------------------------------------------------------------
+
+    /// Start again over `ground`, which is complete and made with the same parameters.
+    [[nodiscard]] Status begin(const FlowGround& ground, Span<const Vec3> destinations) noexcept;
+    /// Search on, over `budget` cells at most, and no further than to where `until` is covered when
+    /// it is given. How many it searched.
+    [[nodiscard]] Expected<u32, Error> advance(u32 budget, const Vec3* until = nullptr) noexcept;
+    /// `ground` has followed the mesh over `dirty`. What is blocked is so from now, and the ways
+    /// round it are to be searched for.
+    [[nodiscard]] Status follow(const FlowGround& ground, const Aabb& dirty) noexcept;
+    /// Whether the search has nothing left.
+    [[nodiscard]] bool complete() const noexcept;
+    /// Whether the search has come to `position`, or is over: what `cost_at` says of it after
+    /// `take` is then final.
+    [[nodiscard]] bool covers(Vec3 position) const noexcept;
+    /// Whether what the search has found since the ground changed is yet to be taken.
+    [[nodiscard]] bool replacing() const noexcept {
+        return replacing_ || changed_from_ < math::kInfinity;
+    }
+    /// Let the ways found since the ground changed be the field's.
+    void take() noexcept;
+    /// Whether `position` is on the ground, come by or not.
+    [[nodiscard]] bool passable_at(Vec3 position) const noexcept;
+
+    // --- What it says -------------------------------------------------------------------------
+
     /// The unit direction to follow from `position`, or the zero vector where the field has none.
     [[nodiscard]] Vec3 direction_at(Vec3 position) const noexcept;
     /// The integrated cost to the nearest destination, or infinity.
     [[nodiscard]] f32 cost_at(Vec3 position) const noexcept;
     [[nodiscard]] bool reachable_at(Vec3 position) const noexcept;
-    /// Whether every cell a straight walk between two positions crosses is reachable.
+    /// Whether `from` is reachable and a straight walk to `to` crosses no blocked cell. Every cell
+    /// on it is then reachable too.
     [[nodiscard]] bool clear_line(Vec3 from, Vec3 to) const noexcept;
     /// The centre of the cell `position` is in, at the position's own height.
     [[nodiscard]] Vec3 centre_at(Vec3 position) const noexcept;
 
-    [[nodiscard]] i32 cell_x(f32 x) const noexcept;
-    [[nodiscard]] i32 cell_z(f32 z) const noexcept;
-    [[nodiscard]] Vec3 cell_centre(u32 index) const noexcept;
+    [[nodiscard]] i32 cell_x(f32 x) const noexcept { return grid_.cell_x(x); }
+    [[nodiscard]] i32 cell_z(f32 z) const noexcept { return grid_.cell_z(z); }
+    [[nodiscard]] Vec3 cell_centre(u32 index) const noexcept { return grid_.centre(index); }
 
     // --- Reference counting -------------------------------------------------------------------
     //
@@ -126,24 +230,52 @@ public:
     [[nodiscard]] u32 users() const noexcept { return users_; }
 
 private:
-    [[nodiscard]] Status allocate() noexcept;
-    void sample_centres(const NavMesh& mesh, u32 from_x, u32 from_z, u32 to_x, u32 to_z) noexcept;
+    /// A cell the search has come to, and by how long a way.
+    struct Open {
+        f32 cost = 0.0f;
+        u32 cell = 0;
+    };
+
+    /// One Dijkstra over the cells, as far as it has come.
+    struct Search {
+        explicit Search(Allocator& allocator) noexcept
+            : cost(allocator), direction(allocator), settled(allocator), open(allocator) {}
+
+        [[nodiscard]] Status clear(usize cells) noexcept;
+        void forget(u32 cell) noexcept;
+
+        Array<f32> cost;        ///< to the nearest destination; final where settled
+        Array<Vec2> direction;  ///< XZ, unit length, zero where there is nowhere to go
+        Array<u8> settled;
+        Array<Open> open;  ///< a heap, the nearest first
+    };
+
     [[nodiscard]] bool passable(i32 x, i32 z) const noexcept;
     /// Whether one step from a cell may be taken: `FlowFieldParams::centres_only`'s diagonals.
     [[nodiscard]] bool step_open(i32 x, i32 z, i32 dx, i32 dz) const noexcept;
-    void sample_costs(const NavMesh& mesh, u32 from_x, u32 from_z, u32 to_x, u32 to_z) noexcept;
-    [[nodiscard]] Expected<FlowFieldUpdate, Error> integrate(Array<u32>& seeds, bool full) noexcept;
-    void build_directions(u32 from_x, u32 from_z, u32 to_x, u32 to_z) noexcept;
+    [[nodiscard]] Search& search() noexcept { return replacing_ ? next_ : ways_; }
+    [[nodiscard]] const Search& search() const noexcept { return replacing_ ? next_ : ways_; }
+    [[nodiscard]] static Status open_cell(Search& search, u32 cell, f32 cost) noexcept;
+    [[nodiscard]] Status open_destinations(Search& search) noexcept;
+    [[nodiscard]] Status settle(Search& search, u32 cell) noexcept;
+    /// The shortest way that a change of the ground in `cells` could make longer or shorter.
+    [[nodiscard]] f32 nearest_way(const Search& search,
+                                  const FlowGrid::Cells& cells) const noexcept;
+    /// Go back to where every way is shorter than `limit`. How many cells it forgot.
+    [[nodiscard]] Expected<u32, Error> go_back(Search& search, f32 limit) noexcept;
+    [[nodiscard]] FlowFieldUpdate report(u32 searched, u32 reset, bool full) const noexcept;
 
     FlowFieldParams params_;
-    u32 width_ = 0;
-    u32 depth_ = 0;
+    FlowGrid grid_;
     u32 mesh_version_ = 0;
     u32 users_ = 0;
-    Array<f32> cell_cost_;    ///< traversal cost multiplier, or infinity where not navigable
-    Array<f32> integration_;  ///< cost to the nearest destination
-    Array<Vec2> direction_;   ///< XZ, unit length, zero where there is nowhere to go
+    Array<f32> cell_cost_;  ///< `FlowGround::costs`
     Array<Vec3> destinations_;
+    Search ways_;  ///< what the field says
+    Search next_;  ///< what it will say, while `replacing_`
+    bool replacing_ = false;
+    /// What `advance` has to go back to first: the ground has changed at that distance.
+    f32 changed_from_ = math::kInfinity;
 };
 
 /// Fields, keyed by their destination, so that twenty thousand agents ordered to one place share
