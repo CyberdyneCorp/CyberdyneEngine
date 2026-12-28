@@ -7,7 +7,7 @@ terrain.road.add terrain=7b66c996ab1a500bb8b2ac07ac27db68 points="0.5 1; 0.5 0.5
 # The low sun, the haze and the camera.
 scene.create-light kind=directional at="0 30 0"
 scene.rename-entity entity=894b83490b1a5020bdb7fa0aba37aaec name=Sun
-scene.set-field entity=894b83490b1a5020bdb7fa0aba37aaec component=LightSource field=intensity value=9000
+scene.set-field entity=894b83490b1a5020bdb7fa0aba37aaec component=LightSource field=intensity value=2.2
 scene.set-field entity=894b83490b1a5020bdb7fa0aba37aaec component=LightSource field=color.r value=1
 scene.set-field entity=894b83490b1a5020bdb7fa0aba37aaec component=LightSource field=color.g value=0.55
 scene.set-field entity=894b83490b1a5020bdb7fa0aba37aaec component=LightSource field=color.b value=0.3
@@ -36,7 +36,7 @@ scene.create-primitive shape=box name=Mast at="32 3.6 38.4" extent="0.2 8 0.2"
 scene.create-primitive shape=box name=MastArm at="32 7.4 39.7" extent="0.14 0.14 2.8"
 scene.create-light kind=spot at="32 7.2 41"
 scene.rename-entity entity=8b49f558531a508495912c993d02c49f name=Floodlight
-scene.set-field entity=8b49f558531a508495912c993d02c49f component=LightSource field=intensity value=36000000
+scene.set-field entity=8b49f558531a508495912c993d02c49f component=LightSource field=intensity value=9000
 scene.set-field entity=8b49f558531a508495912c993d02c49f component=LightSource field=range value=16
 scene.set-field entity=8b49f558531a508495912c993d02c49f component=LightSource field=color.r value=1
 scene.set-field entity=8b49f558531a508495912c993d02c49f component=LightSource field=color.g value=0.86
@@ -49,7 +49,7 @@ scene.create-primitive shape=box name=Post at="25.2 2.2 47" extent="0.16 5.4 0.1
 scene.create-primitive shape=box name=Arm at="25.8 4.9 47" extent="1.4 0.12 0.12"
 scene.create-light kind=spot at="26.4 4.75 47"
 scene.rename-entity entity=97303cfb6b1a5035c2bd480dc8477a70 name=Lamp
-scene.set-field entity=97303cfb6b1a5035c2bd480dc8477a70 component=LightSource field=intensity value=9000000
+scene.set-field entity=97303cfb6b1a5035c2bd480dc8477a70 component=LightSource field=intensity value=2200
 scene.set-field entity=97303cfb6b1a5035c2bd480dc8477a70 component=LightSource field=range value=12
 scene.set-field entity=97303cfb6b1a5035c2bd480dc8477a70 component=LightSource field=color.r value=1
 scene.set-field entity=97303cfb6b1a5035c2bd480dc8477a70 component=LightSource field=color.g value=0.72
@@ -61,7 +61,7 @@ scene.create-primitive shape=box name=Post at="39.6 2.2 45" extent="0.16 5.4 0.1
 scene.create-primitive shape=box name=Arm at="39.0 4.9 45" extent="1.4 0.12 0.12"
 scene.create-light kind=spot at="38.4 4.75 45"
 scene.rename-entity entity=e88e251a631a50500903e99199db3dd5 name=Lamp
-scene.set-field entity=e88e251a631a50500903e99199db3dd5 component=LightSource field=intensity value=9000000
+scene.set-field entity=e88e251a631a50500903e99199db3dd5 component=LightSource field=intensity value=2200
 scene.set-field entity=e88e251a631a50500903e99199db3dd5 component=LightSource field=range value=12
 scene.set-field entity=e88e251a631a50500903e99199db3dd5 component=LightSource field=color.r value=1
 scene.set-field entity=e88e251a631a50500903e99199db3dd5 component=LightSource field=color.g value=0.72
@@ -75,7 +75,7 @@ scene.create-primitive shape=box name=Bench at="37.6 0 45.4" extent="0.6 0.25 2.
 scene.create-primitive shape=sphere name=Lantern at="30.2 0.75 49.5" radius=0.14
 scene.create-light kind=point at="30.2 0.95 49.5"
 scene.rename-entity entity=4fba2a70431a4f68d1c98f6fff2d5329 name=Lantern
-scene.set-field entity=4fba2a70431a4f68d1c98f6fff2d5329 component=LightSource field=intensity value=2600000
+scene.set-field entity=4fba2a70431a4f68d1c98f6fff2d5329 component=LightSource field=intensity value=600
 scene.set-field entity=4fba2a70431a4f68d1c98f6fff2d5329 component=LightSource field=range value=9
 scene.set-field entity=4fba2a70431a4f68d1c98f6fff2d5329 component=LightSource field=color.r value=1
 scene.set-field entity=4fba2a70431a4f68d1c98f6fff2d5329 component=LightSource field=color.g value=0.5
@@ -88,3 +88,7 @@ foliage.brush.apply terrain=7b66c996ab1a500bb8b2ac07ac27db68 plant=broadleaf poi
 foliage.brush.apply terrain=7b66c996ab1a500bb8b2ac07ac27db68 plant=shrub points="0.28 0.62; 0.73 0.66" radius=4 density=0.7 falloff=0.5
 foliage.brush.apply terrain=7b66c996ab1a500bb8b2ac07ac27db68 plant=fern points="0.31 0.74; 0.7 0.74" radius=4 density=0.7 falloff=0.5
 foliage.brush.apply terrain=7b66c996ab1a500bb8b2ac07ac27db68 plant=* tool=erase points="0.5 1; 0.5 0.8; 0.5 0.6; 0.5 0.4; 0.5 0.2" radius=3.4 density=1 falloff=0.2
+# The exposure of a street at night, for lamps as bright as real ones and a sky long past noon.
+scene.create-exposure
+scene.set-field entity=a118128f3b1a4f83181030f3d0c1168e component=Exposure field=ev100 value=3.7
+scene.set-field entity=a118128f3b1a4f83181030f3d0c1168e component=Exposure field=sky_stops value=-12

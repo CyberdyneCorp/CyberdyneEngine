@@ -75,6 +75,16 @@ type 15 authoring "FoliageStroke"
   field 58 int "order" "Stable stroke evaluation order."
   field 59 bool "enabled" "Whether evaluation includes this stroke."
   field 60 bytes "stroke" "Versioned brush and its ordered samples. The strength is the density."
+type 16 runtime "Exposure"
+  field 62 bool "enabled" "The authored enabled value."
+  field 63 text "mode" "The authored mode value."
+  field 64 float "ev100" "The authored ev100 value."
+  field 65 float "sky_stops" "The authored sky_stops value."
+  field 66 float "compensation_stops" "The authored compensation_stops value."
+  field 67 float "min_ev100" "The authored min_ev100 value."
+  field 68 float "max_ev100" "The authored max_ev100 value."
+  field 69 float "brightening_per_second" "The authored brightening_per_second value."
+  field 70 float "darkening_per_second" "The authored darkening_per_second value."
 node 0 - "" "Terrain"
   component 8
     field 9 ""
@@ -173,7 +183,7 @@ node 10 - "" "Sun"
     field 29 1
     field 30 0.55
     field 31 0.3
-    field 32 9000
+    field 32 2.2
     field 33 0
     field 34 0
     field 35 0.7853982
@@ -324,7 +334,7 @@ node 27 - "" "Floodlight"
     field 29 1
     field 30 0.86
     field 31 0.66
-    field 32 36000000
+    field 32 9000
     field 33 16
     field 34 0.55
     field 35 0.72
@@ -356,7 +366,7 @@ node 30 - "" "Lamp"
     field 29 1
     field 30 0.72
     field 31 0.42
-    field 32 9000000
+    field 32 2200
     field 33 12
     field 34 0.5
     field 35 0.66
@@ -388,7 +398,7 @@ node 33 - "" "Lamp"
     field 29 1
     field 30 0.72
     field 31 0.42
-    field 32 9000000
+    field 32 2200
     field 33 12
     field 34 0.5
     field 35 0.66
@@ -428,9 +438,20 @@ node 37 - "" "Lantern"
     field 29 1
     field 30 0.5
     field 31 0.22
-    field 32 2600000
+    field 32 600
     field 33 9
     field 34 0
     field 35 0.7853982
     field 36 false
     field 37 true
+node 38 - "" "Exposure"
+  component 16
+    field 62 true
+    field 63 "manual"
+    field 64 3.7
+    field 65 -12
+    field 66 0
+    field 67 0
+    field 68 16
+    field 69 3
+    field 70 1
