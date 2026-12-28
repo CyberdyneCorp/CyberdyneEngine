@@ -471,9 +471,9 @@ CY_TEST_CASE("a ball is not shadowed where its faces are turned to the lamp") {
     constexpr f32 kOnEdge = 0.05F;
     constexpr f32 kEdgeOn = 0.002F;
     struct View {
-        const char* name;
+        const char* name = "";
         Vec3 lamp;
-        f32 intensity;
+        f32 intensity = 0.0F;
     };
     struct Judged {
         f32 part = 1.0F;
