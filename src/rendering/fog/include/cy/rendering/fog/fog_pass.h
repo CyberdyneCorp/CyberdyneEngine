@@ -183,6 +183,9 @@ private:
         ResourceId source = kInvalidResource;
     };
 
+    [[nodiscard]] Expected<rhi::ShaderModuleHandle, Error> create_shader(
+        const char* name, Span<const u32> spirv, Span<const char> msl) noexcept;
+    [[nodiscard]] Status create_shaders(const char* name) noexcept;
     [[nodiscard]] Status create_pipeline() noexcept;
     [[nodiscard]] Status create_resources() noexcept;
     [[nodiscard]] Status create_history() noexcept;
@@ -208,10 +211,13 @@ private:
     Array<Vec4> indirect_words_;
     bool framed_ = false;
 
-    rhi::ShaderModuleHandle shader_;
+    rhi::ShaderModuleHandle shaders_[2];
     rhi::DescriptorSetLayoutHandle set_layout_;
     rhi::PipelineLayoutHandle pipeline_layout_;
-    rhi::ComputePipelineHandle pipeline_;
+    /// The march, and with a history the one of a camera that moves.
+    static constexpr u32 kMarches = 2;
+    static constexpr u32 kMoving = 1;
+    rhi::ComputePipelineHandle pipelines_[kMarches];
 
     rhi::TextureHandle target_;
     rhi::TextureViewHandle target_view_;
@@ -236,6 +242,8 @@ private:
     /// since the history began.
     FogHistoryView last_view_{};
     FogLampMemory lamp_memory_;
+    FogVolumeMemory volume_memory_;
+    FogSurroundings surroundings_{};
     /// This frame's lamps, taken by `set_frame`, whose caller keeps them no longer.
     Array<GpuLight> frame_lamps_;
     u32 last_ = 0;

@@ -45,6 +45,47 @@ namespace {
     return shining && shaped && length(place_of(a) - place_of(b)) <= rounding;
 }
 
+/// The largest difference of a channel, as a share of the larger value.
+[[nodiscard]] f32 share_changed(Vec3 before, Vec3 now) noexcept {
+    f32 change = 0.0F;
+    for (u32 axis = 0; axis < 3; ++axis) {
+        const f32 larger = math::max(std::fabs(before[axis]), std::fabs(now[axis]));
+        change = math::max(change, std::fabs(now[axis] - before[axis]) / math::max(larger, 1e-12F));
+    }
+    return change;
+}
+
+/// The same volume, wherever the wind has its mist.
+[[nodiscard]] bool same_volume(const FogVolume& a, const FogVolume& b) noexcept {
+    const bool placed =
+        a.shape == b.shape && a.centre == b.centre && a.size == b.size && a.rotation == b.rotation;
+    const bool filled = a.edge == b.edge && a.extinction == b.extinction && a.albedo == b.albedo &&
+                        a.emission == b.emission && a.anisotropy == b.anisotropy;
+    return placed && filled && a.noise.strength == b.noise.strength &&
+           a.noise.scale == b.noise.scale;
+}
+
+/// The ball a volume fits in. Its scale is of world space, where volumes are.
+[[nodiscard]] FogLampChange change_of(const FogVolume& volume, Vec3 eye) noexcept {
+    FogLampChange change;
+    change.relative = volume.centre - eye;
+    const Vec3 size = volume.size;
+    switch (volume.shape) {
+        case FogVolumeShape::Box:
+            change.reach = length(size);
+            break;
+        case FogVolumeShape::Sphere:
+            change.reach = size.x;
+            break;
+        case FogVolumeShape::Cylinder:
+        // About the base's centre, which the apex is a whole height above.
+        case FogVolumeShape::Cone:
+            change.reach = length(Vec3{size.x, size.y, 0.0F});
+            break;
+    }
+    return change;
+}
+
 [[nodiscard]] FogLampChange change_of(const GpuLight& lamp, Vec3 eye) noexcept {
     FogLampChange change;
     change.relative = place_of(lamp) - eye;
@@ -108,6 +149,62 @@ Expected<u32, Error> FogLampMemory::take(Span<const GpuLight> lamps, Vec3 eye,
     return count;
 }
 
+f32 fog_surroundings_change(const FogSurroundings& before, const FogSurroundings& now) noexcept {
+    const HeightFog& was = before.height;
+    const HeightFog& is = now.height;
+    const bool another = before.shadowed != now.shadowed ||
+                         was.noise.strength != is.noise.strength ||
+                         was.noise.scale != is.noise.scale ||
+                         fog_history_thicker(is.extinction, was.extinction) <= 0.0F;
+    if (another) {
+        return 1.0F;
+    }
+    f32 change = share_changed(before.sun_illuminance, now.sun_illuminance);
+    if (now.sun_illuminance != Vec3{}) {
+        change = math::max(change, 2.0F * length(now.to_sun - before.to_sun));
+    }
+    change = math::max(change, share_changed(before.ambient_radiance, now.ambient_radiance));
+    change = math::max(change, share_changed(was.albedo, is.albedo));
+    return math::saturate(math::max(change, std::fabs(is.anisotropy - was.anisotropy)));
+}
+
+f32 fog_surroundings_frames(f32 change) noexcept {
+    const f32 frames = (0.5F * kFogHistoryLag) / math::max(change, 1.0e-6F);
+    return frames < kFogHistoryFewest ? 0.0F : math::min(frames, kFogHistoryFrames);
+}
+
+u32 FogVolumeMemory::take(const FogMedium& medium, Vec3 eye, Span<FogLampChange> changes) noexcept {
+    u32 count = 0;
+    const auto changed = [&](const FogVolume& volume) {
+        if (count < changes.size()) {
+            changes[count] = change_of(volume, eye);
+        }
+        ++count;
+    };
+    bool seen[kMaxFogVolumes] = {};
+    const u32 volumes = math::min(medium.volume_count, kMaxFogVolumes);
+    for (u32 index = 0; index < volumes; ++index) {
+        const FogVolume& now = medium.volumes[index];
+        u32 match = 0;
+        while (match < count_ && (seen[match] || !same_volume(volumes_[match], now))) {
+            ++match;
+        }
+        if (match < count_) {
+            seen[match] = true;
+        } else {
+            changed(now);
+        }
+    }
+    for (u32 index = 0; index < count_; ++index) {
+        if (!seen[index]) {
+            changed(volumes_[index]);
+        }
+    }
+    std::copy_n(medium.volumes, volumes, volumes_);
+    count_ = volumes;
+    return count;
+}
+
 bool fog_lamp_changed(Span<const FogLampChange> changes, Vec3 relative, f32 across) noexcept {
     return std::ranges::any_of(changes, [&](const FogLampChange& change) {
         const Vec3 away = relative - change.relative;
@@ -121,13 +218,11 @@ Vec3 fog_probe_of(Vec3 source, f32 extinction) noexcept {
     return Vec3{source.x + (0.5F * source.y), source.z + (0.5F * source.y), extinction};
 }
 
-f32 fog_history_change(Vec3 probe, Vec3 low, Vec3 high) noexcept {
+f32 fog_history_change(Vec3 now, Vec3 before) noexcept {
     f32 change = 0.0F;
     for (u32 axis = 0; axis < 2; ++axis) {
-        const f32 outside =
-            math::max(math::max(low[axis] - probe[axis], probe[axis] - high[axis]), 0.0F);
-        change =
-            math::max(change, outside / math::max(math::max(probe[axis], high[axis]), 1.0e-12F));
+        change = math::max(change, std::fabs(now[axis] - before[axis]) /
+                                       math::max(math::max(now[axis], before[axis]), 1.0e-12F));
     }
     return change;
 }
@@ -147,11 +242,11 @@ f32 fog_history_frames(f32 change, bool still) noexcept {
     return math::clamp(kFogHistoryLag / change, 1.0F, kFogHistoryMovingFrames);
 }
 
-FogHistoryStep fog_history_step(FogHistoryStep kept, f32 sample, f32 probe, f32 change,
-                                bool still) noexcept {
+FogHistoryStep fog_history_step(FogHistoryStep kept, f32 sample, f32 probe, f32 change, bool still,
+                                f32 most) noexcept {
     const f32 gone = math::saturate((change - (0.5F * kFogHistoryLag)) / (2.0F * kFogHistoryLag));
-    const f32 held =
-        math::min(kept.count, fog_history_frames(change, still) - 1.0F) * (1.0F - gone);
+    const f32 frames = math::min(fog_history_frames(change, still), most);
+    const f32 held = math::min(kept.count, frames - 1.0F) * (1.0F - gone);
     const f32 blended = math::lerp(kept.value, sample, 1.0F / (held + 1.0F));
     return FogHistoryStep{math::lerp(blended, probe, gone), held + 1.0F};
 }
@@ -191,7 +286,7 @@ void pack_fog_history(const FogHistoryView& history, const FogView& now, Vec3 of
     words[3] = word(to_last_eye(last, now), history.still ? 1.0F : 0.0F);
     const u32 count = math::min(static_cast<u32>(changes.size()), kMaxFogLampChanges);
     words[4] = word(offset, static_cast<f32>(count));
-    words[5] = Vec4{history.near_plane, history.far_plane, 0.0F, 0.0F};
+    words[5] = Vec4{history.near_plane, history.far_plane, history.frames, 0.0F};
     for (u32 index = 0; index < count; ++index) {
         Vec4* change = words + kFogHistoryHeaderWords + (static_cast<usize>(index) * 2U);
         change[0] = word(changes[index].relative, changes[index].reach);

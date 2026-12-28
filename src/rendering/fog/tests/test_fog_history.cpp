@@ -82,14 +82,12 @@ CY_TEST_CASE(
 CY_TEST_CASE("a probe that jumped replaces what was kept, at once") {
     const Vec3 lit = fog_probe_of(Vec3{4.0F, 2.0F, 1.0F}, 0.1F);
     const Vec3 dark = fog_probe_of(Vec3{0.1F, 0.1F, 0.1F}, 0.1F);
-    CY_CHECK_EQ(fog_history_change(lit, lit, lit), 0.0F);
-    CY_CHECK(fog_history_change(dark, lit, lit) > 0.9F);
-    CY_CHECK(fog_history_change(lit, dark, dark) > 0.9F);
-    // Between what two froxels held is no change, for a camera that moved.
-    CY_CHECK_EQ(fog_history_change((lit + dark) * 0.5F, dark, lit), 0.0F);
+    CY_CHECK_EQ(fog_history_change(lit, lit), 0.0F);
+    CY_CHECK_EQ(fog_history_change(Vec3{}, Vec3{}), 0.0F);
+    CY_CHECK(fog_history_change(dark, lit) > 0.9F);
+    CY_CHECK(fog_history_change(lit, dark) > 0.9F);
     // Red for blue, with the same sum.
     CY_CHECK(fog_history_change(fog_probe_of(Vec3{4.0F, 0.0F, 1.0F}, 0.1F),
-                                fog_probe_of(Vec3{1.0F, 0.0F, 4.0F}, 0.1F),
                                 fog_probe_of(Vec3{1.0F, 0.0F, 4.0F}, 0.1F)) > 0.5F);
     const FogHistoryStep jumped =
         fog_history_step(FogHistoryStep{4.0F, 200.0F}, 0.3F, 0.1F, 0.9F, true);
@@ -193,12 +191,14 @@ CY_TEST_CASE("the history's words are what the march reads them as") {
     last.view = view_from(Vec3{3.0F, 0.0F, 0.0F}, 0.0F);
     last.near_plane = 0.5F;
     last.far_plane = 90.0F;
+    last.frames = 12.0F;
     const FogView now = view_from(Vec3{4.0F, 0.0F, 0.0F}, 0.0F);
     const FogLampChange change{Vec3{7.0F, 8.0F, 9.0F}, 5.0F, Vec3{0.0F, -1.0F, 0.0F}, 0.5F};
     FogConstants constants;
     pack_fog_history(last, now, Vec3{0.1F, 0.2F, 0.3F}, Span<const FogLampChange>(&change, 1),
                      constants);
     const cy::Vec4* words = constants.words + kFogHistoryBase;
+    CY_CHECK_EQ(words[5].z, 12.0F);
     CY_CHECK_EQ(words[0].w, 1.0F);
     CY_CHECK(words[3] == cy::Vec4{1.0F, 0.0F, 0.0F, 0.0F});
     CY_CHECK(words[4] == cy::Vec4{0.1F, 0.2F, 0.3F, 1.0F});
@@ -215,4 +215,76 @@ CY_TEST_CASE("a froxel whose medium only thickens keeps its history, and another
     CY_CHECK_EQ(fog_history_thicker(0.5F, 0.1F), 0.0F);
     CY_CHECK_EQ(fog_history_thicker(0.1F, 0.0F), 0.0F);
     CY_CHECK_EQ(fog_history_thicker(0.0F, 0.0F), 1.0F);
+}
+
+CY_TEST_CASE("a change of what all of the fog is in says how long it may be averaged over") {
+    FogSurroundings before;
+    before.sun_illuminance = Vec3{40.0F, 40.0F, 30.0F};
+    before.ambient_radiance = Vec3{0.1F, 0.1F, 0.2F};
+    before.height.extinction = 0.02F;
+    const auto frames = [&before](const FogSurroundings& now) {
+        return fog_surroundings_frames(fog_surroundings_change(before, now));
+    };
+    CY_CHECK_EQ(frames(before), kFogHistoryFrames);
+    FogSurroundings now = before;
+    now.sun_illuminance = before.sun_illuminance * 0.998F;
+    CY_CHECK_NEAR(frames(now), 15.0F, 0.1F);
+    now = before;
+    now.to_sun = Vec3{std::sin(0.002F), std::cos(0.002F), 0.0F};
+    CY_CHECK_NEAR(frames(now), 7.5F, 0.1F);
+    // No sun, no shafts to be off.
+    FogSurroundings night = before;
+    night.sun_illuminance = Vec3{};
+    now.sun_illuminance = Vec3{};
+    CY_CHECK_EQ(fog_surroundings_change(night, now), 0.0F);
+    // A medium that thickens is followed where it does; another one is not.
+    now = before;
+    now.height.extinction = 0.03F;
+    CY_CHECK_EQ(frames(now), kFogHistoryFrames);
+    now.height.extinction = 0.2F;
+    CY_CHECK_EQ(frames(now), 0.0F);
+    for (void (*const change)(FogSurroundings&) :
+         {+[](FogSurroundings& s) { s.sun_illuminance = Vec3{}; },
+          +[](FogSurroundings& s) { s.to_sun = Vec3{0.1F, 0.99F, 0.0F}; },
+          +[](FogSurroundings& s) { s.ambient_radiance.z = 0.3F; },
+          +[](FogSurroundings& s) { s.shadowed = true; },
+          +[](FogSurroundings& s) { s.height.albedo.y = 0.5F; },
+          +[](FogSurroundings& s) { s.height.noise.scale = 5.0F; },
+          +[](FogSurroundings& s) { s.height.anisotropy = 0.0F; }}) {
+        now = before;
+        change(now);
+        CY_CHECK_EQ(frames(now), 0.0F);
+    }
+    // The mean of a froxel nothing else happens to.
+    CY_CHECK_NEAR(fog_history_step({1.0F, 200.0F}, 1.0F, 1.0F, 0.0F, true, 12.0F).count, 12.0F,
+                  1.0e-4F);
+}
+
+CY_TEST_CASE("a volume that is not as it was ends the history of what it filled and fills") {
+    FogMedium medium;
+    medium.volume_count = 2;
+    medium.volumes[0].shape = FogVolumeShape::Sphere;
+    medium.volumes[0].size = Vec3{2.0F, 0.0F, 0.0F};
+    medium.volumes[0].centre = Vec3{10.0F, 0.0F, 0.0F};
+    medium.volumes[1].size = Vec3{3.0F, 4.0F, 12.0F};
+    const Vec3 eye{1.0F, 0.0F, 0.0F};
+    FogVolumeMemory memory;
+    FogLampChange changes[4];
+    const Span<FogLampChange> out(changes);
+    CY_CHECK_EQ(memory.take(medium, eye, out), 2U);
+    CY_CHECK_EQ(changes[1].reach, 13.0F);
+    // Another order, as the camera chooses them, and mist on the wind: no change.
+    std::swap(medium.volumes[0], medium.volumes[1]);
+    medium.volumes[0].noise.drift = Vec3{5.0F, 0.0F, 0.0F};
+    CY_CHECK_EQ(memory.take(medium, eye, out), 0U);
+    medium.volumes[1].centre.x = 20.0F;
+    CY_CHECK_EQ(memory.take(medium, eye, out), 2U);
+    const Span<const FogLampChange> moved(changes, 2);
+    CY_CHECK(fog_lamp_changed(moved, Vec3{9.0F, 1.0F, 0.0F}, 0.1F));
+    CY_CHECK(fog_lamp_changed(moved, Vec3{19.0F, -1.0F, 0.0F}, 0.1F));
+    CY_CHECK(!fog_lamp_changed(moved, Vec3{14.0F, 0.0F, 0.0F}, 0.1F));
+    medium.volume_count = 1;
+    CY_CHECK_EQ(memory.take(medium, eye, out), 1U);
+    memory.forget();
+    CY_CHECK_EQ(memory.take(medium, eye, Span<FogLampChange>()), 1U);
 }

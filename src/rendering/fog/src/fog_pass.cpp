@@ -124,24 +124,13 @@ Status FogPass::create(Allocator& allocator, rhi::Device& device,
     return ok();
 }
 
-Status FogPass::create_pipeline() noexcept {
-    const bool table = desc_.target == FogTarget::AerialTable;
-    const char* name = table ? "volumetric fog table" : "volumetric fog";
+Expected<rhi::ShaderModuleHandle, Error> FogPass::create_shader(const char* name,
+                                                                Span<const u32> spirv,
+                                                                Span<const char> msl) noexcept {
     rhi::ShaderModuleBundle bundle;
-    if (table) {
-        bundle.spirv = {kVolumetricFogTableSpirv, sizeof(kVolumetricFogTableSpirv) / sizeof(u32)};
-        bundle.msl = {reinterpret_cast<const u8*>(kVolumetricFogTableMsl),
-                      sizeof(kVolumetricFogTableMsl) - 1};
-    } else if (desc_.temporal != nullptr) {
-        bundle.spirv = {kVolumetricFogHistorySpirv,
-                        sizeof(kVolumetricFogHistorySpirv) / sizeof(u32)};
-        bundle.msl = {reinterpret_cast<const u8*>(kVolumetricFogHistoryMsl),
-                      sizeof(kVolumetricFogHistoryMsl) - 1};
-    } else {
-        bundle.spirv = {kVolumetricFogSpirv, sizeof(kVolumetricFogSpirv) / sizeof(u32)};
-        bundle.msl = {reinterpret_cast<const u8*>(kVolumetricFogMsl),
-                      sizeof(kVolumetricFogMsl) - 1};
-    }
+    bundle.spirv = {spirv.data(), spirv.size()};
+    // Without the terminator.
+    bundle.msl = {reinterpret_cast<const u8*>(msl.data()), msl.size() - 1U};
     bundle.msl_entry_point = "cyVolumetricFog";
     bundle.spirv_entry_point = "main";
     rhi::ValidationMessage message;
@@ -150,11 +139,39 @@ Status FogPass::create_pipeline() noexcept {
     if (!module.has_value()) {
         return make_unexpected(module.error());
     }
-    Expected<rhi::ShaderModuleHandle, Error> shader = device_->create_shader_module(*module);
-    if (!shader.has_value()) {
-        return make_unexpected(shader.error());
+    return device_->create_shader_module(*module);
+}
+
+Status FogPass::create_shaders(const char* name) noexcept {
+    struct Compiled {
+        Span<const u32> spirv;
+        Span<const char> msl;
+    };
+    Compiled marches[kMarches] = {{kVolumetricFogSpirv, kVolumetricFogMsl}};
+    u32 count = 1;
+    if (desc_.target == FogTarget::AerialTable) {
+        marches[0] = {kVolumetricFogTableSpirv, kVolumetricFogTableMsl};
+    } else if (desc_.temporal != nullptr) {
+        marches[0] = {kVolumetricFogHistorySpirv, kVolumetricFogHistoryMsl};
+        marches[kMoving] = {kVolumetricFogMovingSpirv, kVolumetricFogMovingMsl};
+        count = kMarches;
     }
-    shader_ = *shader;
+    for (u32 index = 0; index < count; ++index) {
+        auto made = create_shader(name, marches[index].spirv, marches[index].msl);
+        if (!made.has_value()) {
+            return make_unexpected(made.error());
+        }
+        shaders_[index] = *made;
+    }
+    return ok();
+}
+
+Status FogPass::create_pipeline() noexcept {
+    const bool table = desc_.target == FogTarget::AerialTable;
+    const char* name = table ? "volumetric fog table" : "volumetric fog";
+    if (Status made = create_shaders(name); !made) {
+        return made;
+    }
 
     const u32 lamps = table ? kTableTargets : kTextureTargets;
     const u32 history = lamps + kLampBindings;
@@ -198,15 +215,17 @@ Status FogPass::create_pipeline() noexcept {
     rhi::ComputePipelineDescription pipeline;
     pipeline.name = name;
     pipeline.layout = pipeline_layout_;
-    pipeline.shader = shader_;
     pipeline.workgroup_size[0] = kGroupSize;
     pipeline.workgroup_size[1] = kGroupSize;
-    Expected<rhi::ComputePipelineHandle, Error> created =
-        device_->create_compute_pipeline(pipeline);
-    if (!created.has_value()) {
-        return make_unexpected(created.error());
+    for (u32 index = 0; index < kMarches && !shaders_[index].is_null(); ++index) {
+        pipeline.shader = shaders_[index];
+        Expected<rhi::ComputePipelineHandle, Error> created =
+            device_->create_compute_pipeline(pipeline);
+        if (!created.has_value()) {
+            return make_unexpected(created.error());
+        }
+        pipelines_[index] = *created;
     }
-    pipeline_ = *created;
     return ok();
 }
 
@@ -325,6 +344,8 @@ Status FogPass::create_history() noexcept {
         declaration.format = HistoryFormat::Rgba16F;
         declaration.fixed_width = request.width;
         declaration.fixed_height = request.height;
+        // Of the medium and its light, whose changes `frame_history` and the march look for.
+        declaration.of_the_world = true;
         Expected<HistoryId, Error> declared =
             desc_.temporal->declare_history(desc_.consumer, declaration);
         if (!declared.has_value()) {
@@ -365,6 +386,7 @@ void FogPass::destroy_history() noexcept {
     }
     last_view_ = FogHistoryView{};
     lamp_memory_.forget();
+    volume_memory_.forget();
     last_ = 0;
     averaged_ = 0;
     history_kept_ = false;
@@ -397,8 +419,11 @@ void FogPass::destroy() noexcept {
         }
         *buffer = {};
     }
-    if (!pipeline_.is_null()) {
-        device_->destroy_compute_pipeline(pipeline_);
+    for (rhi::ComputePipelineHandle& pipeline : pipelines_) {
+        if (!pipeline.is_null()) {
+            device_->destroy_compute_pipeline(pipeline);
+        }
+        pipeline = {};
     }
     if (!pipeline_layout_.is_null()) {
         device_->destroy_pipeline_layout(pipeline_layout_);
@@ -406,13 +431,14 @@ void FogPass::destroy() noexcept {
     if (!set_layout_.is_null()) {
         device_->destroy_descriptor_set_layout(set_layout_);
     }
-    if (!shader_.is_null()) {
-        device_->destroy_shader_module(shader_);
+    for (rhi::ShaderModuleHandle& shader : shaders_) {
+        if (!shader.is_null()) {
+            device_->destroy_shader_module(shader);
+        }
+        shader = {};
     }
-    pipeline_ = {};
     pipeline_layout_ = {};
     set_layout_ = {};
-    shader_ = {};
     target_view_ = {};
     imported_ = kInvalidResource;
     framed_ = false;
@@ -590,8 +616,16 @@ void FogPass::frame_history() noexcept {
     const Expected<u32, Error> changed = lamp_memory_.take(
         frame_lamps_.span(), frame_.view.world_offset, Span<FogLampChange>(changes));
     // More of them than the block names, or no room to remember them in, is all of the volume.
-    const u32 count = changed.has_value() ? *changed : kMaxFogLampChanges + 1U;
-    history_kept_ = history_kept_ && count <= kMaxFogLampChanges;
+    u32 count = changed.has_value() ? *changed : kMaxFogLampChanges + 1U;
+    const u32 named = math::min(count, kMaxFogLampChanges);
+    count += volume_memory_.take(
+        medium_, frame_.view.world_offset,
+        Span<FogLampChange>(changes + named, static_cast<usize>(kMaxFogLampChanges - named)));
+    const FogSurroundings now{frame_.light.to_sun, frame_.light.sun_illuminance,
+                              frame_.light.ambient_radiance, frame_.shadow.enabled, medium_.height};
+    last_view_.frames = fog_surroundings_frames(fog_surroundings_change(surroundings_, now));
+    surroundings_ = now;
+    history_kept_ = history_kept_ && count <= kMaxFogLampChanges && last_view_.frames > 0.0F;
     last_view_.kept = history_kept_;
     last_view_.still = history_kept_ && same_view(last_view_.view, frame_.view) &&
                        last_view_.near_plane == volume.near_plane &&
@@ -692,7 +726,8 @@ void FogPass::record_march(const PassContext& context, void* user) noexcept {
         self.timer_.reset(*context.commands);
         self.timer_.stamp(*context.commands, 0);
     }
-    context.commands->bind_compute_pipeline(self.pipeline_);
+    context.commands->bind_compute_pipeline(
+        self.pipelines_[self.desc_.temporal != nullptr && !self.last_view_.still ? kMoving : 0U]);
     context.commands->bind_descriptor_sets(self.pipeline_layout_, 0,
                                            Span<const rhi::DescriptorSetHandle>(&*set, 1));
     context.commands->dispatch(groups(volume.width), groups(volume.height), 1);

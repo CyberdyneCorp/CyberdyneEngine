@@ -23,10 +23,22 @@
 // always at its middle: between two frames of one world that one is the same number, and where it
 // is not, what is kept is wrong by about as much. `fog_history_step` is how much of it goes.
 //
+// With a camera that moves, the middles are in other places than they were, and a cone narrower
+// than a froxel is in one of them and not in the other without anything having changed. So where
+// the probe is not what lies between last frame's, the light is looked at once more, in the place
+// where the nearest of those was taken. The march for a moving camera is compiled apart from the
+// one for a still camera, which has none of that to do (`fog_march.slang`).
+//
 // That is enough for what stands in a light's way. For the lamps themselves it is not: beside one,
 // a froxel's mean is made of the few samples that came near it, which its middle knows little of.
 // But the frame does know its lamps, so one that is not as it was takes the history of everything
-// it reaches with it (`FogLampMemory`).
+// it reaches with it (`FogLampMemory`), and so does a volume that is not as it was, whose edge may
+// pass through a froxel and miss its middle (`FogVolumeMemory`).
+//
+// Nor is it enough for a change of the light that all of the fog is in. The sun that goes out takes
+// its light from the middle of every froxel that saw it, and leaves it in those whose middle was in
+// the shade and a corner was not. So such a change says itself how long any froxel may be averaged
+// over, and a sudden one ends the whole history (`fog_surroundings_change`).
 //
 // Every froxel of the volume is filled, those behind a wall too, so nothing is ever DISOCCLUDED:
 // what comes out from behind an object was being kept there. A froxel that was out of last frame's
@@ -46,8 +58,9 @@ namespace cy::rendering::fog {
 /// seen.
 inline constexpr f32 kFogHistoryFrames = 256.0F;
 /// And with a camera that moves, whose mean is read from between froxels and softened a little by
-/// it every frame, or a froxel that changes.
-inline constexpr f32 kFogHistoryMovingFrames = 32.0F;
+/// it every frame, or a froxel that changes. Longer is softer and further behind; shorter, and the
+/// samples are seen to come and go when the camera stops.
+inline constexpr f32 kFogHistoryMovingFrames = 10.0F;
 /// The change of the probe between two frames, as a share of the larger of the two, that is taken
 /// for the rounding of what is stored.
 inline constexpr f32 kFogHistoryTolerance = 0.0015F;
@@ -56,17 +69,19 @@ inline constexpr f32 kFogHistoryTolerance = 0.0015F;
 /// begins to stand in for the mean, and of two and a half times it, where nothing is left of the
 /// mean.
 inline constexpr f32 kFogHistoryLag = 0.06F;
-/// How many times brighter than any probe about it the mean read by a moving camera may be.
-inline constexpr f32 kFogHistoryCeiling = 8.0F;
+/// The fewest frames a mean is worth taking over when all of the fog changes.
+inline constexpr f32 kFogHistoryFewest = 6.0F;
+/// How many times brighter than any probe about it the mean read by a moving camera may be, but for
+/// beside a lamp, where the light is narrower than what the probes are of.
+inline constexpr f32 kFogHistoryCeiling = 2.0F;
 
 /// A sample as it is compared: two mixtures of the source's channels, so that a lamp that changes
 /// its colour and not its strength is seen, and the extinction.
 [[nodiscard]] Vec3 fog_probe_of(Vec3 source, f32 extinction) noexcept;
 
-/// How far `probe` is from anything between `low` and `high`, what the history's were around the
-/// same place: a share of the larger, 0 to 1. Of the source alone; `fog_history_thicker` is asked
-/// first.
-[[nodiscard]] f32 fog_history_change(Vec3 probe, Vec3 low, Vec3 high) noexcept;
+/// How far the light at a place is from what it was there, two probes of ONE place: a share of the
+/// larger, 0 to 1. Of the source alone; `fog_history_thicker` is asked first.
+[[nodiscard]] f32 fog_history_change(Vec3 now, Vec3 before) noexcept;
 
 /// How many times as dense as it was the medium is at the probe. Mist that drifts by changes a
 /// froxel all over alike, so what is kept of it is multiplied by this and goes on being of use: one
@@ -84,9 +99,34 @@ struct FogHistoryStep {
     f32 count = 0.0F;
 };
 [[nodiscard]] FogHistoryStep fog_history_step(FogHistoryStep kept, f32 sample, f32 probe,
-                                              f32 change, bool still) noexcept;
+                                              f32 change, bool still,
+                                              f32 most = kFogHistoryFrames) noexcept;
 
-/// A lamp that is not as it was: where it stands or stood, and what it lit from there.
+/// What all of the fog is in alike.
+struct FogSurroundings {
+    Vec3 to_sun{0.0F, 1.0F, 0.0F};
+    Vec3 sun_illuminance{0.0F, 0.0F, 0.0F};
+    Vec3 ambient_radiance{0.0F, 0.0F, 0.0F};
+    /// Whether the sun has a shadow map.
+    bool shadowed = false;
+    HeightFog height{};
+};
+
+/// How much of itself what the fog scatters may have changed by between two frames: 0 to 1. A sun
+/// that turned counts twice its angle, for what its shafts are then off by. Of the height
+/// fog's density only a change past what `fog_history_thicker` follows counts, for a froxel that
+/// has thickened all over is known by its middle. Banks of another size or depth are another fog.
+[[nodiscard]] f32 fog_surroundings_change(const FogSurroundings& before,
+                                          const FogSurroundings& now) noexcept;
+
+/// How many frames any froxel may be averaged over after such a change, so that it is no further
+/// behind than a quarter of `kFogHistoryLag`: the mean of a steady change is half its length late,
+/// and this one is seen all over the picture. Zero, the end of the whole history, where that is
+/// under `kFogHistoryFewest`: so few single samples are a coarser picture than a frame alone is.
+[[nodiscard]] f32 fog_surroundings_frames(f32 change) noexcept;
+
+/// A lamp that is not as it was: where it stands or stood, and what it lit from there. Or a volume
+/// of fog, as the ball it fits in.
 struct FogLampChange {
     Vec3 relative{0.0F, 0.0F, 0.0F};
     f32 reach = 0.0F;
@@ -121,6 +161,18 @@ private:
     Array<Known> next_;
 };
 
+/// The volumes of fog the last frame had, in the world.
+class FogVolumeMemory {
+public:
+    void forget() noexcept { count_ = 0; }
+    /// As `FogLampMemory::take`, of a medium's volumes. A volume whose mist drifted is as it was.
+    [[nodiscard]] u32 take(const FogMedium& medium, Vec3 eye, Span<FogLampChange> changes) noexcept;
+
+private:
+    FogVolume volumes_[kMaxFogVolumes] = {};
+    u32 count_ = 0;
+};
+
 /// Whether one of `changes` shines, or shone, within `across` metres of a point.
 [[nodiscard]] bool fog_lamp_changed(Span<const FogLampChange> changes, Vec3 relative,
                                     f32 across) noexcept;
@@ -131,6 +183,8 @@ struct FogHistoryView {
     bool kept = false;
     /// Whether it is of the same view, and each froxel its own.
     bool still = false;
+    /// The most frames that any froxel's mean may be taken over: `fog_surroundings_frames`.
+    f32 frames = kFogHistoryFrames;
     FogView view{};
     f32 near_plane = 0.0F;
     f32 far_plane = 1.0F;
