@@ -68,7 +68,8 @@ CombatAdapter::CombatAdapter(Allocator& allocator, const ecs::World& world,
       motion_(motion),
       fighters_(allocator),
       units_(allocator, kCell),
-      structures_(allocator) {}
+      structures_(allocator),
+      blows_(allocator) {}
 
 CombatAdapter::Fighter* CombatAdapter::find(u64 entity) noexcept {
     auto* const at = std::ranges::lower_bound(fighters_, entity, {}, &Fighter::entity);
@@ -122,6 +123,7 @@ CyResult CombatAdapter::arm(CyEntity entity, const CyCombatSpec& spec) noexcept 
         std::ranges::rotate(at, fighters_.end() - 1, fighters_.end());
         fighter = &*at;
         fighter->entity = entity;
+        fighter->number = armed_++;
         fighter->state.health = spec.health;
         // What cannot walk has no use for whom it cannot reach.
         fighter->state.stance = structure ? Stance::Hold : Stance::Idle;
@@ -253,15 +255,19 @@ CyResult CombatAdapter::state(CyEntity entity, CyCombatState& out_state) const n
     return CY_RESULT_OK;
 }
 
+u64 CombatAdapter::place_of(Target target) const noexcept {
+    const Fighter* fighter = find(target.entity);
+    return fighter == nullptr ? 0U : static_cast<u64>(fighter - fighters_.begin()) + 1U;
+}
+
 u64 CombatAdapter::digest(u32 index) const noexcept {
     const Fighter& fighter = fighters_[index];
     const State& state = fighter.state;
     u64 out = hash_combine(hash_combine(state.health, state.cooldown), state.kills);
     out = hash_combine(out, static_cast<u32>(state.stance));
-    // By its place among them, so that it does not hang on how the host numbers its entities.
-    const Fighter* target = find(state.target.entity);
-    out = hash_combine(out,
-                       target == nullptr ? 0U : static_cast<u64>(target - fighters_.begin()) + 1U);
+    // By their places among them, so that it does not hang on how the host numbers its entities.
+    out = hash_combine(hash_combine(out, place_of(state.target)), place_of(fighter.beyond));
+    out = hash_combine(out, fighter.number);
     out = hash_combine(out, (state.engaged ? 1U : 0U) | (state.chasing ? 2U : 0U) |
                                 (fighter.diverted ? 4U : 0U) | (fighter.under_way ? 8U : 0U));
     out = hash_combine(hash_combine(out, fighter.repath_at), fighter.beyond_until);
@@ -315,10 +321,7 @@ public:
         self_->ordered = true;
         return ok();
     }
-    [[nodiscard]] Status fire(Target target) noexcept {
-        battle_->strike(*self_, target);
-        return ok();
-    }
+    [[nodiscard]] Status fire(Target target) noexcept { return battle_->strike(*self_, target); }
 
 private:
     [[nodiscard]] f32 sight() const noexcept {
@@ -366,7 +369,7 @@ CombatAdapter::Target CombatAdapter::acquire(const Fighter& fighter, f32 reach) 
 
 void CombatAdapter::look_round(Fighter& fighter, u64 tick) const noexcept {
     const Fighter* target = find(fighter.state.target.entity);
-    const bool now = (tick + fighter.entity) % gameplay::combat::kChaseRepathTicks == 0;
+    const bool now = (tick + fighter.number) % gameplay::combat::kChaseRepathTicks == 0;
     if (target == nullptr || !now || target->spec.damage > 0 ||
         fighter.state.stance == Stance::Attack) {
         return;
@@ -380,21 +383,35 @@ void CombatAdapter::look_round(Fighter& fighter, u64 tick) const noexcept {
     }
 }
 
-void CombatAdapter::strike(Fighter& fighter, Target target) noexcept {
-    Fighter& other = *find(target.entity);
+Status CombatAdapter::strike(Fighter& fighter, Target target) noexcept {
     fighter.state.struck = true;
-    other.state.health -=
-        gameplay::combat::taken(fighter.spec.damage, other.spec.armour, other.state.health);
-    if (!other.alive()) {
-        ++fighter.state.kills;
-        fall(other);
+    return blows_.push_back(Blow{.from = static_cast<u32>(&fighter - fighters_.begin()),
+                                 .at = static_cast<u32>(find(target.entity) - fighters_.begin())});
+}
+
+void CombatAdapter::land() noexcept {
+    for (const Blow blow : blows_) {
+        Fighter& fighter = fighters_[blow.from];
+        Fighter& other = fighters_[blow.at];
+        if (!other.alive()) {
+            continue;
+        }
+        other.state.health -=
+            gameplay::combat::taken(fighter.spec.damage, other.spec.armour, other.state.health);
+        if (!other.alive()) {
+            ++fighter.state.kills;
+            fall(other);
+        }
     }
+    blows_.clear();
 }
 
 void CombatAdapter::fall(Fighter& fighter) noexcept {
-    const u32 kills = fighter.state.kills;
-    fighter.state = State{};
-    fighter.state.kills = kills;
+    // It may have struck in the tick that it fell in.
+    State down;
+    down.kills = fighter.state.kills;
+    down.struck = fighter.state.struck;
+    fighter.state = down;
     fighter.under_way = false;
     fighter.diverted = false;
     if (!fighter.spec.structure) {
@@ -489,7 +506,11 @@ Status CombatAdapter::update(u64 tick, f32 dt) noexcept {
     if (Status sorted = sort_sides(); !sorted) {
         return sorted;
     }
-    return think(tick);
+    if (Status thought = think(tick); !thought) {
+        return thought;
+    }
+    land();
+    return ok();
 }
 
 void bind(cy::abi::Host& host, CombatAdapter* adapter) noexcept {

@@ -51,5 +51,14 @@ that was ordered to attack it stays at the end of the way there.
 
 ## The order of blows
 
-Everybody thinks in entity order and a blow counts at once, as in the lockstep session: of two that would kill each
-other in one tick, the first in order does. It is the same in every run.
+Everybody thinks on the battle as the tick began, and the blows land together after that. Of two that would kill each
+other in one tick both fall, and both have the kill. While blows counted at once, whoever was made first won every even
+fight. Blows land in entity order: when several strike one in the tick it falls, whose blow takes its last point has the
+kill, and what is struck after that is lost.
+
+The lockstep session is left as it was: there a melee blow counts at once, and the first in order wins an even duel.
+Landing them together was tried, and it changes the committed digest of its battle. Its projectiles land together
+already.
+
+When a unit looks round for a better target goes by how many were armed before it, not by its entity's bits, which are
+the host's to give. So a battle is the same in a world that has made other entities first.

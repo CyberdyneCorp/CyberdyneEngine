@@ -80,6 +80,7 @@ Declared, not fixed. The step that meets each first is named.
 | A prefab's instance cannot be duplicated | none yet |
 | A script of editor commands names an entity by its identity only | none yet |
 | A crowd that stands is no obstacle to a path or a field: whoever comes up to one of their own side waits a second and passes through, and nobody plans a way round a line of enemies | none yet |
+| In a lockstep session a melee blow counts at once, so of two equal units the first in order wins; landing them together changes the committed digest of its battle. An authored game does not have this | none yet |
 | Nothing between a shooter and its target stops the shot | Step 3, with projectiles |
 | A node with a material graph takes one of 128 places and never gives it back, so what a game copies has imported materials | Step 3: two factions' colours |
 | The colour of a `MeshRenderer` is not in the editor's schema, so a plan in green and red is two models | none yet |

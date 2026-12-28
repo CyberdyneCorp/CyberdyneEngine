@@ -25,6 +25,8 @@
 #include <algorithm>
 #include <cmath>
 #include <map>
+#include <numeric>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -560,8 +562,12 @@ CY_TEST_CASE("a building is fought at its walls and falls, and a tower shoots wh
 namespace {
 
 /// Two armies of `count` that meet, over `ticks`: what everybody was at in every one of them.
-u64 battle(u32 count, u32 ticks, u32& fallen) {
+/// The world has made `others` first that have nothing to do with it.
+u64 battle(u32 count, u32 ticks, u32& fallen, u32 others = 0) {
     Field field;
+    for (u32 index = 0; index < others; ++index) {
+        (void)field.entity();
+    }
     std::vector<CyEntity> armies[2];
     for (u32 index = 0; index < count; ++index) {
         const u32 behind = index / 10U;
@@ -594,6 +600,109 @@ u64 battle(u32 count, u32 ticks, u32& fallen) {
 
 }  // namespace
 
+CY_TEST_CASE("two that would bring each other down in one tick both fall, and both have the kill") {
+    // REGRESSION. A blow counted while the others still thought, so the first to be made lived.
+    for (const u32 first : {kBlue, kRed}) {
+        Field field;
+        const CyEntity one = field.unit(archer(first), Vec3{10.0F, 0.0F, 10.0F});
+        const CyEntity other = field.unit(archer(1U - first), Vec3{14.0F, 0.0F, 10.0F});
+        // Five blows of eight, half a second apart.
+        field.run(120);
+        CY_CHECK(field.alive(one));
+        CY_CHECK(field.alive(other));
+        field.run(1);
+        for (const CyEntity each : {one, other}) {
+            CY_CHECK_EQ(field.state(each).health, 0U);
+            CY_CHECK_EQ(field.state(each).kills, 1U);
+            CY_CHECK_EQ(field.state(each).flags, CY_COMBAT_STRUCK);
+        }
+    }
+}
+
+CY_TEST_CASE(
+    "of several that strike one as it falls, whose blow takes the last point has the kill") {
+    Field field;
+    CyCombatSpec frail = harmless(kRed);
+    frail.health = 12;
+    frail.armour = 0;
+    CyEntity blue[4] = {};
+    for (u32 index = 0; index < 4U; ++index) {
+        blue[index] = field.unit(archer(kBlue), Vec3{8.0F + static_cast<f32>(index), 0.0F, 8.0F});
+    }
+    const CyEntity red = field.unit(frail, Vec3{10.0F, 0.0F, 12.0F});
+    field.run(1);
+    CY_CHECK_FALSE(field.alive(red));
+    for (u32 index = 0; index < 4U; ++index) {
+        CY_CHECK((field.state(blue[index]).flags & CY_COMBAT_STRUCK) != 0U);
+        CY_CHECK_EQ(field.state(blue[index]).kills, index == 1U ? 1U : 0U);
+    }
+}
+
+namespace {
+
+/// Two equal lines that face each other in reach, `first`'s made before the other's: the health of
+/// everybody of blue, then of red, in every tick.
+std::vector<u32> mirrored(const CyCombatSpec& blue, const CyCombatSpec& red, u32 first, f32 apart) {
+    constexpr u32 kLine = 10;
+    Field field;
+    std::vector<CyEntity> lines[2];
+    for (const u32 side : {first, 1U - first}) {
+        for (u32 index = 0; index < kLine; ++index) {
+            const f32 x = side == kBlue ? 20.0F : 20.0F + apart;
+            lines[side].push_back(field.unit(side == kBlue ? blue : red,
+                                             Vec3{x, 0.0F, 16.0F + static_cast<f32>(index)}));
+        }
+    }
+    std::vector<u32> healths;
+    healths.reserve(600U * 2U * kLine);
+    for (u32 tick = 0; tick < 600U; ++tick) {
+        field.run(1);
+        for (const auto& line : lines) {
+            for (const CyEntity each : line) {
+                healths.push_back(field.state(each).health);
+            }
+        }
+    }
+    return healths;
+}
+
+/// What is left of blue's line and of red's after the last tick.
+std::pair<u32, u32> left_of(const std::vector<u32>& healths) {
+    const auto end = healths.end();
+    return {std::accumulate(end - 20, end - 10, 0U), std::accumulate(end - 10, end, 0U)};
+}
+
+}  // namespace
+
+CY_TEST_CASE("a match of two equal lines ends even, whichever was made first") {
+    for (const bool shoot : {false, true}) {
+        const CyCombatSpec blue = shoot ? archer(kBlue) : soldier(kBlue);
+        const CyCombatSpec red = shoot ? archer(kRed) : soldier(kRed);
+        const f32 apart = shoot ? 6.0F : 1.0F;
+        const std::vector<u32> first = mirrored(blue, red, kBlue, apart);
+        const auto [blues, reds] = left_of(first);
+        CY_CHECK_EQ(blues, 0U);
+        CY_CHECK_EQ(reds, 0U);
+        CY_CHECK(mirrored(blue, red, kRed, apart) == first);
+        // And when they have to walk to each other, which is done one after another.
+        for (const u32 made : {kBlue, kRed}) {
+            const auto [left, right] = left_of(mirrored(blue, red, made, apart + 4.0F));
+            CY_CHECK_EQ(left, 0U);
+            CY_CHECK_EQ(right, 0U);
+        }
+    }
+}
+
+CY_TEST_CASE("a battle that somebody wins, they win whichever side was made first") {
+    CyCombatSpec tough = soldier(kRed);
+    tough.health = 90;
+    const std::vector<u32> first = mirrored(soldier(kBlue), tough, kBlue, 1.0F);
+    const auto [blues, reds] = left_of(first);
+    CY_CHECK_EQ(blues, 0U);
+    CY_CHECK_GT(reds, 0U);
+    CY_CHECK(mirrored(soldier(kBlue), tough, kRed, 1.0F) == first);
+}
+
 CY_TEST_CASE("a battle is the same on every run, and somebody loses it") {
     u32 fallen = 0;
     const u64 first = battle(20, 900, fallen);
@@ -601,4 +710,33 @@ CY_TEST_CASE("a battle is the same on every run, and somebody loses it") {
     u32 again = 0;
     CY_CHECK_EQ(battle(20, 900, again), first);
     CY_CHECK_EQ(again, fallen);
+}
+
+CY_TEST_CASE("a battle is the same in a world that numbers its entities otherwise") {
+    // REGRESSION. When a unit looked round for a better target hung on its entity's bits.
+    u32 fallen = 0;
+    const u64 first = battle(20, 900, fallen);
+    for (const u32 others : {1U, 7U}) {
+        CY_CHECK_EQ(battle(20, 900, fallen, others), first);
+    }
+
+    const auto looks = [](u32 others) {
+        Field field;
+        for (u32 index = 0; index < others; ++index) {
+            (void)field.entity();
+        }
+        const CyEntity blue = field.unit(archer(kBlue), Vec3{10.0F, 0.0F, 10.0F});
+        (void)field.unit(harmless(kRed), Vec3{12.0F, 0.0F, 10.0F});
+        field.run(1);
+        const CyEntity armed = field.unit(archer(kRed), Vec3{10.0F, 0.0F, 14.0F});
+        u32 ticks = 0;
+        while (field.state(blue).target != armed && ticks < 60U) {
+            field.run(1);
+            ++ticks;
+        }
+        return ticks;
+    };
+    CY_CHECK_LT(looks(0), 16U);
+    CY_CHECK_EQ(looks(0), looks(1));
+    CY_CHECK_EQ(looks(0), looks(7));
 }

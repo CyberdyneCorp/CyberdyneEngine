@@ -9,9 +9,12 @@
 // and sends people where the rules say.
 //
 // `update` runs after a tick's scripts and before the navigation update, so what a script orders
-// and what a fight asks for are walked in the same tick. In it everybody armed thinks once, in
-// entity order, and a blow counts at once. One that falls leaves the crowd there and then. It is
-// asked about until its entity is gone, which is the game's to see to.
+// and what a fight asks for are walked in the same tick. In it everybody armed thinks once, all on
+// the battle as the tick began, and the blows they strike land together after that. So of two that
+// would bring each other down both fall, whichever was made first. Blows land in entity order, and
+// whose takes the last point has the kill; what is struck at one that is down already is lost. One
+// that falls leaves the crowd there and then. It is asked about until its entity is gone, which is
+// the game's to see to.
 //
 // TWO THINGS ARE AN AUTHORED GAME'S OWN, over the rules. Whom a unit picks for itself is the
 // nearest of those who can strike back, if there is any, then of those who walk, then of the
@@ -105,6 +108,9 @@ private:
     };
     struct Fighter {
         u64 entity = 0;
+        /// How many were armed before it. What an entity's bits are is the host's affair, so
+        /// nothing that has to differ between two fighters is made of those.
+        u64 number = 0;
         Spec spec;
         State state;
         Vec3 position;
@@ -123,6 +129,12 @@ private:
         [[nodiscard]] bool alive() const noexcept { return state.health > 0; }
     };
 
+    /// One struck in this tick that has yet to land: indices of `fighters_`.
+    struct Blow {
+        u32 from = 0;
+        u32 at = 0;
+    };
+
     /// The battle as one fighter sees it, for the rules.
     class Field;
 
@@ -137,7 +149,11 @@ private:
     [[nodiscard]] Target acquire(const Fighter& fighter, f32 reach) const noexcept;
     /// One that fights somebody harmless looks for somebody who is not.
     void look_round(Fighter& fighter, u64 tick) const noexcept;
-    void strike(Fighter& fighter, Target target) noexcept;
+    [[nodiscard]] Status strike(Fighter& fighter, Target target) noexcept;
+    /// The tick's blows, once everybody has thought.
+    void land() noexcept;
+    /// Which of them an entity is, from one; zero for nobody.
+    [[nodiscard]] u64 place_of(Target target) const noexcept;
     void fall(Fighter& fighter) noexcept;
 
     // An order's steps.
@@ -161,6 +177,10 @@ private:
     SideGrid units_;
     /// The structures that stand, as indices of `fighters_`: few, and too large for the grid.
     Array<u32> structures_;
+    /// What was struck in this tick, by entity order of who did.
+    Array<Blow> blows_;
+    /// How many were ever armed.
+    u64 armed_ = 0;
     /// The widest unit's radius.
     f32 widest_ = 0.0F;
 };

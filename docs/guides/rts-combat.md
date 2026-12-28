@@ -239,6 +239,10 @@ is not on a plain move picks the nearest enemy in its sight by itself, one that 
 and lets go of it once it is well out of sight. One that finds no way to an enemy does not go after that one for ten
 seconds.
 
+**Blows land together.** Everybody decides on the battle as the tick began. Two who would kill each other in one tick
+both fall, and both have the kill; when several strike one as it falls, the kill goes to whose blow takes its last point,
+in entity order. In a lockstep session a melee blow still counts at once, so there the first in order wins an even duel.
+
 **Sides block.** No step brings two of different sides nearer than their bodies, so a line of soldiers across a pass
 holds it. Those of one side still pass through each other when they are stuck.
 
@@ -249,5 +253,5 @@ holds it. Those of one side still pass through each other when they are stuck.
 > take it out of your own lists at once.
 
 **What it does not do.** A shot lands in the tick it is shot in: there are no projectiles, and nothing between the two
-stops it. Of two who would kill each other in one tick, the first in entity order does. A building's footprint does not
+stops it. A building's footprint does not
 turn. When the target of an `.attack` falls, those who were sent stand where they are.
