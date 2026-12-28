@@ -73,8 +73,10 @@ public:
 
     Scene& mesh(const char* mesh, Vec3 at, Vec3 scale, Quat turn = Quat{0.0F, 0.0F, 0.0F, 1.0F}) {
         node("Mesh", at, scale, turn);
-        text_ += "  component 2\n    field 4 \"content/beauty/meshes/" + std::string(mesh) +
-                 ".cyprim\"\n";
+        text_ += R"(  component 2
+    field 4 "content/beauty/meshes/)" +
+                 std::string(mesh) + R"(.cyprim"
+)";
         return *this;
     }
     /// A box about its middle, `size` metres long each way.
@@ -101,7 +103,7 @@ public:
 
 private:
     void node(const char* name, Vec3 at, Vec3 scale, Quat turn) {
-        text_ += "node " + std::to_string(nodes_++) + " - \"test\" \"" + name +
+        text_ += "node " + std::to_string(nodes_++) + R"( - "test" ")" + name +
                  "\"\n  component 1\n    field 1 " + number(turn.x) + number(turn.y) +
                  number(turn.z) + number(turn.w) + "\n    field 2 " + three(at) + "\n    field 3 " +
                  three(scale) + "\n";
@@ -509,11 +511,12 @@ CY_TEST_CASE("eight spots have a map each, and the ninth is named") {
     }
     constexpr u32 kSpots = rendering::pipeline::kMaxSpotShadows + 1U;
     const auto place = [](u32 index) {
+        const u32 row = index / 3U;
         return Vec3{(static_cast<f32>(index % 3U) - 1.0F) * 3.0F, 0.0F,
-                    (static_cast<f32>(index / 3U) - 1.0F) * 3.0F};
+                    (static_cast<f32>(row) - 1.0F) * 3.0F};
     };
     // A slab under every second lamp. The dimmest is the one left out.
-    const auto row = [&](Lamp lamp) {
+    const auto lamps = [&](Lamp lamp) {
         Scene scene(lamp);
         scene.ground();
         for (u32 index = 0; index < kSpots; ++index) {
@@ -530,7 +533,7 @@ CY_TEST_CASE("eight spots have a map each, and the ninth is named") {
         return scene;
     };
     const Camera camera = look(Vec3{0.0F, 9.0F, 9.0F}, Vec3{});
-    const Reached light = reached(studio, row, camera, "nine-spots");
+    const Reached light = reached(studio, lamps, camera, "nine-spots");
     for (u32 index = 0; index < kSpots; ++index) {
         // In front of the slab as the camera sees it, and still behind it as the lamp does.
         const Pixel under = pixel_of(camera, place(index) + Vec3{0.0F, 0.0F, 0.0F});
@@ -539,7 +542,7 @@ CY_TEST_CASE("eight spots have a map each, and the ninth is named") {
         CY_CHECK_NEAR(light.at(under.x, under.y), shaded ? 0.0F : 1.0F, 0.02F);
     }
     // Once, however many frames it goes without.
-    (void)studio.draw(row(Lamp::Casting), camera);
+    (void)studio.draw(lamps(Lamp::Casting), camera);
     const auto unshadowed = studio.frame().unshadowed_spots();
     CY_REQUIRE_EQ(unshadowed.size(), 1U);
     CY_CHECK_EQ(unshadowed[0].object, std::string("Lamp 4"));
