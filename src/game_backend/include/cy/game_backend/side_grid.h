@@ -16,6 +16,7 @@ namespace cy::game_backend {
 /// Whoever has this side has none: nobody's enemy.
 inline constexpr u32 kNoSide = 0xFFFFFFFFU;
 
+/// Those of each side sorted by where they are, made anew for a tick.
 class SideGrid {
 public:
     explicit SideGrid(Allocator& allocator, f32 cell_size) noexcept

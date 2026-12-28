@@ -63,8 +63,9 @@ concept CombatField = requires(Field& field, const Target& target) {
 /// `spec.cooldown` in ticks, `repath_at`, and `diverted`: it left its way to fight, and once it has
 /// nothing to fight it takes that up again.
 template <class Fighter, class Field>
+[[nodiscard]] Status think(Fighter& fighter, Field& field, u64 tick) noexcept
     requires CombatField<Field, decltype(Fighter::state.target)>
-[[nodiscard]] Status think(Fighter& fighter, Field& field, u64 tick) noexcept {
+{
     using Target = decltype(Fighter::state.target);
     auto& state = fighter.state;
     state.cooldown = state.cooldown > 0 ? state.cooldown - 1U : 0U;

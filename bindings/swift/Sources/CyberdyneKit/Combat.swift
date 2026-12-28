@@ -120,8 +120,9 @@ public struct Combatant: Hashable, Sendable {
         public var side: UInt32
         /// What it is about.
         public var stance: CombatStance
-        /// What it has left, zero once it is dead, and what it began with.
+        /// What it has left: zero once it is dead.
         public var health: UInt32
+        /// What it began with, for a bar to be drawn against.
         public var maxHealth: UInt32
         /// Fixed steps until it may strike again.
         public var cooldown: UInt32

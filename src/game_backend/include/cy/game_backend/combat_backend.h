@@ -39,6 +39,7 @@
 
 namespace cy::game_backend {
 
+/// Who is armed in one world, what they are at, and their fights, a tick at a time.
 class CombatAdapter final : public abi::game::CombatBackend {
 public:
     /// All are borrowed and must outlive the adapter. `motion` says where a structure is; with none
