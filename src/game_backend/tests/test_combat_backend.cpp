@@ -654,7 +654,7 @@ std::vector<u32> mirrored(const CyCombatSpec& blue, const CyCombatSpec& red, u32
         }
     }
     std::vector<u32> healths;
-    healths.reserve(600U * 2U * kLine);
+    healths.reserve(usize{600} * 2U * kLine);
     for (u32 tick = 0; tick < 600U; ++tick) {
         field.run(1);
         for (const auto& line : lines) {
