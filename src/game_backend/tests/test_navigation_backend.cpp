@@ -27,6 +27,7 @@
 #include <cmath>
 #include <cstring>
 #include <span>
+#include <vector>
 
 namespace {
 
@@ -976,6 +977,242 @@ CY_TEST_CASE("one sent to where another of a crowd stands does not go into it") 
         level.tick();
         CY_REQUIRE(level.state(walker).position[0] < 7.7F);
     }
+}
+
+// --- Sides, and those who leave the way to fight --------------------------------------------------
+
+namespace {
+
+/// Whoever stands in the row `stand_across` makes, and whoever comes at them, by side.
+struct Clash {
+    Level level;
+    std::vector<CyEntity> standing;
+    CyEntity walkers[6] = {};
+
+    explicit Clash(u32 walkers_side, u32 priority = 0) {
+        for (u32 index = 0; index < 23U; ++index) {
+            standing.push_back(
+                level.agent(Vec3{6.0F, 0.0F, 0.3F + (0.7F * static_cast<f32>(index))}, 0.35F));
+            level.adapter->set_side(standing.back(), 1U);
+        }
+        for (u32 index = 0; index < 6U; ++index) {
+            walkers[index] = level.agent(Vec3{1.5F + static_cast<f32>(index % 2U), 0.0F,
+                                              7.0F + static_cast<f32>(index / 2U)},
+                                         0.35F);
+            CyNavAgentParams params{};
+            params.struct_size = sizeof(params);
+            params.max_speed = 4.0F;
+            params.radius = 0.35F;
+            params.priority = priority;
+            CY_REQUIRE(table().nav_agent_configure(level.engine(), walkers[index], &params) ==
+                       CY_RESULT_OK);
+            level.adapter->set_side(walkers[index], walkers_side);
+        }
+    }
+
+    [[nodiscard]] Vec3 at(CyEntity entity) {
+        const CyNavAgentState state = level.state(entity);
+        return {state.position[0], state.position[1], state.position[2]};
+    }
+    /// The nearest that a walker is to one that stands.
+    [[nodiscard]] f32 nearest() {
+        f32 found = math::kInfinity;
+        for (const CyEntity walker : walkers) {
+            for (const CyEntity other : standing) {
+                found = std::min(found, length(at(walker) - at(other)));
+            }
+        }
+        return found;
+    }
+    /// How many walkers have got past the row.
+    [[nodiscard]] u32 past() {
+        return static_cast<u32>(
+            std::ranges::count_if(walkers, [this](CyEntity each) { return at(each).x > 7.0F; }));
+    }
+    /// Send them through the row for ten seconds. The nearest that anybody came to one of it.
+    f32 press(bool together) {
+        const float target[3] = {12.5F, 0.0F, 8.0F};
+        level.tick([&] {
+            if (together) {
+                CY_REQUIRE(table().nav_group_move_to(level.engine(), walkers, 6U, target, 0.9F) ==
+                           CY_RESULT_OK);
+                return;
+            }
+            for (const CyEntity walker : walkers) {
+                move_to(level, walker, Vec3{12.5F, 0.0F, 8.0F});
+            }
+        });
+        f32 found = math::kInfinity;
+        for (u32 tick = 0; tick < 600U; ++tick) {
+            level.tick();
+            found = std::min(found, nearest());
+        }
+        return found;
+    }
+};
+
+}  // namespace
+
+CY_TEST_CASE("nobody passes through a row of enemies, together, alone or in a hurry") {
+    for (const bool together : {true, false}) {
+        for (const u32 priority : {0U, CY_NAV_PRIORITY_UNYIELDING}) {
+            Clash clash(2U, priority);
+            CY_CHECK_GT(clash.press(together), 0.7F - 1e-3F);
+            CY_CHECK_EQ(clash.past(), 0U);
+        }
+    }
+}
+
+CY_TEST_CASE("those of one side pass through the same row") {
+    Clash clash(1U);
+    CY_CHECK_LT(clash.press(true), 0.6F);
+    CY_CHECK_EQ(clash.past(), 6U);
+}
+
+CY_TEST_CASE("one that begins inside an enemy gets out, and one that has gone is in nobody's way") {
+    Clash clash(2U);
+    const CyEntity inside = clash.level.agent(Vec3{5.8F, 0.0F, 8.0F}, 0.35F);
+    clash.level.adapter->set_side(inside, 2U);
+    clash.level.tick([&] { move_to(clash.level, inside, Vec3{2.0F, 0.0F, 14.0F}); });
+    for (u32 tick = 0; tick < 300U; ++tick) {
+        clash.level.tick();
+    }
+    CY_CHECK_LT(length(clash.at(inside) - Vec3{2.0F, 0.0F, 14.0F}), 0.5F);
+
+    // Three of the row fall: there is a gap, and everybody is soon through it.
+    for (const usize fallen : {10U, 11U, 12U}) {
+        clash.level.adapter->retire(clash.standing[fallen]);
+        game_backend::NavigationAdapter::Body gone;
+        CY_CHECK_FALSE(clash.level.adapter->body(clash.standing[fallen], gone));
+        clash.standing[fallen] = clash.standing[0];
+    }
+    CY_CHECK_GT(clash.press(true), 0.7F - 1e-3F);
+    CY_CHECK_EQ(clash.past(), 6U);
+}
+
+CY_TEST_CASE("one that is pressed at the edge of the mesh stays on it") {
+    // REGRESSION. An agent on a path of its own went where the crowd pushed it, off the mesh too.
+    Level level;
+    const CyEntity walker = level.agent(Vec3{1.0F, 0.0F, 0.1F}, 0.45F);
+    CyEntity others[8] = {};
+    for (u32 index = 0; index < 8U; ++index) {
+        others[index] =
+            level.agent(Vec3{4.0F + static_cast<f32>(index), 0.0F, 0.5F}, 0.45F);
+    }
+    level.tick([&] {
+        move_to(level, walker, Vec3{15.0F, 0.0F, 0.1F});
+        for (const CyEntity other : others) {
+            move_to(level, other, Vec3{1.0F, 0.0F, 0.1F});
+        }
+    });
+    f32 lowest = 0.0F;
+    for (u32 tick = 0; tick < 600U; ++tick) {
+        level.tick();
+        lowest = std::min(lowest, level.state(walker).position[2]);
+        for (const CyEntity other : others) {
+            lowest = std::min(lowest, level.state(other).position[2]);
+        }
+    }
+    CY_CHECK_GT(lowest, -0.011F);
+    CY_CHECK_GT(level.state(walker).position[0], 14.0F);
+}
+
+CY_TEST_CASE("one that leaves its group's way to pursue goes on with it after") {
+    Level level(true);
+    const Troop troop(level);
+    const CyEntity one = troop.members[7];
+    level.tick([&] { CY_REQUIRE(troop.send(level, Vec3{13.0F, 0.0F, 4.0F}) == CY_RESULT_OK); });
+    for (u32 tick = 0; tick < 30U; ++tick) {
+        level.tick();
+    }
+    // Straight there: the mesh is open between.
+    const Vec3 lure{1.0F, 0.0F, 15.0F};
+    game_backend::NavigationAdapter::Body body;
+    const auto pursue_for = [&](Vec3 point, u32 ticks) {
+        for (u32 tick = 0; tick < ticks; ++tick) {
+            if (tick % 15U == 0U) {
+                level.adapter->pursue(one, point);
+            }
+            level.tick();
+            CY_REQUIRE(level.adapter->body(one, body));
+            CY_CHECK(body.away);
+        }
+    };
+    pursue_for(lure, 420U);
+    CY_CHECK_LT(length(body.position - lure), 0.6F);
+    CY_CHECK_EQ(level.adapter->agent_paths(), 0U);
+
+    // It stands while the others arrive, and the field waits for it.
+    level.adapter->stand_by(one);
+    for (u32 tick = 0; tick < 1200U; ++tick) {
+        level.tick();
+    }
+    CY_REQUIRE(level.adapter->body(one, body));
+    CY_CHECK_EQ(static_cast<u32>(body.status), static_cast<u32>(NavPathStatus::Idle));
+    CY_CHECK_LT(length(body.position - lure), 0.6F);
+    CY_CHECK_EQ(level.adapter->field_count(), 1U);
+
+    // Behind the wall there is no straight line: a path of its own, asked for four times a second,
+    // and it does not stand between two of them.
+    level.adapter->pursue(one, Vec3{12.0F, 0.0F, 1.0F});
+    for (u32 tick = 0; tick < 30U; ++tick) {
+        level.tick();
+    }
+    Vec3 last = level.adapter->body(one, body) ? body.position : Vec3{};
+    for (u32 tick = 0; tick < 60U; ++tick) {
+        if (tick % 15U == 0U) {
+            level.adapter->pursue(one, Vec3{12.0F, 0.0F, 1.0F});
+        }
+        level.tick();
+        CY_REQUIRE(level.adapter->body(one, body));
+        CY_CHECK_GT(length(body.position - last), 0.02F);
+        last = body.position;
+    }
+    CY_CHECK_GT(level.adapter->agent_paths(), 0U);
+
+    level.adapter->go_on(one);
+    for (u32 tick = 0; tick < 1200U; ++tick) {
+        level.tick();
+    }
+    CY_REQUIRE(level.adapter->body(one, body));
+    CY_CHECK_FALSE(body.away);
+    CY_CHECK_EQ(static_cast<u32>(body.status), static_cast<u32>(NavPathStatus::Arrived));
+    CY_CHECK_LT(length(body.position - Vec3{13.0F, 0.0F, 4.0F}), 9.0F);
+    CY_CHECK_EQ(level.adapter->field_count(), 0U);
+}
+
+CY_TEST_CASE("one that pursues while its group's way is searched for joins it when it goes on") {
+    Level level(8, 20, {.cells_per_update = 512});
+    const CyEntity one = level.agent(Vec3{3.0F, 0.0F, 3.0F});
+    const float target[3] = {120.0F, 0.0F, 120.0F};
+    level.tick([&] {
+        CY_REQUIRE(table().nav_group_move_to(level.engine(), &one, 1U, target, 0.9F) ==
+                   CY_RESULT_OK);
+    });
+    game_backend::NavigationAdapter::Body body;
+    for (u32 tick = 0; tick < 400U; ++tick) {
+        level.adapter->pursue(one, Vec3{6.0F, 0.0F, 3.0F});
+        level.tick();
+    }
+    CY_REQUIRE(level.adapter->body(one, body));
+    CY_CHECK_LT(length(body.position - Vec3{6.0F, 0.0F, 3.0F}), 0.6F);
+    level.adapter->go_on(one);
+    for (u32 tick = 0; tick < 120U; ++tick) {
+        level.tick();
+    }
+    CY_REQUIRE(level.adapter->body(one, body));
+    CY_CHECK_GT(body.position.x + body.position.z, 9.0F + 7.0F);
+    CY_CHECK_EQ(static_cast<u32>(body.status), static_cast<u32>(NavPathStatus::Following));
+
+    // And another order is the end of whatever it was after.
+    level.adapter->pursue(one, Vec3{2.0F, 0.0F, 2.0F});
+    level.tick();
+    level.tick([&] {
+        CY_REQUIRE(table().nav_group_move_to(level.engine(), &one, 1U, target, 0.9F) ==
+                   CY_RESULT_OK);
+    });
+    CY_REQUIRE(level.adapter->body(one, body));
+    CY_CHECK_FALSE(body.away);
 }
 
 // --- A mesh that changes under them -------------------------------------------------------------

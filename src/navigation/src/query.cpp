@@ -5,6 +5,7 @@
 #include <cy/navigation/query.h>
 
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <cmath>
 
@@ -375,6 +376,61 @@ bool reachable(const NavMesh& mesh, PolyRef start_poly, Vec3 start, PolyRef end_
 }
 
 // --- The funnel ---------------------------------------------------------------------------------
+
+namespace {
+
+/// The polygons a straight line may cross before it is called unclear.
+constexpr u32 kLongestLine = 256;
+
+/// The edge by which a ray from `from` along `way` leaves a polygon, whichever way that is wound.
+/// kMaxPolyVertices when it leaves by none.
+[[nodiscard]] u32 way_out(Span<const Vec3> corners, Vec3 from, Vec3 way) noexcept {
+    const auto cross = [](Vec3 a, Vec3 b) noexcept { return (a.x * b.z) - (a.z * b.x); };
+    f32 area = 0.0F;
+    for (usize index = 0; index < corners.size(); ++index) {
+        area += cross(corners[index], corners[(index + 1U) % corners.size()]);
+    }
+    u32 out = kMaxPolyVertices;
+    f32 nearest = math::kInfinity;
+    for (usize index = 0; index < corners.size(); ++index) {
+        const Vec3 edge = corners[(index + 1U) % corners.size()] - corners[index];
+        // How fast the ray nears the edge from inside, and how far it is from it.
+        const f32 speed = area > 0.0F ? cross(way, edge) : cross(edge, way);
+        const f32 left = area > 0.0F ? cross(corners[index] - from, edge)
+                                     : cross(edge, corners[index] - from);
+        if (speed > 0.0F && left < nearest * speed) {
+            nearest = left / speed;
+            out = static_cast<u32>(index);
+        }
+    }
+    return out;
+}
+
+}  // namespace
+
+bool clear_line(const NavMesh& mesh, Vec3 from, Vec3 to, Vec3 extents, AreaMask areas,
+                Vec3& end) noexcept {
+    Vec3 begin;
+    PolyRef here = mesh.find_nearest(from, extents, areas, begin);
+    const PolyRef last = mesh.find_nearest(to, extents, areas, end);
+    PolyRef before;
+    for (u32 crossed = 0; crossed < kLongestLine && here.valid() && last.valid(); ++crossed) {
+        if (here == last) {
+            return true;
+        }
+        std::array<Vec3, kMaxPolyVertices> corners;
+        const u32 count = mesh.poly_vertices(here, corners.data(), kMaxPolyVertices);
+        const u32 edge = way_out({corners.data(), count}, begin, end - begin);
+        const PolyRef next =
+            edge < count ? mesh.poly_neighbours(here)[edge] : PolyRef{};
+        if (next == before || !next.valid() || (area_bit(mesh.effective_area(next)) & areas) == 0) {
+            return false;
+        }
+        before = here;
+        here = next;
+    }
+    return false;
+}
 
 namespace {
 

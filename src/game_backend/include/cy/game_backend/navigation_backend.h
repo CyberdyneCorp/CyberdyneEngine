@@ -53,6 +53,14 @@
 //      avoids others again once it is out, and does not go in when somebody stands where it was
 //      sent.
 //
+//      SIDES BLOCK. Avoidance is a preference and prevents nothing, and one side walks through its
+//      own. So in (g) whatever of a step would bring an agent nearer to one of another side than
+//      their two bodies are wide is taken out of it. An agent has no side until `set_side`.
+//
+//      ONE THAT FIGHTS LEAVES THE WAY AND NOT THE GROUP: `pursue` and `stand_by` take an agent off
+//      its way, its place and the group's field are kept, and `go_on` puts it back. Whoever runs the
+//      fights calls these between the scripts and the update (cy/game_backend/combat_backend.h).
+//
 //      THE MESH MAY CHANGE UNDER THEM: an obstacle is placed or removed, a tile baked again. Before
 //      (c) every group's field takes what is blocked, so nobody walks into it, and the ways round
 //      it are searched for as those of an order are; a slot that is cut off is dropped and whoever
@@ -78,6 +86,8 @@
 #include <cy/navigation/crowd.h>
 #include <cy/navigation/group_move.h>
 #include <cy/navigation/query.h>
+
+#include <cy/game_backend/side_grid.h>
 
 namespace cy::game_backend {
 
@@ -147,6 +157,29 @@ public:
     /// Path searches agents have been given since the adapter was made.
     [[nodiscard]] u64 agent_paths() const noexcept { return agent_paths_; }
 
+    /// An agent as whoever runs the fights sees it.
+    struct Body {
+        /// Where the last update left it.
+        Vec3 position;
+        f32 radius = 0.0F;
+        navigation::NavPathStatus status = navigation::NavPathStatus::Idle;
+        /// It left its way by `pursue` or `stand_by`.
+        bool away = false;
+    };
+    /// False for one that is no agent.
+    [[nodiscard]] bool body(CyEntity entity, Body& out) const noexcept;
+    /// Whose it is. Those of different sides block each other; one without a side blocks nobody.
+    void set_side(CyEntity entity, u32 side) noexcept;
+    /// The next update takes the agent off its way, towards `point`: straight, when the mesh is
+    /// clear between, and else by a path of its own. It walks on by the last one until that is found.
+    void pursue(CyEntity entity, Vec3 point) noexcept;
+    /// The same, but it stands where it is.
+    void stand_by(CyEntity entity) noexcept;
+    /// It takes up the way it left, or stands when that was none.
+    void go_on(CyEntity entity) noexcept;
+    /// It is an agent no longer, at once: in nobody's way, though its entity is still there.
+    void retire(CyEntity entity) noexcept;
+
     CyResult find_path(const CyNavPathRequest& request, Span<f32> out_points_xyz,
                        CyNavPathResult& out_result) noexcept override;
     CyResult request_path(const CyNavPathRequest& request, CyNavQuery& out_query) noexcept override;
@@ -163,6 +196,7 @@ public:
 
 private:
     enum class Order : u8 { None, Move, Stop, Join };
+    enum class Errand : u8 { None, Pursue, Stand, GoOn };
 
     /// One configured agent. The path lives here, not in the component — see
     /// cy/navigation/components.h on why `NavAgent` holds no array.
@@ -197,6 +231,13 @@ private:
         bool has_place = false;
         /// Whether it passes through others, as a crowd stands across its way.
         bool squeezes = false;
+        /// What the fights want of it in this update.
+        Errand errand = Errand::None;
+        Vec3 errand_point;
+        /// Whether it is off its way, and its place in the group meanwhile.
+        bool away = false;
+        Vec3 place;
+        u32 side = kNoSide;
     };
 
     /// The ground of one world, for those who walk it by the same areas and costs.
@@ -295,6 +336,30 @@ private:
     [[nodiscard]] bool stands_at(const Agent& agent, const navigation::NavAgent& component,
                                  Vec3 point, f32 bodies) noexcept;
 
+    // Fights: navigation_detours.cpp.
+    void apply_errands(u32 tick) noexcept;
+    void begin_pursuit(Agent& agent, navigation::NavAgent& component, u32 tick) noexcept;
+    void take_up_way(Agent& agent, navigation::NavAgent& component) noexcept;
+    void step_aside(Agent& agent, const navigation::NavAgent& component) noexcept;
+    /// Forget its path, and the one it waits for.
+    void drop_path(Agent& agent, navigation::NavAgent& component) noexcept;
+    [[nodiscard]] static bool hostile(const Agent& a, const Agent& b) noexcept {
+        return a.side != b.side && a.side != kNoSide && b.side != kNoSide && a.world == b.world;
+    }
+    void sort_sides(f32 dt) noexcept;
+    /// What is left of `step` once nothing in it brings the agent into an enemy, and what is left of
+    /// that once it does not leave the mesh or the group's field.
+    [[nodiscard]] Vec3 allowed_step(const Agent& agent, const navigation::NavAgent& component,
+                                    Vec3 step) noexcept;
+    [[nodiscard]] Vec3 past_enemies(const Agent& agent, const navigation::NavAgent& component,
+                                    Vec3 step) noexcept;
+    /// The enemy that `step` brings the agent deepest into; null when none.
+    [[nodiscard]] const Agent* deepest_enemy(const Agent& agent,
+                                             const navigation::NavAgent& component,
+                                             Vec3 step) noexcept;
+    [[nodiscard]] Vec3 on_ground(const Agent& agent, const navigation::NavAgent& component,
+                                 Vec3 step) noexcept;
+
     // The steps of a group's move.
     [[nodiscard]] Group* find_group(u32 id) noexcept;
     [[nodiscard]] const Group* find_group(u32 id) const noexcept;
@@ -384,6 +449,11 @@ private:
     Array<WorldCrowd> crowds_;
     Array<Group> groups_;
     Array<Ground> grounds_;
+    /// Everybody with a side, by where they were when the update began to move them; empty when
+    /// there are no two sides. And the widest of them, and the longest step one may take.
+    SideGrid sides_;
+    f32 widest_ = 0.0F;
+    f32 longest_step_ = 0.0F;
     u32 next_group_ = 1;
     u32 next_ground_ = 1;
     u32 cells_searched_ = 0;
