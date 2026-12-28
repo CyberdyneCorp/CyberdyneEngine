@@ -23,6 +23,6 @@
 
 ## 5. Not done here
 
-- [ ] Run on Metal and on D3D12
+- [ ] The ball's corrected case on Metal, where the rest of `smoke.editor_spot_shadows` passed; anything on D3D12
 - [ ] Shadows of point lights; tiles of several sizes; maps kept from frame to frame
 - [ ] Hardware comparison, a rotated disc and contact hardening for a spot's map

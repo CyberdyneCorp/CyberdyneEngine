@@ -3485,7 +3485,9 @@ typedef struct CyInterface {
      * `spacing` metres from the next (0: from their radii). The order goes to all of them or, when
      * any is not an agent (NOT_FOUND), to none. A target off the mesh is moved to the nearest
      * walkable place; where there is none near, every agent fails, as `nav_agent_state` tells.
-     * Takes effect in this tick's navigation update. A zero `count` is OK and does nothing. */
+     * The way is searched for from this tick's navigation update on, a bounded part in each.
+     * Until it is found, a few ticks over a large map, one that stood is COMPUTING, and one that
+     * was on its way walks on. A zero `count` is OK and does nothing. */
     CyResult (*nav_group_move_to)(CyEngine engine, const CyEntity* entities, uint32_t count,
                                   const float* target_xyz, float spacing);
 
