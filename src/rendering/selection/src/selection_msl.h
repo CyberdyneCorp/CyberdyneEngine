@@ -10,7 +10,7 @@
 
 namespace cy::rendering::selection {
 
-/// cyOutlineMaskVertex.metal, 5346 bytes.
+/// cyOutlineMaskVertex.metal, 5374 bytes.
 inline constexpr char kOutlineMaskVertexMsl[] = R"cy_msl(#include <metal_stdlib>
 #include <metal_math>
 #include <metal_texture>
@@ -37,7 +37,7 @@ float3 transformToRelative_0(const CyInstanceTransform_0 thread* instance_0, flo
 #line 10 "src/rendering/shaders/cy/cluster.slang"
 struct ClusterGrid_0
 {
-    uint3 dimensions_0;
+    packed_uint3 dimensions_0;
     uint maxLightsPerCluster_0;
     float nearPlane_0;
     float farPlane_0;
@@ -108,11 +108,11 @@ struct CyFrameData_0
 #line 34 "src/rendering/shaders/cy/light.slang"
 struct Light_0
 {
-    float3 positionRelativeToCamera_0;
+    packed_float3 positionRelativeToCamera_0;
     float range_0;
-    float3 direction_0;
+    packed_float3 direction_0;
     float intensity_0;
-    float3 color_0;
+    packed_float3 color_0;
     uint kind_0;
     float2 spotScaleBias_0;
     uint shapeWord_0;

@@ -410,6 +410,8 @@ buffer, which needs a fixed-capacity `ParameterBlock`:
 matches the C++ one: `float3` light fields become `packed_float3`, the cluster grid's `uint3`
 becomes `packed_uint3`, and the view block moves from Slang's compacted `buffer(0)` to the RHI's
 `buffer(1)` (the global set moves the other way, to `buffer(0)`). It raises instead of guessing when the text it expects is not there.
+Other modules' embed steps pack the same structures with `tools/shaders/msl_layout.py`, and `just quality-shader-headers`
+lays out the committed text and compares the lights with `GpuLight` and the view block with the SPIR-V's offsets.
 
 ### Bindless material textures
 
@@ -700,7 +702,7 @@ front end is its own target, `cy::shader-slang` in `src/backends/shader/slang/`,
 | `undefined identifier` for `cyFrame` (or `cyLights`, ...) in a module importing `cy.frame` | `cyFrame` is a `#define` in `frame.slang`, and a macro does not cross an `import` | use `cyFrameView.frame` (the macros expand to `cyFrameView.*`); this is why `cy/particle.slang` once compiled for no target |
 | `target_refusals` nonzero: DXIL refuses a vertex stage | `SV_VulkanVertexID` or another single-target semantic | `SV_VertexID` / `SV_InstanceID`, and draw with a first vertex of zero, as `cy/fullscreen.slang` explains |
 | Slang refuses `Sample` in a vertex or compute stage | implicit derivatives exist only in a pixel stage | `SampleLevel` — `cyMaterialSampleTextureLevel` for the material table |
-| Metal: a pass reads garbage from the frame block or lights | compiled without the Metal defines, or an unpatched `float3`/`uint3` | the defines in section 4; the `packed_float3` handling in `pipeline/shaders/embed_msl.py` |
+| Metal: a pass reads garbage from the frame block or lights | compiled without the Metal defines, or an unpatched `float3`/`uint3` | the defines in section 4; `pack` in `tools/shaders/msl_layout.py`, called by the module's embed step |
 | A pass draws plausibly but wrong after a frame-block change | an embedded module compiled against the old block | `unit.particle_modules`'s offset check; append rather than insert; regenerate importers that read moved fields |
 | The formatting gate fails on a header | `regenerate.py` run without `clang-format` | rerun it (`--clang-format` if the binary has another name) |
 | Nested `import` fails through the engine's own front end but works with `slangc` | `RegistryFileSystem` implements `ISlangFileSystem`, not `ISlangFileSystemExt`, so no `calcCombinedPath` | known; recorded in `slang_program.h`, and `smoke.material_slang` works around it in its own resolver |

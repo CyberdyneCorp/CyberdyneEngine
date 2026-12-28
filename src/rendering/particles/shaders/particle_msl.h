@@ -6,7 +6,7 @@
 
 namespace cy::rendering::particles {
 
-/// issue15-particle-vertex.metal, 5643 bytes.
+/// issue15-particle-vertex.metal, 5664 bytes.
 inline constexpr char kParticleVertexMsl[] = R"cy_msl(#include <metal_stdlib>
 #include <metal_math>
 #include <metal_texture>
@@ -104,11 +104,11 @@ struct CyFrameData_0
 #line 34 "src/rendering/shaders/cy/light.slang"
 struct Light_0
 {
-    float3 positionRelativeToCamera_0;
+    packed_float3 positionRelativeToCamera_0;
     float range_0;
-    float3 direction_0;
+    packed_float3 direction_0;
     float intensity_0;
-    float3 color_1;
+    packed_float3 color_1;
     uint kind_0;
     float2 spotScaleBias_0;
     uint shapeWord_0;

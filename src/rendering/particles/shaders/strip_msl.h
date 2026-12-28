@@ -6,7 +6,7 @@
 
 namespace cy::rendering::particles {
 
-/// cyStripVertex.metal, 7067 bytes.
+/// cyStripVertex.metal, 7095 bytes.
 inline constexpr char kStripVertexMsl[] = R"cy_msl(#include <metal_stdlib>
 #include <metal_math>
 #include <metal_texture>
@@ -27,7 +27,7 @@ struct CyStripVertex_0
 #line 10 "src/rendering/shaders/cy/cluster.slang"
 struct ClusterGrid_0
 {
-    uint3 dimensions_0;
+    packed_uint3 dimensions_0;
     uint maxLightsPerCluster_0;
     float nearPlane_0;
     float farPlane_0;
@@ -98,11 +98,11 @@ struct CyFrameData_0
 #line 34 "src/rendering/shaders/cy/light.slang"
 struct Light_0
 {
-    float3 positionRelativeToCamera_0;
+    packed_float3 positionRelativeToCamera_0;
     float range_0;
-    float3 direction_0;
+    packed_float3 direction_0;
     float intensity_0;
-    float3 color_1;
+    packed_float3 color_1;
     uint kind_0;
     float2 spotScaleBias_0;
     uint shapeWord_0;
