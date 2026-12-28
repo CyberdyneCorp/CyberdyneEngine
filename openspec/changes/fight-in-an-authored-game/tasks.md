@@ -13,7 +13,8 @@
 
 ## B2, the look of it
 
-- [ ] 2.1 Projectiles
-- [ ] 2.2 Health bars and team colours
-- [ ] 2.3 Fog of war over the authored map
-- [ ] 2.4 The red side laid out for a battle, with pictures from the play camera
+- [x] 2.1 Projectiles; `integration.game_backend_combat`
+- [x] 2.2 Health bars and team colours; `integration.play_navigation`, `smoke.editor_authored_frame_vulkan`
+- [x] 2.3 Fog of war over the authored map; `integration.play_navigation`, `smoke.editor_authored_frame_vulkan`
+- [x] 2.4 Archers from the barracks, health that grows with a building; `smoke.rts_game_economy`
+- [x] 2.5 The red side laid out for a battle, with pictures from the play camera; `smoke.rts_game_battle`

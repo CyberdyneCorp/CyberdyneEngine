@@ -44,6 +44,40 @@ SHALL go on with what it was at.
 - **WHEN** a building that closes a passage is destroyed while a group walks round it
 - **THEN** the group SHALL use the passage
 
+#### Scenario: The target of an attack falls
+- **WHEN** whom a group was ordered to attack falls, and others of its side stand near
+- **THEN** the group SHALL fight those too, by itself
+
 #### Scenario: Replayed
 - **WHEN** a recorded battle is played twice, and in Play
 - **THEN** every tick SHALL have the same digest, with everybody's health, stance, target and cooldown in it
+
+### Requirement: Shots that fly
+A unit or a building of an authored game SHALL be able to shoot what takes its time: it follows its target, strikes in
+the tick it gets there, and comes to nothing when the target fell before. Nothing between the two SHALL stop it. The
+picture SHALL show it on an arc between them, as the model of a node that the game names.
+
+#### Scenario: On its way
+- **WHEN** one shoots at another six metres off with an arrow of ten metres a second
+- **THEN** the hit SHALL land 36 ticks later, and the arrow SHALL be highest half way
+
+#### Scenario: Too late
+- **WHEN** the target falls while an arrow is on its way
+- **THEN** nobody SHALL be struck by it
+
+### Requirement: Health over heads
+The engine SHALL draw a bar over everybody of a side the game names who is hurt or highlighted, in that side's colour,
+under the game's interface, in Play and in the package alike.
+
+#### Scenario: Hurt and whole
+- **WHEN** one of two units of a shown side is hurt
+- **THEN** that one alone SHALL have a bar, as full as its health
+
+### Requirement: Fog of war over an authored map
+A world with a terrain SHALL have a fog of war over all of it. When the game names a team, the picture SHALL have the
+ground under that team's fog, and nobody of another team whom it does not see. What a team has seen SHALL be in the
+state that a run is compared by, and whom the picture shows SHALL NOT.
+
+#### Scenario: An enemy walks up
+- **WHEN** an enemy comes within the sight of the shown team
+- **THEN** it SHALL be in the picture from that tick on, and out of it again once it has gone

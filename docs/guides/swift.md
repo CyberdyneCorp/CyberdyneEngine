@@ -979,17 +979,19 @@ it (fixed step only) and `PathQuery.poll()` answers `.pending` until it lands, t
 asked for before it: the same step on every run, however busy the machine is. An agent waits its turn in
 the same way, standing still ([navigation](navigation.md)). Poll until it is ready; do not count steps.
 
-### Combat (ABI 1.25)
+### Combat (ABI 1.25 and 1.26)
 
 ```swift
 try Combatant(entity).arm(.init(
     side: 0, health: 60, armour: 2, damage: 10, cooldown: 1, range: 0.8, sight: 10))
 try Combatant.order(chosen.map(Combatant.init), .attackMove(to: point))     // F only
 let state = try Combatant(entity).state                                     // any phase
+try Combatant.showHealth(ofSide: 0, colour: 0x3C96FF)                       // bars over the hurt
 ```
 
-The engine finds targets, chases, strikes and counts health; the game gives the numbers and the orders, and removes
-who has fallen. [RTS combat](rts-combat.md#11-combat-in-a-game-made-in-the-editor) has the rules.
+`projectile:` in the arms makes what one shoots fly, and `setHealth` mends. `FogOfWar.show(team:)` has the picture be
+what a team sees. The engine finds targets, chases, strikes and counts health; the game gives the numbers and the
+orders, and removes who has fallen. [RTS combat](rts-combat.md#11-combat-in-a-game-made-in-the-editor) has the rules.
 
 ### Audio
 

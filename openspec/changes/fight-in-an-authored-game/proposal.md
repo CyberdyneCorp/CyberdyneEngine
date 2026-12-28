@@ -26,11 +26,15 @@ In two parts, each reviewed on its own.
 
 **B2, the look of it**
 
-- Projectiles, health bars, team colours, fog of war over the map, and the red side laid out for a real battle.
+- Projectiles, health bars, and fog of war over the map, which the engine keeps and draws for any game made in the
+  editor. ABI 1.26 appends `combat_set_health`, `combat_show_side` and `fog_show`, and grows `CyCombatSpec`.
+- An attack whose target falls goes on as an attack-move.
+- The strategy game: team colours, archers who look it and whom the barracks trains, buildings whose health grows as
+  they are built, and the red side laid out for a real battle.
 
 The red side's economy, its player and victory are the step after.
 
 ## Impact
 
 - `src/gameplay`, `src/navigation`, `src/game_backend`, `src/abi`, `bindings/swift`, `samples/12-rts`.
-- ABI 1.25, additive. No change to what the lockstep session computes.
+- ABI 1.25 and 1.26, additive. No change to what the lockstep session computes.

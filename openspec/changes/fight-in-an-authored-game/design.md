@@ -63,3 +63,28 @@ already.
 A unit looks round for a better target every fifteen ticks. Which of the fifteen goes by how many were armed before it,
 not by its entity's bits, which are the host's to give. So a battle is the same in a world that has made other entities
 first.
+
+## Arrows
+
+A shot is simulation: who is struck, and when. So it moves over the ground at its speed, in a straight line to where its
+target is, and its height is worked out only for a picture. It cannot miss, as nothing in the rules lets anybody dodge,
+and an arrow that misses who stands still would look like an error. Walls do not stop it: the owner's decision, and what
+most strategy games do. Arrows that arrive are blows of that tick, before those struck in it, in the order they were
+shot in. A tower's have a flatter arc than an archer's, as they leave from higher up.
+
+## A picture of a battle
+
+What the picture shows beyond the world's nodes is one struct, `PlayPicture`: who is hidden, what flies, and the fog.
+`AuthoredPlay` writes it and both hosts hand it to the same `AuthoredFrame`, so Play and the package cannot differ. An
+arrow is not a node. Two hundred archers would make and destroy a hundred nodes a second, each a structural change of
+the world; it is drawn as one more instance of the model of a node that is not shown itself.
+
+Health bars are drawn by the interface's renderer, as the first thing on the screen's root, so they are under every
+panel of the game. They are for the hurt and the highlighted: four hundred full bars say nothing.
+
+## What the fog hides
+
+The grid covers the terrain, a metre a cell, and is updated after everybody has walked. Whom the team does not see is
+left out of the draw list with all below its node. It is the game that says who sees, so a node without a vision is
+always drawn. The fight does not ask the fog: a unit's sight in its arms is its own, and the game gives a little more in
+the fog than in the arms, so nobody is seen fighting nothing.

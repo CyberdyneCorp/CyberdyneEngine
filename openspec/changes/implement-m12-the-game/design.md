@@ -59,6 +59,12 @@ disabled; obstacles that come and go, with agents sent round them; and an agent 
 for a project's game, under the lockstep session's rules; sides that block each other; and a tick in which a hundred
 die or a dozen buildings fall within the frame's time.
 
+### Capability gaps: closed by step 3, its second part
+
+`fight-in-an-authored-game` adds each with its test: shots that fly and hit when they arrive; health that a game gives
+back; an attack that goes on when its target has fallen; the fog of war for a project's game, over its terrain, in the
+editor's Play and in the package; and bars over whoever is hurt. Two sides wear two colours through imported materials.
+
 ### Capability gaps: open
 
 Declared, not fixed. The step that meets each first is named.
@@ -67,8 +73,8 @@ Declared, not fixed. The step that meets each first is named.
 |---|---|
 | One shadow map is fitted to the whole world, so more ground means coarser shadows. A map of 96 m in 288 m of terrain hid the terrain's edge, and the soldiers lost their shadows | Step 4, with the look of the whole map: fit the shadow to the view, then carry the ground on past the map |
 | The system may move the game's thread to one of a processor's slow cores: 25 to 41 of 1,250 frames over 16.7 ms, 0 and 2 when kept to the fast ones | M13 |
-| A posed model takes no material graph, so two factions cannot wear two colours | Step 3 |
-| The fog of war is not reachable from a project | Step 3 |
+| A posed model takes no material graph: two sides wear two colours through an imported material each | none yet |
+| The fog of war limits what a player sees and clicks, not whom units fight | Step 4, with an opponent who may not cheat |
 | A crowd fills from its near side as well as its far one, so the last arrive slowly: of 200 sent through the pass, 162 stand after 22 s and the last after 35 s, or 42 s in the worst of 2,000 marches | Step 3 |
 | The ABI has no strategy camera; the game drives the camera's pose itself | none yet |
 | The picture keeps the size the window started with, and is letterboxed after | M13 |
@@ -81,8 +87,7 @@ Declared, not fixed. The step that meets each first is named.
 | A script of editor commands names an entity by its identity only | none yet |
 | A crowd that stands is no obstacle to a path or a field: whoever comes up to one of their own side waits a second and passes through, and nobody plans a way round a line of enemies | none yet |
 | In a lockstep session a melee blow counts at once, so of two equal units the first in order wins; landing them together changes the committed digest of its battle. An authored game does not have this | none yet |
-| Nothing between a shooter and its target stops the shot | Step 3, with projectiles |
-| A node with a material graph takes one of 128 places and never gives it back, so what a game copies has imported materials | Step 3: two factions' colours |
+| A node with a material graph takes one of 128 places and never gives it back, so what a game copies has imported materials | none yet |
 | The colour of a `MeshRenderer` is not in the editor's schema, so a plan in green and red is two models | none yet |
 | `@System`s do not run in a project's game, and it has no prefab assets: what it copies stands hidden in its world | none yet |
 | The host has no word for a string in a game's state, so an export that is text is not compared | none yet |
