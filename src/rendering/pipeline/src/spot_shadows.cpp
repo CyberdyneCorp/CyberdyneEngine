@@ -119,6 +119,7 @@ Status SpotShadowAtlas::create(rhi::Device& device) noexcept {
     device_ = &device;
     color_ = *color;
     depth_ = *depth;
+    timer_.create(device, "spot shadow timestamps", 2, device.frames_in_flight() - 1U);
     return ok();
 }
 
@@ -126,6 +127,7 @@ void SpotShadowAtlas::destroy() noexcept {
     if (!created()) {
         return;
     }
+    timer_.destroy();
     device_->destroy_texture(color_);
     device_->destroy_texture(depth_);
     color_ = {};
@@ -162,9 +164,28 @@ ResourceId SpotShadowAtlas::declare(RenderGraph& graph, FrameRecorder& recorder,
 }
 
 void SpotShadowAtlas::record(const PassContext& context, void* user) noexcept {
-    const auto& self = *static_cast<const SpotShadowAtlas*>(user);
+    auto& self = *static_cast<SpotShadowAtlas*>(user);
+    if (!self.timer_.created()) {
+        self.draw(context);
+        return;
+    }
+    self.timer_.advance();
+    self.timer_.reset(*context.commands);
+    self.timer_.stamp(*context.commands, 0);
+    self.draw(context);
+    self.timer_.stamp(*context.commands, 1);
+    self.timer_.complete();
+}
+
+f64 SpotShadowAtlas::device_ms() const noexcept {
+    u64 stamps[2] = {};
+    const bool timed = timer_.read(Span<u64>(stamps)) && stamps[1] >= stamps[0];
+    return timed ? static_cast<f64>(stamps[1] - stamps[0]) / 1.0e6 : 0.0;
+}
+
+void SpotShadowAtlas::draw(const PassContext& context) const noexcept {
     rhi::RenderAttachment color;
-    color.view = context.executor->view(self.color_target_);
+    color.view = context.executor->view(color_target_);
     color.load = rhi::LoadOp::Clear;
     color.store = rhi::StoreOp::Store;
     // Reversed Z: nothing in the way is the far plane, zero.
@@ -172,7 +193,7 @@ void SpotShadowAtlas::record(const PassContext& context, void* user) noexcept {
         channel = 0.0F;
     }
     rhi::RenderAttachment depth;
-    depth.view = context.executor->view(self.depth_target_);
+    depth.view = context.executor->view(depth_target_);
     depth.load = rhi::LoadOp::Clear;
     depth.store = rhi::StoreOp::DontCare;
     depth.clear = rhi::reversed_z_depth_clear();
@@ -181,13 +202,13 @@ void SpotShadowAtlas::record(const PassContext& context, void* user) noexcept {
     info.color_attachments = Span<const rhi::RenderAttachment>(&color, 1);
     info.depth_attachment = depth;
     context.commands->begin_rendering(info);
-    for (u32 index = 0; index < self.count_; ++index) {
+    for (u32 index = 0; index < count_; ++index) {
         const rhi::Rect2D tile = spot_shadow_tile(index);
         context.commands->set_viewport(
             rhi::Viewport{static_cast<f32>(tile.x), static_cast<f32>(tile.y),
                           static_cast<f32>(tile.width), static_cast<f32>(tile.height), 0.0F, 1.0F});
         context.commands->set_scissor(tile);
-        self.recorder_->draw_spot_shadow(context, index);
+        recorder_->draw_spot_shadow(context, index);
     }
     context.commands->end_rendering();
 }

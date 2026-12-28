@@ -282,6 +282,8 @@ public:
     [[nodiscard]] f64 gi_device_ms() const noexcept;
     /// The last frame's opaque pass on the device, or zero without timestamps.
     [[nodiscard]] f64 opaque_device_ms() const noexcept;
+    /// Device time of the newest frame's spot shadow maps, milliseconds; 0 for none.
+    [[nodiscard]] f64 spot_shadow_device_ms() const noexcept { return spot_atlas_.device_ms(); }
     /// The last frame's fog: whether it had any, what the world says of it, and what it cost.
     [[nodiscard]] const AuthoredFog& fog() const noexcept { return fog_; }
     /// The flat ambient radiance the frame shades with where nothing replaces it: the sky's, and

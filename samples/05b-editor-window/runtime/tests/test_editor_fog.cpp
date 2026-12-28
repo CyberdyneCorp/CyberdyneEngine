@@ -422,7 +422,8 @@ CY_TEST_CASE("a point lamp glows in the fog and a spot's cone has the shadow of 
     const Picture through = Studio().draw_world(dusk("false", true), "dusk-unshadowed");
     Studio studio;
     const Picture shaded = studio.draw_world(dusk("true", true), "dusk");
-    std::printf("two lamps: %.3f ms on the device\n", studio.frame().fog().device_ms());
+    std::printf("two lamps: march %.3f ms, spot shadow maps %.3f ms on the device\n",
+                studio.frame().fog().device_ms(), studio.frame().spot_shadow_device_ms());
     // Under the slab, half way down to the ground: behind it, and in the light that passes it.
     const auto added = [&dark](const Picture& picture, u32 x, u32 y) {
         return patch(picture, x, y) - patch(dark, x, y);

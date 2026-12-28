@@ -28,6 +28,7 @@
 #include <cy/core/math/matrix.h>
 #include <cy/rendering/culling/cull.h>
 #include <cy/rendering/forward/frame.h>
+#include <cy/rendering/graph/frame_timestamps.h>
 #include <cy/rendering/graph/graph.h>
 #include <cy/rendering/pipeline/frame_bindings.h>
 #include <cy/servers/render/model.h>
@@ -87,14 +88,17 @@ public:
     /// skinned draws take their vertices from.
     [[nodiscard]] ResourceId declare(RenderGraph& graph, FrameRecorder& recorder, u32 count,
                                      Span<const ResourceId> vertex_reads) noexcept;
-    [[nodiscard]] rhi::TextureHandle texture() const noexcept { return color_; }
+    /// Device time of the newest pass that is known to have ended, milliseconds; 0 for none.
+    [[nodiscard]] f64 device_ms() const noexcept;
 
 private:
     static void record(const PassContext& context, void* user) noexcept;
+    void draw(const PassContext& context) const noexcept;
 
     rhi::Device* device_ = nullptr;
     rhi::TextureHandle color_;
     rhi::TextureHandle depth_;
+    FrameTimestamps timer_;
     FrameRecorder* recorder_ = nullptr;
     ResourceId color_target_ = kInvalidResource;
     ResourceId depth_target_ = kInvalidResource;
