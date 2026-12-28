@@ -29,6 +29,7 @@ cy_add_module(
         src/vulkan_command_buffer.cpp
         src/vulkan_device.cpp
         src/vulkan_instance.cpp
+        src/vulkan_loss.cpp
         src/vulkan_memory.cpp
         src/vulkan_surface_seam.cpp
         src/vulkan_swapchain.cpp

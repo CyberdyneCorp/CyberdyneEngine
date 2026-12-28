@@ -556,8 +556,6 @@ Status Presenter::draw(u32 image, bool capture, PresentResult& result) noexcept 
         options.wait_acquire = state.acquired;
         options.signal_present = state.presented;
         options.wait_previous_submissions = state.options.overlap;
-        // The crumbs are one set of slots a device, and the game's frame may still be writing them.
-        options.breadcrumbs = !state.options.overlap;
         const Expected<rendering::ExecutionResult, Error> ran =
             executor.execute(graph, rendering::CompileOptions{}, options);
         executed = ran ? ok() : make_unexpected(ran.error());

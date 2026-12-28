@@ -270,6 +270,10 @@ section says so; no platform writes a path.
 a player's crash on a source line with neither the player's binary nor the build tree at hand.
 `diagnostics.crash_symbols` does exactly that to a stripped, moved copy of the probe.
 
+On Linux the installation makes the first `backtrace()`, because glibc loads its unwinder in that call and allocates.
+In the handler that would hang a process that died inside `malloc()`. `diagnostics.crash` kills the probe with every
+allocation forbidden to hold this.
+
 ```
 just diagnose-trace <capture> [--events N] [--kind counter] [--json]
 just diagnose-crash [report] [--directory <dir>] [--symbolicate] [--binaries <dir>] [--symbols <archive>]
@@ -294,10 +298,18 @@ through `cy/test/breadcrumbs.h`:
 | `level.transition` | `CellActivation::publish` | the cell | `integration.world_activation` |
 | `save` | `SaveService::perform_write` | entries captured | `integration.save_service` |
 
-The render graph's per-pass markers are the *other* mechanism the same requirement asks for and have
-existed since M3: `RenderGraphExecutor` writes a pass ordinal into a device-visible buffer under
-`options.breadcrumbs`, which is what a device-loss report reads back. A GPU cannot write into a host
-ring, and a host ring cannot say which pass the device died in.
+The render graph's per-pass markers are the *other* mechanism the same requirement asks for. The
+device writes them into host memory as it executes, and a lost device's report reads them back
+(`cy/backends/rhi/device_journal.h`). A GPU cannot write into a host ring, and a host ring cannot say
+which pass the device died in.
+
+### A lost graphics device writes the same report
+
+`crash-<pid>-<time>-graphics.txt` is a crash report with one section more, `[graphics]`: the pass and
+pipeline most likely responsible, the driver's reason, each queue, every unfinished pass, and what
+those passes bind, read and write. The RHI writes the section and `CrashSignal::sections` carries it,
+so this module knows nothing of graphics. `just diagnose-crash` prints it.
+[The guide](../../../docs/guides/graphics-device-loss.md) explains how to read one.
 
 ## Seams, and what is deliberately not here
 
@@ -312,7 +324,7 @@ ring, and a host ring cannot say which pass the device died in.
   becomes its implementation. The Windows unit is written and **unverified** — M0 was implemented on
   Linux and CI does not exist yet.
 - **Not here, and named in the specification**: profiler views, remote and dedicated-server
-  transport, telemetry export, graphics-device and shader diagnostics. Each lands on this transport
+  transport, telemetry export, shader and material diagnostics. Each lands on this transport
   rather than beside it.
 - **Health has no engine producer yet.** The model aggregates what is reported to it, and outside
   this module's tests nothing opens the rolling buffer or calls `health_report()`: frame, tick and

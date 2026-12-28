@@ -21,8 +21,8 @@ them at M11.e would keep 1.0 from closing on work 1.0 does not need. This rung i
 - M14 joins the ladder in all four places the end-of-ladder check reads: `record.MILESTONES`,
   `milestone-m14` in `gates.toml`, `tools/roadmap/milestones/m14.toml` with a floor of three in
   `selftest.MINIMUM_CRITERIA`, and this change directory. `m11e:ladder-ends-here` holds the four.
-- 32 rows carry a deferral in `docs/roadmap/deferrals.toml` re-entering here, 141
-  requirements in all, each answered by `exempt:m14` in `tools/roadmap/requirements-coverage.toml`.
+- 32 rows carried a deferral in `docs/roadmap/deferrals.toml` re-entering here at the sweep, and four
+  more since `record-one-zero-deferrals`: 36 rows and 153 requirements, each answered by `exempt:m14` in `tools/roadmap/requirements-coverage.toml`.
 - The capability matrix plans each of those rows' Complete cell in an M14 column, and
   `m14:roadmap-tiers` expects each at Complete.
 - The same act records the M11.e sweep's other eight deferrals, re-entering at **M12** because its
@@ -48,7 +48,7 @@ rung and a collector, and the ladder has already paid for one collector.
 
 ### Editor and tooling
 
-**Consumer:** a team that authors, debugs, builds and profiles a project in the editor every day, beyond what one developer authoring one sample needs. 11 rows, 47 requirements.
+**Consumer:** a team that authors, debugs, builds and profiles a project in the editor every day, beyond what one developer authoring one sample needs, and the studio around it: its build machines, its devices and its licensed libraries. 15 rows, 58 requirements.
 
 - **`editor-architecture`** (4): Scene editing viewports; Build and deployment; Debugging and profiling tools; Collaboration-friendly behaviour
 - **`editor-ui-ux`** (7): Familiarity is a feature; Docking and workspaces; Keyboard-first operation; Theming and accessibility; The editor states its performance targets; Editor-specific diagnostics; Command palette and search
@@ -58,9 +58,13 @@ rung and a collector, and the ladder has already paid for one collector.
 - **`visual-scripting`** (13): Graphs are an authoring language; Events, not tick; Function and node metadata; Asynchronous graphs; Capabilities; Hot reload and state migration; Graph debugging; Compiler-grade diagnostics; Graph testing; Interoperability; Graph performance; Forbidden visual scripting patterns; The shared graph IR is proven against every consumer before consumers are built on it
 - **`vfx-system`** (1): Authoring
 - **`build-and-packaging`** (2): Build service; Distributed execution
-- **`build-system-and-platforms`** (2): Dependency management; Build performance
+- **`build-system-and-platforms`** (5): Dependency management; Build performance; Precompiled game Swift packages; Continuous integration of the remaining desktop targets; Continuous integration of benchmarks
 - **`swift-scripting`** (3): Concurrency rules; Debugging and diagnostics; Other languages are not precluded
-- **`diagnostics-profiling-and-crash`** (4): Profiler views; Remote and server diagnostics; Telemetry export; Capture artefacts
+- **`diagnostics-profiling-and-crash`** (5): Profiler views; Remote and server diagnostics; Telemetry export; Capture artefacts; Assertions and health
+- **`developer-workflow-and-just`** (2): Isolated build environments; Cross-platform and cross-compilation
+- **`testing-and-quality`** (2): Perceptual image comparison; Scheduled benchmark runs
+- **`core-platform-abstraction`** (1): Supported platforms
+- **`thirdparty-dependencies`** (2): Vendoring and patching; Optional proprietary middleware
 
 ### Rendering breadth
 
@@ -80,7 +84,7 @@ rung and a collector, and the ladder has already paid for one collector.
 
 ### World-building
 
-**Consumer:** a large authored world: generated, planted, flooded, weathered, cooked into cells and persisted by a server. 8 rows, 28 requirements.
+**Consumer:** a large authored world: generated, planted, flooded, weathered, cooked into cells and persisted by a server. 8 rows, 29 requirements.
 
 - **`world-partition-and-streaming`** (5): Subsystem integration contracts; World cooking pipeline; World gameplay API; Partitioner interface; The world asset is metadata, not content
 - **`procedural-content-generation`** (9): Generation regions; Caching and distribution; CPU and GPU execution; Runtime generation; Macro state and materialisation; Networking of generated content; PCG diagnostics; PCG performance; Forbidden PCG patterns
@@ -89,7 +93,7 @@ rung and a collector, and the ladder has already paid for one collector.
 - **`weather-and-wind`** (1): Time simulation tooling
 - **`environment-fields`** (1): Field diagnostics
 - **`save-and-persistence`** (2): The save journal; Storage backends and the cloud boundary
-- **`audio`** (6): Audio assets and streaming; Spatial audio; Steam Audio as the spatial acoustics backend; Acoustic geometry and materials; Effects; Asynchronous acoustic simulation
+- **`audio`** (7): Audio assets and streaming; Spatial audio; Steam Audio as the spatial acoustics backend; Acoustic geometry and materials; Effects; Asynchronous acoustic simulation; Optional middleware backends
 
 ### Character and cinematics
 

@@ -3,6 +3,8 @@
 
 #include "play_host.h"
 
+#include "loss_message.h"
+
 #include <cy/platform/host_loop.h>
 #include <cy/platform/sdl3_display_server.h>
 #include <cy/platform/sdl3_event_injector.h>
@@ -437,6 +439,11 @@ Status PlayHost::present_frame(f64& waited_ms) noexcept {
     return ok();
 }
 
+bool PlayHost::watched() const noexcept {
+    return !options_.headless && options_.input_script == nullptr && options_.frame_limit == 0 &&
+           options_.capture_every == 0;
+}
+
 void PlayHost::record_time(const FramePhases& phases) noexcept {
     const bool warm = frame_ < options_.warm_frames;
     if (options_.frame_log != nullptr) {
@@ -545,6 +552,9 @@ Expected<PlayReport, Error> PlayHost::run() noexcept {
         report_.audio = audio_->report();
     }
     if (!failure_) {
+        if (rhi::Device* const drawn = device(); drawn != nullptr && drawn->is_lost()) {
+            tell_device_lost(platform_->display, platform_->window, options_.title, watched());
+        }
         return make_unexpected(failure_.error());
     }
     report_.frames = ran.frames;

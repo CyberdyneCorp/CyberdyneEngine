@@ -37,6 +37,7 @@ constexpr u32 kPathCapacity = 512;
 /// anything that allocates.
 struct CrashState {
     char path[kPathCapacity] = {};
+    char written[kPathCapacity] = {};
     const char* engine_version = "";
     const char* build_identity = "";
     ExportPolicy policy = ExportPolicy::upload();
@@ -142,6 +143,28 @@ void write_message(SafeStream& out, const CrashState& crash, const char* message
     char text[kMaxTextBytesPerRecord];
     copy_without_paths(text, sizeof(text), message, static_cast<u32>(std::strlen(message)));
     out.line("message", text);
+}
+
+/// One section a subsystem rendered, line by line: a line is what a path is looked for in, and a
+/// heading of the section's own would end it for a reader, so no line starts with a bracket.
+void write_section(SafeStream& out, const CrashState& crash, const CrashSection& section) noexcept {
+    if (section.text == nullptr || !crash.policy.allows(section.privacy)) {
+        return;
+    }
+    out.text("\n[");
+    out.text(section.name);
+    out.text("]\n");
+    const char* line = section.text;
+    while (*line != '\0') {
+        const char* end = std::strchr(line, '\n');
+        const usize length = end != nullptr ? static_cast<usize>(end - line) : std::strlen(line);
+        char clean[kMaxTextBytesPerRecord];
+        copy_without_paths(clean, sizeof(clean), line, static_cast<u32>(length));
+        out.text(clean[0] == '[' ? " " : "");
+        out.text(clean);
+        out.text("\n");
+        line += length + (end != nullptr ? 1U : 0U);
+    }
 }
 
 void write_breadcrumbs(SafeStream& out) noexcept {
@@ -343,6 +366,20 @@ void append_decimal(char* out, u32 capacity, u32& length, u64 value) noexcept {
     append_text(out, capacity, length, digits + index);
 }
 
+/// `<path without .txt>-<suffix>.txt`, or the prepared path when there is no suffix.
+void compose_path(char* out, const char* prepared, const char* suffix) noexcept {
+    u32 length = 0;
+    append_text(out, kPathCapacity, length, prepared);
+    if (suffix == nullptr || suffix[0] == '\0') {
+        return;
+    }
+    constexpr u32 kExtension = 4;  // ".txt"
+    length = length > kExtension ? length - kExtension : 0;
+    append_text(out, kPathCapacity, length, "-");
+    append_text(out, kPathCapacity, length, suffix);
+    append_text(out, kPathCapacity, length, ".txt");
+}
+
 }  // namespace
 
 u64 write_crash_report_to_fd(i32 handle, const CrashSignal& signal) noexcept {
@@ -350,6 +387,10 @@ u64 write_crash_report_to_fd(i32 handle, const CrashSignal& signal) noexcept {
     const CrashState& crash = state();
     write_identity(out, crash);
     write_fault(out, crash, signal);
+    // What the subsystem that detected the fault knows, beside the fault: it is the diagnosis.
+    for (u32 index = 0; signal.sections != nullptr && index < signal.section_count; ++index) {
+        write_section(out, crash, signal.sections[index]);
+    }
     // Health before breadcrumbs: "what was wrong" frames "what it was doing". Both are read from
     // fixed storage with no lock, which is what lets either of them be here.
     write_health(out, monotonic_now_ns());
@@ -380,13 +421,20 @@ Expected<u64, cy::Error> write_crash_report(const CrashSignal& signal) noexcept 
         return fail(ErrorCode::Unavailable,
                     "no crash handler is installed, so no path is prepared");
     }
-    const i32 handle = platform_create_file(crash.path);
+    char path[kPathCapacity] = {};
+    compose_path(path, crash.path, signal.suffix);
+    const i32 handle = platform_create_file(path);
     if (handle < 0) {
         return fail(ErrorCode::Io, "the crash report could not be created");
     }
+    std::memcpy(crash.written, path, sizeof(path));
     const u64 bytes = write_crash_report_to_fd(handle, signal);
     platform_close_file(handle);
     return bytes;
+}
+
+const char* last_crash_report_path() noexcept {
+    return state().written;
 }
 
 const char* crash_report_path() noexcept {
