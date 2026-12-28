@@ -6,8 +6,8 @@
 import CyberdyneKit
 
 enum Order {
-    /// These units go to that place.
-    case march([Entity], Vec3)
+    /// These units go somewhere, attack somebody, stand or hold.
+    case command([Entity], Combatant.Order)
     /// These workers gather there.
     case gather([Worker], Source)
     /// These workers build it, or bring it what they carry.
@@ -43,28 +43,38 @@ struct Quartermaster {
     /// Does it, and whether it was done. What could not be is said.
     func carry(out order: Order) throws -> Bool {
         switch order {
-        case .march(let units, let point): try march(units, to: point)
-        case .gather(let workers, let source): try workers.forEach { try $0.gather(at: source) }
+        case .command(let units, let what): return try command(units, what)
+        case .gather(let workers, let source): try there(workers).forEach { try $0.gather(at: source) }
         case .help(let workers, let building):
             if building.isDone {
-                try workers.forEach { try $0.unload() }
+                try there(workers).forEach { try $0.unload() }
             } else {
-                try build(building.entity, workers)
+                try build(building.entity, there(workers))
             }
         case .rally(let building, let point): building.gather(at: point)
         case .train(let building): return train(building)
-        case .found(let site, let workers): return try found(site, workers)
+        case .found(let site, let workers): return try found(site, there(workers))
         }
         return true
     }
 
-    private func march(_ units: [Entity], to point: Vec3) throws {
+    // Who was there when the player decided may have fallen before this step.
+
+    private func there(_ workers: [Worker]) -> [Worker] {
+        workers.filter { realm.worker($0.entity) === $0 }
+    }
+
+    private func command(_ units: [Entity], _ order: Combatant.Order) throws -> Bool {
+        if case .attack(let enemy) = order, (try? Combatant(enemy).state.isAlive) != true { return false }
+        let living = Set(realm.units)
+        let units = units.filter { living.contains($0) }
         try units.forEach { try realm.worker($0)?.stand() }
-        try NavAgent.move(units.map { NavAgent($0) }, to: point, spacing: spacing)
+        try Combatant.order(units.map { Combatant($0) }, order, spacing: spacing)
+        return true
     }
 
     private func train(_ building: Building) -> Bool {
-        guard building.isDone, let trade = building.plan.trains else { return false }
+        guard realm.building(building.entity) != nil, building.isDone, let trade = building.plan.trains else { return false }
         guard building.queued < Building.queue else {
             realm.say("No more than \(Building.queue) wait in one building")
             return false

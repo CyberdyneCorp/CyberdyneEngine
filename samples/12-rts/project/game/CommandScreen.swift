@@ -24,6 +24,7 @@ final class CommandScreen {
         var hands = 0
         var sent = 0
         var arrived = 0
+        var lost = 0
         var choosing: Plan?
         var word = ""
         var told = 0
@@ -68,6 +69,9 @@ final class CommandScreen {
             Label("", colour: CommandScreen.text, scale: 2, name: "army-line")
                 .layout(.at(x: 24, y: 64, width: 700, height: 20))
                 .id("line")
+            Label("", colour: CommandScreen.faint, scale: 2, name: "orders-line")
+                .layout(.at(x: 24, y: 88, width: 900, height: 20))
+                .id("orders")
             Panel("word") {
                 Label("", colour: CommandScreen.warning, scale: 2, name: "word-line").id("word")
             }
@@ -174,6 +178,11 @@ final class CommandScreen {
         guard contents != shown else { return }
         try showStock(contents)
         try tree["line"].setText(line(contents), colour: CommandScreen.text, scale: 2)
+        // Workers have a panel of their own.
+        let fights = contents.selected > contents.hands
+        try tree["orders"].setText(
+            fights ? "Right click: go, or attack. With Ctrl: go and fight. X: stop. C: hold" : "",
+            colour: CommandScreen.faint, scale: 2)
         try showPanels(contents)
         if let box = contents.box {
             try tree["box"].setLayout(
@@ -235,6 +244,7 @@ final class CommandScreen {
     private func line(_ contents: Contents) -> String {
         var line = "\(contents.selected) selected"
         if contents.idle > 0 { line += ", \(contents.idle) workers idle" }
+        if contents.lost > 0 { line += ", \(contents.lost) lost" }
         guard contents.sent > 0 else { return line }
         return line + ", \(contents.arrived) of \(contents.sent) there"
     }

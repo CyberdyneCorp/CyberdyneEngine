@@ -47,6 +47,8 @@ final class Realm {
     private(set) var soldiers: [Entity] = []
     private(set) var workers: [Worker] = []
     private(set) var buildings: [Building] = []
+    /// How many units and buildings it has lost in battle.
+    private(set) var fallen = 0
     private var workersByEntity: [Entity: Worker] = [:]
     /// What the player was last told, and how many times that was.
     private(set) var word = ""
@@ -65,6 +67,11 @@ final class Realm {
     /// Every building of every side, for what may not stand in one.
     static var everyBuilding: [Building] {
         sides.keys.sorted().flatMap { sides[$0]?.buildings ?? [] }
+    }
+
+    /// The sides that are not `side`.
+    static func enemies(of side: Int) -> [Realm] {
+        sides.keys.sorted().filter { $0 != side }.compactMap { sides[$0] }
     }
 
     /// Everyone of every side.
@@ -94,6 +101,21 @@ final class Realm {
     }
     func enlist(_ building: Building) { buildings.append(building) }
     func dismiss(_ building: Building) { buildings.removeAll { $0 === building } }
+
+    // Who falls is out of its lists at once, so that nobody is asked for who is not there.
+    func bury(_ soldier: Entity) {
+        dismiss(soldier)
+        fallen += 1
+    }
+    func bury(_ worker: Worker) {
+        dismiss(worker)
+        fallen += 1
+    }
+    func bury(_ building: Building) {
+        dismiss(building)
+        fallen += 1
+        say("\(building.plan.name) destroyed")
+    }
 
     func worker(_ entity: Entity) -> Worker? { workersByEntity[entity] }
     func building(_ entity: Entity) -> Building? { buildings.first { $0.entity == entity } }

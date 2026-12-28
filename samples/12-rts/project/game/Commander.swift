@@ -20,6 +20,8 @@ final class Commander: Behaviour {
     @Export var selected: Int = 0
     @Export var orders: Int = 0
     @Export var arrived: Int = 0
+    /// How many units and buildings fell in battle.
+    @Export var lost: Int = 0
     /// And of the economy: its workers, its buildings, its stock, and how often it was told something.
     @Export var workers: Int = 0
     @Export var buildings: Int = 0
@@ -38,6 +40,8 @@ final class Commander: Behaviour {
     /// The building selected, when no unit is.
     private var post: Building?
     private var marked: Set<Entity> = []
+    /// Of those that fell, how many it has let go of.
+    private var mourned = 0
     private var given: [Order] = []
     private var sent: [Entity] = []
     private var eye = StrategyCamera()
@@ -68,6 +72,7 @@ final class Commander: Behaviour {
     // --- The frame -------------------------------------------------------------------------------
 
     override func onUpdate(_ delta: Double) throws {
+        mourn()
         guard let camera = try Camera.active() else { return }
         let pointer = try Input.pointer()
         eye.steer(
@@ -97,6 +102,24 @@ final class Commander: Behaviour {
         if try asked("storehouse", .storehouse) { try plan(.storehouse) }
         if try asked("train", .train), let post { given.append(.train(post)) }
         if try Input.action("cancel").justPressed { try hold(nil) }
+        if try Input.action("stop").justPressed { command(.stop) }
+        if try Input.action("hold").justPressed { command(.hold) }
+    }
+
+    private func command(_ order: Combatant.Order) {
+        if !selection.chosen.isEmpty { given.append(.command(selection.chosen, order)) }
+    }
+
+    /// Lets go of whoever fell since it last did.
+    private func mourn() {
+        guard realm.fallen != mourned else { return }
+        mourned = realm.fallen
+        let living = Set(realm.units)
+        selection.keep { living.contains($0) }
+        sent.removeAll { !living.contains($0) }
+        if let one = post, realm.building(one.entity) == nil { post = nil }
+        // Their outlines went with them.
+        marked = marked.filter { living.contains($0) || $0 == post?.look }
     }
 
     private func pick(_ units: [Entity]) {
@@ -135,16 +158,31 @@ final class Commander: Behaviour {
         }
     }
 
-    /// A right click sends the selected to what is under it.
+    /// A right click sends the selected to what is under it, and at whom is under it when that is an enemy.
+    /// With Control they fight whom they meet on the way.
     private func direct(_ pointer: Pointer, _ camera: Camera) throws {
         guard pointer.pressed.contains(.right), !pointer.isOverUI,
             let hit = try Ground.met(by: camera.ray(under: pointer))
         else { return }
         if let post {
             given.append(.rally(post, hit.point))
-        } else if !selection.chosen.isEmpty {
+        } else if selection.chosen.isEmpty {
+            return
+        } else if let enemy = try enemy(under: pointer, or: hit, camera) {
+            command(.attack(enemy))
+        } else if try Input.modifiers().contains(.ctrl) {
+            command(.attackMove(to: hit.point))
+        } else {
             given += Commander.orders(for: selection.chosen, hands, at: hit, of: realm)
         }
+    }
+
+    /// The enemy unit that a click there picks, or else the building.
+    private func enemy(under pointer: Pointer, or hit: Physics.Hit, _ camera: Camera) throws -> Entity? {
+        let enemies = Realm.enemies(of: side)
+        let seen = try onScreen(enemies.flatMap(\.units), camera)
+        if let unit = Selection.nearest(to: pointer.position, in: seen) { return unit }
+        return enemies.lazy.compactMap { $0.building(under: hit) }.first?.entity
     }
 
     /// Workers work where there is work. Everyone else goes there.
@@ -157,11 +195,11 @@ final class Commander: Behaviour {
         } else if let building = realm.building(under: hit), !building.isDone || building.plan.stores {
             work = .help(hands, building)
         } else {
-            return [.march(units, hit.point)]
+            return [.command(units, .move(to: hit.point))]
         }
         let busy = Set(hands.map(\.entity))
         let rest = units.filter { !busy.contains($0) }
-        return (hands.isEmpty ? [] : [work]) + (rest.isEmpty ? [] : [.march(rest, hit.point)])
+        return (hands.isEmpty ? [] : [work]) + (rest.isEmpty ? [] : [.command(rest, .move(to: hit.point))])
     }
 
     /// A press on the world begins a pick, and its release makes it.
@@ -173,7 +211,7 @@ final class Commander: Behaviour {
         guard pointer.released.contains(.left), selection.isPicking else { return }
         let isClick = selection.box == nil
         selection.release(
-            at: pointer.position, over: try onScreen(camera),
+            at: pointer.position, over: try onScreen(realm.units, camera),
             adding: try Input.modifiers().contains(.shift))
         post = nil
         if isClick, selection.chosen.isEmpty, let hit = try Ground.met(by: camera.ray(under: pointer)) {
@@ -181,9 +219,8 @@ final class Commander: Behaviour {
         }
     }
 
-    /// The units the camera sees, and where on the screen.
-    private func onScreen(_ camera: Camera) throws -> [Selection.Candidate] {
-        let units = realm.units
+    /// Those of `units` the camera sees, and where on the screen.
+    private func onScreen(_ units: [Entity], _ camera: Camera) throws -> [Selection.Candidate] {
         let places = try units.map { try Placement($0, in: world).position() }
         let soldiers = realm.soldiers.count
         return zip(units, try camera.project(places)).enumerated()
@@ -215,6 +252,7 @@ final class Commander: Behaviour {
         shown.hands = hands.count
         shown.sent = sent.count
         shown.arrived = arrived
+        shown.lost = realm.fallen
         shown.choosing = choosing
         shown.word = realm.word
         shown.told = realm.told
@@ -229,6 +267,7 @@ final class Commander: Behaviour {
     // --- The fixed step --------------------------------------------------------------------------
 
     override func onFixedUpdate(_ delta: Double) throws {
+        mourn()
         selected = selection.chosen.count
         for order in given {
             let done = try quartermaster?.carry(out: order) ?? false
@@ -236,22 +275,34 @@ final class Commander: Behaviour {
         }
         given = []
         try showSite()
-        arrived = try sent.filter { try NavAgent($0).state.status == .arrived }.count
+        // Who fell in the last step is no agent any more, and is let go of in the next.
+        arrived = sent.filter { (try? NavAgent($0).state.status) == .arrived }.count
         report()
     }
 
     private func note(_ order: Order, done: Bool) throws {
         switch order {
-        case .march(let units, let point):
-            sent = units
+        case .command(let units, let what):
+            guard done else { return }
             orders += 1
-            if let banner { try Placement(banner, in: world).setPosition(point) }
+            let place = try destination(of: what)
+            sent = place == nil ? [] : units
+            if let banner, let place { try Placement(banner, in: world).setPosition(place) }
         case .found(_, let workers):
             guard done else { return }
             release(workers)
             try hold(nil)
         case .gather(let workers, _), .help(let workers, _): release(workers)
         case .rally, .train: break
+        }
+    }
+
+    /// Where an order sends those it is given to.
+    private func destination(of order: Combatant.Order) throws -> Vec3? {
+        switch order {
+        case .move(let point), .attackMove(let point): return point
+        case .attack(let enemy): return try Placement(enemy, in: world).position()
+        case .stop, .hold: return nil
         }
     }
 
@@ -277,5 +328,6 @@ final class Commander: Behaviour {
         workers = realm.workers.count
         buildings = realm.buildings.count
         told = realm.told
+        lost = realm.fallen
     }
 }

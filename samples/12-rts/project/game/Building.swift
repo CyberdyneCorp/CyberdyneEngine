@@ -21,12 +21,14 @@ enum Plan: String {
     case keep
     case barracks
     case storehouse
+    case tower
 
     var name: String {
         switch self {
         case .keep: return "Keep"
         case .barracks: return "Barracks"
         case .storehouse: return "Storehouse"
+        case .tower: return "Tower"
         }
     }
     var price: Stock { self == .barracks ? Stock(gold: 100, wood: 150) : Stock(wood: 100) }
@@ -36,17 +38,18 @@ enum Plan: String {
         case .keep: return Vec2(x: 4, y: 3.5)
         case .barracks: return Vec2(x: 4.2, y: 3.4)
         case .storehouse: return Vec2(x: 3.2, y: 2.7)
+        case .tower: return Vec2(x: 1.3, y: 1.3)
         }
     }
     var height: Float { self == .barracks ? 6.4 : 5 }
     /// Fixed steps one worker takes to build it.
     var labour: Int { self == .barracks ? 2400 : 1500 }
-    var stores: Bool { self != .barracks }
+    var stores: Bool { self == .keep || self == .storehouse }
     var trains: Trade? {
         switch self {
         case .keep: return .worker
         case .barracks: return .soldier
-        case .storehouse: return nil
+        case .storehouse, .tower: return nil
         }
     }
 }
@@ -61,6 +64,14 @@ final class Building: Behaviour {
     @Export var built: Int = 0
     @Export var queued: Int = 0
     @Export var trained: Int = 0
+
+    /// What it can take, and what its walls take off every hit.
+    @Export(range: 1...100000) var health: Int = 600
+    @Export(range: 0...100) var armour: Int = 5
+    /// What it deals, the seconds between two shots, and the metres it reaches. Most have no bows.
+    @Export(range: 0...1000) var damage: Int = 0
+    @Export(range: 0...30) var cooldown: Float = 1.5
+    @Export(range: 0...60) var range: Float = 0
 
     /// The most it trains one after another.
     static let queue = 8
@@ -99,6 +110,10 @@ final class Building: Behaviour {
             pattern = try Spawn.copy(of: one)
         }
         try raise()
+        try Combatant(entity).arm(
+            .init(
+                side: UInt32(side), health: UInt32(health), armour: UInt32(armour), damage: UInt32(damage),
+                cooldown: cooldown, range: range, structure: plan.half))
         Realm.of(side).enlist(self)
     }
 
@@ -107,6 +122,12 @@ final class Building: Behaviour {
     }
 
     override func onFixedUpdate(_ delta: Double) throws {
+        guard try Combatant(entity).state.isAlive else {
+            // And its obstacle with it: the way is open.
+            Realm.of(side).bury(self)
+            try Spawn.destroy(entity)
+            return
+        }
         if helping > 0 {
             built = min(built + min(helping, Building.hands), plan.labour)
             helping = 0
@@ -149,11 +170,12 @@ final class Building: Behaviour {
         trained += 1
     }
 
-    /// Whoever came out in the last step is an agent now, and goes to a place of their own by the rally
-    /// point: each a little further round it than the one before.
+    /// Whoever came out in the last step is armed now, and goes to a place of their own by the rally point,
+    /// fighting whom they meet: each a little further round it than the one before.
     private func seeOff() throws {
         guard let one = leaving else { return }
         leaving = nil
-        try NavAgent(one).move(to: Spread.place(trained % 40, round: rally, spacing: 1.3))
+        let place = Spread.place(trained % 40, round: rally, spacing: 1.3)
+        try Combatant.order([Combatant(one)], .attackMove(to: place))
     }
 }
