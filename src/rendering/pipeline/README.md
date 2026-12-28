@@ -167,6 +167,16 @@ the surface and the eye and adds the in-scattering, through `cy/volumetric_fog.s
 the volume texel by texel. The five `frame.slang` entries that read the block were regenerated for
 the longer one; the fullscreen resolve and temporal entries are unchanged. `render.volumetric_fog` pins the frame with the slot unset to a reference rendered by the pre-change
 SPIR-V, and with an empty volume bound to the frame with none.
+
+## Spot shadow maps — `spot_shadows.h`
+
+`choose_spot_shadows` takes the eight casting spots in the picture that matter most, and `SpotShadowAtlas` draws one tile
+of 512 texels for each, every frame, with the pipelines that draw the sun's map: `FrameUpload::spot_shadows` gives each
+tile a view block of its own, whose shadow rows are that spot's. `AssemblyView::spot_shadow_casters` culls the scene once
+for each, and draws that no other pass has follow the sun's extra casters in the draw list. Volumetric fog reads the maps.
+**The forward pass does not**: a surface in a spot's light is lit through what stands in the way, as it always was. The
+authored frame draws them only when it has fog.
+
 ## Per-object motion — `FrameViewData::motion_control` and `instance_history.h`
 
 One word appended after `volumetric_fog_control` (the block is 560 bytes). `FrameBindings` keeps the

@@ -130,11 +130,12 @@ struct AirStretch {
 }
 
 [[nodiscard]] Vec3 source_term(const MediumSample& medium, const FogLight& light, f32 visibility,
-                               Vec3 world) noexcept {
+                               Vec3 world, const FogStretch& stretch) noexcept {
     const Vec3 ambient = light.indirect != nullptr ? fog_indirect_at(*light.indirect, world)
                                                    : light.ambient_radiance;
-    return (cwise_mul(medium.sun_scattering, light.sun_illuminance) * visibility) +
-           cwise_mul(medium.scattering, ambient) + medium.emission;
+    const Vec3 lit = (cwise_mul(medium.sun_scattering, light.sun_illuminance) * visibility) +
+                     cwise_mul(medium.scattering, ambient) + medium.emission;
+    return light.lamps == nullptr ? lit : lit + fog_lamp_light(*light.lamps, medium, stretch);
 }
 
 [[nodiscard]] u32 grid_points(const FogIndirect& grid) noexcept {
@@ -226,7 +227,7 @@ Expected<FogConstants, Error> pack_fog_constants(const FogSettings& settings, co
     w[5] = word(view.eye, 0.0F);
     w[6] = word(view.world_offset, static_cast<f32>(count));
     w[7] = word(normalize(light.to_sun), shadow.enabled ? 1.0F : 0.0F);
-    w[8] = word(light.sun_illuminance, 0.0F);
+    w[8] = word(light.sun_illuminance, light.lamps != nullptr ? 1.0F : 0.0F);
     w[9] = word(light.ambient_radiance, light.indirect != nullptr ? 1.0F : 0.0F);
     for (u32 row = 0; row < 4; ++row) {
         w[10 + row] = shadow.relative_to_uv.row(row);
@@ -245,6 +246,9 @@ Expected<FogConstants, Error> pack_fog_constants(const FogSettings& settings, co
         v[3] = word(fog.emission, fog.anisotropy);
         const Quat into = conjugate(fog.rotation);
         v[4] = Vec4{into.x, into.y, into.z, into.w};
+    }
+    if (light.lamps != nullptr) {
+        pack_fog_lamps(*light.lamps, Span<Vec4>(w + kFogLampBase, kFogLampWords));
     }
     return constants;
 }
@@ -413,6 +417,7 @@ Status integrate_fog_column(const FogSettings& settings, const FogView& view, co
     const f32 forward_cosine = math::max(dot(direction, view.forward), 1.0e-3F);
     const f32 cos_to_sun = dot(direction, normalize(light.to_sun));
     const f32 steps = static_cast<f32>(settings.steps_per_slice);
+    const f32 froxel_half_width = view.tan_half_fov_x / static_cast<f32>(volume.width);
     f32 previous = 0.0F;
     Vec3 carried{1.0F, 1.0F, 1.0F};
     Vec3 scattered{0.0F, 0.0F, 0.0F};
@@ -427,8 +432,11 @@ Status integrate_fog_column(const FogSettings& settings, const FogView& view, co
             const MediumSample sample =
                 sample_medium(medium, point + view.world_offset, cos_to_sun);
             const f32 visibility = fog_shadow_visibility(shadow, map, point);
+            const FogStretch lamp_stretch{point, direction, step,
+                                          math::max(along * froxel_half_width, kFogLampRadius)};
             const Vec3 source =
-                source_term(sample, light, visibility, point + view.world_offset) + stretch.source;
+                source_term(sample, light, visibility, point + view.world_offset, lamp_stretch) +
+                stretch.source;
             // `integrate_froxel` per channel: the fog's grey extinction plus the air's.
             for (u32 channel = 0; channel < 3; ++channel) {
                 const ScatteringStep next = integrate_froxel(
@@ -463,8 +471,9 @@ FogAtPoint single_scattering_reference(const FogView& view, const FogLight& ligh
         const f64 along = (static_cast<f64>(index) + 0.5) * ds;
         const Vec3 point = view.eye + (unit * static_cast<f32>(along));
         const MediumSample sample = sample_medium(medium, point + view.world_offset, cos_to_sun);
+        const FogStretch stretch{point, unit, static_cast<f32>(ds), kFogLampRadius};
         const Vec3 source = source_term(sample, light, fog_shadow_visibility(shadow, map, point),
-                                        point + view.world_offset);
+                                        point + view.world_offset, stretch);
         const f64 half = static_cast<f64>(sample.extinction) * ds * 0.5;
         const f64 carried = std::exp(-(optical_depth + half));
         radiance[0] += carried * static_cast<f64>(source.x) * ds;

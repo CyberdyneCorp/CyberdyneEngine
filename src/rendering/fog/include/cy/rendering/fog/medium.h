@@ -127,6 +127,14 @@ struct MediumSample {
     Vec3 sun_scattering{0.0F, 0.0F, 0.0F};
     /// Emitted radiance per metre.
     Vec3 emission{0.0F, 0.0F, 0.0F};
+    /// How much the media scatter, averaged over the channels, and the same times each one's g.
+    f32 scattered = 0.0F;
+    f32 scattered_anisotropy = 0.0F;
+
+    /// The mixture's own g, for the lamps (`lamps.h`).
+    [[nodiscard]] f32 anisotropy() const noexcept {
+        return scattered_anisotropy / (scattered > 1e-9F ? scattered : 1e-9F);
+    }
 };
 
 /// The height fog's extinction at a world altitude.

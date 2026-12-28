@@ -10,7 +10,8 @@
 // One thread per (x, y) column of the volume, marching its ray from the eye through every slice
 // and `steps` sub-steps a slice. At each sub-step's midpoint: the medium (the height fog and the
 // authored volumes, `fog/medium.h`), the shadow map's visibility of the sun, the source term
-// `J = sun_scattering * E_sun * V + scattering * L_ambient + emission`, and one step of
+// `J = sun_scattering * E_sun * V + scattering * L_ambient + emission`, what the lamps of the point's
+// cluster add (`fog/lamps.h`), and one step of
 // `rendering-post-processing`'s analytic integral. At each slice's far edge the column writes the
 // transmittance and the in-scattering it has accumulated from the eye. `fog/volume.h` says why the
 // four stages the requirement names are one loop, and `integrate_fog_column` in
@@ -57,6 +58,8 @@
 // and the same two again with `-D CY_FOG_AIR_TABLE=1` for the table variant, then embed_spirv.py
 // and embed_msl.py into ../src/fog_spirv.h and ../src/fog_msl.h, and clang-format over both.
 
+import cy.cluster;
+import cy.light;
 #if defined(CY_FOG_AIR_TABLE)
 import cy.aerial_perspective;
 #endif
@@ -67,10 +70,19 @@ static const uint kCyFogVolumeWords = 5u;
 /// `fog::kMaxFogVolumes`.
 static const uint kCyFogMaxVolumes = 16u;
 static const uint kCyFogHeaderTexels = 6u;
-/// Where the indirect grid's words start: after the header and every volume
+/// Where the lamps' words start, and the indirect grid's: after the header, the volumes and the lamps
 /// (`fog::kFogConstantWords`). `fog::pack_fog_indirect` is the layout.
+static const uint kCyFogLampBase = kCyFogHeaderWords + (kCyFogVolumeWords * kCyFogMaxVolumes);
+/// `fog::kFogLampHeaderWords`, `kFogLampShadowWords`, `kMaxFogLampShadows`.
+static const uint kCyFogLampHeaderWords = 4u;
+static const uint kCyFogLampShadowWords = 5u;
+static const uint kCyFogMaxLampShadows = 8u;
+/// `fog::kMaxFogLampsPerFroxel`: no walk is longer, whatever a buffer says.
+static const uint kCyFogMaxLamps = 64u;
+/// `fog::kFogLampRadius`.
+static const float kCyFogLampRadius = 0.05;
 static const uint kCyFogIndirectBase =
-    kCyFogHeaderWords + (kCyFogVolumeWords * kCyFogMaxVolumes);
+    kCyFogLampBase + kCyFogLampHeaderWords + (kCyFogLampShadowWords * kCyFogMaxLampShadows);
 
 struct CyFogSet
 {
@@ -87,6 +99,12 @@ struct CyFogSet
 #else
     [format("rgba32f")] RWTexture2D<float4> output;
 #endif
+    /// The spot shadow atlas, reversed Z, and the frame's lights and cluster lists. Stand-ins when
+    /// the frame gives the march no lamps, and then never read: `words[8].w` is zero.
+    Texture2D<float> lampShadows;
+    StructuredBuffer<Light> lights;
+    StructuredBuffer<uint2> clusterHeaders;
+    StructuredBuffer<uint> clusterIndices;
 };
 
 [[vk::binding(0, 0)]] ParameterBlock<CyFogSet> cyFogSet;
@@ -181,6 +199,9 @@ struct FogMediumSample
     float3 scattering;
     float3 sunScattering;
     float3 emission;
+    /// `MediumSample::scattered` and `scattered_anisotropy`.
+    float scattered;
+    float scatteredAnisotropy;
 };
 
 void fogAddMedium(inout FogMediumSample sample, float extinction, float3 albedo, float g,
@@ -195,6 +216,9 @@ void fogAddMedium(inout FogMediumSample sample, float extinction, float3 albedo,
     sample.extinction += extinction;
     sample.scattering += scattering;
     sample.sunScattering += scattering * fogPhase(g, cosToSun);
+    const float scattered = (scattering.x + scattering.y + scattering.z) / 3.0;
+    sample.scattered += scattered;
+    sample.scatteredAnisotropy += scattered * g;
 }
 
 /// `sample_medium`.
@@ -205,6 +229,8 @@ FogMediumSample fogSampleMedium(float3 world, float cosToSun)
     sample.scattering = float3(0.0);
     sample.sunScattering = float3(0.0);
     sample.emission = float3(0.0);
+    sample.scattered = 0.0;
+    sample.scatteredAnisotropy = 0.0;
 
     const float4 height = fogWord(15u);
     if (height.x > 0.0)
@@ -271,6 +297,147 @@ float fogShadowVisibility(float3 relative)
     const float bottom = lerp(fogLit(reference, base + int2(0, 1), extent),
                               fogLit(reference, base + int2(1, 1), extent), a.x);
     return lerp(top, bottom, a.y);
+}
+
+/// Which cluster's lights a column's point takes, as `clusterCoordOf` answers a fragment: the tiles
+/// count from the top of the picture. False past what the frame's buffer holds.
+bool fogLampList(float2 ndc, float viewDepth, out uint first, out uint count)
+{
+    const float4 counts = fogWord(kCyFogLampBase);
+    const float4 dims = fogWord(kCyFogLampBase + 1u);
+    const float4 depths = fogWord(kCyFogLampBase + 2u);
+    const float4 lengths = fogWord(kCyFogLampBase + 3u);
+    ClusterGrid grid;
+    grid.dimensions = uint3(dims.xyz);
+    grid.maxLightsPerCluster = uint(counts.z);
+    grid.nearPlane = depths.x;
+    grid.farPlane = depths.y;
+    grid.sliceScale = depths.z;
+    grid.sliceBias = depths.w;
+    first = 0u;
+    count = 0u;
+    const float2 across = float2((ndc.x * 0.5) + 0.5, 0.5 - (ndc.y * 0.5));
+    const uint2 tile = min(uint2(across * dims.xy), grid.dimensions.xy - 1u);
+    const uint3 coord = uint3(tile, clusterSliceOf(grid, viewDepth));
+    const uint header = clusterIndexOf(grid, coord) * uint(counts.w);
+    if (header >= uint(lengths.x))
+    {
+        return false;
+    }
+    const uint2 list = cyFogSet.clusterHeaders[header];
+    first = list.x;
+    count = min(list.y, min(grid.maxLightsPerCluster, kCyFogMaxLamps));
+    return count > 0u && first < uint(lengths.y);
+}
+
+float fogLampLit(float reference, float2 texel, float4 tile)
+{
+    const int2 at = int2(tile.xy + clamp(texel, float2(0.0), float2(tile.z - 1.0)));
+    return reference >= cyFogSet.lampShadows.Load(int3(at, 0)) ? 1.0 : 0.0;
+}
+
+/// `fog_lamp_visibility`: a point is moved towards the lamp by the bias and compared in its tile.
+float fogLampVisibility(uint slot, float3 relative, float3 toLamp, float distance)
+{
+    if (slot >= min(uint(fogWord(kCyFogLampBase).y), kCyFogMaxLampShadows))
+    {
+        return 1.0;
+    }
+    const uint base = kCyFogLampBase + kCyFogLampHeaderWords + (slot * kCyFogLampShadowWords);
+    const float4 tile = fogWord(base + 4u);
+    const float4 p = float4(relative + (toLamp * (tile.w / max(distance, 1e-4))), 1.0);
+    const float4 q = float4(dot(fogWord(base), p), dot(fogWord(base + 1u), p),
+                            dot(fogWord(base + 2u), p), dot(fogWord(base + 3u), p));
+    if (q.w <= 0.0)
+    {
+        return 1.0;
+    }
+    const float2 uv = q.xy / q.w;
+    if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0)
+    {
+        return 1.0;
+    }
+    const float reference = q.z / q.w;
+    const float2 t = (uv * tile.z) - 0.5;
+    const float2 f = floor(t);
+    const float2 a = t - f;
+    const float top = lerp(fogLampLit(reference, f, tile),
+                           fogLampLit(reference, f + float2(1.0, 0.0), tile), a.x);
+    const float bottom = lerp(fogLampLit(reference, f + float2(0.0, 1.0), tile),
+                              fogLampLit(reference, f + float2(1.0, 1.0), tile), a.x);
+    return lerp(top, bottom, a.y);
+}
+
+/// `mean_inverse_square`: 1 / d^2 averaged over a stretch, `towards` from its middle to the lamp.
+float fogMeanInverseSquare(float3 towards, float3 direction, float length, float radius)
+{
+    const float along = dot(towards, direction);
+    const float across = max(dot(towards, towards) - (along * along), 0.0);
+    const float h = max(sqrt(across), radius);
+    const float s = max(length, 1e-4);
+    const float a = (-0.5 * s) - along;
+    const float b = (0.5 * s) - along;
+    return atan2(h * s, (h * h) + (a * b)) / (h * s);
+}
+
+/// One lamp's illuminance times the phase function: `fog_lamp_light`'s loop body.
+float3 fogLampAt(Light lamp, float3 middle, float3 direction, float length, float radius, float g)
+{
+    const bool cone = lamp.kind == kLightSpot || lamp.kind == kLightEmitter;
+    if (!cone && lamp.kind != kLightPoint)
+    {
+        return float3(0.0);
+    }
+    const float3 towards = lamp.positionRelativeToCamera - middle;
+    const float squared = dot(towards, towards);
+    const float3 toLamp = towards * rsqrt(max(squared, 1e-8));
+    const float factor = squared / max(lamp.range * lamp.range, 1e-6);
+    const float window = saturate(1.0 - (factor * factor));
+    float shape = window * window;
+    if (cone)
+    {
+        const float edge = saturate((-dot(toLamp, lamp.direction) * lamp.spotScaleBias.x) +
+                                    lamp.spotScaleBias.y);
+        shape *= lamp.kind == kLightSpot ? edge * edge : edge;
+    }
+    if (shape <= 0.0)
+    {
+        return float3(0.0);
+    }
+    const float strength = lamp.intensity * shape *
+                           fogMeanInverseSquare(towards, direction, length, radius) *
+                           fogPhase(g, dot(direction, toLamp)) *
+                           fogLampVisibility(lamp.shapeWord, middle, towards, sqrt(squared));
+    return lamp.color * strength;
+}
+
+/// `fog_lamp_light`, over the lights of the point's cluster.
+float3 fogLampLight(FogMediumSample medium, float2 ndc, float viewDepth, float3 middle,
+                    float3 direction, float length, float radius)
+{
+    uint first = 0u;
+    uint count = 0u;
+    if (medium.scattered <= 0.0 || !fogLampList(ndc, viewDepth, first, count))
+    {
+        return float3(0.0);
+    }
+    const float g = medium.scatteredAnisotropy / max(medium.scattered, 1e-9);
+    const uint lightCount = uint(fogWord(kCyFogLampBase).x);
+    const uint indexCount = uint(fogWord(kCyFogLampBase + 3u).y);
+    float3 arriving = float3(0.0);
+    for (uint entry = 0u; entry < kCyFogMaxLamps; ++entry)
+    {
+        if (entry >= count || first + entry >= indexCount)
+        {
+            break;
+        }
+        const uint index = cyFogSet.clusterIndices[first + entry];
+        if (index < lightCount)
+        {
+            arriving += fogLampAt(cyFogSet.lights[index], middle, direction, length, radius, g);
+        }
+    }
+    return medium.scattering * arriving;
 }
 
 #if defined(CY_FOG_AIR_TABLE)
@@ -349,6 +516,8 @@ void cyVolumetricFog(uint3 id : SV_DispatchThreadID)
     const float3 ambient = fogWord(9u).xyz;
     // The radiance cache's indirect light on its grid, where the frame gave one (`words[9].w`).
     const bool indirect = fogWord(9u).w > 0.5;
+    const bool lamps = fogWord(8u).w > 0.5;
+    const float froxelHalfWidth = right.w / float(width);
     const uint steps = max(uint(planes.z), 1u);
 
     float previous = 0.0;
@@ -378,8 +547,14 @@ void cyVolumetricFog(uint3 id : SV_DispatchThreadID)
             const FogMediumSample medium = fogSampleMedium(point + worldOffset, cosToSun);
             const float visibility = fogShadowVisibility(point);
             const float3 lit = indirect ? fogIndirectAt(point + worldOffset) : ambient;
-            const float3 source = (medium.sunScattering * sunIlluminance * visibility) +
-                                  (medium.scattering * lit) + medium.emission;
+            float3 source = (medium.sunScattering * sunIlluminance * visibility) +
+                            (medium.scattering * lit) + medium.emission;
+            if (lamps)
+            {
+                source += fogLampLight(medium, float2(ndcX, ndcY), along * forwardCosine, point,
+                                       direction, step,
+                                       max(along * froxelHalfWidth, kCyFogLampRadius));
+            }
 #if defined(CY_FOG_AIR_TABLE)
             // Fog and air as one medium over the sub-step, per channel.
             const float3 extinction3 = (max(medium.extinction, 0.0) + airExtinction) * step;

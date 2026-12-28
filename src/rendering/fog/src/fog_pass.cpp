@@ -18,9 +18,13 @@ using rhi::QueueKind;
 constexpr u32 kGroupSize = 8;
 /// fog_march.slang's set, in the `ParameterBlock`'s field order — which is also the
 /// argument-buffer id Metal assigns: the shadow map and the constants, then the texture, or the
-/// table and the atmosphere's table.
-constexpr u32 kTextureBindings = 3;
-constexpr u32 kTableBindings = 4;
+/// table and the atmosphere's table, and last the lamps' four.
+constexpr u32 kTextureTargets = 3;
+constexpr u32 kTableTargets = 4;
+constexpr u32 kLampBindings = 4;
+constexpr u32 kMaxBindings = kTableTargets + kLampBindings;
+/// The stand-in for a lamp buffer: a record's length, the longest element of the three.
+constexpr u64 kNoLampBytes = sizeof(GpuLight);
 constexpr u64 kConstantBytes = sizeof(FogConstants);
 /// The block and, after it, room for the largest indirect grid.
 constexpr u64 kWordsBytes = kConstantBytes + (static_cast<u64>(kFogIndirectWords) * sizeof(Vec4));
@@ -107,17 +111,16 @@ Status FogPass::create_pipeline() noexcept {
     }
     shader_ = *shader;
 
-    const rhi::DescriptorKind texture_kinds[kTextureBindings] = {
-        rhi::DescriptorKind::SampledTexture, rhi::DescriptorKind::StorageBuffer,
-        rhi::DescriptorKind::StorageTexture};
-    const rhi::DescriptorKind table_kinds[kTableBindings] = {
-        rhi::DescriptorKind::SampledTexture, rhi::DescriptorKind::StorageBuffer,
-        rhi::DescriptorKind::StorageBuffer, rhi::DescriptorKind::StorageBuffer};
-    const u32 count = table ? kTableBindings : kTextureBindings;
-    rhi::DescriptorBinding bindings[kTableBindings] = {};
+    const u32 lamps = table ? kTableTargets : kTextureTargets;
+    const u32 count = lamps + kLampBindings;
+    rhi::DescriptorBinding bindings[kMaxBindings] = {};
     for (u32 index = 0; index < count; ++index) {
         bindings[index].binding = index;
-        bindings[index].kind = table ? table_kinds[index] : texture_kinds[index];
+        bindings[index].kind = index == 0U || index == lamps ? rhi::DescriptorKind::SampledTexture
+                                                             : rhi::DescriptorKind::StorageBuffer;
+        if (!table && index == 2U) {
+            bindings[index].kind = rhi::DescriptorKind::StorageTexture;
+        }
         bindings[index].count = 1;
         bindings[index].stages = rhi::ShaderStage::Compute;
     }
@@ -217,6 +220,16 @@ Status FogPass::create_resources() noexcept {
         return make_unexpected(stand_in.error());
     }
     placeholder_ = *stand_in;
+    rhi::BufferDescription no_lamps;
+    no_lamps.name = "volumetric fog no lamps";
+    no_lamps.size = kNoLampBytes;
+    no_lamps.usage = rhi::BufferUsage::Storage;
+    no_lamps.memory = rhi::MemoryUse::Upload;
+    Expected<rhi::BufferHandle, Error> lampless = device_->create_buffer(no_lamps);
+    if (!lampless.has_value()) {
+        return make_unexpected(lampless.error());
+    }
+    no_lamps_ = *lampless;
 
     const u32 slots = device_->frames_in_flight() < rhi::kMaxFramesInFlight
                           ? device_->frames_in_flight()
@@ -270,7 +283,7 @@ void FogPass::destroy() noexcept {
         }
         buffer = {};
     }
-    for (rhi::BufferHandle* buffer : {&table_, &no_air_, &readback_}) {
+    for (rhi::BufferHandle* buffer : {&table_, &no_air_, &no_lamps_, &readback_}) {
         if (!buffer->is_null()) {
             device_->destroy_buffer(*buffer);
         }
@@ -308,6 +321,18 @@ Status FogPass::set_frame(const FogFrame& frame) noexcept {
         return fail(ErrorCode::InvalidArgument,
                     "volumetric fog: only the atmosphere-table target composites the atmosphere");
     }
+    const FogLampBuffers& lists = frame.lamp_buffers;
+    if (frame.light.lamps != nullptr &&
+        (lists.lights.is_null() || lists.cluster_headers.is_null() ||
+         lists.cluster_indices.is_null())) {
+        return fail(ErrorCode::InvalidArgument,
+                    "volumetric fog: the frame has lamps and does not name their buffers");
+    }
+    if (frame.light.lamps != nullptr && frame.light.lamps->shadow_count != 0U &&
+        frame.lamp_shadows == kInvalidResource) {
+        return fail(ErrorCode::InvalidArgument,
+                    "volumetric fog: the frame's lamps have shadows and it names no atlas");
+    }
     Expected<FogConstants, Error> constants =
         pack_fog_constants(desc_.settings, frame.view, frame.light, frame.shadow, medium_);
     if (!constants.has_value()) {
@@ -328,6 +353,7 @@ Status FogPass::set_frame(const FogFrame& frame) noexcept {
     }
     frame_ = frame;
     frame_.light.indirect = nullptr;
+    frame_.light.lamps = nullptr;
     constants_ = *constants;
     // `words[4].w`: whether the table variant reads the atmosphere's table.
     constants_.words[4].w = frame.air != kInvalidResource ? 1.0F : 0.0F;
@@ -373,19 +399,27 @@ PassId FogPass::declare(RenderGraph& graph, const ScreenSpaceStageInputs& inputs
         return kInvalidPass;
     }
     ResourceId shadow = frame_.shadow_resource;
-    if (!frame_.shadow.enabled) {
+    ResourceId lamp_shadows = frame_.lamp_shadows;
+    if (!frame_.shadow.enabled || lamp_shadows == kInvalidResource) {
         TextureRequest request;
         request.name = "volumetric fog no shadow";
         request.format = rhi::Format::R32Sfloat;
         request.width = 1;
         request.height = 1;
-        shadow = graph.import_texture(request, placeholder_, rhi::ImageUse::Undefined);
+        const ResourceId none =
+            graph.import_texture(request, placeholder_, rhi::ImageUse::Undefined);
+        shadow = frame_.shadow.enabled ? shadow : none;
+        lamp_shadows = lamp_shadows == kInvalidResource ? none : lamp_shadows;
     }
     const bool table = desc_.target == FogTarget::AerialTable;
-    march_ = March{this, shadow, inputs.target, table ? frame_.air : kInvalidResource};
+    march_ =
+        March{this, shadow, inputs.target, table ? frame_.air : kInvalidResource, lamp_shadows};
     PassBuilder builder =
         graph.add_pass(table ? "volumetric fog table" : "volumetric fog", QueueKind::Graphics);
     builder.read(shadow, Access::ComputeSampledRead);
+    if (lamp_shadows != shadow) {
+        builder.read(lamp_shadows, Access::ComputeSampledRead);
+    }
     if (march_.air != kInvalidResource) {
         builder.read(march_.air, Access::ComputeStorageRead);
     }
@@ -433,7 +467,7 @@ void FogPass::record_march(const PassContext& context, void* user) noexcept {
         return;
     }
     const bool table = self.desc_.target == FogTarget::AerialTable;
-    rhi::DescriptorWrite writes[kTableBindings] = {};
+    rhi::DescriptorWrite writes[kMaxBindings] = {};
     writes[0].binding = 0;
     writes[0].kind = rhi::DescriptorKind::SampledTexture;
     writes[0].texture_view = context.executor->view(march->shadow);
@@ -451,7 +485,20 @@ void FogPass::record_march(const PassContext& context, void* user) noexcept {
         writes[2].texture_view = context.executor->view(march->output);
         writes[2].use = rhi::ImageUse::Storage;
     }
-    const u32 count = table ? kTableBindings : kTextureBindings;
+    const u32 lamps = table ? kTableTargets : kTextureTargets;
+    const u32 count = lamps + kLampBindings;
+    writes[lamps].binding = lamps;
+    writes[lamps].kind = rhi::DescriptorKind::SampledTexture;
+    writes[lamps].texture_view = context.executor->view(march->lamp_shadows);
+    writes[lamps].use = rhi::ImageUse::SampledRead;
+    const rhi::BufferHandle lamp_buffers[] = {self.frame_.lamp_buffers.lights,
+                                              self.frame_.lamp_buffers.cluster_headers,
+                                              self.frame_.lamp_buffers.cluster_indices};
+    for (u32 index = 0; index < 3U; ++index) {
+        const rhi::BufferHandle buffer = lamp_buffers[index];
+        writes[lamps + 1U + index] =
+            buffer_write(lamps + 1U + index, buffer.is_null() ? self.no_lamps_ : buffer);
+    }
     if (Status written = self.device_->update_descriptor_set(
             *set, Span<const rhi::DescriptorWrite>(writes, count));
         !written) {

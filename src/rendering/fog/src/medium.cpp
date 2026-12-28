@@ -44,6 +44,9 @@ void add_medium(MediumSample& sample, f32 extinction, Vec3 albedo, f32 anisotrop
     sample.extinction += extinction;
     sample.scattering += scattering;
     sample.sun_scattering += scattering * phase;
+    const f32 scattered = (scattering.x + scattering.y + scattering.z) / 3.0F;
+    sample.scattered += scattered;
+    sample.scattered_anisotropy += scattered * anisotropy;
 }
 
 }  // namespace

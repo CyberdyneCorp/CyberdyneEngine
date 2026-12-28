@@ -1,0 +1,90 @@
+# worlds/dusk.cyworld, authored from nothing: a path through a wood at dusk, two lamp posts beside it and a
+# floodlight over a slatted pergola, in a mist. `just author-sample-world` runs it and exports the result.
+terrain.create extent=64 tiles=2 ground=engine:ground/meadow
+terrain.noise.add terrain=7b66c996ab1a500bb8b2ac07ac27db68 amplitude=0.5 period=22 octaves=3 seed=7
+terrain.layer.add terrain=7b66c996ab1a500bb8b2ac07ac27db68 name=Path material=engine:ground/dirt
+terrain.road.add terrain=7b66c996ab1a500bb8b2ac07ac27db68 points="0.5 1; 0.5 0.55; 0.5 0" layer=0259266fdb1a50163b355309332fc32a width=3.4 falloff=2
+# The low sun, the haze and the camera.
+scene.create-light kind=directional at="0 30 0"
+scene.rename-entity entity=894b83490b1a5020bdb7fa0aba37aaec name=Sun
+scene.set-field entity=894b83490b1a5020bdb7fa0aba37aaec component=LightSource field=intensity value=9000
+scene.set-field entity=894b83490b1a5020bdb7fa0aba37aaec component=LightSource field=color.r value=1
+scene.set-field entity=894b83490b1a5020bdb7fa0aba37aaec component=LightSource field=color.g value=0.55
+scene.set-field entity=894b83490b1a5020bdb7fa0aba37aaec component=LightSource field=color.b value=0.3
+scene.set-field entity=894b83490b1a5020bdb7fa0aba37aaec component=Transform field=rotation value="-0.038752 0.919130 0.093555 0.380716"
+scene.create-fog
+scene.set-field entity=53b70e8ed31a5030817bf48d04c3868f component=VolumetricFog field=visibility_metres value=110
+scene.set-field entity=53b70e8ed31a5030817bf48d04c3868f component=VolumetricFog field=falloff_height_metres value=9
+scene.set-field entity=53b70e8ed31a5030817bf48d04c3868f component=VolumetricFog field=max_distance_metres value=90
+scene.set-field entity=53b70e8ed31a5030817bf48d04c3868f component=VolumetricFog field=quality value=high
+scene.create-camera at="32.6 2.1 56"
+scene.set-field entity=103de0223b1a502b403aa10c413f92ae component=Transform field=rotation value="0.009993 0.014994 -0.000150 0.999838"
+# The pergola: a slatted roof for the lamp above it to shine through, over the path.
+scene.create-primitive shape=box name=Slat at="28.75 3.5 41" extent="0.7 0.14 3.4"
+scene.create-primitive shape=box name=Slat at="30.05 3.5 41" extent="0.7 0.14 3.4"
+scene.create-primitive shape=box name=Slat at="31.35 3.5 41" extent="0.7 0.14 3.4"
+scene.create-primitive shape=box name=Slat at="32.65 3.5 41" extent="0.7 0.14 3.4"
+scene.create-primitive shape=box name=Slat at="33.95 3.5 41" extent="0.7 0.14 3.4"
+scene.create-primitive shape=box name=Slat at="35.25 3.5 41" extent="0.7 0.14 3.4"
+scene.create-primitive shape=box name=Pillar at="28.75 1.6 39.5" extent="0.24 4 0.24"
+scene.create-primitive shape=box name=Pillar at="35.25 1.6 39.5" extent="0.24 4 0.24"
+scene.create-primitive shape=box name=Pillar at="28.75 1.6 42.5" extent="0.24 4 0.24"
+scene.create-primitive shape=box name=Pillar at="35.25 1.6 42.5" extent="0.24 4 0.24"
+scene.create-primitive shape=box name=Beam at="32 3.32 39.5" extent="7 0.2 0.2"
+scene.create-primitive shape=box name=Beam at="32 3.32 42.5" extent="7 0.2 0.2"
+scene.create-primitive shape=box name=Mast at="32 3.6 38.4" extent="0.2 8 0.2"
+scene.create-primitive shape=box name=MastArm at="32 7.4 39.7" extent="0.14 0.14 2.8"
+scene.create-light kind=spot at="32 7.2 41"
+scene.rename-entity entity=8b49f558531a508495912c993d02c49f name=Floodlight
+scene.set-field entity=8b49f558531a508495912c993d02c49f component=LightSource field=intensity value=36000000
+scene.set-field entity=8b49f558531a508495912c993d02c49f component=LightSource field=range value=16
+scene.set-field entity=8b49f558531a508495912c993d02c49f component=LightSource field=color.r value=1
+scene.set-field entity=8b49f558531a508495912c993d02c49f component=LightSource field=color.g value=0.86
+scene.set-field entity=8b49f558531a508495912c993d02c49f component=LightSource field=color.b value=0.66
+scene.set-field entity=8b49f558531a508495912c993d02c49f component=LightSource field=inner_cone value=0.55
+scene.set-field entity=8b49f558531a508495912c993d02c49f component=LightSource field=outer_cone value=0.72
+scene.set-field entity=8b49f558531a508495912c993d02c49f component=Transform field=rotation value="-0.000000 0.707460 0.706753 0.000000"
+# The lamp posts, one on each side of the path.
+scene.create-primitive shape=box name=Post at="25.2 2.2 47" extent="0.16 5.4 0.16"
+scene.create-primitive shape=box name=Arm at="25.8 4.9 47" extent="1.4 0.12 0.12"
+scene.create-light kind=spot at="26.4 4.75 47"
+scene.rename-entity entity=97303cfb6b1a5035c2bd480dc8477a70 name=Lamp
+scene.set-field entity=97303cfb6b1a5035c2bd480dc8477a70 component=LightSource field=intensity value=9000000
+scene.set-field entity=97303cfb6b1a5035c2bd480dc8477a70 component=LightSource field=range value=12
+scene.set-field entity=97303cfb6b1a5035c2bd480dc8477a70 component=LightSource field=color.r value=1
+scene.set-field entity=97303cfb6b1a5035c2bd480dc8477a70 component=LightSource field=color.g value=0.72
+scene.set-field entity=97303cfb6b1a5035c2bd480dc8477a70 component=LightSource field=color.b value=0.42
+scene.set-field entity=97303cfb6b1a5035c2bd480dc8477a70 component=LightSource field=inner_cone value=0.5
+scene.set-field entity=97303cfb6b1a5035c2bd480dc8477a70 component=LightSource field=outer_cone value=0.66
+scene.set-field entity=97303cfb6b1a5035c2bd480dc8477a70 component=Transform field=rotation value="-0.000000 -0.707460 -0.706753 0.000000"
+scene.create-primitive shape=box name=Post at="39.6 2.2 45" extent="0.16 5.4 0.16"
+scene.create-primitive shape=box name=Arm at="39.0 4.9 45" extent="1.4 0.12 0.12"
+scene.create-light kind=spot at="38.4 4.75 45"
+scene.rename-entity entity=e88e251a631a50500903e99199db3dd5 name=Lamp
+scene.set-field entity=e88e251a631a50500903e99199db3dd5 component=LightSource field=intensity value=9000000
+scene.set-field entity=e88e251a631a50500903e99199db3dd5 component=LightSource field=range value=12
+scene.set-field entity=e88e251a631a50500903e99199db3dd5 component=LightSource field=color.r value=1
+scene.set-field entity=e88e251a631a50500903e99199db3dd5 component=LightSource field=color.g value=0.72
+scene.set-field entity=e88e251a631a50500903e99199db3dd5 component=LightSource field=color.b value=0.42
+scene.set-field entity=e88e251a631a50500903e99199db3dd5 component=LightSource field=inner_cone value=0.5
+scene.set-field entity=e88e251a631a50500903e99199db3dd5 component=LightSource field=outer_cone value=0.66
+scene.set-field entity=e88e251a631a50500903e99199db3dd5 component=Transform field=rotation value="-0.000000 -0.707460 -0.706753 0.000000"
+# What stands in their light, and a lantern on the ground.
+scene.create-primitive shape=box name=Crate at="27.8 0.6 46.6" extent="0.9 0.9 0.9"
+scene.create-primitive shape=box name=Bench at="37.6 0.7 45.4" extent="0.6 0.25 2.4"
+scene.create-primitive shape=sphere name=Lantern at="30.2 0.75 49.5" radius=0.14
+scene.create-light kind=point at="30.2 0.95 49.5"
+scene.rename-entity entity=4fba2a70431a4f68d1c98f6fff2d5329 name=Lantern
+scene.set-field entity=4fba2a70431a4f68d1c98f6fff2d5329 component=LightSource field=intensity value=2600000
+scene.set-field entity=4fba2a70431a4f68d1c98f6fff2d5329 component=LightSource field=range value=9
+scene.set-field entity=4fba2a70431a4f68d1c98f6fff2d5329 component=LightSource field=color.r value=1
+scene.set-field entity=4fba2a70431a4f68d1c98f6fff2d5329 component=LightSource field=color.g value=0.5
+scene.set-field entity=4fba2a70431a4f68d1c98f6fff2d5329 component=LightSource field=color.b value=0.22
+scene.set-field entity=4fba2a70431a4f68d1c98f6fff2d5329 component=LightSource field=casts_shadow value=false
+# The wood.
+foliage.brush.apply terrain=7b66c996ab1a500bb8b2ac07ac27db68 plant=grass points="0.3 0.85; 0.7 0.85; 0.25 0.65; 0.75 0.6; 0.3 0.4; 0.7 0.4" radius=9 density=1 falloff=0.5
+foliage.brush.apply terrain=7b66c996ab1a500bb8b2ac07ac27db68 plant=fir points="0.16 0.72; 0.14 0.5; 0.86 0.72; 0.87 0.5; 0.2 0.25; 0.82 0.25; 0.5 0.1" radius=7 density=0.9 falloff=0.5
+foliage.brush.apply terrain=7b66c996ab1a500bb8b2ac07ac27db68 plant=broadleaf points="0.24 0.36; 0.77 0.4" radius=4 density=0.9 falloff=0.5
+foliage.brush.apply terrain=7b66c996ab1a500bb8b2ac07ac27db68 plant=shrub points="0.28 0.62; 0.73 0.66" radius=4 density=0.7 falloff=0.5
+foliage.brush.apply terrain=7b66c996ab1a500bb8b2ac07ac27db68 plant=fern points="0.31 0.74; 0.7 0.74" radius=4 density=0.7 falloff=0.5
+foliage.brush.apply terrain=7b66c996ab1a500bb8b2ac07ac27db68 plant=* tool=erase points="0.5 1; 0.5 0.8; 0.5 0.6; 0.5 0.4; 0.5 0.2" radius=3.4 density=1 falloff=0.2

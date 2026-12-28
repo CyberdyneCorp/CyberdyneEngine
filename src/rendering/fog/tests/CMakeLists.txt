@@ -46,7 +46,7 @@ function(cy_fog_declare_tests)
     cy_add_test(
         NAME rendering_fog
         KIND unit
-        SOURCES "${tests_dir}/test_fog.cpp"
+        SOURCES "${tests_dir}/test_fog.cpp" "${tests_dir}/test_fog_lamps.cpp"
         DEPENDENCIES cy::rendering-fog cy::rendering-sky)
     cy_add_test(
         NAME rendering_fog_march

@@ -68,6 +68,14 @@ struct FogPassDescription {
     bool readback = false;
 };
 
+/// The frame's light records and cluster lists, which the host wrote before the frame was submitted
+/// (`pipeline::FrameBindings::light_buffers`).
+struct FogLampBuffers {
+    rhi::BufferHandle lights;
+    rhi::BufferHandle cluster_headers;
+    rhi::BufferHandle cluster_indices;
+};
+
 /// One frame's camera, light and shadow map.
 struct FogFrame {
     FogView view{};
@@ -80,6 +88,11 @@ struct FogFrame {
     /// imported it, or `kInvalidResource` to write the fog alone. Its words must describe the same
     /// camera the view does.
     ResourceId air = kInvalidResource;
+    /// The spot shadow atlas as this frame's graph imported it, when a lamp of `light.lamps` may
+    /// have a tile. Named from the first `set_frame`: the march's declared reads come from it.
+    ResourceId lamp_shadows = kInvalidResource;
+    /// With `light.lamps`: the buffers its records and its lists are in.
+    FogLampBuffers lamp_buffers;
 };
 
 class FogPass {
@@ -149,6 +162,7 @@ private:
         ResourceId shadow = kInvalidResource;
         ResourceId output = kInvalidResource;
         ResourceId air = kInvalidResource;
+        ResourceId lamp_shadows = kInvalidResource;
     };
     struct Readback {
         const FogPass* self = nullptr;
@@ -187,6 +201,8 @@ private:
     /// header alone, never read.
     rhi::BufferHandle table_;
     rhi::BufferHandle no_air_;
+    /// What a frame without lamps binds for their three buffers, never read.
+    rhi::BufferHandle no_lamps_;
     /// One constant block per frame in flight, written when its frame records.
     rhi::BufferHandle words_[rhi::kMaxFramesInFlight] = {};
     rhi::BufferHandle readback_;

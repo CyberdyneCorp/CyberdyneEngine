@@ -910,6 +910,7 @@ AuthoredFrame::~AuthoredFrame() {
     if (!shadow_depth_.is_null()) {
         device_->destroy_texture(shadow_depth_);
     }
+    spot_atlas_.destroy();
     terrain_ground_.reset();
     plants_.reset();
     opaque_timer_.destroy();
@@ -3576,10 +3577,13 @@ Status AuthoredFrame::capture(u32 slot, const ser::World& world, const first_lig
         sky_pass.reads = Span<const FrameResourceRead>(&cloud_preview_->read, 1);
         drawn_sky_ = CloudPreview::mean_radiance(*clouds);
     }
+    // Drawn for the fog, which is what reads them, so that a world without fog has no such pass.
+    ShadowCullView spot_casters[kMaxSpotShadows];
+    const ResourceId lamp_shadows = attach_spot_shadows(view, spot_casters);
     // After whatever draws the sky, which the fog stands in front of.
     if (fog_.active()) {
-        if (Status attached =
-                attach_fog(relative_view, fov, eye, shadow_light, editor_lighting, view, sinks);
+        if (Status attached = attach_fog(relative_view, fov, eye, shadow_light, lamp_shadows,
+                                         editor_lighting, view, sinks);
             !attached) {
             return attached;
         }
@@ -3599,11 +3603,6 @@ Status AuthoredFrame::capture(u32 slot, const ser::World& world, const first_lig
         return status;
     }
     history_dropped_ = report.temporal_invalidated;
-    if (fog_.active()) {
-        if (Status lit = fog_.relight(fog_light(shadow_light, editor_lighting)); !lit) {
-            return lit;
-        }
-    }
     count_terrain();
     light_grass_as_terrain();
     GlobalsData globals;
@@ -3629,6 +3628,9 @@ Status AuthoredFrame::capture(u32 slot, const ser::World& world, const first_lig
     }
     if (Status status = bindings_.upload(slot, data); !status) {
         return status;
+    }
+    if (Status lit = light_fog(shadow_light, editor_lighting); !lit) {
+        return lit;
     }
     return execute_capture(report);
 }
@@ -3678,8 +3680,61 @@ fog::FogLight AuthoredFrame::fog_light(u32 shadow_light, bool editor_lighting) c
     return light;
 }
 
+ResourceId AuthoredFrame::attach_spot_shadows(AssemblyView& view,
+                                              Span<ShadowCullView> casters) noexcept {
+    spot_shadow_count_ = 0;
+    if (!fog_.active() || instances_.empty()) {
+        return kInvalidResource;
+    }
+    const u32 count = choose_spot_shadows(lights_.span(), view.cull.camera_position,
+                                          view.cull.frustum, spot_shadows_);
+    // Without its maps a frame is lit through what stands in the way, and is still a frame.
+    if (count == 0U || (!spot_atlas_.created() && !spot_atlas_.create(*device_))) {
+        return kInvalidResource;
+    }
+    for (u32 index = 0; index < count; ++index) {
+        casters[index] = spot_shadow_casters(spot_shadows_[index]);
+    }
+    view.spot_shadow_casters = {casters.data(), count};
+    spot_shadow_count_ = count;
+    return spot_atlas_.declare(graph_, recorder_, count,
+                               {skinned_reads_.data(), skinned_reads_.size()});
+}
+
+Status AuthoredFrame::light_fog(u32 shadow_light, bool editor_lighting) noexcept {
+    if (!fog_.active()) {
+        return ok();
+    }
+    const LightBuffers lists = bindings_.light_buffers();
+    fog::FogLight light = fog_light(shadow_light, editor_lighting);
+    const fog::FogLamps lamps = fog_lamps();
+    const bool any = std::ranges::any_of(
+        lamps.lights, [](const GpuLight& lamp) { return fog::fog_takes_light(lamp.kind); });
+    light.lamps = any ? &lamps : nullptr;
+    return fog_.relight(light, {lists.lights, lists.cluster_headers, lists.cluster_indices});
+}
+
+fog::FogLamps AuthoredFrame::fog_lamps() const noexcept {
+    fog::FogLamps lamps;
+    for (u32 index = 0; index < spot_shadow_count_; ++index) {
+        const rhi::Rect2D tile = spot_shadow_tile(index);
+        fog::FogLampShadow& shadow = lamps.shadows[index];
+        shadow.relative_to_uv = fog::shadow_uv_rows(spot_shadows_[index].relative_to_clip, true);
+        shadow.x = static_cast<u32>(tile.x);
+        shadow.y = static_cast<u32>(tile.y);
+        shadow.size = kSpotShadowTile;
+    }
+    lamps.shadow_count = spot_shadow_count_;
+    lamps.lights = assembly_.lights();
+    const ClusterAssignment& clusters = assembly_.clusters();
+    lamps.grid = assembly_.cluster_grid();
+    lamps.header_count = static_cast<u32>(clusters.headers.size());
+    lamps.index_count = static_cast<u32>(clusters.indices.size());
+    return lamps;
+}
+
 Status AuthoredFrame::attach_fog(const Mat4& relative_view, f32 fov, Vec3 eye, u32 shadow_light,
-                                 bool editor_lighting, AssemblyView& view,
+                                 ResourceId lamp_shadows, bool editor_lighting, AssemblyView& view,
                                  FrameSinks& sinks) noexcept {
     // The map is written and read in this frame, and only when something is there to draw into it.
     fog::FogShadow shadow;
@@ -3694,7 +3749,7 @@ Status AuthoredFrame::attach_fog(const Mat4& relative_view, f32 fov, Vec3 eye, u
     if (Status attached =
             fog_.attach(graph_, fog::fog_view_from(relative_view, fov, aspect, Vec3{}, eye),
                         fog_light(shadow_light, editor_lighting), shadow, view.shadow_color,
-                        assembly_, view.volumetric_fog, sinks.volumetric_fog);
+                        lamp_shadows, assembly_, view.volumetric_fog, sinks.volumetric_fog);
         !attached) {
         return attached;
     }
@@ -3729,6 +3784,11 @@ void AuthoredFrame::apply_lighting(FrameUpload& data, Vec3 eye, bool editor_ligh
     if (fog_.active()) {
         data.view.volumetric_fog_control[0] = fog_slot_;
     }
+    for (u32 index = 0; index < spot_shadow_count_; ++index) {
+        spot_clips_[index] = spot_shadows_[index].relative_to_clip;
+        assembly_.set_light_shadow_slot(spot_shadows_[index].light, index);
+    }
+    data.spot_shadows = {spot_clips_, spot_shadow_count_};
     if (gi_attached) {
         gi_frame_->set_jitter(Vec2{data.view.temporal_jitter[0], data.view.temporal_jitter[1]});
         if (gi_composite_ && gi_frame_->composites()) {

@@ -98,6 +98,72 @@ node 4 - "test" "Far"
     field 7 "content/beauty/meshes/block.cyprim"
 )";
 
+/// Dusk: a point lamp on the left, and on the right a spot shining straight down with a slab across
+/// the left half of its cone. `casts` is the spot's own switch.
+std::string dusk(const char* casts, bool fog, bool lamps = true) {
+    std::string text = std::string() + R"(cyworld 1
+type 2 runtime "Transform"
+  field 4 quat "rotation" ""
+  field 5 vec3 "translation" ""
+  field 6 vec3 "scale" ""
+type 3 runtime "MeshRenderer"
+  field 7 text "mesh" ""
+type 4 runtime "LightSource"
+  field 8 int "kind" ""
+  field 9 float "intensity" ""
+  field 17 float "range" ""
+  field 18 float "inner_cone" ""
+  field 19 float "outer_cone" ""
+  field 20 bool "casts_shadow" ""
+type 5 runtime "VolumetricFog"
+  field 10 bool "enabled" ""
+  field 11 float "visibility_metres" ""
+  field 12 float "falloff_height_metres" ""
+  field 13 float "max_distance_metres" ""
+  field 14 text "quality" ""
+node 0 - "test" "Ground"
+  component 2
+    field 4 0 0 0 1
+    field 5 0 -1 -12
+    field 6 60 1 60
+  component 3
+    field 7 "content/beauty/meshes/block.cyprim"
+node 1 - "test" "Point"
+  component 2
+    field 4 0 0 0 1
+    field 5 -4 3 -12
+    field 6 1 1 1
+  component 4
+    field 8 1
+    field 9 )" + std::string(lamps ? "1500000" : "0") +
+                       R"(
+    field 17 12
+    field 20 false
+node 2 - "test" "Spot"
+  component 2
+    field 4 -0.7071068 0 0 0.7071068
+    field 5 4 6 -12
+    field 6 1 1 1
+  component 4
+    field 8 2
+    field 9 )" + std::string(lamps ? "30000000" : "0") +
+                       R"(
+    field 17 14
+    field 18 0.35
+    field 19 0.42
+    field 20 )";
+    text += std::string(casts) + "\n";
+    // Its left half is behind the slab from the slab down.
+    text += std::string(
+                "node 3 - \"test\" \"Slab\"\n  component 2\n    field 4 0 0 0 1\n    field 5 ") +
+            "1.6 4 -12\n    field 6 3 0.1 3\n  component 3\n    field 7 "
+            "\"content/beauty/meshes/block.cyprim\"\n";
+    text += std::string("node 4 - \"test\" \"Fog\"\n  component 5\n    field 10 ") +
+            (fog ? "true" : "false") +
+            "\n    field 11 150\n    field 12 40\n    field 13 80\n    field 14 \"high\"\n";
+    return text;
+}
+
 std::string haze(const char* enabled, const char* quality = "medium") {
     return std::string("node 5 - \"test\" \"Fog\"\n  component 5\n    field 10 ") + enabled +
            "\n    field 11 200\n    field 12 30\n    field 13 600\n    field 14 \"" + quality +
@@ -208,7 +274,11 @@ public:
 
     /// The scene with `fog` in it. Empty without a device, or when a frame of it failed.
     [[nodiscard]] Picture draw(const std::string& fog, const char* name = nullptr) {
-        if (frame_ == nullptr || !draw_frames(fog)) {
+        return draw_world(std::string(kScene) + fog, name);
+    }
+    /// A whole world of its own.
+    [[nodiscard]] Picture draw_world(const std::string& text, const char* name = nullptr) {
+        if (frame_ == nullptr || !draw_frames(text)) {
             return {};
         }
         const auto pixels = frame_->pixels();
@@ -221,9 +291,9 @@ public:
     }
 
 private:
-    [[nodiscard]] bool draw_frames(const std::string& fog) {
+    [[nodiscard]] bool draw_frames(const std::string& text) {
         ser::World world(allocator_);
-        CY_REQUIRE(ser::read_world(std::string(kScene) + fog, "fog.cyworld", world).has_value());
+        CY_REQUIRE(ser::read_world(text, "fog.cyworld", world).has_value());
         CY_REQUIRE(ser::resolve_against(world, engine_.schema).has_value());
         cy::sample::first_light::Camera camera;
         camera.position[1] = 2.0;
@@ -340,4 +410,38 @@ CY_TEST_CASE("every quality is the same fog") {
                     studio.frame().fog().device_ms(), static_cast<double>(worst));
         CY_CHECK(worst < 4.0F);
     }
+}
+
+CY_TEST_CASE("a point lamp glows in the fog and a spot's cone has the shadow of what is in it") {
+    // A frame of its own for each, so that all of them are jittered alike.
+    const Picture dark = Studio().draw_world(dusk("true", true, false));
+    if (dark.empty()) {
+        return;
+    }
+    (void)Studio().draw_world(dusk("true", false), "dusk-clear");
+    const Picture through = Studio().draw_world(dusk("false", true), "dusk-unshadowed");
+    Studio studio;
+    const Picture shaded = studio.draw_world(dusk("true", true), "dusk");
+    std::printf("two lamps: march %.3f ms, spot shadow maps %.3f ms on the device\n",
+                studio.frame().fog().device_ms(), studio.frame().spot_shadow_device_ms());
+    // Under the slab, half way down to the ground: behind it, and in the light that passes it.
+    const auto added = [&dark](const Picture& picture, u32 x, u32 y) {
+        return patch(picture, x, y) - patch(dark, x, y);
+    };
+    const f32 behind = added(shaded, 420, 215);
+    const f32 beside = added(shaded, 460, 215);
+    std::printf("the cone adds %.1f levels behind the slab, %.1f beside it; unshadowed %.1f %.1f\n",
+                static_cast<double>(behind), static_cast<double>(beside),
+                static_cast<double>(added(through, 420, 215)),
+                static_cast<double>(added(through, 460, 215)));
+    CY_CHECK(added(through, 420, 215) > 6.0F);
+    CY_CHECK(beside > 6.0F);
+    CY_CHECK(behind < 1.0F);
+    // The point's glow falls off from it on every side, and does not need a surface behind it.
+    std::printf("the glow: %.1f at the lamp, %.1f beside it\n",
+                static_cast<double>(added(shaded, 196, 193)),
+                static_cast<double>(added(shaded, 230, 193)));
+    CY_CHECK(added(shaded, 196, 193) > 20.0F);
+    CY_CHECK(added(shaded, 230, 193) > 1.0F);
+    CY_CHECK(added(shaded, 230, 193) < added(shaded, 196, 193) * 0.4F);
 }

@@ -15,6 +15,7 @@
 #include <cy/rendering/lightmaps/gi_debug_overlay.h>
 #include <cy/rendering/pipeline/frame_recorder.h>
 #include <cy/rendering/pipeline/material_textures.h>
+#include <cy/rendering/pipeline/spot_shadows.h>
 #include <cy/servers/render/gizmo.h>
 #include <cy/servers/render/server.h>
 #include <cy/world/coordinates.h>
@@ -281,6 +282,8 @@ public:
     [[nodiscard]] f64 gi_device_ms() const noexcept;
     /// The last frame's opaque pass on the device, or zero without timestamps.
     [[nodiscard]] f64 opaque_device_ms() const noexcept;
+    /// Device time of the newest frame's spot shadow maps, milliseconds; 0 for none.
+    [[nodiscard]] f64 spot_shadow_device_ms() const noexcept { return spot_atlas_.device_ms(); }
     /// The last frame's fog: whether it had any, what the world says of it, and what it cost.
     [[nodiscard]] const AuthoredFog& fog() const noexcept { return fog_; }
     /// The flat ambient radiance the frame shades with where nothing replaces it: the sky's, and
@@ -407,8 +410,16 @@ private:
     [[nodiscard]] rendering::fog::FogLight fog_light(u32 shadow_light,
                                                      bool editor_lighting) const noexcept;
     /// This frame's fog stage, seen through `relative_view` from `eye`.
+    /// The maps of the spots that shine in the fog, and what is drawn into them. Before
+    /// `attach_fog`.
+    [[nodiscard]] rendering::ResourceId attach_spot_shadows(
+        rendering::assembly::AssemblyView& view, Span<rendering::ShadowCullView> casters) noexcept;
+    /// Light the fog with the assembled frame's sky, sun and lamps. After the frame's upload.
+    [[nodiscard]] Status light_fog(u32 shadow_light, bool editor_lighting) noexcept;
+    [[nodiscard]] rendering::fog::FogLamps fog_lamps() const noexcept;
     [[nodiscard]] Status attach_fog(const Mat4& relative_view, f32 fov, Vec3 eye, u32 shadow_light,
-                                    bool editor_lighting, rendering::assembly::AssemblyView& view,
+                                    rendering::ResourceId lamp_shadows, bool editor_lighting,
+                                    rendering::assembly::AssemblyView& view,
                                     rendering::assembly::FrameSinks& sinks) noexcept;
     [[nodiscard]] Status execute_capture(rendering::assembly::AssemblyReport& report) noexcept;
     /// Settle how this frame draws the terrain, from the document's layers.
@@ -562,6 +573,10 @@ private:
     rhi::TextureHandle shadow_depth_;
     rhi::TextureViewHandle shadow_view_;
     rhi::BindlessIndex shadow_slot_ = rhi::kInvalidBindlessIndex;
+    rendering::pipeline::SpotShadowAtlas spot_atlas_;
+    rendering::pipeline::SpotShadow spot_shadows_[rendering::pipeline::kMaxSpotShadows];
+    Mat4 spot_clips_[rendering::pipeline::kMaxSpotShadows];
+    u32 spot_shadow_count_ = 0;
     /// The GI debug view drawn over the frame, and where its texture is bound: the slot below the
     /// shadow's.
     std::unique_ptr<rendering::lightmaps::GiDebugOverlayTexture> gi_overlay_;

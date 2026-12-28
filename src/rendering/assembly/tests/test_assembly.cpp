@@ -519,6 +519,62 @@ CY_TEST_CASE("a caster outside the picture is drawn for the shadow map and for n
     CY_CHECK_EQ(assembly.draws().instances.size(), assembly.draws().items.size());
 }
 
+CY_TEST_CASE("each spot's casters are its own, and the frame's other lists are as they were") {
+    FrameAssembly assembly(allocator());
+    CY_REQUIRE(assembly.initialize(make_description()).has_value());
+    SpatialIndex index(allocator());
+    // In the picture, to its left, and far to its right, where only the second spot looks.
+    const f32 across[3] = {0.0F, -30.0F, 60.0F};
+    for (u32 which = 0; which < 3; ++which) {
+        SpatialEntry entry;
+        entry.bounds =
+            cy::Aabb::from_center_extents(Vec3{across[which], 0.0F, -6.0F}, Vec3{0.5F, 0.5F, 0.5F});
+        entry.stable_id = 100U + which;
+        entry.gpu_slot = which;
+        entry.radius = 0.9F;
+        entry.layer_mask = 1U;
+        CY_REQUIRE(index.insert(entry).has_value());
+    }
+    const auto looking_at = [](f32 left, f32 right) {
+        cy::rendering::ShadowCullView shadow;
+        shadow.shadow_frustum = cy::Frustum::from_view_projection(
+            cy::orthographic_reversed_z(left, right, -4.0F, 4.0F, 0.1F, 40.0F));
+        shadow.tight = false;
+        return shadow;
+    };
+    const cy::render::LightDescription lights[] = {sun(1)};
+    AssemblyView view = make_view({lights, 1});
+    const cy::rendering::ShadowCullView sun_view = looking_at(-40.0F, 4.0F);
+    view.shadow_casters = &sun_view;
+    RenderGraph graph(allocator());
+    AssemblyReport report;
+    CY_REQUIRE(assembly.assemble(index, view, FrameSinks{}, graph, report).has_value());
+    const u32 seen = report.draws;
+    CY_REQUIRE_EQ(assembly.unseen_casters().size(), 1U);
+    CY_CHECK_EQ(assembly.spot_casters().size(), 0U);
+    CY_CHECK_FALSE(assembly.spot_casts(0, 0));
+
+    const cy::rendering::ShadowCullView spots[2] = {looking_at(-4.0F, 4.0F),
+                                                    looking_at(-40.0F, 70.0F)};
+    view.spot_shadow_casters = {spots, 2};
+    graph.reset();
+    CY_REQUIRE(assembly.assemble(index, view, FrameSinks{}, graph, report).has_value());
+    CY_CHECK_EQ(report.draws, seen);
+    // The sun's list holds what it held, and the one draw nobody else has is once in the spots'.
+    CY_REQUIRE_EQ(assembly.unseen_casters().size(), 1U);
+    CY_CHECK_EQ(assembly.unseen_casters()[0].stable_id, 101U);
+    CY_REQUIRE_EQ(assembly.spot_casters().size(), 1U);
+    CY_CHECK_EQ(assembly.spot_casters()[0].stable_id, 102U);
+    CY_CHECK_EQ(assembly.draws().instances.size(), assembly.draws().items.size());
+    CY_CHECK(assembly.spot_casts(0, 0));
+    CY_CHECK_FALSE(assembly.spot_casts(1, 0));
+    CY_CHECK_FALSE(assembly.spot_casts(2, 0));
+    for (u32 slot = 0; slot < 3U; ++slot) {
+        CY_CHECK(assembly.spot_casts(slot, 1));
+    }
+    CY_CHECK_FALSE(assembly.spot_casts(99, 1));
+}
+
 CY_TEST_CASE("the assembled frame compiles and executes on a device") {
     // The null backend, so this runs on a machine with no GPU. `src/rendering/assembly/tests/
     // test_assembly_device.cpp` runs the same frame on Vulkan with validation on; this one is what
