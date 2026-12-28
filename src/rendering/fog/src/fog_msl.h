@@ -6,7 +6,7 @@
 
 namespace cy::rendering::fog {
 
-/// volumetric_fog.metal, 26866 bytes.
+/// volumetric_fog.metal, 26887 bytes.
 inline constexpr char kVolumetricFogMsl[] =
     R"cy_msl(#include <metal_stdlib>
 #include <metal_math>
@@ -16,11 +16,11 @@ using namespace metal;
 #line 34 "src/rendering/shaders/cy/light.slang"
 struct Light_0
 {
-    float3 positionRelativeToCamera_0;
+    packed_float3 positionRelativeToCamera_0;
     float range_0;
-    float3 direction_0;
+    packed_float3 direction_0;
     float intensity_0;
-    float3 color_0;
+    packed_float3 color_0;
     uint kind_0;
     float2 spotScaleBias_0;
     uint shapeWord_0;
@@ -1378,7 +1378,7 @@ float3 fogLampLight_0(const FogMediumSample_0 thread* medium_0, float2 ndc_1, fl
 
 )cy_msl";
 
-/// volumetric_fog_table.metal, 34485 bytes.
+/// volumetric_fog_table.metal, 34506 bytes.
 inline constexpr char kVolumetricFogTableMsl[] =
     R"cy_msl(#include <metal_stdlib>
 #include <metal_math>
@@ -1388,11 +1388,11 @@ using namespace metal;
 #line 34 "src/rendering/shaders/cy/light.slang"
 struct Light_0
 {
-    float3 positionRelativeToCamera_0;
+    packed_float3 positionRelativeToCamera_0;
     float range_0;
-    float3 direction_0;
+    packed_float3 direction_0;
     float intensity_0;
-    float3 color_0;
+    packed_float3 color_0;
     uint kind_0;
     float2 spotScaleBias_0;
     uint shapeWord_0;

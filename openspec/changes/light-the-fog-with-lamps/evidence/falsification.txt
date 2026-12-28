@@ -23,3 +23,6 @@ the authored frame naming no tile in its lights
   smoke.editor_volumetric_fog: "a point lamp glows in the fog ...", the part behind the slab
 the authored frame giving the fog no lamps
   smoke.editor_volumetric_fog: "a point lamp glows in the fog ..."
+the fog's Metal light left with float3 fields of 16 bytes, as it first was
+  smoke.editor_volumetric_fog on a Metal device: no lamp adds any light
+  tools/shaders/tests/test_msl_light_layout.py, which needs no device
