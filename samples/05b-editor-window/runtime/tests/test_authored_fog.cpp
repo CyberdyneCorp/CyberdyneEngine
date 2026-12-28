@@ -221,14 +221,16 @@ CY_TEST_CASE("the world's wind carries each mist at its own speed, and that is n
     drift_fog(mist, 4.0);
     check_near(mist.height.noise.drift, kWorldWind * 2.0F);
     // And a change of any of the three is an edit.
-    for (u32 which = 0; which < 3; ++which) {
-        AuthoredFogSettings changed = mist;
-        (which == 0U   ? changed.noise_speed
-         : which == 1U ? changed.volumes[0].volume.noise.scale
-                       : changed.volumes[0].volume.noise.strength) *= 0.5F;
+    AuthoredFogSettings changed = mist;
+    f32* const fields[] = {&changed.noise_speed, &changed.volumes[0].volume.noise.scale,
+                           &changed.volumes[0].volume.noise.strength};
+    for (f32* const field : fields) {
+        const f32 kept = *field;
+        *field *= 0.5F;
         std::vector<f32> numbers;
         changed.append_to(numbers);
         CY_CHECK(numbers != before);
+        *field = kept;
     }
 }
 

@@ -33,7 +33,6 @@
 
 using namespace cy;
 using namespace cy::rendering::fog;
-using cy::rendering::FroxelVolume;
 using cy::rendering::GpuLight;
 using cy::rendering::QualityLevel;
 using cy::rendering::ResourceId;
@@ -178,7 +177,7 @@ struct Moment {
     std::vector<f32> depth(static_cast<usize>(kSheetTexels) * kSheetTexels, 1.0F);
     for (u32 x = 0; x < kSheetTexels; ++x) {
         const f32 metres =
-            ((static_cast<f32>(x) + 0.5F) / static_cast<f32>(kSheetTexels) * 2.0F - 1.0F) *
+            (((static_cast<f32>(x) + 0.5F) / static_cast<f32>(kSheetTexels) * 2.0F) - 1.0F) *
             kSheetRadius;
         if (std::fabs(metres - moment.gap) < 0.75F) {
             for (u32 y = 0; y < kSheetTexels; ++y) {
@@ -238,10 +237,10 @@ template <class At>
 /// Whether a cell's ray passes within half a metre of a place: some three froxels, at the lamp.
 [[nodiscard]] bool beside(Vec3 place, const Moment& moment, usize cell) noexcept {
     const FogView view = view_of(moment);
-    const f32 u =
-        ((static_cast<f32>(cell % kAcross) + 0.5F) / static_cast<f32>(kAcross) * 2.0F) - 1.0F;
-    const f32 v =
-        ((static_cast<f32>(cell / kAcross) + 0.5F) / static_cast<f32>(kDown) * 2.0F) - 1.0F;
+    const usize column = cell % kAcross;
+    const usize row = cell / kAcross;
+    const f32 u = ((static_cast<f32>(column) + 0.5F) / static_cast<f32>(kAcross) * 2.0F) - 1.0F;
+    const f32 v = ((static_cast<f32>(row) + 0.5F) / static_cast<f32>(kDown) * 2.0F) - 1.0F;
     const Vec3 ray = normalize(view.forward + (view.right * (u * view.tan_half_fov_x)) +
                                (view.up * (v * view.tan_half_fov_y)));
     const Vec3 to = place - moment.eye;
