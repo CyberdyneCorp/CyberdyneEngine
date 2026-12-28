@@ -9,6 +9,7 @@ action workers Digital
 action barracks Digital
 action storehouse Digital
 action train Digital
+action trainOther Digital
 action cancel Digital
 action stop Digital
 action hold Digital
@@ -38,6 +39,8 @@ binding storehouse Simple schemes KeyboardMouse
   control keyboard/h
 binding train Simple schemes KeyboardMouse
   control keyboard/t
+binding trainOther Simple schemes KeyboardMouse
+  control keyboard/r
 binding stop Simple schemes KeyboardMouse
   control keyboard/x
 binding hold Simple schemes KeyboardMouse

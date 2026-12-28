@@ -37,6 +37,8 @@ final class Worker: Behaviour {
     private static let handing: Float = 2.2
     /// And from its own place there.
     private static let near: Float = 0.6
+    /// Metres it sees over the ground round it.
+    private static let eyes: Int32 = 9
     /// Metres it looks around for the next source when its own is worked out.
     private static let sight: Float = 40
     /// Fixed steps after which one who should be there and is not is sent again.
@@ -59,6 +61,8 @@ final class Worker: Behaviour {
     override func onReady() throws {
         gait = try Gait(entity, in: world, speed: speed)
         try Combatant(entity).arm(.init(side: UInt32(side), health: UInt32(health)))
+        try FogOfWar.setVision(
+            .init(team: Realm.team(side), revealRadius: Fixed(Worker.eyes)), of: entity)
         Realm.of(side).enlist(self)
     }
 

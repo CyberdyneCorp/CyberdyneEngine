@@ -63,6 +63,11 @@ final class Commander: Behaviour {
         eye = StrategyCamera(over: try Placement(entity, in: world).position(), extent: extent)
         screen = try CommandScreen(for: self)
         placing = try Input.context("placing")
+        // The picture is what this side sees.
+        try FogOfWar.show(team: Realm.team(side))
+        for side in 0..<2 {
+            try Combatant.showHealth(ofSide: UInt32(side), colour: Realm.colour(of: side))
+        }
     }
 
     override func onDestroy() throws {
@@ -100,7 +105,12 @@ final class Commander: Behaviour {
         if try Input.action("workers").justPressed { pick(realm.workers.map(\.entity)) }
         if try asked("barracks", .barracks) { try plan(.barracks) }
         if try asked("storehouse", .storehouse) { try plan(.storehouse) }
-        if try asked("train", .train), let post { given.append(.train(post)) }
+        for (place, button) in [CommandScreen.Button.train, .trainOther].enumerated() {
+            guard try asked(place == 0 ? "train" : "trainOther", button), let post,
+                post.courses.count > place
+            else { continue }
+            given.append(.train(post, post.courses[place].trade))
+        }
         if try Input.action("cancel").justPressed { try hold(nil) }
         if try Input.action("stop").justPressed { command(.stop) }
         if try Input.action("hold").justPressed { command(.hold) }
@@ -177,12 +187,18 @@ final class Commander: Behaviour {
         }
     }
 
-    /// The enemy unit that a click there picks, or else the building.
+    /// The enemy unit that a click there picks, or else the building. Those under the fog are not there for
+    /// the player, and the ground is.
     private func enemy(under pointer: Pointer, or hit: Physics.Hit, _ camera: Camera) throws -> Entity? {
         let enemies = Realm.enemies(of: side)
-        let seen = try onScreen(enemies.flatMap(\.units), camera)
-        if let unit = Selection.nearest(to: pointer.position, in: seen) { return unit }
-        return enemies.lazy.compactMap { $0.building(under: hit) }.first?.entity
+        let known = try enemies.flatMap(\.units).filter(isKnown)
+        if let unit = Selection.nearest(to: pointer.position, in: try onScreen(known, camera)) { return unit }
+        return try enemies.compactMap { $0.building(under: hit)?.entity }.first(where: isKnown)
+    }
+
+    /// Whether the player's side sees `enemy`, or remembers it.
+    private func isKnown(_ enemy: Entity) throws -> Bool {
+        try FogOfWar.sight(team: Realm.team(side), of: enemy) != .hidden
     }
 
     /// Workers work where there is work. Everyone else goes there.
@@ -259,7 +275,7 @@ final class Commander: Behaviour {
         shown.post = post.map {
             CommandScreen.Post(
                 plan: $0.plan, progress: $0.isDone ? $0.schooling : $0.progress, isDone: $0.isDone,
-                queued: $0.queued)
+                queued: $0.queued, courses: $0.courses)
         }
         return shown
     }

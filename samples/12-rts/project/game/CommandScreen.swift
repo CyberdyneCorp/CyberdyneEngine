@@ -12,6 +12,8 @@ final class CommandScreen {
         var progress: Float
         var isDone: Bool
         var queued: Int
+        /// Whom it trains.
+        var courses: [Course]
     }
 
     struct Contents: Equatable {
@@ -35,6 +37,7 @@ final class CommandScreen {
         case barracks
         case storehouse
         case train
+        case trainOther
     }
 
     /// Alpha, red, green, blue, with the colour already multiplied by the alpha.
@@ -129,13 +132,14 @@ final class CommandScreen {
     }
 
     private static func postPanel(_ presses: Presses) -> any UINode {
-        corner("post-panel", height: 132) {
+        corner("post-panel", height: 152) {
             Label("", colour: faint, scale: 2, name: "post").id("post")
             ProgressBar(0, name: "post-progress")
                 .layout(UILayout().sized(height: 10))
                 .style(UIStyle(background: raised, cornerRadius: 3, accent: gold))
                 .id("post-progress")
             button("", id: "train") { presses.last = .train }
+            button("", id: "train-other") { presses.last = .trainOther }
         }
     }
 
@@ -218,9 +222,11 @@ final class CommandScreen {
         guard let post = contents.post else { return }
         try write("post", state(of: post), CommandScreen.faint)
         try tree["post-progress"].setProgress(post.progress)
-        try tree["train"].setShown(post.isDone && post.plan.trains != nil)
-        if let trade = post.plan.trains {
-            try write("train", "  T   Train a \(trade.name): \(trade.price.words)")
+        for (place, (id, key)) in [("train", "T"), ("train-other", "R")].enumerated() {
+            let course = post.courses.count > place ? post.courses[place] : nil
+            try tree[id].setShown(post.isDone && course != nil)
+            guard let course else { continue }
+            try write(id, "  \(key)   Train \(course.trade.one): \(course.price.words)")
         }
     }
 
@@ -237,7 +243,7 @@ final class CommandScreen {
 
     private func state(of post: Post) -> String {
         guard post.isDone else { return "\(post.plan.name), being built" }
-        guard post.plan.trains != nil else { return "\(post.plan.name): workers bring what they gather" }
+        guard !post.courses.isEmpty else { return "\(post.plan.name): workers bring what they gather" }
         return post.queued == 0 ? post.plan.name : "\(post.plan.name): \(post.queued) in training"
     }
 

@@ -1,19 +1,38 @@
 // SPDX-License-Identifier: MIT
-// Building.swift — one building: the labour it still takes to stand, and then what it trains.
+// Building.swift — one building: the labour it still takes to stand, and then whom it trains.
 
 import CyberdyneKit
 
 /// Who a building trains.
 enum Trade {
-    case soldier
     case worker
+    case soldier
+    case archer
 
-    var name: String { self == .soldier ? "soldier" : "worker" }
-    var price: Stock { self == .soldier ? Stock(gold: 60, wood: 20) : Stock(gold: 50) }
-    /// Fixed steps in training.
-    var time: Int { self == .soldier ? 240 : 300 }
+    var name: String {
+        switch self {
+        case .worker: return "worker"
+        case .soldier: return "soldier"
+        case .archer: return "archer"
+        }
+    }
+    /// With its article.
+    var one: String { (self == .archer ? "an " : "a ") + name }
     /// The node of the map that they are copies of.
-    var pattern: String { self == .soldier ? "../Soldier" : "../Worker" }
+    var pattern: String {
+        switch self {
+        case .worker: return "../Worker"
+        case .soldier: return "../Soldier"
+        case .archer: return "../Archer"
+        }
+    }
+}
+
+/// What it takes to train one, in goods and in fixed steps.
+struct Course: Equatable {
+    var trade: Trade
+    var price: Stock
+    var time: Int
 }
 
 /// A kind of building.
@@ -42,14 +61,22 @@ enum Plan: String {
         }
     }
     var height: Float { self == .barracks ? 6.4 : 5 }
+    /// Metres from its node to its top. The node of a keep and of a tower is in the middle.
+    var top: Float {
+        switch self {
+        case .keep: return 3.2
+        case .tower: return 3.8
+        case .barracks, .storehouse: return height
+        }
+    }
     /// Fixed steps one worker takes to build it.
     var labour: Int { self == .barracks ? 2400 : 1500 }
     var stores: Bool { self == .keep || self == .storehouse }
-    var trains: Trade? {
+    var trains: [Trade] {
         switch self {
-        case .keep: return .worker
-        case .barracks: return .soldier
-        case .storehouse, .tower: return nil
+        case .keep: return [.worker]
+        case .barracks: return [.soldier, .archer]
+        case .storehouse, .tower: return []
         }
     }
 }
@@ -72,11 +99,28 @@ final class Building: Behaviour {
     @Export(range: 0...1000) var damage: Int = 0
     @Export(range: 0...30) var cooldown: Float = 1.5
     @Export(range: 0...60) var range: Float = 0
+    /// Metres a second its arrows fly, how high of how far, and the metres above its node they leave from.
+    @Export(range: 0...100) var arrowSpeed: Float = 16
+    @Export(range: 0...2) var arrowArc: Float = 0.4
+    @Export(range: 0...30) var bows: Float = 3.2
+
+    /// What a worker or a soldier takes, whichever it trains, and what an archer does. Times are in fixed
+    /// steps.
+    @Export(range: 0...10000) var unitGold: Int = 60
+    @Export(range: 0...10000) var unitWood: Int = 20
+    @Export(range: 1...100000) var unitTime: Int = 240
+    @Export(range: 0...10000) var archerGold: Int = 40
+    @Export(range: 0...10000) var archerWood: Int = 50
+    @Export(range: 1...100000) var archerTime: Int = 280
 
     /// The most it trains one after another.
     static let queue = 8
     /// The most who are of use at a site at once.
     private static let hands = 6
+    /// Of its health, what a building has when its first stone is laid.
+    private static let least: Float = 0.1
+    /// Metres it sees over the ground round it.
+    private static let sight: Int32 = 14
 
     /// What rises, and what stands round it meanwhile. The one on the map has neither.
     private var shell: Entity?
@@ -88,7 +132,9 @@ final class Building: Behaviour {
     private(set) var rally = Vec3()
     private var helping = 0
     private var training = 0
-    private var pattern: Prefab?
+    /// Those who wait, the first of them in training.
+    private var waiting: [Trade] = []
+    private var patterns: [Trade: Prefab] = [:]
     /// Who came out in the last step.
     private var leaving: Entity?
 
@@ -96,7 +142,9 @@ final class Building: Behaviour {
     var isDone: Bool { shell == nil || built >= plan.labour }
     var progress: Float { isDone ? 1 : Float(built) / Float(plan.labour) }
     /// How far the first in the queue is.
-    var schooling: Float { Float(training) / Float(plan.trains?.time ?? 1) }
+    var schooling: Float { waiting.first.map { Float(training) / Float(course(of: $0).time) } ?? 0 }
+    /// Whom it trains, and for how much.
+    var courses: [Course] { plan.trains.map(course) }
     /// What is seen of it, to outline.
     var look: Entity { shell ?? entity }
 
@@ -106,15 +154,38 @@ final class Building: Behaviour {
         scaffold = SceneTree.find("Scaffold", from: entity)
         ground = Footprint(centre: try Placement(entity, in: world).position(), half: plan.half)
         rally = ground.edge(toward: Vec3(x: ground.centre.x, y: 0, z: ground.centre.z + 100), margin: 4)
-        if let trade = plan.trains, let one = SceneTree.find(trade.pattern, from: entity) {
-            pattern = try Spawn.copy(of: one)
+        for trade in plan.trains {
+            guard let one = SceneTree.find(trade.pattern, from: entity) else { continue }
+            patterns[trade] = try Spawn.copy(of: one)
         }
         try raise()
+        try arm()
+        try FogOfWar.setVision(
+            .init(team: Realm.team(side), revealRadius: Fixed(Building.sight), leavesGhost: true), of: entity)
+        Realm.of(side).enlist(self)
+    }
+
+    private func arm() throws {
+        let arrow = SceneTree.find("../Arrow", from: entity)
+        let shot = Combatant.Projectile(speed: arrowSpeed, arc: arrowArc, rise: bows, look: arrow)
         try Combatant(entity).arm(
             .init(
                 side: UInt32(side), health: UInt32(health), armour: UInt32(armour), damage: UInt32(damage),
-                cooldown: cooldown, range: range, structure: plan.half))
-        Realm.of(side).enlist(self)
+                cooldown: cooldown, range: range, structure: plan.half, height: plan.top,
+                projectile: damage > 0 ? shot : nil))
+        if !isDone { try Combatant(entity).setHealth(sound(at: built)) }
+    }
+
+    /// The health of one that nobody hurt, when `labour` of its labour is done.
+    private func sound(at labour: Int) -> UInt32 {
+        let done = Float(labour) / Float(plan.labour)
+        return UInt32(max(Float(health) * (Building.least + (1 - Building.least) * done), 1))
+    }
+
+    private func course(of trade: Trade) -> Course {
+        trade == .archer
+            ? Course(trade: trade, price: Stock(gold: archerGold, wood: archerWood), time: archerTime)
+            : Course(trade: trade, price: Stock(gold: unitGold, wood: unitWood), time: unitTime)
     }
 
     override func onDestroy() throws {
@@ -122,33 +193,43 @@ final class Building: Behaviour {
     }
 
     override func onFixedUpdate(_ delta: Double) throws {
-        guard try Combatant(entity).state.isAlive else {
+        let state = try Combatant(entity).state
+        guard state.isAlive else {
             // And its obstacle with it: the way is open.
             Realm.of(side).bury(self)
             try Spawn.destroy(entity)
             return
         }
-        if helping > 0 {
-            built = min(built + min(helping, Building.hands), plan.labour)
-            helping = 0
-            try raise()
-            if isDone { Realm.of(side).say("\(plan.name) finished") }
-        }
+        if helping > 0 { try build(from: state.health) }
         try seeOff()
-        guard queued > 0, let trade = plan.trains else { return }
+        guard let trade = waiting.first else { return }
         training += 1
-        if training >= trade.time {
+        if training >= course(of: trade).time {
             training = 0
-            queued -= 1
-            try send()
+            waiting.removeFirst()
+            queued = waiting.count
+            try send(trade)
         }
+    }
+
+    /// What was done to it in this step. It is that much sounder, and no harm it took is mended.
+    private func build(from health: UInt32) throws {
+        let before = sound(at: built)
+        built = min(built + min(helping, Building.hands), plan.labour)
+        helping = 0
+        try Combatant(entity).setHealth(health + sound(at: built) - before)
+        try raise()
+        if isDone { Realm.of(side).say("\(plan.name) finished") }
     }
 
     /// A fixed step of one worker's labour.
     func labour() { helping += 1 }
 
     /// One more in the queue, paid for by who asked.
-    func enrol() { queued += 1 }
+    func enrol(_ trade: Trade) {
+        waiting.append(trade)
+        queued = waiting.count
+    }
 
     func gather(at point: Vec3) { rally = point }
 
@@ -161,8 +242,8 @@ final class Building: Behaviour {
     }
 
     /// Who is trained steps out on the side of the rally point.
-    private func send() throws {
-        guard let pattern else { return }
+    private func send(_ trade: Trade) throws {
+        guard let pattern = patterns[trade] else { return }
         let door = ground.edge(toward: rally, margin: 1.5)
         let floor = try Ground.under(door) ?? door
         leaving = try pattern.instantiate(

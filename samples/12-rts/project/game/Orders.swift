@@ -14,8 +14,8 @@ enum Order {
     case help([Worker], Building)
     /// Who that building trains goes there.
     case rally(Building, Vec3)
-    /// That building trains one more.
-    case train(Building)
+    /// That building trains one more of those.
+    case train(Building, Trade)
     /// These workers put that building up.
     case found(Site, [Worker])
 }
@@ -52,7 +52,7 @@ struct Quartermaster {
                 try build(building.entity, there(workers))
             }
         case .rally(let building, let point): building.gather(at: point)
-        case .train(let building): return train(building)
+        case .train(let building, let trade): return train(trade, at: building)
         case .found(let site, let workers): return try found(site, there(workers))
         }
         return true
@@ -73,8 +73,10 @@ struct Quartermaster {
         return true
     }
 
-    private func train(_ building: Building) -> Bool {
-        guard realm.building(building.entity) != nil, building.isDone, let trade = building.plan.trains else { return false }
+    private func train(_ trade: Trade, at building: Building) -> Bool {
+        guard realm.building(building.entity) != nil, building.isDone,
+            let course = building.courses.first(where: { $0.trade == trade })
+        else { return false }
         guard building.queued < Building.queue else {
             realm.say("No more than \(Building.queue) wait in one building")
             return false
@@ -83,8 +85,8 @@ struct Quartermaster {
             realm.say("No more than \(Realm.limit) units")
             return false
         }
-        guard realm.pay(trade.price, for: "a \(trade.name)") else { return false }
-        building.enrol()
+        guard realm.pay(course.price, for: trade.one) else { return false }
+        building.enrol(trade)
         return true
     }
 

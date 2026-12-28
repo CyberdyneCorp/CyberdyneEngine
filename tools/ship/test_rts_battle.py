@@ -4,9 +4,11 @@
 
   1. PACKAGED    the committed world, which smoke.rts_game holds to its script.
   2. FOUGHT      the whole army is sent to attack the red base. Its soldiers, archers and towers defend it,
-                 and some of the army fall. Whoever is dead is gone from the world.
-  3. RAZED       the towers and the keep fall, and what is built on them with them.
-  4. OPENED      the army is sent on, and walks through where the keep stood. Stop, and everybody stands.
+                 and some of the army fall. Whoever is dead is gone from the world. Arrows are in the air.
+  3. RAZED       everybody is sent at the keep. It falls, and those who felled it go on by themselves to the
+                 towers beside it, which fall too, and what is built on them with them.
+  4. OPENED      the army is sent on, and walks through where the keep stood. Hold, and everybody
+                 stands, with an enemy in sight.
   5. AS PLAY     the editor's Play mode gives the same digest of every tick, and so does the package a second
                  time, as far as the middle of the fight.
 """
@@ -31,13 +33,15 @@ from authored_level import act_package, packageable, whole  # noqa: E402
 from test_rts_game import ARMY, LEVEL, SAMPLE, Game, in_play_mode, place, together  # noqa: E402
 
 HAND = SAMPLE / "play" / "storm-the-keep.input"
-#: The frames looked at: in the middle of the fight, with it won, on the way over the ruin, and twice after
-#: everybody was told to stop.
-START, FIGHT, WON, THROUGH, STOPPED, END = 60, 1500, 2890, 3040, 3120, 3180
-FRAMES = (START, FIGHT, FIGHT + 1, WON, THROUGH, STOPPED, END)
+#: The frames looked at: in the middle of the fight, before and after the keep falls, with it won, on the way
+#: over the ruin, and twice after everybody was told to hold.
+START, FIGHT, SENT, FELLED, WON, THROUGH, STOPPED, END = 60, 1500, 2800, 3100, 3310, 3440, 3520, 3580
+FRAMES = (START, FIGHT, FIGHT + 1, SENT, FELLED, WON, THROUGH, STOPPED, END)
 #: Who guards the red base, and what stands in it.
-GARRISON = {"Red Soldier": 12, "Red Archer": 8}
+GARRISON = {"Red Soldier": 48, "Red Archer": 24}
 RED_BUILDINGS = {"RedKeep": "RedRoof", "RedTowerA": "RedCapA", "RedTowerB": "RedCapB"}
+#: What nobody was sent at, a barracks and a storehouse: it may stand or have fallen.
+SPARED = 2
 #: The least and the most of the army that may fall: a fight, and one it wins.
 LOSSES = range(1, 60)
 #: The keep that falls, a little within its walls.
@@ -74,6 +78,9 @@ class Battle:
     def dead(self) -> set[str]:
         return set(re.findall(r"^combat (\d+) side \d+ health 0\b", self.state, re.MULTILINE))
 
+    def arrows(self) -> int:
+        return int(re.search(r"^shots (\d+) [0-9a-f]{16}$", self.state, re.MULTILINE).group(1))
+
     def one(self, export: str) -> int:
         return whole(self.state, f"export Commander.{export}")
 
@@ -84,7 +91,8 @@ def act_fought(seen: dict[int, Battle], report: Report) -> None:
            f"{len(start.army())} against {len(start.garrison())} at first")
     expect(sum(fight.health(0)) < sum(start.health(0)) and sum(fight.health(1)) < sum(start.health(1)),
            "nobody was hurt in the middle of the fight")
-    expect(not won.garrison() and not won.health(1), f"still there: {sorted(won.garrison())}")
+    expect(not won.garrison() and len(won.health(1)) <= SPARED, f"still there: {sorted(won.garrison())}")
+    expect(fight.arrows() > 0 and start.arrows() == 0, f"{fight.arrows()} arrows in the air in the fight")
     lost = ARMY - len(won.army())
     expect(lost in LOSSES, f"{lost} of the army fell")
     expect((won.one("lost"), won.one("soldiers")) == (lost, ARMY - lost),
@@ -99,8 +107,11 @@ def act_fought(seen: dict[int, Battle], report: Report) -> None:
 def act_razed(seen: dict[int, Battle], report: Report) -> None:
     everything = {name for pair in RED_BUILDINGS.items() for name in pair}
     expect(seen[START].standing() == everything, f"at first there are {seen[START].standing()}")
+    expect("RedKeep" in seen[SENT].standing(), "the keep fell before anybody was sent at it")
+    towers = {name for name in everything if "Tower" in name or "Cap" in name}
+    expect(seen[FELLED].standing() == towers, f"with the keep down there stand {seen[FELLED].standing()}")
     expect(not seen[WON].standing(), f"still standing: {seen[WON].standing()}")
-    report.did("the towers and the keep fall, with what is built on them")
+    report.did("the keep falls, and who felled it goes on to the towers, with what is built on them")
 
 
 def act_opened(seen: dict[int, Battle], report: Report) -> None:
@@ -112,9 +123,9 @@ def act_opened(seen: dict[int, Battle], report: Report) -> None:
     through = in_the_ruin(seen[THROUGH])
     expect(through > 5, f"{through} of the army were where the keep stood, and the way led there")
     report.did("the army walks through where the keep stood", f"{through} at once")
-    expect(seen[STOPPED].army() == seen[END].army(), "somebody walked on after they were told to stop")
+    expect(seen[STOPPED].army() == seen[END].army(), "somebody walked on after they were told to hold")
     expect(seen[THROUGH].army() != seen[STOPPED].army(), "nobody was walking")
-    report.did("told to stop, everybody stands")
+    report.did("told to hold, everybody stands")
 
 
 def play_through(build: package.Build, scratch: Path, report: Report) -> None:

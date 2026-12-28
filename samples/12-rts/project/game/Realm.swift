@@ -64,6 +64,12 @@ final class Realm {
         return made
     }
 
+    /// The team that `side` is in the fog of war, whose teams begin at one.
+    static func team(_ side: Int) -> UInt32 { UInt32(side) + 1 }
+
+    /// The colour of its health bars, red, green and blue.
+    static func colour(of side: Int) -> UInt32 { side == 0 ? 0x3C96FF : 0xF03C28 }
+
     /// Every building of every side, for what may not stand in one.
     static var everyBuilding: [Building] {
         sides.keys.sorted().flatMap { sides[$0]?.buildings ?? [] }

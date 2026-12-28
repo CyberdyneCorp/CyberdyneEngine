@@ -18,15 +18,29 @@ final class Soldier: Behaviour {
     @Export(range: 0...60) var range: Float = 0.8
     /// The metres from which it sees an enemy by itself.
     @Export(range: 0...60) var sight: Float = 10
+    /// Metres a second its arrows fly, and how high of how far: over a barracks from nine metres. With no
+    /// speed it has a sword.
+    @Export(range: 0...100) var arrowSpeed: Float = 0
+    @Export(range: 0...2) var arrowArc: Float = 0.6
+
+    /// Metres above the ground that it shoots from, and that it sees further than it goes to fight.
+    private static let shoulder: Float = 1.4
+    private static let margin: Float = 3
 
     private var gait: Gait?
 
     override func onReady() throws {
         gait = try Gait(entity, in: world, speed: speed)
+        let arrow = Combatant.Projectile(
+            speed: arrowSpeed, arc: arrowArc, rise: Soldier.shoulder,
+            look: SceneTree.find("../Arrow", from: entity))
         try Combatant(entity).arm(
             .init(
                 side: UInt32(side), health: UInt32(health), armour: UInt32(armour), damage: UInt32(damage),
-                cooldown: cooldown, range: range, sight: sight))
+                cooldown: cooldown, range: range, sight: sight,
+                projectile: arrowSpeed > 0 ? arrow : nil))
+        try FogOfWar.setVision(
+            .init(team: Realm.team(side), revealRadius: Fixed(Int32(sight + Soldier.margin))), of: entity)
         Realm.of(side).enlist(entity)
     }
 
