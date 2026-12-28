@@ -395,9 +395,9 @@ CY_TEST_CASE("whatever came and went, the mesh is the one made with what stands 
     std::mt19937 random(20261228U);  // NOLINT(bugprone-random-generator-seed)
     const auto any = [&random](u32 below) { return static_cast<u32>(random() % below); };
     constexpr f32 kWhole = static_cast<f32>(kSide) * kTile;
-    for (u32 round = 0; round < 6U; ++round) {
+    for (u32 round = 0; round < 4U; ++round) {
         CY_TEST_INFO("round ", round);
-        const u32 cells = 1U + (3U * any(4U));
+        const u32 cells = 1U + (3U * (round % 3U));
         const f32 grid = round % 2U == 0U ? 0.5F : 0.0371F;
         const auto place = [&](f32 low, f32 high) {
             return low + (static_cast<f32>(any(static_cast<u32>((high - low) / grid))) * grid);

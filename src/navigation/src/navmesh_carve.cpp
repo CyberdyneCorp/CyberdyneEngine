@@ -520,6 +520,25 @@ private:
     bool complete_ = true;
 };
 
+/// Those of `places` within `near`, added to `out`.
+[[nodiscard]] Status add_near(Span<const Vec3> places, const Aabb& near, Array<Vec3>& out) {
+    Status added = ok();
+    for (const Vec3 place : places) {
+        added = added && Cutter::within(near, place) ? out.push_back(place) : added;
+    }
+    return added;
+}
+
+/// The corners of a tile's border within `near`: each begins an edge of its rim.
+[[nodiscard]] Status add_rim(Span<const TileEdge> rim, Span<const Vec3> corners, const Aabb& near,
+                             Array<Vec3>& out) {
+    Status added = ok();
+    for (const TileEdge& edge : rim) {
+        added = added ? add_near({&corners[edge.from], 1U}, near, out) : added;
+    }
+    return added;
+}
+
 [[nodiscard]] bool beside(TileCoord a, TileCoord b) noexcept {
     return a.layer == b.layer && std::abs(a.x - b.x) + std::abs(a.z - b.z) == 1;
 }
@@ -581,28 +600,19 @@ Status NavMesh::carve(const Aabb& where) noexcept {
     for (usize index = 0; index < slots.size(); ++index) {
         places.clear();
         const Aabb near = tiles_[slots[index]].bounds.expanded(kSamePlace);
-        const auto list = [&](Vec3 place) {
-            return Cutter::within(near, place) ? places.push_back(place) : ok();
-        };
         for (const u32 other : slots_beside(slots[index])) {
             if (other == kNobody) {
                 continue;
             }
-            // Every corner on a tile's border begins an edge of its rim.
             const Tile& tile = tiles_[other];
             const auto* const cut = std::ranges::find(slots, other);
-            const bool as_it_is = cut == slots.end();
-            const Span<const Vec3> corners =
-                as_it_is ? tile.vertices.span() : tile.baked.data.vertices();
             Status listed = ok();
-            for (const TileEdge& edge : as_it_is ? tile.rim.span() : tile.baked.rim.span()) {
-                listed = listed ? list(corners[edge.from]) : listed;
-            }
-            if (!as_it_is) {
-                for (const Vec3 place :
-                     cutters[static_cast<usize>(cut - slots.begin())].new_corners()) {
-                    listed = listed ? list(place) : listed;
-                }
+            if (cut == slots.end()) {
+                listed = add_rim(tile.rim.span(), tile.vertices.span(), near, places);
+            } else {
+                const Cutter& cutter = cutters[static_cast<usize>(cut - slots.begin())];
+                listed = add_rim(tile.baked.rim.span(), tile.baked.data.vertices(), near, places);
+                listed = listed ? add_near(cutter.new_corners(), near, places) : listed;
             }
             if (!listed) {
                 return listed;
