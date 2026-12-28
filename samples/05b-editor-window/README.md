@@ -478,12 +478,29 @@ Create > Volumetric Fog and Create > Fog Volume, or `scene.create-fog` and `scen
   in metres. The viewport outlines each. A frame takes the sixteen nearest in view.
 - **One picture.** The viewport, Play and a packaged game read the components from the world on every frame. A world
   without them is the frame it was.
-- **Point and spot lights glow in it.** The eight spots that matter most have shadows in the fog; other spots and all
-  point lights shine through walls there. The picture's exposure is set for daylight, so a lamp that shows needs a high
+- **Point and spot lights glow in it.** The eight spots that matter most have shadows in the fog, as they have on
+  surfaces; other spots and all point lights shine through walls there. The picture's exposure is set for daylight, so a lamp that shows needs a high
   intensity: the dusk world of [`samples/17-authored-world`](../17-authored-world/README.md) uses 9 to 36 million candela.
 - **Not in the fog**: the authored ocean and particles.
 
 `smoke.editor_volumetric_fog` draws it, and with `CY_EDITOR_FOG_CAPTURE=<path>` keeps the pictures.
+
+## Spot light shadows
+
+A spot light with `casts_shadow` throws the shadow of what stands in its light: on the ground, the terrain, plants, grass,
+objects, posed characters and compiled materials, with fog or without. It is the same in the viewport, Play and a packaged
+game.
+
+- **Eight in a picture.** The eight casting spots that matter most get a map of 512 texels each. Any other shines through
+  what stands in its way, and is named on the error output once: `light: 'Lamp 4' casts no shadow: a frame has shadow maps
+  for 8 spot lights`.
+- **A map covers the whole cone**, so a narrow cone or a near lamp gives the finer shadow: the edge is about three texels
+  wide, 3 cm under a lamp 5 m up with a half angle of 0.5.
+- **Point lights cast none**, and nothing is kept from one frame to the next.
+- A world with no casting spot draws no map and is the picture it was. With one, a world's materials have 122 texture
+  slots; one that needs more is refused with `spot shadow slot conflicts with a material`.
+
+`smoke.editor_spot_shadows` measures them, and with `CY_SPOT_SHADOW_SHOTS=<directory>` keeps the pictures.
 
 ## Global illumination views and volumes
 

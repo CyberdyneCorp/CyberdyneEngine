@@ -78,6 +78,13 @@ struct MaterialProblem {
     friend bool operator==(const MaterialProblem&, const MaterialProblem&) = default;
 };
 
+/// A casting spot light that got no shadow map, because the picture held more of them than a frame
+/// has maps: it shines through what stands in its way.
+struct UnshadowedSpot {
+    u64 identity = 0;
+    std::string object;
+};
+
 struct LightMarker {
     u64 identity = 0;
     render::LightKind kind = render::LightKind::Point;
@@ -183,6 +190,11 @@ public:
     /// them. They are magenta; everything else is as it should be.
     [[nodiscard]] Span<const MaterialProblem> material_problems() const noexcept {
         return {material_problems_.data(), material_problems_.size()};
+    }
+    /// Every spot light that has gone without a shadow map in a frame of this object's, each once,
+    /// in the order it first did.
+    [[nodiscard]] Span<const UnshadowedSpot> unshadowed_spots() const noexcept {
+        return {unshadowed_spots_.data(), unshadowed_spots_.size()};
     }
     [[nodiscard]] Status preview(std::string_view reference,
                                  std::string_view canonical_graph) noexcept;
@@ -409,11 +421,16 @@ private:
     /// The light the fog is in: the surfaces' own sun, and the light of the sky behind it.
     [[nodiscard]] rendering::fog::FogLight fog_light(u32 shadow_light,
                                                      bool editor_lighting) const noexcept;
-    /// This frame's fog stage, seen through `relative_view` from `eye`.
-    /// The maps of the spots that shine in the fog, and what is drawn into them. Before
-    /// `attach_fog`.
+    /// Whether this world has a spot that casts, and the device an atlas for it. Makes the atlas.
+    [[nodiscard]] bool reads_spot_atlas() noexcept;
+    /// This frame's spot shadow maps, and what is drawn into them. Before the passes that read
+    /// them.
     [[nodiscard]] rendering::ResourceId attach_spot_shadows(
-        rendering::assembly::AssemblyView& view, Span<rendering::ShadowCullView> casters) noexcept;
+        const scene::serialization::World& world, rendering::assembly::AssemblyView& view,
+        Span<rendering::ShadowCullView> casters) noexcept;
+    void note_unshadowed_spots(const scene::serialization::World& world,
+                               const Frustum& view) noexcept;
+    /// This frame's fog stage, seen through `relative_view` from `eye`.
     /// Light the fog with the assembled frame's sky, sun and lamps. After the frame's upload.
     [[nodiscard]] Status light_fog(u32 shadow_light, bool editor_lighting) noexcept;
     [[nodiscard]] rendering::fog::FogLamps fog_lamps() const noexcept;
@@ -577,6 +594,7 @@ private:
     rendering::pipeline::SpotShadow spot_shadows_[rendering::pipeline::kMaxSpotShadows];
     Mat4 spot_clips_[rendering::pipeline::kMaxSpotShadows];
     u32 spot_shadow_count_ = 0;
+    std::vector<UnshadowedSpot> unshadowed_spots_;
     /// The GI debug view drawn over the frame, and where its texture is bound: the slot below the
     /// shadow's.
     std::unique_ptr<rendering::lightmaps::GiDebugOverlayTexture> gi_overlay_;
@@ -596,6 +614,9 @@ private:
     /// The world's fog, and where its volume is bound: the slot below the GI's.
     AuthoredFog fog_;
     rhi::BindlessIndex fog_slot_ = rhi::kInvalidBindlessIndex;
+    /// Where the spot shadow maps are bound: the slot below the fog's, and the first the frame
+    /// keeps for itself.
+    rhi::BindlessIndex spot_shadow_slot_ = rhi::kInvalidBindlessIndex;
     /// The mean radiance of the sky this frame draws. Zero for one that draws none.
     Vec3 drawn_sky_;
     f64 last_frame_ms_ = 0.0;

@@ -56,10 +56,14 @@ public:
     }
 
 private:
+    /// Says which spot lights cast no shadow, each once.
+    void name_unshadowed_spots() noexcept;
+
     cy::sample::editor_window::SelectionOverlay selection_;
     cy::sample::editor_window::AuthoredFrame frame_;
     const AuthoredWorld* world_ = nullptr;
     std::string project_;
+    cy::usize unshadowed_spots_named_ = 0;
     /// The editor's light, for a world that has none of its own.
     bool studio_light_ = false;
 };

@@ -142,8 +142,30 @@ struct Object {
     const char* mesh = kMesh;
 };
 
-/// The objects over a ground, under a sun that throws their shadows on it.
-std::string world_text(const std::vector<Object>& objects) {
+enum class Light : u8 { Sun, Spot };
+
+/// The node of the light, which shines from the same side whichever it is.
+std::string light_node(Light light) {
+    const bool sun = light == Light::Sun;
+    return std::string(R"(node 1 - "test" "Light"
+  component 1
+    field 1 -0.2705981 0.2705981 0.0761205 0.9207
+    field 2 )") +
+           (sun ? "0 0 0" : "2.6 3.6 3") + R"(
+    field 3 1 1 1
+  component 3
+    field 7 )" +
+           (sun ? "0\n    field 8 60000" : "2\n    field 8 6000000") + R"(
+    field 9 true
+    field 10 true
+    field 11 30
+    field 12 0.4
+    field 13 0.5
+)";
+}
+
+/// The objects over a ground, under a light that throws their shadows on it.
+std::string world_text(const std::vector<Object>& objects, Light light = Light::Sun) {
     std::string types = R"(cyworld 1
 type 1 runtime "Transform"
   field 1 quat "rotation" ""
@@ -158,6 +180,9 @@ type 3 runtime "LightSource"
   field 8 float "intensity" ""
   field 9 bool "enabled" ""
   field 10 bool "casts_shadow" ""
+  field 11 float "range" ""
+  field 12 float "inner_cone" ""
+  field 13 float "outer_cone" ""
 )";
     std::string nodes = R"(node 0 - "test" "Ground"
   component 1
@@ -166,18 +191,7 @@ type 3 runtime "LightSource"
     field 3 8 0.2 8
   component 2
     field 4 ")" + std::string(kMesh) +
-                        R"("
-node 1 - "test" "Sun"
-  component 1
-    field 1 -0.2705981 0.2705981 0.0761205 0.9207
-    field 2 0 0 0
-    field 3 1 1 1
-  component 3
-    field 7 0
-    field 8 60000
-    field 9 true
-    field 10 true
-)";
+                        "\"\n" + light_node(light);
     u32 row = 2;
     for (const Object& object : objects) {
         nodes.append("node ").append(std::to_string(row)).append(R"( - "test" ")");
@@ -241,10 +255,7 @@ public:
         fs::create_directories((root_ / kMesh).parent_path());
         fs::copy_file(fs::path(CY_TEST_PROJECT) / kMesh, root_ / kMesh);
         fs::copy_file(fs::path(CY_TEST_PROJECT) / kSphere, root_ / kSphere);
-        std::vector<u8> white(20 + 4, 0xFFU);
-        const u8 header[20] = {1, 0, 0, 0, 3, 0, 0, 1, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0};
-        std::ranges::copy(header, white.begin());
-        cook(text_of(white_), assets::AssetKind::Texture, white);
+        white_texture(white_);
         cook(text_of(halves_), assets::AssetKind::Texture, half_and_half());
     }
     Project(const Project&) = delete;
@@ -259,6 +270,13 @@ public:
     [[nodiscard]] std::string halves() const { return text_of(halves_); }
     [[nodiscard]] AssetId halves_id() const { return halves_; }
 
+    /// One white texel, cooked as `id`.
+    void white_texture(AssetId id) const {
+        std::vector<u8> white(20 + 4, 0xFFU);
+        const u8 header[20] = {1, 0, 0, 0, 3, 0, 0, 1, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0};
+        std::ranges::copy(header, white.begin());
+        cook(text_of(id), assets::AssetKind::Texture, white);
+    }
     std::string graph(const std::string& name, const std::string& text) const {
         const std::string reference = "materials/" + name + ".cygraph";
         CY_REQUIRE(assets::fs::write_atomic((root_ / reference).string().c_str(),
@@ -339,9 +357,21 @@ public:
     [[nodiscard]] bool ready() const noexcept { return frame_ != nullptr; }
     [[nodiscard]] AuthoredFrame& frame() noexcept { return *frame_; }
 
-    std::vector<u32> draw(const std::vector<Object>& objects, const char* shot = nullptr) {
+    std::vector<u32> draw(const std::vector<Object>& objects, const char* shot = nullptr,
+                          Light light = Light::Sun) {
+        CY_REQUIRE(render(objects, light).has_value());
+        for (const MaterialProblem& problem : frame_->material_problems()) {
+            std::printf("%s: %s: %s\n", problem.object.c_str(), problem.material.c_str(),
+                        std::string(problem.reason).c_str());
+        }
+        const Span<const u32> pixels = frame_->pixels();
+        save(shot, pixels);
+        return {pixels.begin(), pixels.end()};
+    }
+    [[nodiscard]] Status render(const std::vector<Object>& objects, Light light) {
         ser::World world(allocator());
-        CY_REQUIRE(ser::read_world(world_text(objects), "worlds/test.cyworld", world).has_value());
+        CY_REQUIRE(
+            ser::read_world(world_text(objects, light), "worlds/test.cyworld", world).has_value());
         CY_REQUIRE(ser::resolve_against(world, schema_).has_value());
         first_light::Camera view;
         view.position[1] = 1.4;
@@ -350,15 +380,7 @@ public:
         view.up = Vec3{0.0F, 1.0F, 0.0F};
         view.fov_y_radians = 0.9F;
         view.near_plane = 0.1F;
-        const Status rendered = frame_->render(world, view, false, nullptr, 0.0F);
-        CY_REQUIRE(rendered.has_value());
-        for (const MaterialProblem& problem : frame_->material_problems()) {
-            std::printf("%s: %s: %s\n", problem.object.c_str(), problem.material.c_str(),
-                        std::string(problem.reason).c_str());
-        }
-        const Span<const u32> pixels = frame_->pixels();
-        save(shot, pixels);
-        return {pixels.begin(), pixels.end()};
+        return frame_->render(world, view, false, nullptr, 0.0F);
     }
 
 private:
@@ -475,6 +497,89 @@ CY_TEST_CASE("a compiled diffuse graph is lit, tinted and shadowed as the standa
     CY_CHECK(stage.frame().material_problems().empty());
     // And the pair is worth comparing: without the block the picture is another one.
     CY_CHECK_GT(differing(drawn, stage.draw({})), 1500U);
+}
+
+CY_TEST_CASE("a compiled graph takes a spot's shadow, and throws one, as the standard material") {
+    const Project project;
+    Stage stage(project);
+    if (!stage.ready()) {
+        return;
+    }
+    // A block that floats between the lamp and another: its shadow falls on that one.
+    const auto pair = [](const std::string& material) {
+        return std::vector<Object>{{.material = material, .y = -0.7F},
+                                   {.name = "Over", .material = material, .x = 0.9F, .y = 0.9F}};
+    };
+    const std::string graph = project.graph("product", product_graph("0.7, 0.3, 0.1, 0, 0"));
+    const std::string standard = project.imported("plain", plain(0.7F, 0.3F, 0.1F));
+    const auto drawn = stage.draw(pair(graph), "spot-graph", Light::Spot);
+    const auto expected = stage.draw(pair(standard), "spot-standard", Light::Spot);
+    CY_CHECK_LE(differing(drawn, expected), 8U);
+    CY_CHECK(stage.frame().material_problems().empty());
+    CY_CHECK_GT(stage.frame().spot_shadow_device_ms(), 0.0);
+    // The middle of the lower block, with what is over it gone.
+    auto alone = pair(graph);
+    alone.pop_back();
+    const auto lit = stage.draw(alone, "spot-graph-alone", Light::Spot);
+    CY_CHECK_GT(differing(drawn, lit), 1500U);
+}
+
+CY_TEST_CASE("a world with more images than a spot's map leaves room for says so") {
+    const Project project;
+    Stage stage(project);
+    if (!stage.ready()) {
+        return;
+    }
+    u64 made = 0;
+    const auto image = [&] {
+        const AssetId id{0x66696c6c00000001ULL, ++made};
+        project.white_texture(id);
+        return id;
+    };
+    std::vector<Object> objects;
+    // A world holds fewer imported materials, of one image each, than the table has slots.
+    for (u32 index = 0; index < 100U; ++index) {
+        import::StandardMaterial material = plain(1.0F, 1.0F, 1.0F);
+        material.base_color_texture = image();
+        objects.push_back(
+            {.material = project.imported("image" + std::to_string(index), material)});
+    }
+    // Graphs take the rest.
+    const auto add_graph = [&](u32 images) {
+        GraphText graph;
+        u32 colour = graph.constant("float3", "0.1, 0.1, 0.1, 0, 0");
+        for (u32 index = 0; index < images; ++index) {
+            char text[AssetId::kTextLength + 1] = {};
+            (void)image().format(text);
+            const u32 product = graph.node("multiply");
+            graph.wire(colour, product, "a");
+            graph.wire(graph.image("image" + std::to_string(index), text), product, "b");
+            colour = product;
+        }
+        const u32 diffuse = graph.node("diffuse");
+        graph.wire(colour, diffuse, "colour");
+        graph.finish(diffuse);
+        objects.push_back(
+            {.material = project.graph("images" + std::to_string(made), graph.text())});
+    };
+    add_graph(8);
+    add_graph(8);
+    CY_REQUIRE(stage.render(objects, Light::Spot).has_value());
+    CY_REQUIRE(stage.frame().material_problems().empty());
+
+    // The frame keeps the last six slots, and a material may have the ones a frame does not use:
+    // the one that takes the spots' is refused under a casting spot alone.
+    const char* refusal = nullptr;
+    while (refusal == nullptr && made < rendering::pipeline::kMaterialTextureSlots) {
+        add_graph(1);
+        const Status drawn = stage.render(objects, Light::Spot);
+        refusal = drawn.has_value() ? nullptr : drawn.error().message;
+    }
+    CY_REQUIRE(refusal != nullptr);
+    std::printf("%u images: %s\n", static_cast<u32>(made), refusal);
+    CY_CHECK(std::string_view(refusal).find("spot shadow") != std::string_view::npos);
+    CY_CHECK(stage.render(objects, Light::Sun).has_value());
+    CY_CHECK(stage.frame().material_problems().empty());
 }
 
 CY_TEST_CASE("a graph that moves its vertices moves its shadow too") {

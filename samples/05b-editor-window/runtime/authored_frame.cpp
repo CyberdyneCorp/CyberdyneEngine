@@ -1117,8 +1117,9 @@ Status AuthoredFrame::initialize(u32 width, u32 height, const char* project, boo
     gi_diffuse_slot_ = kMaterialTextureSlots - 3U;
     gi_specular_slot_ = kMaterialTextureSlots - 4U;
     fog_slot_ = kMaterialTextureSlots - 5U;
-    terrain_ground_ = std::make_unique<TerrainGround>(*allocator_, *device_, texture_server_,
-                                                      texture_table_, pipelines_, fog_slot_);
+    spot_shadow_slot_ = kMaterialTextureSlots - 6U;
+    terrain_ground_ = std::make_unique<TerrainGround>(
+        *allocator_, *device_, texture_server_, texture_table_, pipelines_, spot_shadow_slot_);
     PlantTables tables;
     tables.server = &texture_server_;
     tables.textures = &texture_table_;
@@ -1127,7 +1128,7 @@ Status AuthoredFrame::initialize(u32 width, u32 height, const char* project, boo
     tables.pipelines = &pipelines_;
     tables.first_material = kFirstPlantMaterial;
     tables.material_count = kPlantMaterials;
-    tables.texture_limit = fog_slot_;
+    tables.texture_limit = spot_shadow_slot_;
     plants_ = std::make_unique<PaintedPlants>(*allocator_, *device_, tables);
     if (ground_materials_) {
         terrain_ground_->set_content_root(ground_materials_->root());
@@ -1157,19 +1158,21 @@ Status AuthoredFrame::bind_scene_textures() noexcept {
     sign_shading(gi_composites);
     const bool gi_overlay = gi_mode_ != render::DebugViewMode::Off && !device_view;
     sign_shading(gi_attached);
+    const bool spot_maps = reads_spot_atlas();
     const usize extra = 1U + (gi_overlay || device_view ? 1U : 0U) + (gi_attached ? 2U : 0U) +
-                        (fog_.active() ? 1U : 0U);
+                        (fog_.active() ? 1U : 0U) + (spot_maps ? 1U : 0U);
     if (count + extra > kMaterialTextureSlots) {
         return fail(ErrorCode::OutOfRange,
-                    "authored frame: no room for the shadow, GI and fog textures");
+                    "authored frame: no room for the shadow, GI, fog and spot shadow textures");
     }
     for (usize index = 0; index < count; ++index) {
         const rhi::BindlessIndex slot = resident[index].slot;
         if (slot == shadow_slot_ || ((gi_overlay || device_view) && slot == gi_overlay_slot_) ||
             (gi_attached && (slot == gi_diffuse_slot_ || slot == gi_specular_slot_)) ||
-            (fog_.active() && slot == fog_slot_)) {
-            return fail(ErrorCode::OutOfRange,
-                        "authored frame: shadow, GI or fog slot conflicts with a material");
+            (fog_.active() && slot == fog_slot_) || (spot_maps && slot == spot_shadow_slot_)) {
+            return fail(
+                ErrorCode::OutOfRange,
+                "authored frame: shadow, GI, fog or spot shadow slot conflicts with a material");
         }
     }
     usize bound = count;
@@ -1190,6 +1193,9 @@ Status AuthoredFrame::bind_scene_textures() noexcept {
     }
     if (fog_.active()) {
         resident[bound++] = MaterialTextureSlot{fog_slot_, fog_.view()};
+    }
+    if (spot_maps) {
+        resident[bound++] = MaterialTextureSlot{spot_shadow_slot_, spot_atlas_.view()};
     }
     assembly_.set_volumetric_fog(fog_.active());
     assembly_.set_global_illumination(gi_attached);
@@ -3496,8 +3502,10 @@ Status AuthoredFrame::capture(u32 slot, const ser::World& world, const first_lig
     }
     const Span<const FrameResourceRead> grass_reads = plants_->reads();
     sinks.passes[static_cast<usize>(FramePassKind::DepthPrepass)].reads = grass_reads;
-    // The shadow map, the GI's view and the grass's two buffers.
-    FrameResourceRead opaque_reads[4];
+    ShadowCullView spot_casters[kMaxSpotShadows];
+    const ResourceId lamp_shadows = attach_spot_shadows(world, view, spot_casters);
+    // The shadow maps, the GI's view and the grass's two buffers.
+    FrameResourceRead opaque_reads[5];
     usize opaque_read_count = 0;
     for (const FrameResourceRead& read : grass_reads) {
         opaque_reads[opaque_read_count++] = read;
@@ -3505,6 +3513,10 @@ Status AuthoredFrame::capture(u32 slot, const ser::World& world, const first_lig
     if (shadow_light < lights_.size()) {
         opaque_reads[opaque_read_count++] =
             FrameResourceRead{view.shadow_color, rhi::Access::FragmentSampledRead};
+    }
+    if (spot_shadow_count_ != 0U) {
+        opaque_reads[opaque_read_count++] =
+            FrameResourceRead{lamp_shadows, rhi::Access::FragmentSampledRead};
     }
     const bool gi_attached = assembly_.description().global_illumination;
     if (gi_attached) {
@@ -3577,9 +3589,6 @@ Status AuthoredFrame::capture(u32 slot, const ser::World& world, const first_lig
         sky_pass.reads = Span<const FrameResourceRead>(&cloud_preview_->read, 1);
         drawn_sky_ = CloudPreview::mean_radiance(*clouds);
     }
-    // Drawn for the fog, which is what reads them, so that a world without fog has no such pass.
-    ShadowCullView spot_casters[kMaxSpotShadows];
-    const ResourceId lamp_shadows = attach_spot_shadows(view, spot_casters);
     // After whatever draws the sky, which the fog stands in front of.
     if (fog_.active()) {
         if (Status attached = attach_fog(relative_view, fov, eye, shadow_light, lamp_shadows,
@@ -3680,16 +3689,23 @@ fog::FogLight AuthoredFrame::fog_light(u32 shadow_light, bool editor_lighting) c
     return light;
 }
 
-ResourceId AuthoredFrame::attach_spot_shadows(AssemblyView& view,
+bool AuthoredFrame::reads_spot_atlas() noexcept {
+    const bool casts = std::ranges::any_of(lights_, [](const render::LightDescription& light) {
+        return light.kind == render::LightKind::Spot && light.casts_shadow;
+    });
+    // Without its maps a frame is lit through what stands in the way, and is still a frame.
+    return casts && (spot_atlas_.created() || spot_atlas_.create(*device_));
+}
+
+ResourceId AuthoredFrame::attach_spot_shadows(const ser::World& world, AssemblyView& view,
                                               Span<ShadowCullView> casters) noexcept {
     spot_shadow_count_ = 0;
-    if (!fog_.active() || instances_.empty()) {
+    if (!spot_atlas_.created() || instances_.empty()) {
         return kInvalidResource;
     }
     const u32 count = choose_spot_shadows(lights_.span(), view.cull.camera_position,
                                           view.cull.frustum, spot_shadows_);
-    // Without its maps a frame is lit through what stands in the way, and is still a frame.
-    if (count == 0U || (!spot_atlas_.created() && !spot_atlas_.create(*device_))) {
+    if (count == 0U) {
         return kInvalidResource;
     }
     for (u32 index = 0; index < count; ++index) {
@@ -3697,8 +3713,29 @@ ResourceId AuthoredFrame::attach_spot_shadows(AssemblyView& view,
     }
     view.spot_shadow_casters = {casters.data(), count};
     spot_shadow_count_ = count;
+    if (count == kMaxSpotShadows) {
+        note_unshadowed_spots(world, view.cull.frustum);
+    }
     return spot_atlas_.declare(graph_, recorder_, count,
                                {skinned_reads_.data(), skinned_reads_.size()});
+}
+
+void AuthoredFrame::note_unshadowed_spots(const ser::World& world, const Frustum& view) noexcept {
+    Array<u32> without(*allocator_);
+    if (!spots_without_map(lights_.span(), view, {spot_shadows_, spot_shadow_count_}, without)) {
+        return;  // Out of memory for a list of names; the frame goes on.
+    }
+    for (const u32 light : without) {
+        const u64 identity = lights_[light].stable_id;
+        if (std::ranges::find(unshadowed_spots_, identity, &UnshadowedSpot::identity) !=
+            unshadowed_spots_.end()) {
+            continue;
+        }
+        const auto nodes = world.nodes().span();
+        const auto node = std::ranges::find(nodes, identity, &ser::WorldNode::identity);
+        unshadowed_spots_.push_back(
+            {identity, node == nodes.end() ? std::string() : std::string(world.text(node->name))});
+    }
 }
 
 Status AuthoredFrame::light_fog(u32 shadow_light, bool editor_lighting) noexcept {
@@ -3789,6 +3826,7 @@ void AuthoredFrame::apply_lighting(FrameUpload& data, Vec3 eye, bool editor_ligh
         assembly_.set_light_shadow_slot(spot_shadows_[index].light, index);
     }
     data.spot_shadows = {spot_clips_, spot_shadow_count_};
+    write_spot_shadows(spot_shadow_slot_, {spot_shadows_, spot_shadow_count_}, data.view);
     if (gi_attached) {
         gi_frame_->set_jitter(Vec2{data.view.temporal_jitter[0], data.view.temporal_jitter[1]});
         if (gi_composite_ && gi_frame_->composites()) {
