@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: MIT
 #pragma once
-// Who of the other sides is near a place: a uniform grid for each side. Two armies ask it of everybody
-// in every tick, and most of an army's neighbours are its own, which a grid of all would look at too.
-// Openspec change `fight-in-an-authored-game`.
+// Who of the other sides is near a place: a uniform grid for each side. Two armies ask it of
+// everybody in every tick, and most of an army's neighbours are its own, which a grid of all would
+// look at too. Openspec change `fight-in-an-authored-game`.
 
 #include <cy/core/base/expected.h>
 #include <cy/core/math/vec.h>
@@ -45,9 +45,9 @@ public:
     /// How many sides there are.
     [[nodiscard]] usize sides() const noexcept { return sides_.size(); }
 
-    /// Calls `visit(index)` for everybody of a side other than `side` whose cell is within `reach` of
-    /// `centre`, which is some more than are. In an order that depends on who is where and nothing
-    /// else.
+    /// Calls `visit(index)` for everybody of a side other than `side` whose cell is within `reach`
+    /// of `centre`, which is some more than are. In an order that depends on who is where and
+    /// nothing else.
     template <class Visit>
     void visit_others(u32 side, Vec3 centre, f32 reach, const Visit& visit) const noexcept {
         const i32 left = cell_of(centre.x - reach);

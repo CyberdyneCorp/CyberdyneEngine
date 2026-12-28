@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
-// The part of the `navigation` adapter that fights need: who leaves the way without leaving the group,
-// and whose step stops at whom. See include/cy/game_backend/navigation_backend.h.
+// The part of the `navigation` adapter that fights need: who leaves the way without leaving the
+// group, and whose step stops at whom. See include/cy/game_backend/navigation_backend.h.
 
 #include <cy/game_backend/navigation_backend.h>
 
@@ -51,16 +51,18 @@ void NavigationAdapter::set_side(CyEntity entity, u32 side) noexcept {
     }
 }
 
-void NavigationAdapter::pursue(CyEntity entity, Vec3 point) noexcept {
+void NavigationAdapter::pursue(CyEntity entity, Vec3 point, bool returns) noexcept {
     if (Agent* agent = find_agent(entity); agent != nullptr) {
         agent->errand = Errand::Pursue;
         agent->errand_point = point;
+        agent->returns = returns;
     }
 }
 
-void NavigationAdapter::stand_by(CyEntity entity) noexcept {
+void NavigationAdapter::stand_by(CyEntity entity, bool returns) noexcept {
     if (Agent* agent = find_agent(entity); agent != nullptr) {
         agent->errand = Errand::Stand;
+        agent->returns = returns;
     }
 }
 
@@ -107,6 +109,10 @@ void NavigationAdapter::step_aside(Agent& agent, const NavAgent& component) noex
     }
     agent.away = true;
     agent.stood_with = 0;
+    if (!agent.returns) {
+        leave_group(agent);
+        agent.joining = 0;
+    }
 }
 
 void NavigationAdapter::drop_path(Agent& agent, NavAgent& component) noexcept {
@@ -134,8 +140,8 @@ void NavigationAdapter::begin_pursuit(Agent& agent, NavAgent& component, u32 tic
         drop_path(agent, component);
         agent.partial = false;
         component.corridor_version = mesh->version();
-        component.status = agent.path.push_back(end) ? NavPathStatus::Following
-                                                     : NavPathStatus::Failed;
+        component.status =
+            agent.path.push_back(end) ? NavPathStatus::Following : NavPathStatus::Failed;
         return;
     }
     if (!pursued) {
@@ -161,8 +167,7 @@ void NavigationAdapter::take_up_way(Agent& agent, NavAgent& component) noexcept 
         component.target = agent.place;
         component.status = NavPathStatus::Following;
     } else {
-        component.status =
-            agent.joining != 0 ? NavPathStatus::Computing : NavPathStatus::Idle;
+        component.status = agent.joining != 0 ? NavPathStatus::Computing : NavPathStatus::Idle;
     }
 }
 
@@ -204,7 +209,8 @@ const NavigationAdapter::Agent* NavigationAdapter::deepest_enemy(const Agent& ag
         // One that is in them already may leave, and go no deeper.
         const f32 apart = std::min(component.avoidance.radius + theirs.avoidance.radius, now);
         const f32 into = apart - horizontal_distance(theirs.position, component.position + step);
-        if (into > depth || (into == depth && deepest != nullptr && other.entity < deepest->entity)) {
+        if (into > depth ||
+            (into == depth && deepest != nullptr && other.entity < deepest->entity)) {
             deepest = &other;
             depth = into;
         }
@@ -255,8 +261,8 @@ Vec3 NavigationAdapter::allowed_step(const Agent& agent, const NavAgent& compone
     const Vec3 past = blocked ? past_enemies(agent, component, step) : step;
     const Vec3 grounded = on_ground(agent, component, past);
     // Led along a wall, it may be led at an enemy.
-    const bool into = blocked && !(grounded == past) &&
-                      deepest_enemy(agent, component, grounded) != nullptr;
+    const bool into =
+        blocked && !(grounded == past) && deepest_enemy(agent, component, grounded) != nullptr;
     return into ? Vec3{} : grounded;
 }
 

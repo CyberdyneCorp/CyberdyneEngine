@@ -27,6 +27,8 @@ cy_add_module(
         src/navigation_backend.cpp
         src/navigation_groups.cpp
         src/navigation_detours.cpp
+        # ABI 1.25 (`fight-in-an-authored-game`): who fights whom.
+        src/combat_backend.cpp
         src/audio_backend.cpp
         src/spawn_backend.cpp
         src/graph_behaviours.cpp
@@ -44,6 +46,7 @@ cy_add_module(
     PUBLIC_DEPENDENCIES
         cy::abi
         cy::core-assets
+        cy::gameplay
         cy::graph
         cy::servers-input
         cy::servers-camera
@@ -157,7 +160,7 @@ if(CY_BUILD_TESTS)
             KIND integration
             SOURCES "${tests_dir}/test_input_backend.cpp"
             DEPENDENCIES cy::game-backend)
-        foreach(service IN ITEMS camera physics navigation audio spawn graph bodies character
+        foreach(service IN ITEMS camera physics navigation combat audio spawn graph bodies character
                                  scene camera_collision menu)
             if(EXISTS "${tests_dir}/test_${service}_backend.cpp")
                 cy_add_test(

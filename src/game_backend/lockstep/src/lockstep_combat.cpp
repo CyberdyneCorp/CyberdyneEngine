@@ -133,13 +133,18 @@ Fixed LockstepSession::gap(u32 unit, LockstepTarget target) const noexcept {
 
 LockstepTarget LockstepSession::nearest_enemy(u32 team, FixedVec2 point,
                                               Fixed within) const noexcept {
-    // Units first, then structures, each in index order, so a tie goes to the unit, and to the lower
-    // index.
-    gameplay::combat::Nearest<LockstepTarget, Fixed> nearest(within);
+    // Units first, then structures, each in index order; a later candidate wins only when strictly
+    // nearer, so a tie goes to the unit, and to the lower index.
+    LockstepTarget best;
+    Fixed best_gap = within;
     const auto consider = [&](LockstepTarget candidate, u32 candidate_team) noexcept {
-        if (candidate_team != team && standing(candidate)) {
-            nearest.consider(candidate,
-                             detmath::distance(point, where(candidate)) - footprint(candidate));
+        if (candidate_team == team || !standing(candidate)) {
+            return;
+        }
+        const Fixed edge = detmath::distance(point, where(candidate)) - footprint(candidate);
+        if (edge < best_gap || (!best.some() && edge == best_gap)) {
+            best = candidate;
+            best_gap = edge;
         }
     };
     for (u32 index = 0; index < combatants_.size(); ++index) {
@@ -149,7 +154,7 @@ LockstepTarget LockstepSession::nearest_enemy(u32 team, FixedVec2 point,
         consider(LockstepTarget{LockstepTargetKind::Structure, index},
                  structures_[index].spec.team);
     }
-    return nearest.best();
+    return best;
 }
 
 class LockstepSession::Field {
@@ -176,9 +181,7 @@ public:
     [[nodiscard]] Status fire(LockstepTarget /*target*/) noexcept { return session_->fire(unit_); }
 
 private:
-    [[nodiscard]] const Combatant& fighter() const noexcept {
-        return session_->combatants_[unit_];
-    }
+    [[nodiscard]] const Combatant& fighter() const noexcept { return session_->combatants_[unit_]; }
 
     LockstepSession* session_;
     u32 unit_;

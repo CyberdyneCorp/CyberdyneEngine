@@ -58,8 +58,9 @@
 //      their two bodies are wide is taken out of it. An agent has no side until `set_side`.
 //
 //      ONE THAT FIGHTS LEAVES THE WAY AND NOT THE GROUP: `pursue` and `stand_by` take an agent off
-//      its way, its place and the group's field are kept, and `go_on` puts it back. Whoever runs the
-//      fights calls these between the scripts and the update (cy/game_backend/combat_backend.h).
+//      its way, its place and the group's field are kept, and `go_on` puts it back. Whoever runs
+//      the fights calls these between the scripts and the update
+//      (cy/game_backend/combat_backend.h).
 //
 //      THE MESH MAY CHANGE UNDER THEM: an obstacle is placed or removed, a tile baked again. Before
 //      (c) every group's field takes what is blocked, so nobody walks into it, and the ways round
@@ -171,10 +172,12 @@ public:
     /// Whose it is. Those of different sides block each other; one without a side blocks nobody.
     void set_side(CyEntity entity, u32 side) noexcept;
     /// The next update takes the agent off its way, towards `point`: straight, when the mesh is
-    /// clear between, and else by a path of its own. It walks on by the last one until that is found.
-    void pursue(CyEntity entity, Vec3 point) noexcept;
+    /// clear between, and else by a path of its own. It walks on by the last one until that is
+    /// found. The way is kept for it only when it `returns`: a group's field goes with the last who
+    /// needs it.
+    void pursue(CyEntity entity, Vec3 point, bool returns) noexcept;
     /// The same, but it stands where it is.
-    void stand_by(CyEntity entity) noexcept;
+    void stand_by(CyEntity entity, bool returns) noexcept;
     /// It takes up the way it left, or stands when that was none.
     void go_on(CyEntity entity) noexcept;
     /// It is an agent no longer, at once: in nobody's way, though its entity is still there.
@@ -234,6 +237,7 @@ private:
         /// What the fights want of it in this update.
         Errand errand = Errand::None;
         Vec3 errand_point;
+        bool returns = false;
         /// Whether it is off its way, and its place in the group meanwhile.
         bool away = false;
         Vec3 place;
@@ -347,8 +351,8 @@ private:
         return a.side != b.side && a.side != kNoSide && b.side != kNoSide && a.world == b.world;
     }
     void sort_sides(f32 dt) noexcept;
-    /// What is left of `step` once nothing in it brings the agent into an enemy, and what is left of
-    /// that once it does not leave the mesh or the group's field.
+    /// What is left of `step` once nothing in it brings the agent into an enemy, and what is left
+    /// of that once it does not leave the mesh or the group's field.
     [[nodiscard]] Vec3 allowed_step(const Agent& agent, const navigation::NavAgent& component,
                                     Vec3 step) noexcept;
     [[nodiscard]] Vec3 past_enemies(const Agent& agent, const navigation::NavAgent& component,

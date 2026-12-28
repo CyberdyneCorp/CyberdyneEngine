@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: MIT
 #pragma once
-// The rules of combat between units, written once: what a unit does about its enemies in a tick, whom
-// it picks, and what a hit deals. Openspec change `fight-in-an-authored-game`.
+// The rules of combat between units, written once: what a unit does about its enemies in a tick,
+// and what a hit takes. Openspec change `fight-in-an-authored-game`.
 //
 // Two games fight by them. The lockstep session does over fixed point (cy/game_backend/
 // lockstep_combat.h), and an authored game over the crowd's agents (cy/game_backend/
-// combat_backend.h). What differs between them, where everybody is and how one gets there, is a
-// `Field` that each brings. What a unit decides is here.
+// combat_backend.h). What differs between them, where everybody is, whom one sees and how one gets
+// there, is a `Field` that each brings. What a unit decides is here.
 
 #include <cy/core/base/expected.h>
 #include <cy/core/base/types.h>
@@ -33,31 +33,11 @@ enum class Stance : u32 {
 /// Ticks between two ways a chasing unit takes to its moving target.
 inline constexpr u32 kChaseRepathTicks = 15;
 
-/// What a hit of `damage` takes from `health` through `armour`: at least one point, and at most what
-/// is left.
+/// What a hit of `damage` takes from `health` through `armour`: at least one point, and at most
+/// what is left.
 [[nodiscard]] constexpr u32 taken(u32 damage, u32 armour, u32 health) noexcept {
     return std::min(damage > armour ? damage - armour : 1U, health);
 }
-
-/// The nearest of the candidates considered, within a reach. Of two as near the one considered first
-/// is kept, so whoever asks considers them in an order that is the same in every run.
-template <class Target, class Distance>
-class Nearest {
-public:
-    explicit constexpr Nearest(Distance within) noexcept : distance_(within) {}
-
-    constexpr void consider(const Target& candidate, Distance distance) noexcept {
-        if (distance < distance_ || (!best_.some() && distance == distance_)) {
-            best_ = candidate;
-            distance_ = distance;
-        }
-    }
-    [[nodiscard]] constexpr const Target& best() const noexcept { return best_; }
-
-private:
-    Target best_{};
-    Distance distance_;
-};
 
 /// The world as one unit sees it. `within_range` and `acquire` measure between footprints.
 template <class Field, class Target>
@@ -108,8 +88,8 @@ template <class Fighter, class Field>
         if (!fighter.diverted) {
             return ok();
         }
-        // Whatever it stopped for or chased fell or got away: an attack-move takes up its way again,
-        // anything else stands where it is.
+        // Whatever it stopped for or chased fell or got away: an attack-move takes up its way
+        // again, anything else stands where it is.
         fighter.diverted = false;
         state.chasing = false;
         if (state.stance == Stance::AttackMove) {

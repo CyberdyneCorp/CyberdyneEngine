@@ -979,7 +979,8 @@ CY_TEST_CASE("one sent to where another of a crowd stands does not go into it") 
     }
 }
 
-// --- Sides, and those who leave the way to fight --------------------------------------------------
+// --- Sides, and those who leave the way to fight
+// --------------------------------------------------
 
 namespace {
 
@@ -1096,8 +1097,7 @@ CY_TEST_CASE("one that is pressed at the edge of the mesh stays on it") {
     const CyEntity walker = level.agent(Vec3{1.0F, 0.0F, 0.1F}, 0.45F);
     CyEntity others[8] = {};
     for (u32 index = 0; index < 8U; ++index) {
-        others[index] =
-            level.agent(Vec3{4.0F + static_cast<f32>(index), 0.0F, 0.5F}, 0.45F);
+        others[index] = level.agent(Vec3{4.0F + static_cast<f32>(index), 0.0F, 0.5F}, 0.45F);
     }
     level.tick([&] {
         move_to(level, walker, Vec3{15.0F, 0.0F, 0.1F});
@@ -1131,7 +1131,7 @@ CY_TEST_CASE("one that leaves its group's way to pursue goes on with it after") 
     const auto pursue_for = [&](Vec3 point, u32 ticks) {
         for (u32 tick = 0; tick < ticks; ++tick) {
             if (tick % 15U == 0U) {
-                level.adapter->pursue(one, point);
+                level.adapter->pursue(one, point, true);
             }
             level.tick();
             CY_REQUIRE(level.adapter->body(one, body));
@@ -1143,7 +1143,7 @@ CY_TEST_CASE("one that leaves its group's way to pursue goes on with it after") 
     CY_CHECK_EQ(level.adapter->agent_paths(), 0U);
 
     // It stands while the others arrive, and the field waits for it.
-    level.adapter->stand_by(one);
+    level.adapter->stand_by(one, true);
     for (u32 tick = 0; tick < 1200U; ++tick) {
         level.tick();
     }
@@ -1154,14 +1154,14 @@ CY_TEST_CASE("one that leaves its group's way to pursue goes on with it after") 
 
     // Behind the wall there is no straight line: a path of its own, asked for four times a second,
     // and it does not stand between two of them.
-    level.adapter->pursue(one, Vec3{12.0F, 0.0F, 1.0F});
+    level.adapter->pursue(one, Vec3{12.0F, 0.0F, 1.0F}, true);
     for (u32 tick = 0; tick < 30U; ++tick) {
         level.tick();
     }
     Vec3 last = level.adapter->body(one, body) ? body.position : Vec3{};
     for (u32 tick = 0; tick < 60U; ++tick) {
         if (tick % 15U == 0U) {
-            level.adapter->pursue(one, Vec3{12.0F, 0.0F, 1.0F});
+            level.adapter->pursue(one, Vec3{12.0F, 0.0F, 1.0F}, true);
         }
         level.tick();
         CY_REQUIRE(level.adapter->body(one, body));
@@ -1191,7 +1191,7 @@ CY_TEST_CASE("one that pursues while its group's way is searched for joins it wh
     });
     game_backend::NavigationAdapter::Body body;
     for (u32 tick = 0; tick < 400U; ++tick) {
-        level.adapter->pursue(one, Vec3{6.0F, 0.0F, 3.0F});
+        level.adapter->pursue(one, Vec3{6.0F, 0.0F, 3.0F}, true);
         level.tick();
     }
     CY_REQUIRE(level.adapter->body(one, body));
@@ -1205,7 +1205,7 @@ CY_TEST_CASE("one that pursues while its group's way is searched for joins it wh
     CY_CHECK_EQ(static_cast<u32>(body.status), static_cast<u32>(NavPathStatus::Following));
 
     // And another order is the end of whatever it was after.
-    level.adapter->pursue(one, Vec3{2.0F, 0.0F, 2.0F});
+    level.adapter->pursue(one, Vec3{2.0F, 0.0F, 2.0F}, true);
     level.tick();
     level.tick([&] {
         CY_REQUIRE(table().nav_group_move_to(level.engine(), &one, 1U, target, 0.9F) ==
