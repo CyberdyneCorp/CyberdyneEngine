@@ -62,6 +62,9 @@ template <typename T>
     return write;
 }
 
+/// How far apart the spot views' blocks are: what every device's uniform offsets may be.
+constexpr u64 kSpotViewStride = ((sizeof(FrameViewData) + 255U) / 256U) * 256U;
+
 }  // namespace
 
 BindingCapacity BindingCapacity::for_grid(const ClusterGrid& grid, u32 max_draws, u32 max_instances,
@@ -87,6 +90,21 @@ FrameBindings::~FrameBindings() {
 
 Span<const rhi::DescriptorSetHandle> FrameBindings::sets() const noexcept {
     return {sets_, kSetCount};
+}
+
+Span<const rhi::DescriptorSetHandle> FrameBindings::spot_shadow_sets(u32 view) const noexcept {
+    if (view >= spot_view_count_) {
+        return {};
+    }
+    return {spot_sets_[view], kSetCount};
+}
+
+LightBuffers FrameBindings::light_buffers() const noexcept {
+    if (!ready_) {
+        return {};
+    }
+    const Slot& slot = slots_[current_slot_];
+    return {slot.lights, slot.cluster_headers, slot.cluster_indices};
 }
 
 Status FrameBindings::create_slot(rhi::Device& device, u32 index) noexcept {
@@ -115,6 +133,8 @@ Status FrameBindings::create_slot(rhi::Device& device, u32 index) noexcept {
          rhi::BufferUsage::Storage, &slot.instances},
         {"cy frame materials", u64{capacity_.material_bytes}, rhi::BufferUsage::Storage,
          &slot.materials},
+        {"cy frame spot shadow views", kSpotViewStride * kMaxSpotShadows, rhi::BufferUsage::Uniform,
+         &slot.spot_views},
     };
     for (const Request& request : requests) {
         Expected<rhi::BufferHandle, Error> made =
@@ -220,8 +240,17 @@ Status FrameBindings::write_sets(u32 frame_slot) noexcept {
         return written;
     }
 
+    return write_view_set(sets_[kViewSet], slot, slot.view, 0U);
+}
+
+Status FrameBindings::write_view_set(rhi::DescriptorSetHandle set, const Slot& slot,
+                                     rhi::BufferHandle block, u64 offset) noexcept {
+    rhi::DescriptorWrite frame =
+        buffer_write(kViewBindingFrame, rhi::DescriptorKind::UniformBuffer, block);
+    frame.buffer_offset = offset;
+    frame.buffer_range = offset == 0U && block == slot.view ? 0U : sizeof(FrameViewData);
     const rhi::DescriptorWrite view[] = {
-        buffer_write(kViewBindingFrame, rhi::DescriptorKind::UniformBuffer, slot.view),
+        frame,
         buffer_write(kViewBindingLights, rhi::DescriptorKind::StorageBuffer,
                      bound_lights_.is_null() ? slot.lights : bound_lights_),
         buffer_write(kViewBindingClusterHeaders, rhi::DescriptorKind::StorageBuffer,
@@ -232,8 +261,48 @@ Status FrameBindings::write_sets(u32 frame_slot) noexcept {
         buffer_write(kViewBindingInstances, rhi::DescriptorKind::StorageBuffer, slot.instances),
         buffer_write(kViewBindingMaterials, rhi::DescriptorKind::StorageBuffer, slot.materials),
     };
-    return device.update_descriptor_set(sets_[kViewSet],
-                                        Span<const rhi::DescriptorWrite>(view, kViewBindingCount));
+    return device_->update_descriptor_set(
+        set, Span<const rhi::DescriptorWrite>(view, kViewBindingCount));
+}
+
+Status FrameBindings::write_spot_shadows(u32 frame_slot, const FrameViewData& view,
+                                         Span<const Mat4> to_clip) noexcept {
+    spot_view_count_ = 0;
+    if (to_clip.empty()) {
+        return ok();
+    }
+    if (to_clip.size() > kMaxSpotShadows) {
+        return fail(ErrorCode::OutOfRange,
+                    "frame bindings: more spot shadow maps than a frame has");
+    }
+    const Slot& slot = slots_[frame_slot];
+    auto* mapped = static_cast<u8*>(device_->buffer_mapped_pointer(slot.spot_views));
+    if (mapped == nullptr) {
+        return fail(ErrorCode::Internal, "frame bindings: a constant buffer is not mapped");
+    }
+    for (u32 index = 0; index < to_clip.size(); ++index) {
+        FrameViewData lamp = view;
+        for (u32 row = 0; row < 4; ++row) {
+            for (u32 column = 0; column < 4; ++column) {
+                lamp.shadow_to_clip[(row * 4U) + column] = to_clip[index].at(row, column);
+            }
+        }
+        const u64 offset = kSpotViewStride * index;
+        std::memcpy(mapped + offset, &lamp, sizeof(lamp));
+        Expected<rhi::DescriptorSetHandle, Error> set =
+            device_->allocate_descriptor_set(pipelines_->set_layout(kViewSet), true);
+        if (!set.has_value()) {
+            return make_unexpected(set.error());
+        }
+        if (Status written = write_view_set(*set, slot, slot.spot_views, offset); !written) {
+            return written;
+        }
+        for (u32 which = 0; which < kSetCount; ++which) {
+            spot_sets_[index][which] = which == kViewSet ? *set : sets_[which];
+        }
+        ++spot_view_count_;
+    }
+    return ok();
 }
 
 Status FrameBindings::upload(u32 frame_slot, const FrameUpload& upload) noexcept {
@@ -296,6 +365,9 @@ Status FrameBindings::upload(u32 frame_slot, const FrameUpload& upload) noexcept
     bound_headers_ = upload.cluster_headers_buffer;
     bound_indices_ = upload.cluster_indices_buffer;
     if (Status written = write_sets(frame_slot); !written) {
+        return written;
+    }
+    if (Status written = write_spot_shadows(frame_slot, view, upload.spot_shadows); !written) {
         return written;
     }
     current_slot_ = frame_slot;
@@ -478,7 +550,8 @@ void FrameBindings::shutdown() noexcept {
     for (Slot& slot : slots_) {
         rhi::BufferHandle* handles[] = {
             &slot.globals,         &slot.view,  &slot.lights,    &slot.cluster_headers,
-            &slot.cluster_indices, &slot.draws, &slot.instances, &slot.materials};
+            &slot.cluster_indices, &slot.draws, &slot.instances, &slot.materials,
+            &slot.spot_views};
         for (rhi::BufferHandle* handle : handles) {
             if (!handle->is_null()) {
                 device.destroy_buffer(*handle);
@@ -493,6 +566,7 @@ void FrameBindings::shutdown() noexcept {
     device_ = nullptr;
     pipelines_ = nullptr;
     slot_count_ = 0;
+    spot_view_count_ = 0;
     current_slot_ = 0;
     staged_light_bytes_ = 0;
     staged_draw_bytes_ = 0;

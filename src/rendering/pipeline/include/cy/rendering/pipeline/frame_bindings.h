@@ -101,9 +101,23 @@ struct FrameUpload {
     /// prepare stage copies `lights` into (`FrameDescription::lights_target`). Null, the default,
     /// binds the ring's, which the shading loop then reads across the bus. Appended.
     rhi::BufferHandle lights_buffer;
+    /// For each spot shadow map, from camera-relative space to its clip space; at most
+    /// `kMaxSpotShadows`. Appended.
+    Span<const Mat4> spot_shadows;
 };
 
 /// The ring of per-frame buffers, and the descriptor sets that name them.
+/// How many spot shadow maps one frame draws (`spot_shadows.h`).
+inline constexpr u32 kMaxSpotShadows = 8;
+
+/// The buffers a frame's lights and cluster lists are uploaded to, for a pass that reads
+/// them in a set of its own.
+struct LightBuffers {
+    rhi::BufferHandle lights;
+    rhi::BufferHandle cluster_headers;
+    rhi::BufferHandle cluster_indices;
+};
+
 class FrameBindings {
 public:
     FrameBindings() noexcept = default;
@@ -165,6 +179,12 @@ public:
 
     /// The three sets, in the order a `bind_descriptor_sets(layout, 0, sets)` wants them.
     [[nodiscard]] Span<const rhi::DescriptorSetHandle> sets() const noexcept;
+    /// The sets of spot shadow view `view`: the frame's, but for a view block whose shadow rows are
+    /// that lamp's (`FrameUpload::spot_shadows`). Every shadow pipeline draws into a lamp's map
+    /// with them as it draws into the sun's.
+    [[nodiscard]] Span<const rhi::DescriptorSetHandle> spot_shadow_sets(u32 view) const noexcept;
+    /// Those of the frame last uploaded.
+    [[nodiscard]] LightBuffers light_buffers() const noexcept;
 
     /// The ring slot the last `upload` wrote, as transfer SOURCES.
     ///
@@ -192,6 +212,7 @@ private:
         rhi::BufferHandle draws;
         rhi::BufferHandle instances;
         rhi::BufferHandle materials;
+        rhi::BufferHandle spot_views;
     };
 
     [[nodiscard]] Status create_slot(rhi::Device& device, u32 index) noexcept;
@@ -204,6 +225,11 @@ private:
     /// inside a record callback and a set a command buffer has already bound may not be updated.
     /// See the comment on the definition: the alternative was 776 validation errors a run.
     [[nodiscard]] Status reallocate_pass_set() noexcept;
+    [[nodiscard]] Status write_spot_shadows(u32 frame_slot, const FrameViewData& view,
+                                            Span<const Mat4> to_clip) noexcept;
+    /// The view set's writes, with the view block at `offset` of `block`.
+    [[nodiscard]] Status write_view_set(rhi::DescriptorSetHandle set, const Slot& slot,
+                                        rhi::BufferHandle block, u64 offset) noexcept;
 
     rhi::Device* device_ = nullptr;
     const FramePipelines* pipelines_ = nullptr;
@@ -211,6 +237,8 @@ private:
     Slot slots_[rhi::kMaxFramesInFlight];
     u32 slot_count_ = 0;
     rhi::DescriptorSetHandle sets_[kSetCount];
+    rhi::DescriptorSetHandle spot_sets_[kMaxSpotShadows][kSetCount];
+    u32 spot_view_count_ = 0;
     /// The material textures set 0 names, held across frames because the set is not.
     MaterialTextureSlot material_textures_[kMaterialTextureSlots];
     u32 material_texture_count_ = 0;

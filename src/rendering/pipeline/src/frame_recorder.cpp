@@ -165,7 +165,7 @@ void bind_draw_pipeline(FrameRecorder& recorder, rhi::CommandBuffer& commands,
         bound.pipeline = selected.pipeline;
     }
     if (!(selected.layout == bound.layout)) {
-        commands.bind_descriptor_sets(selected.layout, 0, recorder.bindings()->sets());
+        commands.bind_descriptor_sets(selected.layout, 0, recorder.draw_sets());
         bound.layout = selected.layout;
         bound.material_set = {};
     }
@@ -340,6 +340,14 @@ void bind_skinned_streams(rhi::CommandBuffer& commands, const GeometrySource& ge
            a.vertex_offset == b.vertex_offset && a.vertex_count == b.vertex_count;
 }
 
+/// Whether the pass being recorded takes an instance at all: every one does but a spot shadow's,
+/// which takes what its lamp's cone holds.
+[[nodiscard]] bool in_drawn_view(const FrameRecorder& recorder,
+                                 const GpuDrawInstance& record) noexcept {
+    return recorder.spot_shadow() == FrameRecorder::kNoSpotShadow ||
+           recorder.assembly()->spot_casts(record.instance_slot, recorder.spot_shadow());
+}
+
 /// How many draws from `offset` on are one instanced draw. The records are uploaded in the list's
 /// order, so neighbours in it are neighbours in the buffer the vertex stage indexes. The list is
 /// left in its order: a run is drawn front to back exactly as its draws were.
@@ -358,6 +366,7 @@ void bind_skinned_streams(rhi::CommandBuffer& commands, const GeometrySource& ge
         DrawGeometry candidate;
         if (!render::draws_can_merge(range.items[first], range.items[next]) ||
             record.material != head.material || ((record.flags ^ head.flags) & kDeciding) != 0U ||
+            !in_drawn_view(recorder, record) ||
             !geometry.geometry(range.items[next], record, geometry.user, candidate) ||
             !same_rigid_geometry(draw, candidate)) {
             break;
@@ -430,7 +439,8 @@ void draw_items(FrameRecorder& recorder, const PassContext& context, FramePipeli
     bool offsets_moved = false;
     for (u32 offset = 0; offset < range.count; ++offset) {
         const u32 index = range.first + offset;
-        if (!drawn_in(pipeline, range.instances[index].flags)) {
+        if (!drawn_in(pipeline, range.instances[index].flags) ||
+            !in_drawn_view(recorder, range.instances[index])) {
             continue;
         }
         DrawGeometry draw;
@@ -755,6 +765,21 @@ Status FrameRecorder::initialize(FramePipelines& pipelines, FrameBindings& bindi
     pipelines_ = &pipelines;
     bindings_ = &bindings;
     return ok();
+}
+
+void FrameRecorder::draw_spot_shadow(const PassContext& context, u32 view) noexcept {
+    const Span<const rhi::DescriptorSetHandle> sets = bindings_->spot_shadow_sets(view);
+    if (sets.empty()) {
+        return;
+    }
+    spot_shadow_ = view;
+    context.commands->bind_graphics_pipeline(pipelines_->pipeline(FramePipelineKind::Shadow));
+    context.commands->bind_descriptor_sets(pipelines_->layout(), 0, sets);
+    u32& draws = report_.spot_shadow_draws;
+    draw_layer(*this, context, FramePipelineKind::Shadow, render::SortLayer::Opaque, draws);
+    draw_items(*this, context, FramePipelineKind::Shadow, assembly_->unseen_casters(), draws);
+    draw_items(*this, context, FramePipelineKind::Shadow, assembly_->spot_casters(), draws);
+    spot_shadow_ = kNoSpotShadow;
 }
 
 Status FrameRecorder::add_extension(const PassExtension& extension) noexcept {
