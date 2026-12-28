@@ -12,6 +12,7 @@
 #include <cy/backends/rhi/backend.h>
 #include <cy/core/memory/system_allocator.h>
 #include <cy/core/reflect/registry.h>
+#include <cy/import/primitive.h>
 #include <cy/rendering/pipeline/spot_shadows.h>
 #include <cy/scene/serialization/authoring_schema.h>
 #include <cy/scene/serialization/resolve.h>
@@ -30,7 +31,9 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <fstream>
 #include <memory>
+#include <sstream>
 #include <string>
 #include <vector>
 
@@ -244,9 +247,14 @@ private:
     u32 errors_ = 0;
 };
 
+/// What a lamp must add to a pixel for its share to be told, levels of 255.
+constexpr f32 kEnoughLight = 20.0F;
+
 /// How much of the lamp reaches each pixel, and 1 where it adds too little to tell.
 struct Reached {
     std::vector<f32> part;
+    /// What the lamp adds with nothing in its way, levels of 255.
+    std::vector<f32> whole;
     /// The pixels the lamp lights when nothing is in its way.
     u32 lit = 0;
 
@@ -264,7 +272,8 @@ Reached reached(Studio& studio, const Build& build, const Camera& camera,
     result.part.resize(casting.size(), 1.0F);
     for (usize at = 0; at < casting.size(); ++at) {
         const f32 whole = luma(through[at]) - luma(out[at]);
-        if (whole > 20.0F) {
+        result.whole.push_back(whole);
+        if (whole > kEnoughLight) {
             ++result.lit;
             result.part[at] = (luma(casting[at]) - luma(out[at])) / whole;
         }
@@ -288,6 +297,74 @@ Pixel pixel_of(const Camera& camera, Vec3 at) {
     return {static_cast<u32>((static_cast<f32>(kWidth) * 0.5F) + (dot(from, right) * scale)),
             static_cast<u32>((static_cast<f32>(kHeight) * 0.5F) - (dot(from, up) * scale))};
 }
+
+/// The ray through the middle of a pixel, one metre long down the camera's axis.
+Vec3 ray_through(const Camera& camera, u32 x, u32 y) {
+    const Vec3 right = normalize(cross(camera.forward, camera.up));
+    const Vec3 up = cross(right, camera.forward);
+    const f32 pixel = 2.0F * std::tan(kFov * 0.5F) / static_cast<f32>(kHeight);
+    const f32 across = static_cast<f32>(x) + 0.5F - (static_cast<f32>(kWidth) * 0.5F);
+    const f32 over = (static_cast<f32>(kHeight) * 0.5F) - static_cast<f32>(y) - 0.5F;
+    return camera.forward + (right * (across * pixel)) + (up * (over * pixel));
+}
+
+/// `sphere.cyprim` as it is drawn: flat faces, which a smooth normal shades as if they were round.
+class BallFaces {
+public:
+    /// Where a ray meets the ball first.
+    struct Hit {
+        f32 along = 1.0e9F;
+        Vec3 normal;
+        /// To the nearest edge of the face, metres.
+        f32 inside = 0.0F;
+    };
+
+    explicit BallFaces(Vec3 base) {
+        std::ifstream file(CY_EDITOR_ENGINE_ROOT "/content/beauty/meshes/sphere.cyprim");
+        std::ostringstream text;
+        text << file.rdbuf();
+        const auto spec = import::parse_primitive_source(text.str());
+        CY_REQUIRE(spec.has_value());
+        import::MeshData mesh;
+        CY_REQUIRE(import::build_primitive_mesh(*spec, mesh).has_value());
+        for (const u32 index : mesh.indices) {
+            corners_.push_back(base + mesh.positions[index]);
+        }
+    }
+
+    [[nodiscard]] Hit first(Vec3 eye, Vec3 ray) const {
+        Hit nearest;
+        for (usize at = 0; at + 2 < corners_.size(); at += 3) {
+            meet(&corners_[at], eye, ray, nearest);
+        }
+        return nearest;
+    }
+
+private:
+    static void meet(const Vec3* corner, Vec3 eye, Vec3 ray, Hit& nearest) {
+        const Vec3 across = cross(corner[1] - corner[0], corner[2] - corner[0]);
+        const f32 towards = dot(ray, across);
+        if (std::abs(towards) < 1.0e-12F) {
+            return;
+        }
+        const f32 along = dot(corner[0] - eye, across) / towards;
+        if (along <= 0.0F || along >= nearest.along) {
+            return;
+        }
+        const Vec3 normal = normalize(across);
+        const Vec3 at = eye + (ray * along);
+        f32 inside = 1.0e9F;
+        for (u32 side = 0; side < 3; ++side) {
+            const Vec3 edge = corner[(side + 1) % 3] - corner[side];
+            inside = std::min(inside, dot(cross(edge, at - corner[side]), normal) / length(edge));
+        }
+        if (inside >= 0.0F) {
+            nearest = Hit{along, towards > 0.0F ? normal * -1.0F : normal, inside};
+        }
+    }
+
+    std::vector<Vec3> corners_;
+};
 
 /// A slab over half of a lamp's circle on the ground.
 Scene half_covered(Lamp lamp) {
@@ -375,38 +452,94 @@ CY_TEST_CASE("a surface with nothing before it does not shadow itself, whatever 
     }
 }
 
-CY_TEST_CASE("a ball is shadowed on its far side only") {
+// A FACE IS THE MESH'S, NOT THE BALL'S. Near the terminator the smooth normal still lights faces
+// that the mesh turns from the lamp, and those are in the ball's own shadow. So a pixel is held to
+// the lit side by the face drawn there, and not by how far round the ball it is. In the first view
+// two such pixels, wholly dark, lie 1.1 levels under `kEnoughLight`, near enough for a device's
+// rounding to count one; the other two views bring such faces over it on every device.
+CY_TEST_CASE("a ball is not shadowed where its faces are turned to the lamp") {
     Studio studio;
     if (!studio.usable()) {
         return;
     }
     // `sphere.cyprim` in a lamp from its right; seen from the front, half of it is lit.
     constexpr f32 kRadius = 0.62F;
-    const auto ball = [](Lamp lamp) {
-        Scene scene(lamp);
-        scene.mesh("sphere", Vec3{0.0F, -kRadius, 0.0F}, Vec3{1.0F, 1.0F, 1.0F})
-            .spot(Spot{.at = Vec3{4.0F, 0.0F, 0.0F},
-                       .towards = Vec3{-1.0F, 0.0F, 0.0F},
-                       .intensity = 1.5e7F});
-        return scene;
+    constexpr Vec3 kBase{0.0F, -kRadius, 0.0F};
+    constexpr Vec3 kEye{0.0F, 0.0F, 2.0F};
+    // Nearer an edge than this, pixels, a device may draw either face; nearer edge-on to the lamp
+    // than this, the sine of the angle, a face is on neither side.
+    constexpr f32 kOnEdge = 0.05F;
+    constexpr f32 kEdgeOn = 0.002F;
+    struct View {
+        const char* name;
+        Vec3 lamp;
+        f32 intensity;
     };
-    const Camera camera = look(Vec3{0.0F, 0.0F, 2.0F}, Vec3{});
-    const Reached light = reached(studio, ball, camera, "ball");
-    // The mesh is flat between its rings, and shaded as if it were round: past this much of the
-    // way round, what is lit by the shading is turned from the lamp by the mesh.
-    constexpr f32 kGrazing = 0.12F;
-    u32 dark = 0;
-    u32 faced = 0;
-    for (u32 y = 0; y < kHeight; ++y) {
-        const Pixel edge = pixel_of(camera, Vec3{kRadius * kGrazing, 0.0F, 0.0F});
-        for (u32 x = edge.x; x < kWidth; ++x) {
-            ++faced;
-            dark += light.at(x, y) < 0.95F ? 1U : 0U;
+    struct Judged {
+        f32 part = 1.0F;
+        f32 whole = 0.0F;
+        f32 facing = 0.0F;
+        u32 x = 0;
+        u32 y = 0;
+    };
+    const BallFaces faces(kBase);
+    const Camera camera = look(kEye, Vec3{});
+    const f32 pixel = 2.0F * std::tan(kFov * 0.5F) / static_cast<f32>(kHeight);
+    const auto print = [](const char* side, const std::vector<Judged>& pixels) {
+        for (usize at = 0; at < std::min<usize>(pixels.size(), 3); ++at) {
+            const Judged& one = pixels[at];
+            std::printf("     %s: %.3f of %.1f levels at %u,%u, facing the lamp by %.4f\n", side,
+                        static_cast<double>(one.part), static_cast<double>(one.whole), one.x, one.y,
+                        static_cast<double>(one.facing));
         }
+    };
+    for (const View& view : {View{"ball", Vec3{4.0F, 0.0F, 0.0F}, 1.5e7F},
+                             View{"lamp 3 cm nearer the eye", Vec3{4.0F, 0.0F, 0.03F}, 1.5e7F},
+                             View{"lamp 8 times as bright", Vec3{4.0F, 0.0F, 0.0F}, 1.2e8F}}) {
+        const auto ball = [&](Lamp lamp) {
+            Scene scene(lamp);
+            scene.mesh("sphere", kBase, Vec3{1.0F, 1.0F, 1.0F})
+                .spot(Spot{.at = view.lamp,
+                           .towards = normalize(view.lamp * -1.0F),
+                           .intensity = view.intensity});
+            return scene;
+        };
+        const Reached light = reached(studio, ball, camera);
+        std::vector<Judged> faced;
+        std::vector<Judged> turned;
+        for (u32 at = 0; at < light.part.size(); ++at) {
+            if (light.whole[at] <= kEnoughLight) {
+                continue;
+            }
+            Judged one{.part = light.part[at],
+                       .whole = light.whole[at],
+                       .x = at % kWidth,
+                       .y = at / kWidth};
+            const Vec3 ray = ray_through(camera, one.x, one.y);
+            const BallFaces::Hit hit = faces.first(kEye, ray);
+            if (hit.inside < kOnEdge * pixel * hit.along) {
+                continue;
+            }
+            one.facing = dot(hit.normal, normalize(view.lamp - (kEye + (ray * hit.along))));
+            if (std::abs(one.facing) > kEdgeOn) {
+                (one.facing > 0.0F ? faced : turned).push_back(one);
+            }
+        }
+        std::ranges::sort(faced, {}, &Judged::part);
+        std::ranges::sort(turned, {}, &Judged::part);
+        const auto dark =
+            std::ranges::count_if(faced, [](const Judged& one) { return one.part < 0.95F; });
+        std::printf(
+            "%s: %u lit, %zu on faces turned to the lamp, %d of them dark; %zu on faces "
+            "turned from it\n",
+            view.name, light.lit, faced.size(), static_cast<int>(dark), turned.size());
+        print("darkest", faced);
+        print("turned from it", turned);
+        // Nearly all of what is lit is judged.
+        CY_CHECK_GT(faced.size(), static_cast<usize>(light.lit) * 9 / 10);
+        CY_CHECK_GT(light.lit, 5000U);
+        CY_CHECK_EQ(dark, 0);
     }
-    std::printf("ball: %u lit, %u of %u dark on the lit side\n", light.lit, dark, faced);
-    CY_CHECK_GT(light.lit, 5000U);
-    CY_CHECK_EQ(dark, 0U);
 }
 
 CY_TEST_CASE("a shadow begins where the object that throws it stands") {

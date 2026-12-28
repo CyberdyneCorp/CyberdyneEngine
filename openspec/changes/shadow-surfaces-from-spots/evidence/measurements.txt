@@ -8,6 +8,8 @@ it adds when it casts no shadow.
                                     under 0.95, the least 0.960
   a block's foot                    0.000 reached from 2 mm out, for a block 1 m high and one 0.12 m high
                                     (0.757 when the maps held the far faces)
+  a ball, three views               no pixel under 0.95 on 15093, 15337 and 16550 of its faces' pixels turned to the lamp
+                                    (Intel UHD 770), the least 0.955, one level of the 21 that the lamp adds there
   an edge, 24 camera places         within 0.85 mm, 0.08 of a map texel of 10.7 mm; 26 to 30 mm wide
 
 PICTURES, 1920 x 1080, cy_sample_authored-world before and after. The worlds are samples/17-authored-world's dusk with its

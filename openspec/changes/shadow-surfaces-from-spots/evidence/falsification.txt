@@ -2,9 +2,13 @@ Each change below was made, the shaders regenerated where it touches one, the su
 back. All pass without it.
 
 no offset along the receiver's plane
-  smoke.editor_spot_shadows: "a surface with nothing before it does not shadow itself ...", "a ball is shadowed ..."
+  smoke.editor_spot_shadows: "a surface with nothing before it does not shadow itself ...", "a ball is not
+  shadowed where its faces are turned to the lamp" (14970, 15225 and 6923 dark pixels in its three views)
+the receiver's plane two hundredths out, by a noise of the pixel
+  smoke.editor_spot_shadows: the same two cases (10, 6 and 67 dark pixels on the ball)
 the filter shifted by a noise of the pixel, two texels
-  smoke.editor_spot_shadows: "a shadow's edge is soft and stands still while the camera moves", and the two above
+  smoke.editor_spot_shadows: "a shadow's edge is soft and stands still while the camera moves", "a shadow begins where the
+  object that throws it stands", and the two above
 one comparison in place of the filter
   smoke.editor_spot_shadows: "a shadow's edge is soft and stands still while the camera moves"
 lifted sixteen texels towards the lamp in place of half of one
@@ -32,6 +36,13 @@ the texture slot kept once a spot has cast; and not compared with the materials'
 the view block's spot fields moved by 16 bytes in the Metal frame shaders; the cluster grid, a light or a cluster element
 left with Metal's own vectors
   tools/shaders/tests/test_msl_frame_layout.py and test_msl_light_layout.py, which `just quality-shader-headers` runs
+
+THE BALL'S OLD RULE. Until 2026-12-28 the case counted every pixel past an angle round the ball as lit, and failed on a
+Metal device with 1 pixel of 110520. The old rule fails on Linux too, on two Vulkan drivers, once the lamp moves 3 cm (4
+pixels) or shines 8 times as bright (144). Traced against the mesh, each of those pixels is on a face turned from the lamp
+that the smooth normal still lights. In the old view the nearest are (350,86) and (350,273): none of the lamp reaches
+them, they face it by -0.0078, and they are 18.9 levels bright where 20 is counted. The log does not say which pixel Metal
+counted; no other dark one is as near.
 
 NOT HELD BY A TEST: the clamp that keeps a texel inside its tile (a map is a margin wider than its cone, so no lit surface
 reaches a tile's edge), and the slot limit handed to the terrain's and the plants' textures, which no world here comes near.
