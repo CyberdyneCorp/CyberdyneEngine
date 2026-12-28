@@ -51,6 +51,7 @@
 #include <cy/core/math/matrix.h>
 #include <cy/core/math/vec.h>
 #include <cy/core/memory/array.h>
+#include <cy/rendering/fog/lamps.h>
 #include <cy/rendering/fog/medium.h>
 #include <cy/rendering/post/effects.h>
 #include <cy/rendering/post/quality.h>
@@ -113,6 +114,9 @@ struct FogLight {
     /// The radiance cache's indirect light, which replaces `ambient_radiance` where given. Null —
     /// the default — is the medium lit as it always was.
     const FogIndirect* indirect = nullptr;
+    /// The frame's point and spot lights (`lamps.h`), or null for a medium only the sun and the
+    /// ambient light reach. Read by the call it is given to and not kept.
+    const FogLamps* lamps = nullptr;
 };
 
 /// The directional shadow map as the march reads it. Absent (`enabled` false), every point is lit.
@@ -148,8 +152,9 @@ struct FogSettings {
 /// Float4 words of the device's constant block before the first fog volume, and per volume.
 inline constexpr u32 kFogConstantHeaderWords = 17;
 inline constexpr u32 kFogVolumeWords = 5;
-inline constexpr u32 kFogConstantWords =
-    kFogConstantHeaderWords + (kFogVolumeWords * kMaxFogVolumes);
+/// The lamps' words follow the volumes'.
+inline constexpr u32 kFogLampBase = kFogConstantHeaderWords + (kFogVolumeWords * kMaxFogVolumes);
+inline constexpr u32 kFogConstantWords = kFogLampBase + kFogLampWords;
 
 /// The texels of the stored volume's first row that describe it, in order: forward and enabled,
 /// right and tan x, up and tan y, the volume's shape, its planes and sub-steps, and the eye.
