@@ -90,7 +90,7 @@ carries where each stands as data.
 M11.d.5 read all twelve requirements in `rhi-and-render-graph` after the Metal and D3D12 backends
 were exercised. `tools/roadmap/requirements-coverage.toml` is the machine-readable mapping; this is
 the reviewer-facing audit of the same rows. `just quality-requirements rhi-and-render-graph`
-reports 12 of 12 answered and fails if a requirement, suite or named case disappears.
+reports every requirement answered and fails if a requirement, suite or named case disappears.
 
 | Requirement | Grade | Evidence |
 |---|---|---|
@@ -104,8 +104,19 @@ reports 12 of 12 answered and fails if a requirement, suite or named case disapp
 | Memory management | Satisfied | `unit.rhi` accounts categories and pressure, render-graph suites cover transient aliasing, and backend suites cover VMA, Metal heaps and D3D12 placed heaps. |
 | Backend capability model | Satisfied | `unit.rhi` mutates device answers and verifies the derived capability; renderer decisions consume the capability rather than backend identity. `render.ray_tracing_capability` and `render.geometry_memory` check that the Vulkan backend fills the observations for `RayTracing` and `HostVisibleDeviceLocalMemory` from what the driver reported. Vulkan never set the latter before #77. |
 | Backend roadmap | Satisfied | `render.golden_backends` records matched Vulkan, native Metal and native D3D12 frames on NVIDIA, Apple and AMD hardware. |
-| Validation and debugging | Satisfied | backend suites enable validation; `integration.render_graph_scale` checks text and Graphviz dumps; graph passes emit tool labels and breadcrumbs. |
+| Validation and debugging | Satisfied | backend suites enable validation; `integration.render_graph_scale` checks text and Graphviz dumps; graph passes emit tool labels and markers, and `unit.rhi` reads a lost device's report. |
+| Device loss is bounded and terminal | Satisfied | `integration.render_graph_scale` loses the null device mid-frame and times every call after it; `smoke.device_loss_vulkan` does it on a Vulkan device. The losses are simulated, but for a queue on lavapipe that never moves. |
 | Null backend | Satisfied | `render.null_frame` runs the first-light frame without a GPU while `unit.rhi` preserves validation and comparable command logs. |
+
+## When the device is lost
+
+`device_journal.h` is what the device was asked to do, and `device_loss.h` is the report made from it.
+A backend implements three things: it writes the marker words, it sends every wait through one bounded
+function, and it calls `report_device_loss` once. The report, its fields and the switches are in
+[the guide](../../../docs/guides/graphics-device-loss.md).
+
+A new backend call that can answer "device lost" goes through the backend's `failed(...)`. One that
+does not is a loss with no report.
 
 ## What does not belong here
 

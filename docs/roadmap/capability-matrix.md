@@ -55,7 +55,7 @@ indicator of size, not of effort: `denoising` has 6 requirements and is harder t
 | [`native-abi`](../../openspec/specs/native-abi/spec.md) | 20 |  |  |  |  | W | **C** |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  | M5 |
 | [`swift-scripting`](../../openspec/specs/swift-scripting/spec.md) | 13 |  |  |  |  | W |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  | **C** | M14 |
 | **4 — Rendering** |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |
-| [`rhi-and-render-graph`](../../openspec/specs/rhi-and-render-graph/spec.md) | 13 |  |  |  | W |  |  |  |  |  |  |  |  |  |  |  |  |  |  | **C** |  |  |  |  | M11.d.5 |
+| [`rhi-and-render-graph`](../../openspec/specs/rhi-and-render-graph/spec.md) | 14 |  |  |  | W |  |  |  |  |  |  |  |  |  |  |  |  |  |  | **C** |  |  |  |  | M11.d.5 |
 | [`rendering-architecture`](../../openspec/specs/rendering-architecture/spec.md) | 16 |  |  |  | W |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  | **C** | M14 |
 | [`rendering-culling-and-lod`](../../openspec/specs/rendering-culling-and-lod/spec.md) | 9 |  |  |  | S |  |  |  | W |  |  |  |  |  |  |  |  | **C** |  |  |  |  |  |  | M11.c |
 | [`virtual-geometry`](../../openspec/specs/virtual-geometry/spec.md) | 26 |  |  |  |  |  |  |  |  | W |  |  |  |  |  |  |  |  |  |  |  | **C** |  |  | M12 |

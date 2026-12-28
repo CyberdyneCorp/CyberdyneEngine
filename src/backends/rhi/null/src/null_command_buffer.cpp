@@ -146,6 +146,7 @@ void NullCommandBuffer::bind_graphics_pipeline(GraphicsPipelineHandle pipeline) 
     command.kind = CommandKind::BindGraphicsPipeline;
     command.handle_bits = pipeline.bits();
     append(command);
+    (void)device_->journal()->note_pipeline(pass_, device_->journal_pipeline(pipeline));
 }
 
 void NullCommandBuffer::bind_compute_pipeline(ComputePipelineHandle pipeline) noexcept {
@@ -153,6 +154,7 @@ void NullCommandBuffer::bind_compute_pipeline(ComputePipelineHandle pipeline) no
     command.kind = CommandKind::BindComputePipeline;
     command.handle_bits = pipeline.bits();
     append(command);
+    (void)device_->journal()->note_pipeline(pass_, device_->journal_pipeline(pipeline));
 }
 
 /// a: first set, b: set count, c: the first set's slot index.
@@ -349,11 +351,26 @@ void NullCommandBuffer::reset_queries(QueryPoolHandle pool, u32 first, u32 count
     append(command);
 }
 
-void NullCommandBuffer::write_breadcrumb(u32 slot, u32 value) noexcept {
+void NullCommandBuffer::begin_pass_marker(PassSerial pass) noexcept {
+    scope_pass(pass);
+    if (pass == 0) {
+        return;
+    }
+    first_pass_ = first_pass_ == 0 ? pass : first_pass_;
+    ++pass_count_;
     RecordedCommand command;
     command.kind = CommandKind::WriteBreadcrumb;
-    command.a = slot;
-    command.b = value;
+    append(command);
+}
+
+void NullCommandBuffer::end_pass_marker(PassSerial pass) noexcept {
+    scope_pass(0);
+    if (pass == 0) {
+        return;
+    }
+    RecordedCommand command;
+    command.kind = CommandKind::WriteBreadcrumb;
+    command.a = 1;
     append(command);
 }
 

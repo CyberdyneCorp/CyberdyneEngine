@@ -2,8 +2,8 @@
 #ifndef CY_SAMPLES_PLAY_SHIP_SETTINGS_H
 #define CY_SAMPLES_PLAY_SHIP_SETTINGS_H
 // The settings file of a game packaged under the desktop play host (issue #87): the window's size,
-// full screen and v-sync, translated to the play host's own flags (play_arguments.h). A packaged
-// game started with no arguments plays; tools/ship/include/cy/ship/launch.h is the launch.
+// full screen, v-sync and the cores, translated to the play host's own flags (play_arguments.h). A
+// packaged game started with no arguments plays; tools/ship/include/cy/ship/launch.h is the launch.
 
 #include <cy/ship/launch.h>
 
@@ -16,6 +16,8 @@ inline constexpr ship::Setting kShipSettings[] = {
      "Borderless at the desktop's size: on or off."},
     {"vsync", "on", ship::SettingKind::Switch, nullptr, "--no-vsync",
      "Wait for the display between frames: on or off."},
+    {"fast_cores", "on", ship::SettingKind::Switch, nullptr, "--any-core",
+     "Keep the game on the fast cores of a processor that has two kinds: on or off."},
 };
 inline constexpr const char* kShipDefaults[] = {"--play"};
 

@@ -85,7 +85,70 @@ struct RecordBatch {
     rhi::CommandBufferHandle* secondaries = nullptr;
     u32 first_schedule_index = 0;
     std::atomic<bool> failed{false};
+    /// The first pass's number in the device's journal; zero marks nothing.
+    rhi::PassSerial first_pass = 0;
 };
+
+/// What a buffer barrier waits for or lets go on, which is all the state a buffer has.
+const char* buffer_state_name(rhi::AccessFlags access) noexcept {
+    if (access == rhi::AccessFlags::None) {
+        return "unused";
+    }
+    constexpr rhi::AccessFlags kWrites =
+        rhi::AccessFlags::ShaderStorageWrite | rhi::AccessFlags::TransferWrite |
+        rhi::AccessFlags::HostWrite | rhi::AccessFlags::AccelerationStructureWrite;
+    return rhi::any(access & kWrites) ? "written" : "read";
+}
+
+/// The device-loss record of one pass: its name, what it uses and the barriers before it.
+void journal_pass(rhi::DeviceJournal& journal, rhi::PassSerial serial, const RenderGraph& graph,
+                  const ScheduledPass& scheduled) noexcept {
+    journal.name_pass(serial, graph.pass_name(scheduled.pass));
+    for (const Use& use : graph.pass_uses(scheduled.pass)) {
+        const ResourceInfo& info = graph.resource(use.resource);
+        rhi::JournalUse kept;
+        kept.resource.assign(info.name);
+        kept.access = rhi::access_name(use.access);
+        kept.write = rhi::is_write(use.access);
+        if (info.is_texture) {
+            kept.format = rhi::format_name(info.texture.format);
+            kept.width = info.texture.width;
+            kept.height = info.texture.height;
+        } else {
+            kept.bytes = info.buffer.size;
+        }
+        journal.note_use(serial, kept);
+    }
+    for (const rhi::ImageBarrier& barrier : scheduled.pre.images) {
+        journal.note_barrier(serial, graph.resource(barrier.resource).name,
+                             rhi::image_use_name(barrier.old_use),
+                             rhi::image_use_name(barrier.new_use), barrier.ownership_transfer);
+    }
+    for (const rhi::BufferBarrier& barrier : scheduled.pre.buffers) {
+        journal.note_barrier(serial, graph.resource(barrier.resource).name,
+                             buffer_state_name(barrier.src_access),
+                             buffer_state_name(barrier.dst_access), barrier.ownership_transfer);
+    }
+}
+
+/// Every pass of one submission, journalled before any of them is recorded: the workers that
+/// record them need their numbers. Zero when the device keeps no journal or marks nothing.
+rhi::PassSerial journal_submit(rhi::Device& device, const RenderGraph& graph, const Submit& submit,
+                               const ExecuteOptions& options) noexcept {
+    rhi::DeviceJournal* const journal = options.breadcrumbs ? device.journal() : nullptr;
+    const auto count = static_cast<u32>(submit.passes.size());
+    const rhi::PassSerial first =
+        journal != nullptr ? journal->reserve(submit.queue, device.frame_index(), count) : 0;
+    for (u32 index = 0; first != 0 && index < count; ++index) {
+        journal_pass(*journal, first + index, graph, submit.passes[index]);
+    }
+    return first;
+}
+
+/// The number of a submission's pass, when its first pass has one.
+rhi::PassSerial serial_at(rhi::PassSerial first, usize index) noexcept {
+    return first != 0 ? first + static_cast<rhi::PassSerial>(index) : 0;
+}
 
 /// One bit per view, from bit 0. `views` is at most 32, which `PassBuilder::views` enforces.
 u32 view_mask_of(u32 views) noexcept {
@@ -332,7 +395,6 @@ void GraphExecutor::release() noexcept {
     textures_.clear();
     buffers_.clear();
     submit_signals_.clear();
-    breadcrumb_next_ = 0;
 }
 
 // --- Recording
@@ -454,6 +516,8 @@ Status GraphExecutor::record_and_submit(RenderGraph& graph, CompiledGraph& plan,
             return begun;
         }
 
+        const rhi::PassSerial first_pass = journal_submit(*device_, graph, submit, options);
+
         // Parallel recording: one secondary per pass, recorded on job workers and executed in PLAN
         // order. The workers decide when a pass is recorded, never where its commands end up, which
         // is what keeps the command stream identical regardless of thread scheduling.
@@ -481,6 +545,7 @@ Status GraphExecutor::record_and_submit(RenderGraph& graph, CompiledGraph& plan,
             batch.submit = &submit;
             batch.secondaries = secondaries.data();
             batch.first_schedule_index = result.passes_recorded;
+            batch.first_pass = first_pass;
 
             auto body = [&batch](const jobs::TaskContext& context, u64 begin, u64 end) noexcept {
                 (void)context;
@@ -494,6 +559,8 @@ Status GraphExecutor::record_and_submit(RenderGraph& graph, CompiledGraph& plan,
                         continue;
                     }
                     batch.secondaries[index] = *secondary;
+                    batch.device->command_buffer(*secondary)
+                        ->scope_pass(serial_at(batch.first_pass, index));
                     if (!batch.executor->record_pass(
                             *batch.graph, scheduled.pass,
                             batch.first_schedule_index + static_cast<u32>(index), *secondary)) {
@@ -548,12 +615,9 @@ Status GraphExecutor::record_and_submit(RenderGraph& graph, CompiledGraph& plan,
             if (options.debug_labels) {
                 commands->begin_debug_label(graph.pass_name(scheduled.pass));
             }
-            if (options.breadcrumbs) {
-                // One 32-bit write per pass into a device-visible buffer. What a device-loss report
-                // reads back to name the pass the GPU died in, when the trace tail did not survive.
-                commands->write_breadcrumb(breadcrumb_next_, result.passes_recorded + 1);
-                ++breadcrumb_next_;
-            }
+            // What a lost device's report reads back to name the pass it died in.
+            const rhi::PassSerial pass = serial_at(first_pass, index);
+            commands->begin_pass_marker(pass);
 
             if (parallel) {
                 if (Status executed = device_->execute_secondary(
@@ -568,6 +632,7 @@ Status GraphExecutor::record_and_submit(RenderGraph& graph, CompiledGraph& plan,
                 return recorded;
             }
 
+            commands->end_pass_marker(pass);
             if (options.debug_labels) {
                 commands->end_debug_label();
             }

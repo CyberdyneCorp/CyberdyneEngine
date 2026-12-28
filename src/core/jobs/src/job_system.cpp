@@ -72,6 +72,16 @@ struct HelperSlotGuard {
 
 thread_local HelperSlotGuard t_helper_guard;
 
+/// How long a worker that ran out of work stays awake: this many looks, this many of the
+/// processor's pauses apart, some twenty microseconds in all. A wave of tasks that follows another
+/// finds its workers up. Staying up longer took the processor's speed from the thread that had
+/// work.
+constexpr u32 kIdleLooks = 64;
+constexpr u32 kPausesBetweenLooks = 16;
+/// How long it then sleeps with nothing to do. No wake is missed (`wake_one`), so this bounds only
+/// what a mistake in that would cost.
+constexpr i64 kIdleSleepNs = 100'000'000;
+
 /// xorshift64*, so that chaos mode is reproducible from its seed. Never used for anything but
 /// deliberately randomised ordering, and recorded in the statistics so a chaos failure is a bug
 /// somebody can reproduce.
@@ -80,6 +90,12 @@ u64 next_random(u64& state) noexcept {
     state ^= state << 25;
     state ^= state >> 27;
     return state * 0x2545'F491'4F6C'DD1Dull;
+}
+
+void pause_between_looks() noexcept {
+    for (u32 pause = 0; pause < kPausesBetweenLooks; ++pause) {
+        SpinLock::cpu_relax();
+    }
 }
 
 }  // namespace
@@ -480,7 +496,8 @@ void JobSystemImpl::propagate_path(u32 successor, u64 path_ns, u32 entry) const 
 void JobSystemImpl::enqueue(u32 task, u32 participant) noexcept {
     TaskRecord& record = records[task];
     record.ready_ns = monotonic_now_ns();
-    ready_count.fetch_add(1, std::memory_order_relaxed);
+    // Before the push, and sequentially consistent: `wake_one` says what it is ordered against.
+    ready_count.fetch_add(1, std::memory_order_seq_cst);
 
     if (deterministic()) {
         // One ordered queue, keyed on the submission sequence. Which worker enqueued the task is
@@ -779,12 +796,24 @@ void JobSystemImpl::release_participant(u32 participant) const noexcept {
 }
 
 void JobSystemImpl::wake_one() noexcept {
-    if (waiters.load(std::memory_order_relaxed) != 0) {
+    // NO WAKE IS MISSED, which is what lets an idle worker sleep long. A submission counts its task
+    // and then reads `waiters`; a worker counts itself and then reads `ready_count`. Both are
+    // sequentially consistent, so one of the two sees the other. When it is this side, the lock
+    // taken and let go is what the worker's look at `ready_count` and its going to sleep are one
+    // step under: it has either not looked yet, and will see the task, or it is asleep, and hears
+    // this. With nobody asleep, which is when submissions are many, no lock is taken.
+    if (waiters.load(std::memory_order_seq_cst) != 0) {
+        {
+            const ScopedLock<Mutex> held(idle_lock);
+        }
         idle_cv.notify_one();
     }
 }
 
 void JobSystemImpl::wake_all() noexcept {
+    {
+        const ScopedLock<Mutex> held(idle_lock);
+    }
     idle_cv.notify_all();
 }
 
@@ -822,12 +851,25 @@ void Participant::reset_idle() noexcept {
     }
 }
 
+bool JobSystemImpl::sleep_until_ready() noexcept {
+    const auto awake = [this] {
+        return stopping.load(std::memory_order_acquire) ||
+               ready_count.load(std::memory_order_seq_cst) != 0;
+    };
+    waiters.fetch_add(1, std::memory_order_seq_cst);
+    idle_lock.lock();
+    const bool woken = idle_cv.wait_for(idle_lock, kIdleSleepNs, awake);
+    idle_lock.unlock();
+    waiters.fetch_sub(1, std::memory_order_relaxed);
+    return woken;
+}
+
 void JobSystemImpl::worker_main(u32 participant) noexcept {
     set_thread_role(ThreadRole::Worker, participant);
     bind_worker_participant(*this, participant);
 
     Participant& me = participants[participant];
-    u32 spins = 0;
+    u32 looks = 0;
     // Idle time is measured from the first failed attempt to find work until the next task starts,
     // which is where `execute` closes it — the spin included, not only the sleep. A worker spinning
     // for work is idle, and a report that counted only the sleep would show a saturated pool
@@ -835,32 +877,23 @@ void JobSystemImpl::worker_main(u32 participant) noexcept {
     // for.
 
     while (!stopping.load(std::memory_order_acquire)) {
-        if (run_one(participant)) {
-            spins = 0;
+        // The count first. A look through every participant's queues takes a lock for each of them,
+        // and twenty-three workers with nothing to do kept more than eight cores busy that way.
+        if (ready_count.load(std::memory_order_relaxed) != 0 && run_one(participant)) {
+            looks = 0;
             continue;
         }
 
         me.begin_idle();
-        ++spins;
-        if (spins < 64) {
-            SpinLock::cpu_relax();
+        if (looks < kIdleLooks) {
+            ++looks;
+            pause_between_looks();
             continue;
         }
-
-        waiters.fetch_add(1, std::memory_order_relaxed);
-        idle_lock.lock();
-        // A timed wait rather than an untimed one: the notify is deliberately made without the lock
-        // held (a submission must not serialise on the idle lock), so a wakeup can be missed. One
-        // millisecond bounds how long a missed wakeup can cost, and it is a bound rather than a
-        // poll because the notify still arrives in the overwhelming majority of cases.
-        idle_cv.wait_for(idle_lock, 1'000'000, [this] {
-            return stopping.load(std::memory_order_acquire) ||
-                   ready_count.load(std::memory_order_relaxed) != 0;
-        });
-        idle_lock.unlock();
-        waiters.fetch_sub(1, std::memory_order_relaxed);
-
-        spins = 0;
+        // A sleep that ran out leaves the worker no more to look for than before: back to sleep.
+        if (sleep_until_ready()) {
+            looks = 0;
+        }
     }
 
     me.end_idle(monotonic_now_ns());
