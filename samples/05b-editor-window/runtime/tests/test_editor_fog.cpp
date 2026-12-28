@@ -26,6 +26,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <memory>
+#include <numbers>
 #include <string>
 #include <vector>
 
@@ -320,7 +321,7 @@ public:
         ser::World world(allocator_);
         CY_REQUIRE(ser::read_world(text, "fog.cyworld", world).has_value());
         CY_REQUIRE(ser::resolve_against(world, engine_.schema).has_value());
-        const f32 angle = turned * (3.14159265F / 180.0F);
+        const f32 angle = turned * (std::numbers::pi_v<f32> / 180.0F);
         cy::sample::first_light::Camera camera;
         camera.position[1] = 2.0;
         camera.forward = normalize(Vec3{std::sin(angle), 0.12F, -std::cos(angle)});
@@ -402,9 +403,9 @@ std::vector<f32> blocks(const Picture& picture, const Region& region) {
         for (u32 column = 0; column < region.columns; ++column) {
             f32 sum = 0.0F;
             for (u32 texel = 0; texel < 16; ++texel) {
-                const u32 y = region.top + (row * 4) + (texel / 4);
-                sum += luma(picture[(static_cast<usize>(y) * kWidth) + region.left + (column * 4) +
-                                    (texel % 4)]);
+                const usize y = region.top + (row * 4) + (texel / 4);
+                const usize x = region.left + (column * 4) + (texel % 4);
+                sum += luma(picture[(y * kWidth) + x]);
             }
             out.push_back(sum / 16.0F);
         }

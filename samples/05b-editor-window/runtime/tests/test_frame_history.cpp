@@ -125,7 +125,7 @@ CY_TEST_CASE("a behaviour that sets its camera's target every frame keeps the hi
 CY_TEST_CASE("what is kept of the world goes only with the place, not with a turn or the light") {
     struct Change {
         Drawn drawn;
-        bool cuts;
+        bool cuts = false;
     };
     const Change changes[] = {
         {{.light = 2}, false},

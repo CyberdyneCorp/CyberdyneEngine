@@ -153,17 +153,16 @@ void TemporalFramework::begin_frame(const TemporalView& view) noexcept {
         first ? 0.0F : length(view.camera_position - previous_view_.camera_position);
     const bool teleported = !first && travelled > config_.teleport_distance;
 
-    TemporalInvalidation cause = TemporalInvalidation::None;
-    if (pending_ != TemporalInvalidation::None && pending_ != TemporalInvalidation::Surfaces) {
-        cause = pending_;
-    } else if (resized) {
-        cause = TemporalInvalidation::ResolutionChange;
-    } else if (teleported) {
-        cause = TemporalInvalidation::Teleport;
-    } else if (projection_changed) {
-        cause = TemporalInvalidation::ProjectionChange;
-    } else {
-        cause = pending_;
+    TemporalInvalidation cause = pending_;
+    // What is seen here ends more than a change of the surfaces does.
+    if (cause == TemporalInvalidation::None || cause == TemporalInvalidation::Surfaces) {
+        if (resized) {
+            cause = TemporalInvalidation::ResolutionChange;
+        } else if (teleported) {
+            cause = TemporalInvalidation::Teleport;
+        } else if (projection_changed) {
+            cause = TemporalInvalidation::ProjectionChange;
+        }
     }
     pending_ = TemporalInvalidation::None;
     projection_key_ = key;
