@@ -78,7 +78,7 @@ extern "C" {
 /* The version this header declares. A module records it at compile time and the loader compares it
  * with what the engine exports; see `cy_module_entry` for which direction each check runs in. */
 #define CY_ABI_MAJOR 1u
-#define CY_ABI_MINOR 24u
+#define CY_ABI_MINOR 25u
 #define CY_ABI_PATCH 0u
 
 /* One comparable number, so a `#if` in a module can ask "is this at least 1.3?" without arithmetic
@@ -889,6 +889,74 @@ typedef struct CyNavAgentState {
     float target[3];
     float remaining_distance; /* metres along the path still to go; zero when idle */
 } CyNavAgentState;
+
+/* --- 1.25: combat ----------------------------------------------------------------------------
+ *
+ * Whoever is given numbers with `combat_arm` fights: a unit that walks as a `nav_agent_*`, or a
+ * structure that stands where its entity is. It has a side, and those of other sides are its enemies
+ * and cannot be walked through. Who it fights, when it chases and what a hit takes are the engine's
+ * rules, the same as in a lockstep session. What an order asks for happens from the same fixed
+ * step's end on. The dead are in nobody's way, and stay to be asked about until the game destroys
+ * their entities. */
+
+/* It stands where its entity was when it was armed, as `half_extents` say, along the world's axes. */
+#define CY_COMBAT_STRUCTURE 0x1u
+
+typedef struct CyCombatSpec {
+    uint32_t struct_size;
+    uint32_t flags; /* CY_COMBAT_STRUCTURE, or zero for a unit */
+    uint32_t side;   /* any number but 0xFFFFFFFF, which is nobody's */
+    uint32_t health; /* > 0: what it begins with, and the most it has */
+    uint32_t armour; /* taken off every hit, which still takes one point */
+    uint32_t damage; /* what a hit takes, before armour; zero: it does not fight, and is fought */
+    float cooldown;  /* seconds between two hits, to the nearest fixed step and at least one */
+    float range;     /* metres it reaches, from its edge to its target's */
+    float sight;     /* metres from which it sees an enemy for itself, the same way */
+    float half_extents[2]; /* a structure's, along x and z */
+    uint32_t reserved;     /* zero */
+} CyCombatSpec;
+
+/* Those that a lockstep order has too have its values. */
+typedef enum CyCombatOrderKind {
+    CY_COMBAT_ORDER_MOVE = 0,        /* to `point`, whoever is met */
+    CY_COMBAT_ORDER_STOP = 1,        /* stand, and fight what comes in sight */
+    CY_COMBAT_ORDER_ATTACK_MOVE = 2, /* to `point`, fighting what is met, and on */
+    CY_COMBAT_ORDER_ATTACK = 3,      /* at `target` until it falls */
+    CY_COMBAT_ORDER_HOLD = 4         /* stand whatever happens, and fight what comes in range */
+} CyCombatOrderKind;
+
+typedef struct CyCombatOrder {
+    uint32_t struct_size;
+    uint32_t kind;   /* CyCombatOrderKind */
+    CyEntity target; /* for ATTACK: an enemy that is armed */
+    float point[3];  /* for MOVE and ATTACK_MOVE */
+    float spacing;   /* metres between two where they are sent, as `nav_group_move_to` has it */
+} CyCombatOrder;
+
+typedef enum CyCombatStance {
+    CY_COMBAT_STANCE_IDLE = 0,
+    CY_COMBAT_STANCE_MOVE = 1,
+    CY_COMBAT_STANCE_ATTACK_MOVE = 2,
+    CY_COMBAT_STANCE_ATTACK = 3,
+    CY_COMBAT_STANCE_HOLD = 4
+} CyCombatStance;
+
+#define CY_COMBAT_ALIVE 0x1u
+#define CY_COMBAT_ENGAGED 0x2u /* its target was in its range in the last fixed step */
+#define CY_COMBAT_CHASING 0x4u /* it was on its way to its target */
+#define CY_COMBAT_STRUCK 0x8u  /* it struck, or shot */
+
+typedef struct CyCombatState {
+    uint32_t struct_size;
+    uint32_t flags; /* CY_COMBAT_ALIVE and those after it */
+    uint32_t side;
+    uint32_t stance; /* CyCombatStance */
+    uint32_t health; /* zero once it is dead */
+    uint32_t max_health;
+    uint32_t cooldown; /* fixed steps until it may strike */
+    uint32_t kills;
+    CyEntity target; /* zero: nobody */
+} CyCombatState;
 
 /* --- 1.3: audio ------------------------------------------------------------------------------
  *
@@ -3511,6 +3579,22 @@ typedef struct CyInterface {
      * NOT_FOUND when `entity` is no authored node, UNAVAILABLE when the host plays no authored
      * world. Asking again returns the same handle. */
     CyResult (*spawn_prefab_of)(CyEngine engine, CyEntity entity, CyPrefab* out_prefab);
+
+    /* --- 1.25: combat (see CyCombatSpec's section) --- */
+
+    /* [N F] Give `entity` its numbers. A unit must be an agent already, or it is NOT_FOUND. Again,
+     * for one that is armed: it has the new numbers and keeps the harm it has taken. The dead stay
+     * dead. INVALID_ARGUMENT for no health, a number that is negative or endless, or a structure
+     * without extents; UNAVAILABLE where nobody fights. */
+    CyResult (*combat_arm)(CyEngine engine, CyEntity entity, const CyCombatSpec* spec);
+    /* [F] Order `count` units. It goes to all of them or, when one is not an armed unit (NOT_FOUND),
+     * to none; the dead among them are passed over. Units sent to a place go as one group. An attack
+     * on somebody of a unit's own side is INVALID_ARGUMENT, on somebody who is not armed NOT_FOUND,
+     * and on the dead OK and nothing. A zero `count` is OK and does nothing. */
+    CyResult (*combat_order)(CyEngine engine, const CyEntity* entities, uint32_t count,
+                             const CyCombatOrder* order);
+    /* [N F U] What `entity` is at. NOT_FOUND when it was never armed. */
+    CyResult (*combat_state)(CyEngine engine, CyEntity entity, CyCombatState* out_state);
 } CyInterface;
 
 /* THE ONE EXPORTED SYMBOL.
@@ -3697,6 +3781,10 @@ CY_ABI_STATIC_ASSERT(sizeof(CyNetDesyncReport) == 136, "CyNetDesyncReport is 136
 CY_ABI_STATIC_ASSERT(sizeof(CyCollisionEvent) == 64, "CyCollisionEvent is 64 bytes");
 /* 1.22 */
 CY_ABI_STATIC_ASSERT(sizeof(CyExportDesc) == 40, "CyExportDesc is 40 bytes");
+/* 1.25 */
+CY_ABI_STATIC_ASSERT(sizeof(CyCombatSpec) == 48, "CyCombatSpec is 48 bytes");
+CY_ABI_STATIC_ASSERT(sizeof(CyCombatOrder) == 32, "CyCombatOrder is 32 bytes");
+CY_ABI_STATIC_ASSERT(sizeof(CyCombatState) == 40, "CyCombatState is 40 bytes");
 
 #ifdef __cplusplus
 }

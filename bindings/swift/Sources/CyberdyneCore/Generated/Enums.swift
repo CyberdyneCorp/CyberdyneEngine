@@ -409,6 +409,24 @@ public enum LockstepStance: UInt32, Sendable, CaseIterable {
     case attack = 3
 }
 
+/// `CyCombatOrderKind`: what an order tells armed units.
+public enum CombatOrderKind: UInt32, Sendable, CaseIterable {
+    case move = 0
+    case stop = 1
+    case attackMove = 2
+    case attack = 3
+    case hold = 4
+}
+
+/// `CyCombatStance`: what an armed unit is doing.
+public enum CombatStance: UInt32, Sendable, CaseIterable {
+    case idle = 0
+    case move = 1
+    case attackMove = 2
+    case attack = 3
+    case hold = 4
+}
+
 /// `CyLockstepEventKind`: what a lockstep tick's combat did.
 public enum LockstepEventKind: UInt32, Sendable, CaseIterable {
     case strike = 0

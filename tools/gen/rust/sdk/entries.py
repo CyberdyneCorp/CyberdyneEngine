@@ -553,6 +553,12 @@ ENTRIES: dict[str, Entry] = {
                                 doc="Send several crowd agents to one place along one flow field."),
     "spawn_prefab_of": Entry(("engine", "entity", "into"), result="fallible",
                               doc="The prefab an authored node is, to make more of it."),
+    "combat_arm": Entry(("engine", "entity", "spec"), result="fallible",
+                        doc="Give an entity a side, health and a weapon."),
+    "combat_order": Entry(("engine", "entities", "count", "order"), result="fallible",
+                          doc="Order units to move, fight, stop or hold."),
+    "combat_state": Entry(("engine", "entity", "into"), result="fallible",
+                          doc="What an armed entity is at."),
 }
 
 RESULT_KINDS = frozenset({"value", "fallible"})

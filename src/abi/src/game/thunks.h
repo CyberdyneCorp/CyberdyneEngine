@@ -71,6 +71,12 @@ CyResult nav_group_move_to(CyEngine engine, const CyEntity* entities, uint32_t c
 CyResult nav_agent_stop(CyEngine engine, CyEntity entity);
 CyResult nav_agent_state(CyEngine engine, CyEntity entity, CyNavAgentState* out_state);
 
+// --- combat (1.25) --------------------------------------------------------------------------
+CyResult combat_arm(CyEngine engine, CyEntity entity, const CyCombatSpec* spec);
+CyResult combat_order(CyEngine engine, const CyEntity* entities, uint32_t count,
+                      const CyCombatOrder* order);
+CyResult combat_state(CyEngine engine, CyEntity entity, CyCombatState* out_state);
+
 // --- audio (C) ------------------------------------------------------------------------------
 CyResult audio_find_cue(CyEngine engine, const char* name, CyAudioCue* out_cue);
 CyResult audio_play(CyEngine engine, const CyAudioPlay* play, CyAudioVoice* out_voice);
