@@ -76,6 +76,7 @@ Status FogPass::create(Allocator& allocator, rhi::Device& device,
         destroy();
         return created;
     }
+    timer_.create(device, "volumetric fog timestamps", 2, device.frames_in_flight() - 1U);
     return ok();
 }
 
@@ -253,6 +254,7 @@ void FogPass::destroy() noexcept {
     if (device_ == nullptr) {
         return;
     }
+    timer_.destroy();
     if (!target_view_.is_null()) {
         device_->destroy_texture_view(target_view_);
     }
@@ -456,10 +458,20 @@ void FogPass::record_march(const PassContext& context, void* user) noexcept {
         return;
     }
     const FroxelVolume& volume = self.desc_.settings.volume;
+    const bool timed = self.timer_.created();
+    if (timed) {
+        self.timer_.advance();
+        self.timer_.reset(*context.commands);
+        self.timer_.stamp(*context.commands, 0);
+    }
     context.commands->bind_compute_pipeline(self.pipeline_);
     context.commands->bind_descriptor_sets(self.pipeline_layout_, 0,
                                            Span<const rhi::DescriptorSetHandle>(&*set, 1));
     context.commands->dispatch(groups(volume.width), groups(volume.height), 1);
+    if (timed) {
+        self.timer_.stamp(*context.commands, 1);
+        self.timer_.complete();
+    }
 }
 
 void FogPass::record_readback(const PassContext& context, void* user) noexcept {
@@ -478,6 +490,12 @@ void FogPass::record_readback(const PassContext& context, void* user) noexcept {
     context.commands->copy_texture_to_buffer(context.executor->texture(copy->source),
                                              self.readback_,
                                              Span<const rhi::BufferTextureCopy>(&region, 1));
+}
+
+f64 FogPass::device_ms() const noexcept {
+    u64 stamps[2] = {};
+    const bool timed = timer_.read(Span<u64>(stamps)) && stamps[1] >= stamps[0];
+    return timed ? static_cast<f64>(stamps[1] - stamps[0]) / 1.0e6 : 0.0;
 }
 
 usize FogPass::readback_count() const noexcept {

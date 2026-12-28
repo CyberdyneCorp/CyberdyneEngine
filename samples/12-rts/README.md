@@ -73,7 +73,7 @@ soldier, it steps aside like one.
 
 ## What was authored, what was generated, and what the editor could not make
 
-- **In the editor's own vocabulary**: the terrain, its paint and its road, the plants, the lights and sky, every
+- **In the editor's own vocabulary**: the terrain, its paint and its road, the plants, the lights, sky and haze, every
   object and its place, the navigation mesh, and the soldiers and workers, one of each placed and copied into a grid.
 - **Copied from `samples/17-authored-world`**: the soldier's model, rig and animation, and the masonry texture.
 - **Generated outside it**: the project's icon, and the models of the economy, by a script of the engine's. No model was
@@ -103,8 +103,8 @@ to the piece, and nobody is inside a building. Again the same digest twice, and 
 
 - The last to arrive take a while. Of two hundred sent through the pass, 162 stand 22 seconds after the order and
   the last one after 35, or 42 at the worst: they go round those who stand.
-- The ground ends at the edge of the map, with sky behind it. More of it would cost the soldiers their shadows, as one
-  shadow map covers the whole world.
+- The ground ends at the edge of the map, with sky behind it. The haze softens the edge and does not hide it. More
+  ground would cost the soldiers their shadows, as one shadow map covers the whole world.
 - Workers who gather walk through soldiers and each other. Whoever else is stopped by a crowd that stands waits a
   second and walks through it: a recruit whose way is behind the army does so at the door.
 - An order to several units takes one long frame, 17 ms of it for the way there in the dev profile.

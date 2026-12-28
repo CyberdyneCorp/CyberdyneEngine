@@ -51,6 +51,7 @@ pub fn register(registry: &mut Registry) -> Result<()> {
     // an ordinary mesh instance. See `crate::primitives`.
     crate::primitives::register(registry)?;
     crate::scene_actors::register(registry)?;
+    crate::scene_fog::register(registry)?;
     crate::duplicate::register(registry)?;
     // Any component the world's schema declares, added, removed and set by name. See
     // `crate::components`.
@@ -866,6 +867,8 @@ mod tests {
         let behaviour_exports = 2;
         // CloudVolume adds one undoable create/select command in `crate::scene_actors`.
         let clouds = 1;
+        // The world's fog and its local volumes, in `crate::scene_fog`.
+        let fog = 2;
         // The switch that hands the viewport's left drag to the terrain brush.
         let terrain_brush = 1;
         // The material of a terrain's unpainted ground.
@@ -899,6 +902,7 @@ mod tests {
                 + ocean
                 + behaviour_exports
                 + clouds
+                + fog
                 + terrain_brush
         );
         for metadata in registry.all() {

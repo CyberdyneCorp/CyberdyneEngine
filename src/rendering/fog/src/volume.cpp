@@ -156,6 +156,26 @@ FogView fog_view_from(const Mat4& relative_to_view, f32 fov_y_radians, f32 aspec
     return view;
 }
 
+FogSettings fog_settings_for(QualityLevel level, f32 far_metres) noexcept {
+    struct Tier {
+        u32 width;
+        u32 height;
+        u32 depth;
+        u32 steps;
+    };
+    // Every texture is `1 + height * depth` rows, which a device takes up to 16384 of.
+    constexpr Tier kTiers[] = {
+        {96, 54, 48, 1}, {160, 90, 64, 2}, {240, 135, 96, 2}, {240, 135, 120, 4}};
+    const Tier& tier = kTiers[math::clamp(static_cast<u32>(level), 1U, 4U) - 1U];
+    FogSettings settings;
+    settings.volume.width = tier.width;
+    settings.volume.height = tier.height;
+    settings.volume.depth = tier.depth;
+    settings.volume.far_plane = math::max(far_metres, 1.0F);
+    settings.steps_per_slice = tier.steps;
+    return settings;
+}
+
 Mat4 shadow_uv_rows(const Mat4& relative_to_shadow_clip, bool flip_v) noexcept {
     const Vec4 r0 = relative_to_shadow_clip.row(0);
     const Vec4 r1 = relative_to_shadow_clip.row(1);
@@ -223,6 +243,8 @@ Expected<FogConstants, Error> pack_fog_constants(const FogSettings& settings, co
         v[1] = word(fog.size, math::max(fog.edge, 0.0F));
         v[2] = word(fog.albedo, math::max(fog.extinction, 0.0F));
         v[3] = word(fog.emission, fog.anisotropy);
+        const Quat into = conjugate(fog.rotation);
+        v[4] = Vec4{into.x, into.y, into.z, into.w};
     }
     return constants;
 }

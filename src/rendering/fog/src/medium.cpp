@@ -13,7 +13,7 @@ namespace {
 /// distance for the cone, whose slanted side is measured horizontally — the edge ramp is a few
 /// froxels wide, and what it has to be is continuous and zero on the boundary.
 [[nodiscard]] f32 inside_distance(const FogVolume& volume, Vec3 world) noexcept {
-    const Vec3 local = world - volume.centre;
+    const Vec3 local = conjugate(volume.rotation) * (world - volume.centre);
     const f32 radial = std::sqrt((local.x * local.x) + (local.z * local.z));
     switch (volume.shape) {
         case FogVolumeShape::Box:

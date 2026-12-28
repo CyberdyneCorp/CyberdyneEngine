@@ -13,6 +13,8 @@ draws them.
                  of another version or compiled from other sources.
   5. AS AUTHORED the game's picture is, to the bit, that of the viewport's frame, which compiles the
                  project's graphs itself.
+  6. IN FOG      so is it with volumetric fog and a turned volume of it in the level, which is another
+                 picture.
 
 `ctest -R smoke.packaged_materials` runs it. `--shots <directory>` keeps the pictures.
 """
@@ -22,6 +24,7 @@ from __future__ import annotations
 import argparse
 import re
 import shutil
+import struct
 import subprocess
 import sys
 import tempfile
@@ -39,6 +42,27 @@ WORLD = package.AuthoredWorld(LEVEL, LEVEL / "export" / "yard.cyground")
 SIZE = (640, 360)
 #: Over the crates, towards the button, the walls and the gate.
 EYE, LOOK, FOV, SECONDS = "26.5,3.4,39.5", "-0.18,-0.2,-1", "1.0", "0.4"
+#: What a level in fog says after its types, and after its nodes.
+FOG_TYPES = """type {0} runtime "VolumetricFog"
+  field {1} float "visibility_metres" ""
+  field {2} float "max_distance_metres" ""
+type {3} runtime "FogVolume"
+  field {4} text "shape" ""
+  field {5} float "visibility_metres" ""
+"""
+FOG_NODES = """node {0} - "test" "Fog"
+  component {2}
+    field {3} 200
+    field {4} 300
+node {1} - "test" "Mist"
+  component {5}
+    field {8} 0 0.3826834 0 0.9238795
+    field {9} 25 1.5 34
+    field {10} 3 3 6
+  component {6}
+    field {7} "box"
+    field {11} 4
+"""
 #: Each compiler: a program beside the game that holds it, and what its symbols look like.
 COMPILERS = {
     "shader": ("cy_world_cook", re.compile(r"\bslang::|\bspCreateSession\b|\bslang_create")),
@@ -189,19 +213,45 @@ def differing(first, second, more_than: int) -> int:
     return sum(worst.histogram()[more_than + 1:])
 
 
+def in_fog(export: Path, out: Path) -> package.AuthoredWorld:
+    """The level of `export` with fog in it: the header's third word is how long the world's text is."""
+    whole = export.read_bytes()
+    size = struct.unpack_from("<I", whole, 8)[0]
+    text = whole[12:12 + size].decode()
+    types, nodes = text[:text.index("\nnode ") + 1], text[text.index("\nnode ") + 1:]
+
+    def following(line: str, among: str) -> int:
+        return max(int(number) for number in re.findall(rf"^ *{line} (\d+)", among, re.M)) + 1
+
+    def placed(name: str) -> str:
+        transform = types[types.index('runtime "Transform"'):]
+        return re.search(rf'field (\d+) \w+ "{name}"', transform).group(1)
+
+    kind, field, node = following("type", types), following("field", types), following("node", nodes)
+    transform = re.search(r'type (\d+) runtime "Transform"', types).group(1)
+    types += FOG_TYPES.format(kind, field, field + 1, kind + 1, field + 2, field + 3)
+    nodes += FOG_NODES.format(node, node + 1, kind, field, field + 1, transform, kind + 1, field + 2,
+                              placed("rotation"), placed("translation"), placed("scale"), field + 3)
+    told = (types + nodes).encode()
+    out.write_bytes(whole[:8] + struct.pack("<I", len(told)) + told + whole[12 + size:])
+    return package.AuthoredWorld(LEVEL, out)
+
+
 def act_as_authored(build: package.Build, cooked: Path, scratch: Path, report: Report,
-                    shots: Path | None) -> None:
+                    shots: Path | None, name: str = "") -> Path | None:
+    """The game's picture of `cooked`, once it is the viewport's. None on a machine that draws none."""
+    said = f"the game's picture{name and ' in ' + name} is the viewport's"
     try:
         from PIL import Image
     except ImportError:
-        report.not_evaluated("the game's picture is the viewport's", "Pillow is not installed")
-        return
-    packaged, viewport = scratch / "packaged.png", scratch / "viewport.png"
+        report.not_evaluated(said, "Pillow is not installed")
+        return None
+    packaged, viewport = scratch / f"packaged{name}.png", scratch / f"viewport{name}.png"
     drawn = game(build, cooked, "--picture", str(packaged), "--size", f"{SIZE[0]}x{SIZE[1]}",
                  "--at", EYE, "--look", LOOK, "--fov", FOV, "--seconds", SECONDS)
     if "no Vulkan device" in drawn.stderr:
-        report.not_evaluated("the game's picture is the viewport's", "no Vulkan device")
-        return
+        report.not_evaluated(said, "no Vulkan device")
+        return None
     expect(drawn.returncode == 0, f"the game drew nothing: {drawn.stdout}{drawn.stderr}")
     package.run([build.directory / "samples/17-authored-world/cy_world_viewport_picture", cooked,
                  LEVEL, build.directory / "samples/plants/vegetation.cyplants", EYE, LOOK, SECONDS,
@@ -215,7 +265,19 @@ def act_as_authored(build: package.Build, cooked: Path, scratch: Path, report: R
            SIZE[0] * SIZE[1] // 10, "the picture is empty")
     count = differing(ours, theirs, 0)
     expect(count == 0, f"{count} pixels differ between the game and the viewport")
-    report.did("the game's picture is the viewport's", f"{SIZE[0]}x{SIZE[1]}, every pixel")
+    report.did(said, f"{SIZE[0]}x{SIZE[1]}, every pixel")
+    return packaged
+
+
+def act_in_fog(build: package.Build, clear: Path, scratch: Path, report: Report,
+               shots: Path | None) -> None:
+    from PIL import Image
+    cooked = scratch / "in-fog"
+    package.cook_world(build, in_fog(WORLD.export, scratch / "fog.cyground"), cooked, package.host_target())
+    fogged = act_as_authored(build, cooked, scratch, report, shots, "fog")
+    expect(fogged is not None, "a machine that drew the level did not draw it in fog")
+    changed = differing(Image.open(clear).convert("RGB"), Image.open(fogged).convert("RGB"), 8)
+    expect(changed > SIZE[0] * SIZE[1] // 2, f"fog changed {changed} pixels")
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -233,7 +295,9 @@ def main(argv: list[str] | None = None) -> int:
             act_shared(build, scratch, report)
             act_no_compiler(build, report)
             act_refused(build, cooked, scratch, report)
-            act_as_authored(build, cooked, scratch, report, arguments.shots)
+            clear = act_as_authored(build, cooked, scratch, report, arguments.shots)
+            if clear is not None:
+                act_in_fog(build, clear, scratch, report, arguments.shots)
     except (Failed, package.PackageError, subprocess.TimeoutExpired) as failure:
         print(f"\nFAILED  {failure}")
         report.failed(str(failure))

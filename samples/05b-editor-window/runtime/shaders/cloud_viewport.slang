@@ -50,6 +50,7 @@ float4 cloudViewportFragment(CloudVertex input) : SV_Target
     let ray = normalize(cloudView.forward.xyz +
                         cloudView.right.xyz * input.corner.x * cloudView.viewport.z +
                         cloudView.up.xyz * input.corner.y * cloudView.viewport.w);
+    // `CloudPreview::mean_radiance` in authored_frame.cpp averages these colours: change them there too.
     let altitude = saturate(ray.y);
     let clear = lerp(float3(0.58, 0.69, 0.80), float3(0.09, 0.26, 0.61), sqrt(altitude));
     let diffuse = cloudView.up.w;

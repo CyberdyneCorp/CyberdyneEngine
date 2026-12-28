@@ -24,6 +24,7 @@
 #endif
 
 #include "animated_node.h"
+#include "authored_fog.h"
 #include "authored_gi.h"
 #include "frame_history.h"
 #include "frame_overlay.h"
@@ -280,6 +281,8 @@ public:
     [[nodiscard]] f64 gi_device_ms() const noexcept;
     /// The last frame's opaque pass on the device, or zero without timestamps.
     [[nodiscard]] f64 opaque_device_ms() const noexcept;
+    /// The last frame's fog: whether it had any, what the world says of it, and what it cost.
+    [[nodiscard]] const AuthoredFog& fog() const noexcept { return fog_; }
     /// The flat ambient radiance the frame shades with where nothing replaces it: the sky's, and
     /// the Editor view's studio fill. What the GI's sky is set to, so the GI that replaces the
     /// ambient holds the same light for an open surface and the bounce and occlusion besides.
@@ -400,6 +403,13 @@ private:
         f32 radius = 0.0F;
     };
     [[nodiscard]] ShadowFit fit_shadow(u32 shadow_light) const noexcept;
+    /// The light the fog is in: the surfaces' own sun, and the light of the sky behind it.
+    [[nodiscard]] rendering::fog::FogLight fog_light(u32 shadow_light,
+                                                     bool editor_lighting) const noexcept;
+    /// This frame's fog stage, seen through `relative_view` from `eye`.
+    [[nodiscard]] Status attach_fog(const Mat4& relative_view, f32 fov, Vec3 eye, u32 shadow_light,
+                                    bool editor_lighting, rendering::assembly::AssemblyView& view,
+                                    rendering::assembly::FrameSinks& sinks) noexcept;
     [[nodiscard]] Status execute_capture(rendering::assembly::AssemblyReport& report) noexcept;
     /// Settle how this frame draws the terrain, from the document's layers.
     void update_terrain_ground(const scene::serialization::World& world) noexcept;
@@ -568,6 +578,11 @@ private:
     render::DebugViewMode gi_device_mode_ = render::DebugViewMode::Off;
     rhi::BindlessIndex gi_diffuse_slot_ = rhi::kInvalidBindlessIndex;
     rhi::BindlessIndex gi_specular_slot_ = rhi::kInvalidBindlessIndex;
+    /// The world's fog, and where its volume is bound: the slot below the GI's.
+    AuthoredFog fog_;
+    rhi::BindlessIndex fog_slot_ = rhi::kInvalidBindlessIndex;
+    /// The mean radiance of the sky this frame draws. Zero for one that draws none.
+    Vec3 drawn_sky_;
     f64 last_frame_ms_ = 0.0;
     u32 material_offsets_[4]{};
     u32 base_color_texture_offset_ = rendering::pipeline::kNoMaterialTexture;

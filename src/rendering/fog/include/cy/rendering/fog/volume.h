@@ -53,6 +53,7 @@
 #include <cy/core/memory/array.h>
 #include <cy/rendering/fog/medium.h>
 #include <cy/rendering/post/effects.h>
+#include <cy/rendering/post/quality.h>
 #include <cy/rendering/sky/tables.h>
 
 namespace cy::rendering::fog {
@@ -138,9 +139,15 @@ struct FogSettings {
     u32 steps_per_slice = 2;
 };
 
+/// The volume a quality level resolves the fog with, out to `far_metres` from the eye. The levels
+/// differ in columns, slices and sub-steps alone: the medium and its light are the same in all of
+/// them, so a lower one is coarser and not another fog. A level that is no level of detail, `Off`,
+/// answers `Low`: whether there is fog is the caller's to say.
+[[nodiscard]] FogSettings fog_settings_for(QualityLevel level, f32 far_metres) noexcept;
+
 /// Float4 words of the device's constant block before the first fog volume, and per volume.
 inline constexpr u32 kFogConstantHeaderWords = 17;
-inline constexpr u32 kFogVolumeWords = 4;
+inline constexpr u32 kFogVolumeWords = 5;
 inline constexpr u32 kFogConstantWords =
     kFogConstantHeaderWords + (kFogVolumeWords * kMaxFogVolumes);
 

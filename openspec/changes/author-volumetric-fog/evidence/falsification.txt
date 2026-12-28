@@ -1,0 +1,10 @@
+Each change below was made, the suite named was built and run, and the source was put back.
+
+the backdrop not drawn (AuthoredFrame::attach_fog without cover())
+  smoke.editor_volumetric_fog: "a haze takes the far post into the horizon and leaves the near one",
+  "a local volume is where its object is, and nowhere else"
+VolumetricFog.enabled not read
+  smoke.editor_volumetric_fog: "fog that is off is the frame without fog, byte for byte"
+  unit.editor_fog_settings: "fog that is off takes the local volumes with it, and a second fog does not stand in"
+a volume's rotation handed to the device the wrong way round
+  render.volumetric_fog: (d), worst froxel against the host march 1.15 instead of 3.8e-5

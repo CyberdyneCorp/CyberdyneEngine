@@ -37,6 +37,7 @@
 // floor; below it the density stops growing rather than running off to infinity under the terrain.
 
 #include <cy/core/base/types.h>
+#include <cy/core/math/quat.h>
 #include <cy/core/math/vec.h>
 
 namespace cy::rendering::fog {
@@ -44,7 +45,7 @@ namespace cy::rendering::fog {
 /// The largest number of authored fog volumes one frame fills. A constant rather than a growable
 /// list because the device reads them out of a fixed block: an unbounded list is an unbounded loop
 /// per froxel sub-step.
-inline constexpr u32 kMaxFogVolumes = 8;
+inline constexpr u32 kMaxFogVolumes = 16;
 
 /// The contrast threshold of Koschmieder's law, 2 %: the meteorological visibility V of a
 /// homogeneous medium is where a black object's contrast against the horizon falls to it, so
@@ -72,16 +73,17 @@ struct HeightFog {
     f32 anisotropy = 0.6F;
 };
 
-/// The authorable shapes. The density function is `HeightFog`; an arbitrary user function is not
-/// something a fixed device block can carry.
+/// The authorable shapes, each in the volume's own axes: `FogVolume::rotation` turns them. The
+/// density function is `HeightFog`; an arbitrary user function is not something a fixed device
+/// block can carry.
 enum class FogVolumeShape : u8 {
-    /// `size` is the half extents along the world axes.
+    /// `size` is the half extents.
     Box = 0,
     /// `size.x` is the radius.
     Sphere,
-    /// Vertical: `size.x` the radius, `size.y` the half height.
+    /// Along y: `size.x` the radius, `size.y` the half height.
     Cylinder,
-    /// Vertical, apex up: `centre` is the base's centre, `size.x` the base radius, `size.y` the
+    /// Along y, apex up: `centre` is the base's centre, `size.x` the base radius, `size.y` the
     /// height.
     Cone,
 };
@@ -93,6 +95,8 @@ struct FogVolume {
     /// World position, metres.
     Vec3 centre{0.0F, 0.0F, 0.0F};
     Vec3 size{1.0F, 1.0F, 1.0F};
+    /// The volume's axes to the world's. Unit length.
+    Quat rotation = Quat::identity();
     /// Metres over which the density ramps from the boundary inward. Zero is a hard edge.
     f32 edge = 0.5F;
     /// sigma_t inside, 1/m.

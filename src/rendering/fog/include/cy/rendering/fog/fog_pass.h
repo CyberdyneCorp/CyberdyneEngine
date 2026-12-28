@@ -48,6 +48,7 @@
 #include <cy/rendering/fog/medium.h>
 #include <cy/rendering/fog/volume.h>
 #include <cy/rendering/forward/frame.h>
+#include <cy/rendering/graph/frame_timestamps.h>
 #include <cy/rendering/graph/graph.h>
 
 namespace cy::rendering::fog {
@@ -101,6 +102,8 @@ public:
     void set_medium(const FogMedium& medium) noexcept { medium_ = medium; }
     [[nodiscard]] const FogMedium& medium() const noexcept { return medium_; }
     [[nodiscard]] const FogSettings& settings() const noexcept { return desc_.settings; }
+    /// Move the volume's far plane, from the next `set_frame`. The texture does not depend on it.
+    void set_far_plane(f32 metres) noexcept { desc_.settings.volume.far_plane = metres; }
 
     /// This frame's camera, light and shadow map. Packs the constants the march reads.
     [[nodiscard]] Status set_frame(const FogFrame& frame) noexcept;
@@ -135,6 +138,10 @@ public:
     [[nodiscard]] Status read_back(Span<Vec4> out) const noexcept;
     /// How many `Vec4` `read_back` writes.
     [[nodiscard]] usize readback_count() const noexcept;
+
+    /// The march's time on the device in the newest frame known to be done, `frames_in_flight() -
+    /// 1` before the last. Zero without timestamps.
+    [[nodiscard]] f64 device_ms() const noexcept;
 
 private:
     struct March {
@@ -184,6 +191,7 @@ private:
     rhi::BufferHandle words_[rhi::kMaxFramesInFlight] = {};
     rhi::BufferHandle readback_;
 
+    FrameTimestamps timer_;
     ResourceId imported_ = kInvalidResource;
     March march_{};
     Readback copy_{};

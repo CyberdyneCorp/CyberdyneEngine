@@ -1598,6 +1598,25 @@ void draw_audio_sources(Host& host, const Canvas& canvas) noexcept {
     }
 }
 
+/// Each local fog volume's outline, in the grey of what it holds.
+void draw_fog_volumes(const Host& host, const Canvas& canvas) noexcept {
+    constexpr u32 kFogColour = 0xC8D2DC;
+    const Vec3 eye = eye_of(host.camera);
+    std::vector<Vec3> ends;
+    for (const AuthoredFogVolume& fog : host.authored_frame->fog().settings().volumes) {
+        outline_fog_volume(fog.volume, ends);
+    }
+    for (usize end = 0; end + 1 < ends.size(); end += 2) {
+        Vec2 from;
+        Vec2 to;
+        // A line with an end behind the camera is left out rather than drawn wrapped.
+        if (render::project_to_pixel(host.view, ends[end] - eye, from) &&
+            render::project_to_pixel(host.view, ends[end + 1] - eye, to)) {
+            draw_thin_line(canvas, from.x, from.y, to.x, to.y, kFogColour);
+        }
+    }
+}
+
 void draw_frame_overlays(Host& host, const Canvas& canvas) noexcept {
     draw_navigation(host, canvas);
     draw_physics(host, canvas);
@@ -1609,6 +1628,7 @@ void draw_frame_overlays(Host& host, const Canvas& canvas) noexcept {
         }
     }
     if (host.game_camera == ~u64{0} && host.authored_frame != nullptr) {
+        draw_fog_volumes(host, canvas);
         for (const LightMarker& light : host.authored_frame->light_markers()) {
             Vec2 marker;
             if (marker_pixel(host, light.position, marker)) {

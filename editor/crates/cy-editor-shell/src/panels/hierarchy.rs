@@ -289,6 +289,28 @@ fn show_create_menu(panels: &mut Panels<'_>, ui: &mut egui::Ui) {
                 }
             }
         });
+        if ui.button("Volumetric Fog").clicked() {
+            panels
+                .intents
+                .push(Intent::Invoke("scene.create-fog".into(), Arguments::new()));
+            ui.close();
+        }
+        ui.menu_button("Fog Volume", |ui| {
+            for (label, shape) in [
+                ("Box", "box"),
+                ("Sphere", "sphere"),
+                ("Cylinder", "cylinder"),
+                ("Cone", "cone"),
+            ] {
+                if ui.button(label).clicked() {
+                    panels.intents.push(Intent::Invoke(
+                        "scene.create-fog-volume".into(),
+                        Arguments::new().with("shape", Value::Text(shape.into())),
+                    ));
+                    ui.close();
+                }
+            }
+        });
         if ui.button("Camera").clicked() {
             let camera = &panels.editor.viewports.focused().state.camera;
             panels.intents.push(Intent::Invoke(

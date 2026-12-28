@@ -16,7 +16,7 @@ cy_add_module(
     LAYER rendering
     ALIAS cy::rendering-fog
     TYPE STATIC
-    SOURCES src/fog_pass.cpp src/medium.cpp src/volume.cpp
+    SOURCES src/fog_backdrop.cpp src/fog_pass.cpp src/medium.cpp src/volume.cpp
     PUBLIC_INCLUDE_DIRS "${CMAKE_CURRENT_SOURCE_DIR}/include"
     PUBLIC_DEPENDENCIES cy::core-base cy::core-math cy::core-memory cy::rendering-graph
                         cy::rendering-forward cy::rendering-post cy::rendering-sky

@@ -151,6 +151,17 @@ type 26 authoring "ImportedMaterialSlots"
   field 122 text "slot_13" "Imported material identity for this mesh slot."
   field 123 text "slot_14" "Imported material identity for this mesh slot."
   field 124 text "slot_15" "Imported material identity for this mesh slot."
+type 27 runtime "VolumetricFog"
+  field 127 bool "enabled" "The authored enabled value."
+  field 128 float "visibility_metres" "The authored visibility_metres value."
+  field 129 float "base_height_metres" "The authored base_height_metres value."
+  field 130 float "falloff_height_metres" "The authored falloff_height_metres value."
+  field 131 float "albedo.r" "The authored albedo.r value."
+  field 132 float "albedo.g" "The authored albedo.g value."
+  field 133 float "albedo.b" "The authored albedo.b value."
+  field 134 float "anisotropy" "The authored anisotropy value."
+  field 135 float "max_distance_metres" "The authored max_distance_metres value."
+  field 136 text "quality" "The authored quality value."
 node 0 - "" "Terrain"
   component 10
     field 13 ""
@@ -7142,3 +7153,15 @@ node 428 425 "" "Wood"
     field 122 ""
     field 123 ""
     field 124 ""
+node 429 - "" "Volumetric Fog"
+  component 27
+    field 127 true
+    field 128 400
+    field 129 0
+    field 130 5
+    field 131 0.95
+    field 132 0.95
+    field 133 0.95
+    field 134 0.2
+    field 135 300
+    field 136 "medium"
