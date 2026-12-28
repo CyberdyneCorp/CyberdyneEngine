@@ -8179,7 +8179,7 @@ struct FullscreenVertex_0
 
 )cy_msl";
 
-/// ResolveFragment.metal, 3670 bytes.
+/// ResolveFragment.metal, 4995 bytes.
 inline constexpr char kFrameResolveFragmentMsl[] = R"cy_msl(#include <metal_stdlib>
 #include <metal_math>
 #include <metal_texture>
@@ -8214,6 +8214,39 @@ float3 tonemapAcesApproximate_0(float3 linear_2)
 
 #line 23
     return saturate(linear_2 * (float3(2.50999999046325684)  * linear_2 + float3(0.02999999932944775) ) / (linear_2 * (float3(2.43000006675720215)  * linear_2 + float3(0.5899999737739563) ) + float3(0.14000000059604645) ));
+}
+
+
+#line 16 "src/rendering/shaders/cy/color.slang"
+float3 linearToSrgb_0(float3 linear_3)
+{
+
+
+    return select(float3(1.0549999475479126)  * pow(linear_3, float3(0.4166666567325592) ) - float3(0.05499999970197678) , linear_3 * float3(12.92000007629394531) , linear_3 <= (float3(0.00313080009073019) ));
+}
+
+
+#line 104 "src/rendering/shaders/cy/fullscreen.slang"
+float ditherThreshold_0(float2 pixel_0)
+{
+    return fract(52.98291778564453125 * fract(dot(floor(pixel_0), float2(0.06711056083440781, 0.00583714991807938))));
+}
+
+
+#line 9 "src/rendering/shaders/cy/color.slang"
+float3 srgbToLinear_0(float3 encoded_0)
+{
+
+
+    return select(pow((encoded_0 + float3(0.05499999970197678) ) / float3(1.0549999475479126) , float3(2.40000009536743164) ), encoded_0 / float3(12.92000007629394531) , encoded_0 <= (float3(0.04044999927282333) ));
+}
+
+
+#line 112 "src/rendering/shaders/cy/fullscreen.slang"
+float3 ditherForSrgb8_0(float3 colour_0, float2 pixel_1, float amount_0)
+{
+
+    return srgbToLinear_0(saturate(linearToSrgb_0(saturate(colour_0)) + float3(((ditherThreshold_0(pixel_1) - 0.5) * (amount_0 / 255.0))) ));
 }
 
 
@@ -8286,36 +8319,36 @@ struct KernelContext_0
 };
 
 
-#line 103
+#line 119
 [[fragment]] pixelOutput_0 fullscreenResolve(pixelInput_0 _S2 [[stage_in]], float4 position_0 [[position]], FullscreenPassSet_default_0 constant* passSet_1 [[buffer(2)]], FullscreenGlobalSet_default_0 constant* globalSet_1 [[buffer(0)]], FullscreenViewSet_default_0 constant* viewSet_1 [[buffer(1)]])
 {
 
-#line 103
+#line 119
     thread KernelContext_0 kernelContext_0;
 
-#line 103
+#line 119
     (&kernelContext_0)->passSet_0 = passSet_1;
 
-#line 103
+#line 119
     (&kernelContext_0)->globalSet_0 = globalSet_1;
 
-#line 103
+#line 119
     (&kernelContext_0)->viewSet_0 = viewSet_1;
 
 
     float3 _S3 = applyExposure_0(((passSet_1->sceneColor_0).sample((passSet_1->linearClamp_0), (_S2.uv_0))).xyz, globalSet_1->data_0->exposureStops_1);
 
-#line 106
+#line 122
     float3 mapped_0;
 
 
     if(kTonemapOperator_0 == int(1))
     {
 
-#line 109
+#line 125
         mapped_0 = tonemapReinhard_0(_S3, 4.0);
 
-#line 109
+#line 125
     }
     else
     {
@@ -8323,34 +8356,45 @@ struct KernelContext_0
         if(kTonemapOperator_0 == int(2))
         {
 
-#line 113
+#line 129
             mapped_0 = tonemapAcesApproximate_0(_S3);
 
-#line 113
+#line 129
         }
         else
         {
 
-#line 113
+#line 129
             mapped_0 = _S3;
 
-#line 113
+#line 129
         }
 
-#line 109
+#line 125
     }
 
-#line 120
+#line 136
     if(((&kernelContext_0)->viewSet_0->frame_0->rows_0[int(13)].x) < 0.0)
     {
 
-#line 120
+#line 136
         mapped_0 = - mapped_0;
 
-#line 120
+#line 136
     }
 
-#line 120
+
+    float dither_0 = (&kernelContext_0)->viewSet_0->frame_0->temporalFeedback_0.z;
+    if(dither_0 > 0.0)
+    {
+
+#line 140
+        mapped_0 = ditherForSrgb8_0(mapped_0, position_0.xy, dither_0);
+
+#line 140
+    }
+
+#line 140
     pixelOutput_0 _S4 = { float4(mapped_0, 1.0) };
 
     return _S4;
@@ -8414,17 +8458,17 @@ struct KernelContext_0
 };
 
 
-#line 130 "src/rendering/shaders/cy/fullscreen.slang"
+#line 150 "src/rendering/shaders/cy/fullscreen.slang"
 [[fragment]] pixelOutput_0 temporalResolve(pixelInput_0 _S1 [[stage_in]], float4 position_0 [[position]], FullscreenViewSet_default_0 constant* viewSet_1 [[buffer(1)]], FullscreenPassSet_default_0 constant* passSet_1 [[buffer(2)]])
 {
 
-#line 130
+#line 150
     thread KernelContext_0 kernelContext_0;
 
-#line 130
+#line 150
     (&kernelContext_0)->viewSet_0 = viewSet_1;
 
-#line 130
+#line 150
     (&kernelContext_0)->passSet_0 = passSet_1;
 
     float2 _S2 = viewSet_1->frame_0->rows_0[int(13)].zw;
@@ -8433,43 +8477,43 @@ struct KernelContext_0
 
     float3 _S5 = _S4.xyz;
 
-#line 136
+#line 156
     float3 minimum_0 = _S5;
 
-#line 136
+#line 156
     float3 maximum_0 = _S5;
 
-#line 136
+#line 156
     int y_0 = int(-1);
 
     for(;;)
     {
 
-#line 138
+#line 158
         if(y_0 <= int(1))
         {
         }
         else
         {
 
-#line 138
+#line 158
             break;
         }
 
-#line 138
+#line 158
         int x_0 = int(-1);
 
         for(;;)
         {
 
-#line 140
+#line 160
             if(x_0 <= int(1))
             {
             }
             else
             {
 
-#line 140
+#line 160
                 break;
             }
 
@@ -8477,48 +8521,48 @@ struct KernelContext_0
             float3 _S7 = min(minimum_0, _S6);
             float3 _S8 = max(maximum_0, _S6);
 
-#line 140
+#line 160
             int x_1 = x_0 + int(1);
 
-#line 140
+#line 160
             minimum_0 = _S7;
 
-#line 140
+#line 160
             maximum_0 = _S8;
 
-#line 140
+#line 160
             x_0 = x_1;
 
-#line 140
+#line 160
         }
 
-#line 138
+#line 158
         y_0 = y_0 + int(1);
 
-#line 138
+#line 158
     }
 
-#line 159
+#line 179
     float _S9 = (((&kernelContext_0)->passSet_0->depth_0).sample((passSet_1->linearClamp_0), (_S1.uv_0), level((0.0))).x);
     float2 _S10 = _S1.uv_0 + (((&kernelContext_0)->passSet_0->velocity_0).sample((passSet_1->linearClamp_0), (_S1.uv_0), level((0.0))).xy);
 
-#line 160
+#line 180
     bool _S11;
     if(all(_S10 >= (float2(0.0) )))
     {
 
-#line 161
+#line 181
         _S11 = all(_S10 <= (float2(1.0) ));
 
-#line 161
+#line 181
     }
     else
     {
 
-#line 161
+#line 181
         _S11 = false;
 
-#line 161
+#line 181
     }
 
     float3 _S12 = clamp((((&kernelContext_0)->passSet_0->historyColor_0).sample((passSet_1->linearClamp_0), (_S10), level((0.0)))).xyz, minimum_0, maximum_0);
@@ -8528,52 +8572,52 @@ struct KernelContext_0
     else
     {
 
-#line 164
+#line 184
         _S11 = false;
 
-#line 164
+#line 184
     }
 
-#line 164
+#line 184
     if(_S11)
     {
 
-#line 164
+#line 184
         _S11 = _S9 > 0.0;
 
-#line 164
+#line 184
     }
     else
     {
 
-#line 164
+#line 184
         _S11 = false;
 
-#line 164
+#line 184
     }
 
-#line 164
+#line 184
     float _S13;
 
-#line 164
+#line 184
     if(_S11)
     {
 
-#line 164
+#line 184
         _S13 = _S3.y;
 
-#line 164
+#line 184
     }
     else
     {
 
-#line 164
+#line 184
         _S13 = 0.0;
 
-#line 164
+#line 184
     }
 
-#line 164
+#line 184
     pixelOutput_0 _S14 = { float4(mix(_S5, _S12, float3(_S13) ), _S4.w) };
     return _S14;
 }

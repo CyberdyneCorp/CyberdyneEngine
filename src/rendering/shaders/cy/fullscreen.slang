@@ -99,6 +99,22 @@ static const int kTonemapNone = 0;
 static const int kTonemapReinhard = 1;
 static const int kTonemapAces = 2;
 
+/// A pixel's own threshold in [0, 1), the same in every frame: neighbours are far apart, so that any
+/// few of them together hold every shade between two (interleaved gradient noise).
+float ditherThreshold(float2 pixel)
+{
+    return frac(52.9829189 * frac(dot(floor(pixel), float2(0.06711056, 0.00583715))));
+}
+
+/// Moved by up to half a step of an eight-bit sRGB target either way, before the target rounds it.
+/// A picture as smooth as fog in a dark sky takes tens of rows to go from one step to the next, and
+/// undithered each step is a line across it.
+float3 ditherForSrgb8(float3 colour, float2 pixel, float amount)
+{
+    const float3 encoded = linearToSrgb(saturate(colour));
+    return srgbToLinear(saturate(encoded + ((ditherThreshold(pixel) - 0.5) * (amount / 255.0))));
+}
+
 [shader("fragment")]
 public float4 fullscreenResolve(FullscreenVertex input) : SV_Target
 {
@@ -119,6 +135,10 @@ public float4 fullscreenResolve(FullscreenVertex input) : SV_Target
     // not — a readback, a UNORM capture — and is deliberately not called here.
     if (viewSet.frame.rows[13].x < 0.0)
         mapped = -mapped;
+    // Zero unless the frame asks, and then its bytes are what they were.
+    const float dither = viewSet.frame.temporalFeedback.z;
+    if (dither > 0.0)
+        mapped = ditherForSrgb8(mapped, input.position.xy, dither);
     return float4(mapped, 1.0);
 }
 
