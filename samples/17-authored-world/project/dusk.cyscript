@@ -17,6 +17,8 @@ scene.set-field entity=53b70e8ed31a5030817bf48d04c3868f component=VolumetricFog 
 scene.set-field entity=53b70e8ed31a5030817bf48d04c3868f component=VolumetricFog field=falloff_height_metres value=9
 scene.set-field entity=53b70e8ed31a5030817bf48d04c3868f component=VolumetricFog field=max_distance_metres value=90
 scene.set-field entity=53b70e8ed31a5030817bf48d04c3868f component=VolumetricFog field=quality value=high
+scene.set-field entity=53b70e8ed31a5030817bf48d04c3868f component=VolumetricFog field=noise_strength value=1
+scene.set-field entity=53b70e8ed31a5030817bf48d04c3868f component=VolumetricFog field=noise_scale_metres value=4
 scene.create-camera at="32.6 2.1 56"
 scene.set-field entity=103de0223b1a502b403aa10c413f92ae component=Transform field=rotation value="0.009993 0.014994 -0.000150 0.999838"
 # The pergola: a slatted roof for the lamp above it to shine through, over the path.

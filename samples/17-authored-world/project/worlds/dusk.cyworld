@@ -19,7 +19,7 @@ type 8 runtime "TerrainAuthoring"
   field 18 float "extent" "Metres along each edge of the square terrain, more than 0 and at most 65536."
   field 19 int "tiles" "Engine tiles along each edge, from 1 to 16. A tile is 64 quads, so 2 tiles over 128 metres is one metre between samples."
   field 20 text "ground" "Material of the unpainted ground: a shipped one as engine:ground/ and grass, dirt, rock, sand, gravel, meadow or field, or a project-relative asset. Empty is plain grey."
-  field 61 int "foliage_seed" "Where every painted plant stands and how it is turned."
+  field 64 int "foliage_seed" "Where every painted plant stands and how it is turned."
 type 9 authoring "TerrainMaterialLayer"
   field 10 text "material" "Material asset painted by this layer."
   field 11 int "order" "Stable layer evaluation order."
@@ -57,31 +57,34 @@ type 12 runtime "VolumetricFog"
   field 43 float "albedo.g" "The authored albedo.g value."
   field 44 float "albedo.b" "The authored albedo.b value."
   field 45 float "anisotropy" "The authored anisotropy value."
-  field 46 float "max_distance_metres" "The authored max_distance_metres value."
-  field 47 text "quality" "The authored quality value."
+  field 46 float "noise_strength" "The authored noise_strength value."
+  field 47 float "noise_scale_metres" "The authored noise_scale_metres value."
+  field 48 float "noise_speed" "The authored noise_speed value."
+  field 49 float "max_distance_metres" "The authored max_distance_metres value."
+  field 50 text "quality" "The authored quality value."
 type 13 runtime "Camera"
-  field 48 int "projection.kind" "The authored projection.kind value."
-  field 49 float "projection.fov_y" "The authored projection.fov_y value."
-  field 50 float "projection.near" "The authored projection.near value."
-  field 51 float "projection.far" "The authored projection.far value."
-  field 52 bool "enabled" "The authored enabled value."
+  field 51 int "projection.kind" "The authored projection.kind value."
+  field 52 float "projection.fov_y" "The authored projection.fov_y value."
+  field 53 float "projection.near" "The authored projection.near value."
+  field 54 float "projection.far" "The authored projection.far value."
+  field 55 bool "enabled" "The authored enabled value."
 type 14 runtime "MeshRenderer"
-  field 53 text "mesh" "The mesh asset this entity draws."
-  field 54 text "material" "The material this entity draws with."
+  field 56 text "mesh" "The mesh asset this entity draws."
+  field 57 text "material" "The material this entity draws with."
 type 15 authoring "FoliageStroke"
-  field 55 text "plant" "The species, or * for an erase of every one."
-  field 56 text "tool" "Paint or erase."
-  field 57 vec4 "limits" "Least and greatest slope in degrees, then height in metres."
-  field 58 int "order" "Stable stroke evaluation order."
-  field 59 bool "enabled" "Whether evaluation includes this stroke."
-  field 60 bytes "stroke" "Versioned brush and its ordered samples. The strength is the density."
+  field 58 text "plant" "The species, or * for an erase of every one."
+  field 59 text "tool" "Paint or erase."
+  field 60 vec4 "limits" "Least and greatest slope in degrees, then height in metres."
+  field 61 int "order" "Stable stroke evaluation order."
+  field 62 bool "enabled" "Whether evaluation includes this stroke."
+  field 63 bytes "stroke" "Versioned brush and its ordered samples. The strength is the density."
 node 0 - "" "Terrain"
   component 8
     field 9 ""
     field 18 64
     field 19 2
     field 20 "engine:ground/meadow"
-    field 61 1
+    field 64 1
 node 1 0 "" "Noise"
   component 10
     field 12 "noise"
@@ -117,52 +120,52 @@ node 3 0 "" "Road"
     field 27 2
 node 4 0 "" "Paint grass"
   component 15
-    field 55 "grass"
-    field 56 "paint"
-    field 57 0 90 -10000 10000
-    field 58 0
-    field 59 true
-    field 60 01000000000010410000803f0000003f0ad7233e060000009a99993e9a99593f0000803f3333333f9a99593f0000803f0000803e6666263f0000803f0000403f9a99193f0000803f9a99993ecdcccc3e0000803f3333333fcdcccc3e0000803f
+    field 58 "grass"
+    field 59 "paint"
+    field 60 0 90 -10000 10000
+    field 61 0
+    field 62 true
+    field 63 01000000000010410000803f0000003f0ad7233e060000009a99993e9a99593f0000803f3333333f9a99593f0000803f0000803e6666263f0000803f0000403f9a99193f0000803f9a99993ecdcccc3e0000803f3333333fcdcccc3e0000803f
 node 5 0 "" "Paint fir"
   component 15
-    field 55 "fir"
-    field 56 "paint"
-    field 57 0 90 -10000 10000
-    field 58 1
-    field 59 true
-    field 60 010000000000e0406666663f0000003f0ad7233e070000000ad7233eec51383f0000803f295c0f3e0000003f0000803ff6285c3fec51383f0000803f52b85e3f0000003f0000803fcdcc4c3e0000803e0000803f85eb513f0000803e0000803f0000003fcdcccc3d0000803f
+    field 58 "fir"
+    field 59 "paint"
+    field 60 0 90 -10000 10000
+    field 61 1
+    field 62 true
+    field 63 010000000000e0406666663f0000003f0ad7233e070000000ad7233eec51383f0000803f295c0f3e0000003f0000803ff6285c3fec51383f0000803f52b85e3f0000003f0000803fcdcc4c3e0000803e0000803f85eb513f0000803e0000803f0000003fcdcccc3d0000803f
 node 6 0 "" "Paint broadleaf tree"
   component 15
-    field 55 "broadleaf"
-    field 56 "paint"
-    field 57 0 90 -10000 10000
-    field 58 2
-    field 59 true
-    field 60 01000000000080406666663f0000003f0ad7233e020000008fc2753eec51b83e0000803fb81e453fcdcccc3e0000803f
+    field 58 "broadleaf"
+    field 59 "paint"
+    field 60 0 90 -10000 10000
+    field 61 2
+    field 62 true
+    field 63 01000000000080406666663f0000003f0ad7233e020000008fc2753eec51b83e0000803fb81e453fcdcccc3e0000803f
 node 7 0 "" "Paint shrub"
   component 15
-    field 55 "shrub"
-    field 56 "paint"
-    field 57 0 90 -10000 10000
-    field 58 3
-    field 59 true
-    field 60 01000000000080403333333f0000003f0ad7233e02000000295c8f3e52b81e3f0000803f48e13a3fc3f5283f0000803f
+    field 58 "shrub"
+    field 59 "paint"
+    field 60 0 90 -10000 10000
+    field 61 3
+    field 62 true
+    field 63 01000000000080403333333f0000003f0ad7233e02000000295c8f3e52b81e3f0000803f48e13a3fc3f5283f0000803f
 node 8 0 "" "Paint fern"
   component 15
-    field 55 "fern"
-    field 56 "paint"
-    field 57 0 90 -10000 10000
-    field 58 4
-    field 59 true
-    field 60 01000000000080403333333f0000003f0ad7233e0200000052b89e3ea4703d3f0000803f3333333fa4703d3f0000803f
+    field 58 "fern"
+    field 59 "paint"
+    field 60 0 90 -10000 10000
+    field 61 4
+    field 62 true
+    field 63 01000000000080403333333f0000003f0ad7233e0200000052b89e3ea4703d3f0000803f3333333fa4703d3f0000803f
 node 9 0 "" "Erase every plant"
   component 15
-    field 55 "*"
-    field 56 "erase"
-    field 57 0 90 -10000 10000
-    field 58 5
-    field 59 true
-    field 60 010000009a9959400000803fcdcc4c3e0ad7233e050000000000003f0000803f0000803f0000003fcdcc4c3f0000803f0000003f9a99193f0000803f0000003fcdcccc3e0000803f0000003fcdcc4c3e0000803f
+    field 58 "*"
+    field 59 "erase"
+    field 60 0 90 -10000 10000
+    field 61 5
+    field 62 true
+    field 63 010000009a9959400000803fcdcc4c3e0ad7233e050000000000003f0000803f0000803f0000003fcdcc4c3f0000803f0000003f9a99193f0000803f0000003fcdcccc3e0000803f0000003fcdcc4c3e0000803f
 node 10 - "" "Sun"
   component 3
     field 3 -0.038752 0.91913 0.093555 0.380716
@@ -189,131 +192,134 @@ node 11 - "" "Volumetric Fog"
     field 43 0.95
     field 44 0.95
     field 45 0.2
-    field 46 90
-    field 47 "high"
+    field 46 1
+    field 47 4
+    field 48 1
+    field 49 90
+    field 50 "high"
 node 12 - "" "Camera"
   component 3
     field 3 0.009993 0.014994 -0.00015 0.999838
     field 4 32.6 2.1 56
     field 5 1 1 1
   component 13
-    field 48 0
-    field 49 0.9
-    field 50 0.1
-    field 51 10000
-    field 52 true
+    field 51 0
+    field 52 0.9
+    field 53 0.1
+    field 54 10000
+    field 55 true
 node 13 - "" "Slat"
   component 3
     field 3 0 0 0 1
     field 4 28.75 3.5 41
     field 5 1 1 1
   component 14
-    field 53 "assets/primitives/Slat.cyprim"
-    field 54 ""
+    field 56 "assets/primitives/Slat.cyprim"
+    field 57 ""
 node 14 - "" "Slat"
   component 3
     field 3 0 0 0 1
     field 4 30.05 3.5 41
     field 5 1 1 1
   component 14
-    field 53 "assets/primitives/Slat.cyprim"
-    field 54 ""
+    field 56 "assets/primitives/Slat.cyprim"
+    field 57 ""
 node 15 - "" "Slat"
   component 3
     field 3 0 0 0 1
     field 4 31.35 3.5 41
     field 5 1 1 1
   component 14
-    field 53 "assets/primitives/Slat.cyprim"
-    field 54 ""
+    field 56 "assets/primitives/Slat.cyprim"
+    field 57 ""
 node 16 - "" "Slat"
   component 3
     field 3 0 0 0 1
     field 4 32.65 3.5 41
     field 5 1 1 1
   component 14
-    field 53 "assets/primitives/Slat.cyprim"
-    field 54 ""
+    field 56 "assets/primitives/Slat.cyprim"
+    field 57 ""
 node 17 - "" "Slat"
   component 3
     field 3 0 0 0 1
     field 4 33.95 3.5 41
     field 5 1 1 1
   component 14
-    field 53 "assets/primitives/Slat.cyprim"
-    field 54 ""
+    field 56 "assets/primitives/Slat.cyprim"
+    field 57 ""
 node 18 - "" "Slat"
   component 3
     field 3 0 0 0 1
     field 4 35.25 3.5 41
     field 5 1 1 1
   component 14
-    field 53 "assets/primitives/Slat.cyprim"
-    field 54 ""
+    field 56 "assets/primitives/Slat.cyprim"
+    field 57 ""
 node 19 - "" "Pillar"
   component 3
     field 3 0 0 0 1
     field 4 28.75 1.6 39.5
     field 5 1 1 1
   component 14
-    field 53 "assets/primitives/Pillar.cyprim"
-    field 54 ""
+    field 56 "assets/primitives/Pillar.cyprim"
+    field 57 ""
 node 20 - "" "Pillar"
   component 3
     field 3 0 0 0 1
     field 4 35.25 1.6 39.5
     field 5 1 1 1
   component 14
-    field 53 "assets/primitives/Pillar.cyprim"
-    field 54 ""
+    field 56 "assets/primitives/Pillar.cyprim"
+    field 57 ""
 node 21 - "" "Pillar"
   component 3
     field 3 0 0 0 1
     field 4 28.75 1.6 42.5
     field 5 1 1 1
   component 14
-    field 53 "assets/primitives/Pillar.cyprim"
-    field 54 ""
+    field 56 "assets/primitives/Pillar.cyprim"
+    field 57 ""
 node 22 - "" "Pillar"
   component 3
     field 3 0 0 0 1
     field 4 35.25 1.6 42.5
     field 5 1 1 1
   component 14
-    field 53 "assets/primitives/Pillar.cyprim"
-    field 54 ""
+    field 56 "assets/primitives/Pillar.cyprim"
+    field 57 ""
 node 23 - "" "Beam"
   component 3
     field 3 0 0 0 1
     field 4 32 3.32 39.5
     field 5 1 1 1
   component 14
-    field 53 "assets/primitives/Beam.cyprim"
-    field 54 ""
+    field 56 "assets/primitives/Beam.cyprim"
+    field 57 ""
 node 24 - "" "Beam"
   component 3
     field 3 0 0 0 1
     field 4 32 3.32 42.5
     field 5 1 1 1
   component 14
-    field 53 "assets/primitives/Beam.cyprim"
-    field 54 ""
+    field 56 "assets/primitives/Beam.cyprim"
+    field 57 ""
 node 25 - "" "Mast"
   component 3
     field 3 0 0 0 1
     field 4 32 3.6 38.4
     field 5 1 1 1
   component 14
-    field 53 "assets/primitives/Mast.cyprim"
-    field 54 ""
+    field 56 "assets/primitives/Mast.cyprim"
+    field 57 ""
 node 26 - "" "MastArm"
   component 3
     field 3 0 0 0 1
     field 4 32 7.4 39.7
     field 5 1 1 1
   component 14
-    field 53 "assets/primitives/MastArm.cyprim"
-    field 54 ""
+    field 56 "assets/primitives/MastArm.cyprim"
+    field 57 ""
 node 27 - "" "Floodlight"
   component 3
     field 3 -0 0.70746 0.706753 0
@@ -336,16 +342,16 @@ node 28 - "" "Post"
     field 4 25.2 2.2 47
     field 5 1 1 1
   component 14
-    field 53 "assets/primitives/Post.cyprim"
-    field 54 ""
+    field 56 "assets/primitives/Post.cyprim"
+    field 57 ""
 node 29 - "" "Arm"
   component 3
     field 3 0 0 0 1
     field 4 25.8 4.9 47
     field 5 1 1 1
   component 14
-    field 53 "assets/primitives/Arm.cyprim"
-    field 54 ""
+    field 56 "assets/primitives/Arm.cyprim"
+    field 57 ""
 node 30 - "" "Lamp"
   component 3
     field 3 -0 -0.70746 -0.706753 0
@@ -368,16 +374,16 @@ node 31 - "" "Post"
     field 4 39.6 2.2 45
     field 5 1 1 1
   component 14
-    field 53 "assets/primitives/Post.cyprim"
-    field 54 ""
+    field 56 "assets/primitives/Post.cyprim"
+    field 57 ""
 node 32 - "" "Arm"
   component 3
     field 3 0 0 0 1
     field 4 39 4.9 45
     field 5 1 1 1
   component 14
-    field 53 "assets/primitives/Arm.cyprim"
-    field 54 ""
+    field 56 "assets/primitives/Arm.cyprim"
+    field 57 ""
 node 33 - "" "Lamp"
   component 3
     field 3 -0 -0.70746 -0.706753 0
@@ -400,24 +406,24 @@ node 34 - "" "Crate"
     field 4 27.8 0.6 46.6
     field 5 1 1 1
   component 14
-    field 53 "assets/primitives/Crate.cyprim"
-    field 54 ""
+    field 56 "assets/primitives/Crate.cyprim"
+    field 57 ""
 node 35 - "" "Bench"
   component 3
     field 3 0 0 0 1
     field 4 37.6 0.7 45.4
     field 5 1 1 1
   component 14
-    field 53 "assets/primitives/Bench.cyprim"
-    field 54 ""
+    field 56 "assets/primitives/Bench.cyprim"
+    field 57 ""
 node 36 - "" "Lantern"
   component 3
     field 3 0 0 0 1
     field 4 30.2 0.75 49.5
     field 5 1 1 1
   component 14
-    field 53 "assets/primitives/Lantern.cyprim"
-    field 54 ""
+    field 56 "assets/primitives/Lantern.cyprim"
+    field 57 ""
 node 37 - "" "Lantern"
   component 3
     field 3 0 0 0 1
