@@ -192,3 +192,7 @@ texels are copied in the next frame's graph, as `stage_atlas`'s are, and the bat
 frames with `--minimap-upload`, its stills byte-identical to `stage_atlas`'s. The battle keeps
 `stage_atlas`, which changes the page it has. `fix-ui-atlas-upload-frame`'s design has the bisection;
 `integration.ui_atlas_upload` holds the frame ring to the game.
+
+The other modules that upload between frames — material textures, decals, grading, lightmaps, probes, the
+LTC table, the GI's overlay and structures — submit without a device frame too
+(`execute_between_frames`, `cy/rendering/graph/upload.h`); `integration.table_uploads` holds them to it.

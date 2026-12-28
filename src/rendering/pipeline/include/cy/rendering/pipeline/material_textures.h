@@ -89,7 +89,8 @@ public:
     /// The device the table uploads to, or null before `initialize`.
     [[nodiscard]] rhi::Device* device() const noexcept { return device_; }
 
-    /// Upload a batch and make every image of it sampleable. One submission.
+    /// Upload a batch and make every image of it sampleable. One submission, between the host's
+    /// frames.
     [[nodiscard]] Status upload(const render::RenderServer& server,
                                 Span<const TextureUpload> uploads) noexcept;
 
@@ -131,6 +132,15 @@ public:
     [[nodiscard]] u64 resident_bytes() const noexcept { return resident_bytes_; }
 
 private:
+    /// The most staging kept from one upload to the next.
+    static constexpr u64 kStagingKept = u64{96} * 1024U * 1024U;
+
+    /// A mapped staging buffer of at least `bytes`, the last upload's when it is large enough: a
+    /// level that loads its textures one at a time runs no frame meanwhile, and the device frees
+    /// a buffer only when frames have come round.
+    [[nodiscard]] Expected<u8*, Error> reserve_staging(u64 bytes) noexcept;
+    void release_staging() noexcept;
+
     /// Create a view per uploaded image and take a slot for it. Transactional: a failure leaves the
     /// table exactly as it was, so `upload`'s own failure path can destroy every image of the batch
     /// without destroying one of them twice.
@@ -157,6 +167,8 @@ private:
     rhi::SamplerHandle sampler_;
     Array<Entry> entries_;
     u64 resident_bytes_ = 0;
+    rhi::BufferHandle staging_;
+    u64 staging_bytes_ = 0;
 };
 
 /// The device format for a cooked one, or `Format::Undefined` where the engine has no device format

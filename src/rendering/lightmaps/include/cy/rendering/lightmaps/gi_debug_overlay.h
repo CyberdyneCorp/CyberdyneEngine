@@ -31,8 +31,8 @@ public:
     void initialize(rhi::Device& device, Allocator& allocator) noexcept;
     void shutdown() noexcept;
 
-    /// Copy one view's image, `width * height` `Rgba8Unorm` texels from the top-left, in a device
-    /// frame of its own: call it outside the host's `begin_frame`/`end_frame`. Recreates the
+    /// Copy one view's image, `width * height` `Rgba8Unorm` texels from the top-left, in a
+    /// submission of its own: call it outside the host's `begin_frame`/`end_frame`. Recreates the
     /// texture when the size changed.
     [[nodiscard]] Status upload(Span<const u32> texels, u32 width, u32 height) noexcept;
 
