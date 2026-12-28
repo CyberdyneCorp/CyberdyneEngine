@@ -1,0 +1,35 @@
+What a history and drifting mist cost the fog. i9-12900K, GeForce RTX 5060 (580.95.05), Linux, dev profile (-O1, asserts
+on), 2026-12-28.
+
+The dusk world of samples/17-authored-world, cooked, flown by cy_sample_authored-world in a window of 1920 x 1080, no
+vsync, fixed clock, from the scene's camera, which stood still. Three casting spots, a point light, 88 plants. 500 frames,
+the first 100 left out; two runs of each, in turn (load average 1 to 2). Milliseconds.
+
+"Alone" is this build's march without a history and with the mist's strength at zero, "history" with one, and "mist" is
+the world as it is authored, with strength 1. The switches were made for the measurement and taken out again.
+
+                    march on the device, p50 / p99                       whole frame, p50
+                    alone          history        mist                   alone         history       mist
+  low        run 1  0.117 / 0.122  0.239 / 0.249  0.273 / 0.319          5.17          5.33          5.34
+             run 2  0.116 / 0.144  0.240 / 0.273  0.276 / 0.300          5.17          5.34          5.33
+  medium     run 1  0.264 / 0.306  0.323 / 0.345  0.380 / 0.427          5.34          5.38          5.51
+  (default)  run 2  0.288 / 0.378  0.323 / 0.382  0.384 / 0.439          5.33          5.43          5.53
+  high       run 1  0.609 / 0.650  0.980 / 1.155  1.234 / 1.455          5.70          6.07          6.35
+             run 2  0.616 / 0.654  0.981 / 1.190  1.234 / 1.502          5.70          6.09          6.35
+  ultra      run 1  1.331 / 1.494  1.228 / 1.462  1.540 / 1.792          6.43          6.37          6.67
+             run 2  1.333 / 1.634  1.227 / 1.462  1.541 / 2.011          6.41          6.36          6.66
+
+A later run of medium alone, straight after others, gave 0.366 with a history and 0.411 with mist: the card's clock moves
+these by a tenth or so.
+
+A moving camera costs more, for eight froxels are read where a still one reads one. Measured before the last reworking of
+the shader: medium 0.36 against 0.32, ultra 1.07 against 0.98.
+
+The mist's noise cost time while it was off, by its length in the program alone: 0.07 ms at medium. The media are now
+walked in one loop with one place where noise is evaluated. That made low and medium cheaper, and high and ultra dearer by
+0.17 to 0.2 ms than the program with four such places. Medium is the default and was preferred.
+
+Memory: two atlases of 8 bytes a froxel, twice. low 7.6 MiB, medium 28 MiB, high 95 MiB, ultra 119 MiB.
+
+Not measured: a froxel with the 16 lights its cluster may hold, sixteen volumes that all have noise, a release build,
+another device.

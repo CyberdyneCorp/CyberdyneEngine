@@ -1,0 +1,40 @@
+Each change below was made, the suites were built and run, and the source was put back. All pass without it.
+
+changed lamps not looked for
+  render.volumetric_fog_history: "a lamp that moves, goes out or changes colour leaves nothing behind it"
+the probe's change ignored
+  render.volumetric_fog_history: "the shaft of a gap that moves ..." (0.64 of the brightest is left of the shaft, against 0.007), "a camera that turns and walks ..."
+  The first form of the shaft's case passed with this: it looked only for light that was left, and this shaft leaves
+  shadow. The case, the lamp's and the camera's now look for both.
+last frame's volume read without the eye's movement
+  render.volumetric_fog_history: "a camera that turns and walks takes its history with it"
+the mean of a moving camera not held to its ceiling
+  render.volumetric_fog_history: "a camera that turns and walks takes its history with it"
+a change not handed to the next slice
+  render.volumetric_fog_history: "a camera that turns and walks takes its history with it"
+the mean not made as many times denser as the mist
+  render.volumetric_fog_history: "mist that drifts past the lamp is where the wind has brought it, not behind it"
+no jitter: every sample at the froxel's middle
+  render.volumetric_fog_history: "a history brings the picture nearer ..."; smoke.editor_volumetric_fog: "a local volume is where its object is ...", "a point lamp glows in the fog ..."
+the framework's `valid` not asked
+  render.volumetric_fog_history: "a still picture settles ...", "a cut, a resize, another quality ..."
+a history of any earlier frame taken for the last one's
+  render.volumetric_fog_history: "a cut, a resize, another quality and a frame without fog each begin again"
+the images' layout not recorded when the march could not be
+  render.volumetric_fog_history: the same case, by the validation layer
+a lamp remembered where it is, not where it was when its history began
+  unit.rendering_fog: "a lamp that creeps is seen to have moved"
+the sixteen places not centred on the froxel
+  unit.render_temporal: "a volume's sixteen places ..."; render.volumetric_fog_history: "a history brings the picture nearer ..."
+a fixed extent taken from the view on a resize
+  unit.render_temporal: "a history of its own extent ..."; render.volumetric_fog_history: "a cut, a resize ..."
+a released history's bytes still counted
+  unit.render_temporal: "a history of its own extent keeps it through a resize, and one released is gone"
+the wind's way not packed for the device
+  render.volumetric_fog: (j); smoke.editor_volumetric_fog: "mist drifts with the frame's time ..."
+the wind's way not reduced to a period
+  unit.rendering_fog: "the wind carries mist whole, for days, and comes round without a seam"
+the frame's time not given to the mist
+  smoke.editor_volumetric_fog: "mist drifts with the frame's time, and at a given time is the same picture"
+no dither asked for
+  smoke.editor_volumetric_fog: "a foggy sky has no bands ..."
