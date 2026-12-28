@@ -17,6 +17,7 @@ the air dark, and the light shaft that "Volumetric fog" asks for, a shadowed spo
 - Affected capability: rendering-post-processing.
 - Affected code: `src/rendering/fog`, `src/rendering/pipeline`, `src/rendering/assembly`, the authored frame of
   `samples/05b-editor-window/runtime`, `samples/17-authored-world/project`.
-- No ABI change, and no change to `cy/frame.slang` or to any stored material shader.
+- No ABI change, and no change to `cy/frame.slang` or to what a material compiles to. The digest of the shader sources
+  changes with a comment in `cy/light.slang`, so worlds packaged before have to be packaged again.
 - Not in this change: spot shadows on surfaces, point light shadows, area lights in the fog, temporal reprojection,
   bounced light.

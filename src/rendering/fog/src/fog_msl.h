@@ -6,7 +6,7 @@
 
 namespace cy::rendering::fog {
 
-/// volumetric_fog.metal, 32455 bytes.
+/// volumetric_fog.metal, 32476 bytes.
 inline constexpr char kVolumetricFogMsl[] =
     R"cy_msl(#include <metal_stdlib>
 #include <metal_math>
@@ -16,11 +16,11 @@ using namespace metal;
 #line 34 "src/rendering/shaders/cy/light.slang"
 struct Light_0
 {
-    float3 positionRelativeToCamera_0;
+    packed_float3 positionRelativeToCamera_0;
     float range_0;
-    float3 direction_0;
+    packed_float3 direction_0;
     float intensity_0;
-    float3 color_0;
+    packed_float3 color_0;
     uint kind_0;
     float2 spotScaleBias_0;
     uint shapeWord_0;
@@ -1671,7 +1671,7 @@ FogLitSample_0 fogLitAt_0(const FogFrameLight_0 thread* frame_0, const FogColumn
 
 )cy_msl";
 
-/// volumetric_fog_table.metal, 40081 bytes.
+/// volumetric_fog_table.metal, 40102 bytes.
 inline constexpr char kVolumetricFogTableMsl[] =
     R"cy_msl(#include <metal_stdlib>
 #include <metal_math>
@@ -1681,11 +1681,11 @@ using namespace metal;
 #line 34 "src/rendering/shaders/cy/light.slang"
 struct Light_0
 {
-    float3 positionRelativeToCamera_0;
+    packed_float3 positionRelativeToCamera_0;
     float range_0;
-    float3 direction_0;
+    packed_float3 direction_0;
     float intensity_0;
-    float3 color_0;
+    packed_float3 color_0;
     uint kind_0;
     float2 spotScaleBias_0;
     uint shapeWord_0;
@@ -3698,7 +3698,7 @@ FogLitSample_0 fogLitAt_0(const FogFrameLight_0 thread* frame_0, const FogColumn
 
 )cy_msl";
 
-/// volumetric_fog_history.metal, 49008 bytes.
+/// volumetric_fog_history.metal, 49029 bytes.
 inline constexpr char kVolumetricFogHistoryMsl[] =
     R"cy_msl(#include <metal_stdlib>
 #include <metal_math>
@@ -3708,11 +3708,11 @@ using namespace metal;
 #line 34 "src/rendering/shaders/cy/light.slang"
 struct Light_0
 {
-    float3 positionRelativeToCamera_0;
+    packed_float3 positionRelativeToCamera_0;
     float range_0;
-    float3 direction_0;
+    packed_float3 direction_0;
     float intensity_0;
-    float3 color_0;
+    packed_float3 color_0;
     uint kind_0;
     float2 spotScaleBias_0;
     uint shapeWord_0;
