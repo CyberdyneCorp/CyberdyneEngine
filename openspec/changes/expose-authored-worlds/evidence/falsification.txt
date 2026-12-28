@@ -1,0 +1,87 @@
+MUTATIONS. Each was put in on its own, the suite built and run, and the change taken out again. Linux, Vulkan, NVIDIA.
+
+the frame keeps the daylight stops
+    smoke.editor_exposure: red
+        a lower exposure value is a brighter picture, and the default is the daylight one
+        a scene twelve stops darker, exposed for it, is the same picture
+        the Editor view shows a world with an exposure as its game does
+
+the atmosphere not darkened
+    smoke.editor_exposure: red
+        a scene twelve stops darker, exposed for it, is the same picture
+        another camera is metered anew, and a step is not
+        automatic exposure finds a dark scene and a bright one, within its range
+        the Editor view shows a world with an exposure as its game does
+
+the drawn sky not darkened
+    smoke.editor_exposure: red
+        a scene twelve stops darker, exposed for it, is the same picture
+
+the sky the fog takes not darkened
+    smoke.editor_exposure: red
+        a scene twelve stops darker, exposed for it, is the same picture
+
+the background left grey
+    smoke.editor_exposure: red
+        a scene twelve stops darker, exposed for it, is the same picture
+        a view of the GI is not metered
+        the Editor view shows a world with an exposure as its game does
+
+the Editor view's fill kept
+    smoke.editor_exposure: red
+        the Editor view shows a world with an exposure as its game does
+
+the preview light not scaled
+    smoke.editor_exposure: red
+        the Editor view shows a world with an exposure as its game does
+
+an exposure that is off is read as on
+    unit.editor_exposure_settings: red
+        a world without an exposure keeps the daylight one, to the bit
+    smoke.editor_exposure: red
+        an exposure that is off is the frame without one, byte for byte
+
+compensation the wrong way round
+    unit.editor_exposure_settings: red
+        the world the editor saved is read as it was set
+    smoke.editor_exposure: red
+        automatic exposure finds a dark scene and a bright one, within its range
+
+the range upside down kept
+    unit.editor_exposure_settings: red
+        numbers that cannot be are held to what can
+
+the range not read
+    unit.editor_exposure_settings: red
+        the world the editor saved is read as it was set
+    smoke.editor_exposure: still green
+
+another camera fades in
+    unit.editor_exposure_settings: red
+        an exposure adapts by the frames' clock, and whole where the view is another
+    smoke.editor_exposure: red
+        another camera is metered anew, and a step is not
+        automatic exposure finds a dark scene and a bright one, within its range
+
+the machine's clock for the frames'
+    smoke.editor_exposure: red
+        an automatic exposure is drawn the same however long a machine takes
+        automatic exposure follows by the second and not by the frame
+
+every frame starts the adaptation again
+    smoke.editor_exposure: red
+        another camera is metered anew, and a step is not
+        automatic exposure finds a dark scene and a bright one, within its range
+        automatic exposure follows by the second and not by the frame
+
+a view of the GI metered
+    smoke.editor_exposure: red
+        a view of the GI is not metered
+
+time set back adapts
+    unit.editor_exposure_settings: red
+        an exposure adapts by the frames' clock, and whole where the view is another
+
+FOUND BY A CASE. "a scene twelve stops darker, exposed for it, is the same picture" was red before anything was put in: the
+frame clears what nothing draws to a dark neutral, 0.02 to 0.035, which at EV 3.7 is a grey sky and in daylight is black. A frame with
+an exposure clears to black; "the background left grey" above is that state.
