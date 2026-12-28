@@ -67,14 +67,14 @@ without lamps, which does not depend on the picture's size:
 | high | 240 x 135, 96, 2 | 0.39 ms |
 | ultra | 240 x 135, 120, 4 | 0.59 ms |
 
-In `samples/17-authored-world`'s dusk world, with its four lamps:
+In `samples/17-authored-world`'s dusk world, with its four lamps and its mist, at 1920 x 1080, median and 99th percentile:
 
-| Level | One frame alone | With a history | And drifting mist |
+| Level | One frame alone | With a history, camera still | Camera turning by 1 degree a frame |
 |---|---|---|---|
-| low | 0.12 ms | 0.23 ms | 0.27 ms |
-| medium | 0.26 ms | 0.32 ms | 0.37 ms |
-| high | 0.61 ms | 0.97 ms | 1.21 ms |
-| ultra | 1.33 ms | 1.21 ms | 1.51 ms |
+| low | 0.14 / 0.17 ms | 0.37 / 0.41 ms | 0.44 / 0.49 ms |
+| medium | 0.32 / 0.36 ms | 0.47 / 0.51 ms | **0.84 / 1.24 ms** |
+| high | 0.80 / 1.19 ms | 1.27 / 1.81 ms | 1.82 / 2.45 ms |
+| ultra | 1.87 / 2.48 ms | 1.58 / 2.12 ms | 2.59 / 3.94 ms |
 
 Its three spot shadow maps take 0.02 ms.
 
@@ -142,20 +142,37 @@ to remove. What that costs is aliasing of whatever is thinner than a froxel, whi
 frame of the editor gives it; the atmosphere's table variant has none.
 
 Each frame takes one sample of a froxel at one of sixteen places in it (`volume_jitter`) and joins it to the mean it kept,
-over 256 frames at most when nothing moves and 32 when the camera does. A second sample, always at the froxel's middle, is
+over 256 frames at most when nothing moves and 10 when the camera does. A second sample, always at the froxel's middle, is
 the probe: where it is not what it was, the light or the medium changed, and the mean is shortened or replaced by it. A
 froxel with nothing kept takes its ordinary sub-steps. `history.h` has the rule and its numbers, and the reasons are in
 `steady-drifting-fog`'s `design.md`.
 
 - **What it is for**: the tip of a lamp's cone, which is narrower than a froxel. One frame alone draws it in steps as wide
   as a column, at a height that depends on the quality.
-- **How much nearer to the integral** a still picture of a lamp and a shaft gets, root mean square over its brightest:
-  low 0.041 to 0.020, medium 0.032 to 0.015, high 0.017 to 0.010, ultra 0.0092 to 0.0090. Ultra gains nothing to
-  speak of in accuracy; it is cheaper, for two samples where its sub-steps are four.
-- **A changed lamp** is found on the processor and begins again whatever its cone reached and reaches (`FogLampMemory`).
+- **It outlives a turn of the camera and a lamp that moves.** The host cuts it only for another camera, a step of more than
+  4 metres or a cut it asks for; a resize, another quality and a frame without fog end it too. The anti-aliasing's own cuts
+  do not: the declaration is `of_the_world`.
+- **A changed lamp or volume** is found on the processor and begins again whatever it reached and reaches (`FogLampMemory`,
+  `FogVolumeMemory`). **The sun, the ambient light and the global fog** shorten every froxel's mean by how fast they
+  change, and end it at a jump (`fog_surroundings_change`). An exposure is not looked at: it is applied to the picture.
+- **A moving camera has a march of its own**, compiled apart. It reads between the kept froxels with a cubic where their
+  light differs, looks once more where last frame's probe was taken before it believes a change, and takes 18 samples a
+  frame within sixteen froxels of a lamp with a cone.
+- **How much nearer to the integral** a still picture of a lamp and a shaft gets, root mean square over its brightest, mean
+  of five directions of the camera: low 0.025 to 0.017, medium 0.018 to 0.012, high 0.010 to 0.008. **Ultra gains nothing**:
+  0.005 alone and 0.008 with it. There it is only cheaper, and only while the camera is still.
 - **It is deterministic**: the places are counted from when the history began, so the same frames after a cut are the same
   bytes. A still picture changes by at most 1 per cent of its brightest over sixteen frames, 3 within half a metre of a
   lamp.
+
+Its limits:
+
+- A turning camera costs medium 0.84 ms, more than the half millisecond aimed for. The design has what each part costs and
+  what the cheaper ones looked like.
+- A slow turn, of a third of a degree a frame, draws a cone's tip a little softer than one frame alone does.
+- A lamp that moves begins its own cone again in every frame, which is then as one frame alone draws it. The others keep
+  theirs.
+- While the camera turns, the edge of a sunlit shaft can be 2 per cent of the brightest astray for a froxel's width.
 
 ## Mist
 
@@ -210,8 +227,8 @@ one. `render.volumetric_fog` requires both frames byte-identical.
 | `integration.rendering_fog_march` | the march against the single-scattering integral (worst in-scattering 9.9e-4, transmittance 6.4e-4) and a closed form; the empty medium's exact identity; the lookup against the march. Integration because each marches whole columns, 1.5 to 18 ms of CPU |
 | `integration.rendering_fog_air` | the atmosphere composition's three consequences |
 | `render.volumetric_fog` | (a) off byte-identical to `tests/references/volumetric_fog_off.png`, drawn by main's frame shader before it was regenerated; (b) an empty medium byte-identical to off, every froxel exactly one and zero; (c) of the open-air froxels the map covers, the 3674 wholly in an occluder's shadow all scatter under a tenth of the sun and the 59339 wholly in the open all over nine tenths; (d) the device's volume against the single-scattering integral (worst 2.8e-3) and the host march (3.8e-5); (e) a floor through an absorbing fog keeps 0.64 near and 0.32 far, no channel brighter; (f) the table variant against the host march over a table the processor built (7.1e-5). (h) every froxel lit by two lamps out of the frame's clusters against the host march over all of them (worst 6e-6 of the brightest); (i) 1273 of the 1308 froxels that a box hides from a spot under a tenth of its light, all 902 in the open over nine tenths, in either of two tiles; (j) banks of mist against the host march. Each case was proved red by a mutation: `evidence/falsification.txt` in `add-volumetric-fog`, `light-the-fog-with-lamps` and `steady-drifting-fog` |
-| `render.volumetric_fog_history` | the march with a history, frame after frame: nearer to the integral than one frame alone at every quality, for a still, a turning and a walking camera and for drifting mist; settled to the same bytes whatever was drawn before the cut; begun again by a cut, a resize, another quality and a frame without fog; no light left of a lamp or a shaft that moved |
-| `smoke.editor_volumetric_fog` | an authored world's fog: off byte-identical to none, a far post taken into the horizon and a near one left, a volume where its object is, every quality the same fog, a point lamp's glow and a spot's cone cut by a slab, a dark sky without bands, and mist that is the same picture at the same time |
+| `render.volumetric_fog_history` | the march with a history, frame after frame: nearer to the integral than one frame alone at every quality, for a still, a turning and a walking camera and for drifting mist; settled to the same bytes whatever was drawn before the cut; begun again by a cut, a resize, another quality and a frame without fog, and not by a cut of the surfaces alone; no light left of a lamp, a shaft, a volume or a sun that changed; the same at 1/4096 and 4096 times the light |
+| `smoke.editor_volumetric_fog` | an authored world's fog: off byte-identical to none, a far post taken into the horizon and a near one left, a volume where its object is, every quality the same fog, a point lamp's glow and a spot's cone cut by a slab, a dark sky without bands, also with a metered exposure, mist that is the same picture at the same time, and a history kept by a turning camera, a moving lamp and a changing exposure |
 | `unit.editor_fog_settings` | what a world says of its fog, against the world the editor's inspector saves |
 | `unit.render_forward` | the stage between the shadow pass and the opaque pass, its declared read, and its refusals |
 

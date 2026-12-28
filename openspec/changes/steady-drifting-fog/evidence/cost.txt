@@ -1,33 +1,25 @@
 What a history and drifting mist cost the fog. i9-12900K, GeForce RTX 5060 (580.95.05), Linux, dev profile (-O1, asserts
-on), 2026-12-28.
+on), 2026-12-28. The final shader.
 
-The dusk world of samples/17-authored-world, cooked, flown by cy_sample_authored-world in a window of 1920 x 1080, no
-vsync, fixed clock, from the scene's camera, which stood still. Three casting spots, a point light, 88 plants. 500 frames,
-the first 100 left out; two runs of each, in turn (load average 9 at the start, 4 after). Milliseconds.
+The dusk world of samples/17-authored-world as it is authored, with its mist, cooked, flown by cy_sample_authored-world in a
+window of 1920 x 1080, no vsync, fixed clock, from the scene's camera. Three casting spots, a point light, 88 plants. The
+first frames left out, 320 measured; two runs of each, in turn (load average 2). The march on the device, p50 / p99, ms.
 
-"Alone" is this build's march without a history and with the mist's strength at zero, "history" with one, and "mist" is
-the world as it is authored, with strength 1. The switches were made for the measurement and taken out again.
+"Alone" is this build's march without a history. "Still" is with one, and "turning" with the camera turning by one degree a
+frame. The switches were made for the measurement and taken out again.
 
-                    march on the device, p50 / p99                       whole frame, p50
-                    alone          history        mist                   alone         history       mist
-  low        run 1  0.115 / 0.120  0.234 / 0.248  0.267 / 0.286          5.17          5.44          5.40
-             run 2  0.116 / 0.139  0.234 / 0.249  0.269 / 0.283          5.18          5.30          5.39
-  medium     run 1  0.263 / 0.312  0.317 / 0.367  0.368 / 0.387          6.07          5.72          5.46
-  (default)  run 2  0.264 / 0.280  0.320 / 0.362  0.370 / 0.409          5.33          5.54          5.46
-  high       run 1  0.611 / 0.650  0.965 / 1.126  1.207 / 1.596          5.67          6.10          6.36
-             run 2  0.612 / 0.655  0.964 / 1.122  1.211 / 2.008          5.71          6.17          6.35
-  ultra      run 1  1.329 / 1.525  1.208 / 1.608  1.511 / 1.753          6.42          6.48          6.66
-             run 2  1.334 / 1.668  1.209 / 1.609  1.514 / 1.921          6.41          6.33          6.59
+                    alone            still            turning
+  low        run 1  0.136 / 0.165    0.370 / 0.406    0.442 / 0.494
+             run 2  0.136 / 0.140    0.367 / 0.402    0.441 / 0.488
+  medium     run 1  0.314 / 0.357    0.466 / 0.511    0.832 / 1.220
+  (default)  run 2  0.323 / 0.364    0.470 / 0.498    0.843 / 1.242
+  high       run 1  0.786 / 1.171    1.262 / 1.797    1.820 / 2.446
+             run 2  0.808 / 1.193    1.270 / 1.809    1.828 / 2.310
+  ultra      run 1  1.861 / 2.408    1.573 / 2.107    2.587 / 3.940
+             run 2  1.875 / 2.485    1.580 / 2.120    2.590 / 3.914
 
-An earlier run of medium alone, straight after others, gave 0.366 with a history and 0.411 with mist: the card's clock
-moves these by a tenth or so. The whole frame's times move by more than the fog's own from run to run.
-
-A moving camera costs more, for eight froxels are read where a still one reads one. Measured before the last reworking of
-the shader: medium 0.36 against 0.32, ultra 1.07 against 0.98.
-
-The mist's noise cost time while it was off, by its length in the program alone: 0.07 ms at medium. The media are now
-walked in one loop with one place where noise is evaluated. That made low and medium cheaper, and high and ultra dearer by
-0.17 to 0.2 ms than the program with four such places. Medium is the default and was preferred.
+Medium with a turning camera is over the half millisecond aimed for. Before a turn kept the history, the same day: 0.37 still and
+0.48 turning, where a turn drew the fog as one frame alone does.
 
 Memory: two atlases of 8 bytes a froxel, twice. low 7.6 MiB, medium 28 MiB, high 95 MiB, ultra 119 MiB.
 

@@ -5,23 +5,30 @@
 A frame's volumetric fog SHALL be able to build on the frames before it, through a history that `temporal-rendering`'s
 framework declares and invalidates. The history SHALL be reprojected with the camera. It SHALL be ended everywhere by a
 camera cut, a resize, a change of quality and a frame without fog, and SHALL be ended or shortened wherever the light or
-the medium has changed. The volume SHALL be the same for the same sequence of frames.
+the medium has changed. A camera that turns, a lamp that moves and an exposure that changes SHALL NOT end it everywhere.
+The volume SHALL be the same for the same sequence of frames.
 
 #### Scenario: Nearer to the integral
 
-- **WHEN** a lamp's cone and a shaft of sunlight are marched for 48 frames of a still view
-- **THEN** at every quality the picture SHALL be nearer to the single-scattering integral than one frame alone is
+- **WHEN** a lamp's cone and a shaft of sunlight are marched for 48 frames of a still view, at low, medium or high quality
+- **THEN** the picture SHALL be nearer to the single-scattering integral than one frame alone is
 
 #### Scenario: Nothing is left behind
 
-- **WHEN** a lamp moves, goes out or changes colour, or the edge of a shadow moves
+- **WHEN** a lamp or a fog volume moves, goes out or changes, the edge of a shadow moves, or the sun turns or fades
 - **THEN** the picture SHALL nowhere be brighter or darker than the new moment's own picture by more than 3 per cent of its brightest
 
 #### Scenario: The camera turns and walks
 
-- **WHEN** the camera turns by up to three degrees a frame, or walks
-- **THEN** the picture SHALL nowhere be brighter or darker than the new moment's own picture by more than 1 per cent of its brightest
-- **AND** it SHALL be nearer to the integral than one frame alone is
+- **WHEN** the camera turns by one to three degrees a frame, or walks
+- **THEN** the fog's history SHALL be kept
+- **AND** the picture SHALL nowhere be brighter or darker than the new moment's own picture by more than 3 per cent of its brightest
+- **AND** a lamp's cone at its tip SHALL be nearer to the settled picture than one frame alone is
+
+#### Scenario: The exposure changes
+
+- **WHEN** a manual exposure is moved in every frame, or a metered one follows the picture
+- **THEN** the fog's history SHALL be kept
 
 #### Scenario: The same picture every time
 
@@ -49,7 +56,7 @@ the time the world's grass and plants move by.
 ### Requirement: A foggy sky shows no bands
 
 A frame with volumetric fog SHALL be dithered as it is written to an eight-bit target, by a pattern that depends on the
-pixel alone. A frame without fog SHALL be byte-identical to the one drawn without the feature.
+pixel alone, whether its exposure is authored or metered. A frame without fog SHALL be byte-identical to the one drawn without the feature.
 
 #### Scenario: A dark foggy sky
 

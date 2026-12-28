@@ -4,9 +4,12 @@
 - [x] The march with a history, and the processor's rule it follows
 - [x] The authored frame's fog uses it
 
+- [x] It outlives a turn of the camera and a moving lamp, and the anti-aliasing's cuts
+- [x] A march of its own for a moving camera
+
 ## 2. The dark sky
 
-- [x] Dither in the resolve, asked for by a frame with fog
+- [x] Dither in the resolve, asked for by a frame with fog, and in a metered exposure's
 
 ## 3. Drifting mist
 

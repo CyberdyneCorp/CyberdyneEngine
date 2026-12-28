@@ -15,3 +15,19 @@ count what is declared and not released.
 
 - **WHEN** a history is released
 - **THEN** its handle SHALL name nothing, and no history declared later SHALL answer to it
+
+### Requirement: A history of the world outlives a change of the surfaces
+
+A consumer SHALL be able to declare that its history is of places in the world. The framework SHALL have an invalidation
+cause for a host whose surfaces' histories no longer hold, which SHALL invalidate every history but those. Every other
+cause SHALL invalidate those too, whichever of two causes in one frame was given first.
+
+#### Scenario: A quick turn
+
+- **WHEN** a host invalidates the surfaces because the camera turned quickly
+- **THEN** the anti-aliasing's history SHALL be invalid, and a history of the world SHALL be valid
+
+#### Scenario: A cut in the same frame
+
+- **WHEN** the host also announces a cut
+- **THEN** both histories SHALL be invalid

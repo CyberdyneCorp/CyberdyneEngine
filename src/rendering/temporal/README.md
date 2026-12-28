@@ -69,6 +69,10 @@ consumer needs the product.
 `volume_jitter` is a volume's sixteen places, in three dimensions and centred on the cell; it moves no projection, so its
 consumer registers without `needs_jitter`.
 
+**A history can be of the world and not of the picture** (`HistoryDeclaration::of_the_world`). A host that cuts because the
+anti-aliasing would leave ghosts of near surfaces says `TemporalInvalidation::Surfaces`, which such a history outlives. Every
+other cause ends all of them, and a host that gives both causes in a frame has given the stronger.
+
 **The jitter is a fraction of a RENDERED pixel.** `TemporalView::render_width`/`render_height` are
 the extent the scene is drawn at when a temporal upscaler reconstructs a larger output, and
 `jittered_view_projection()` divides the offset by them; zero is the view's own extent. The view,

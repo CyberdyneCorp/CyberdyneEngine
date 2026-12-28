@@ -37,6 +37,9 @@ character plays: motion vectors follow those. A quicker turn moves the picture b
 anti-aliasing's movement, and with the average kept it left ghosts of near objects on the grass behind
 them.
 
+The volumetric fog keeps an average of its own through most of that. It is of places in the world and looks for changes of
+the light itself, so only another camera, a step of more than 4 metres or an explicit cut ends it.
+
 Water is drawn without the average: waves run through each other, and foam and ripples blur in it.
 
 Anything new the frame is shaded with has to be signed (`AuthoredFrame::sign_shading`) before
