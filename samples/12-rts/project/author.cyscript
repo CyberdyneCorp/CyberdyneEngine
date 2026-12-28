@@ -346,3 +346,8 @@ scene.add-component entity=a4cecec19c4d616e7560abc6a91058b0 component=NodeFlags
 scene.set-field entity=a4cecec19c4d616e7560abc6a91058b0 component=NodeFlags field=visible value=false
 scene.set-field entity=a4cecec19c4d616e7560abc6a91058b0 component=NodeFlags field=enabled value=true
 scene.duplicate-entity entity=681b0f15f24d61f1dd4c662a9f3ec4cf columns=8 rows=5 step="1.1 0 1.1"
+# A light haze that lies on the ground: it takes the hard edge off the map and stays out of the units' way.
+scene.create-fog
+scene.set-field entity=3c5e0b36f24d5ea9147835b06cc6582f component=VolumetricFog field=visibility_metres value=400
+scene.set-field entity=3c5e0b36f24d5ea9147835b06cc6582f component=VolumetricFog field=falloff_height_metres value=5
+scene.set-field entity=3c5e0b36f24d5ea9147835b06cc6582f component=VolumetricFog field=max_distance_metres value=300
