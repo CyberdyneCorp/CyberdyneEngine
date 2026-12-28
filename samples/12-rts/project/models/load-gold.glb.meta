@@ -1,0 +1,8 @@
+# CyberdyneEngine asset sidecar. Committed beside its source; the id is assigned once and
+# never changes, so moving or renaming the source does not break a reference to it.
+meta_version = 1
+id = "a9c9bac1db34139901ce4090064817dc"
+kind = "prefab"
+source = "models/load-gold.glb"
+source_hash = "56cf8d7fa3e0ddaeae6f5064a493e76fdefa4cb02f801374341a442ae0b3ec3c"
+cooked_hash = "3de026d2f31041b3bb1dbad6c303fe7573608d0b55d39f5410ddd175f9b2b5fb"

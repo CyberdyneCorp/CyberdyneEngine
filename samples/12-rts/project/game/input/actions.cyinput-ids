@@ -1,5 +1,10 @@
 cyinput-identity 1
-next 4
+next 9
 action 1 pan
 action 2 turn
 action 3 everyone
+action 4 workers
+action 5 barracks
+action 6 storehouse
+action 7 train
+action 8 cancel

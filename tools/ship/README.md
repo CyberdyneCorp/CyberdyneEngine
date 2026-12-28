@@ -31,7 +31,8 @@ just package-test                            smoke.ship_games: each artefact lau
 | `test_packaged_materials.py` | `smoke.packaged_materials`: a level's material graphs compiled by the cook, drawn by a game with no compiler, and compared with the viewport |
 | `test_playable_world.py` | `smoke.playable_world`: a level packaged, installed under its project's name and played |
 | `test_rts_game.py` | `smoke.rts_game`: the strategy game authored, packaged, played by a recorded hand and compared with Play; `smoke.rts_game_controls`: its selecting and camera |
-| `authored_level.py` | what the two tests above share: authoring a level with the editor, keeping it current, packaging and playing it |
+| `test_rts_economy.py` | `smoke.rts_game_economy`: the same game, by a hand that gathers, builds and trains; the stock is counted at eleven moments |
+| `authored_level.py` | what the three tests above share: authoring a level with the editor, keeping it current, packaging and playing it |
 | `test_identity.py` | `integration.project_identity` |
 | `test_package_ios.py` | the iOS verifier on fabricated bundles; `just release-test` runs it |
 | `tests/test_ship.cpp` | `integration.ship_manifest` |

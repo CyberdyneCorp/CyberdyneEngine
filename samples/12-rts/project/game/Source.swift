@@ -1,0 +1,72 @@
+// SPDX-License-Identifier: MIT
+// Source.swift — a vein of gold or a pile of timber: so much of it, and gone with the last of it.
+
+import CyberdyneKit
+
+@Behaviour(name: "Source", schema: 1)
+final class Source: Behaviour {
+    /// What there is: "gold" or "wood".
+    @Export var kind: String = "gold"
+    /// How much is left.
+    @Export(range: 0...100_000) var amount: Int = 1000
+
+    /// How many may work at one at a time: more would stand in each other's way.
+    static let seats = 12
+
+    /// Every one there is, in the order of the map.
+    nonisolated(unsafe) private(set) static var all: [Source] = []
+
+    private(set) var ground = Footprint(centre: Vec3(), half: Vec2())
+    private var taken = [Bool](repeating: false, count: Source.seats)
+
+    var goods: Goods { Goods(rawValue: kind) ?? .gold }
+
+    static func at(_ entity: Entity) -> Source? { all.first { $0.entity == entity } }
+
+    /// The nearest to `point` within `reach` metres that has something of `goods` and a free seat.
+    static func nearest(_ goods: Goods, to point: Vec3, within reach: Float) -> Source? {
+        all.filter {
+            $0.goods == goods && $0.amount > 0 && $0.taken.contains(false)
+                && $0.ground.distance(to: point) <= reach
+        }
+        .min { $0.ground.distance(to: point) < $1.ground.distance(to: point) }
+    }
+
+    override func onReady() throws {
+        let place = try Placement(entity, in: world)
+        let centre = try place.position()
+        ground = Footprint(
+            centre: centre, half: goods == .gold ? Vec2(x: 1.7, y: 1.7) : Vec2(x: 1.8, y: 1.3))
+        Source.all.append(self)
+    }
+
+    override func onDestroy() throws {
+        Source.all.removeAll { $0 === self }
+    }
+
+    /// The free seat nearest to `point`, now taken.
+    func sit(near point: Vec3) -> Int? {
+        func far(_ seat: Int) -> Float {
+            let place = self.seat(seat)
+            return (place.x - point.x) * (place.x - point.x) + (place.z - point.z) * (place.z - point.z)
+        }
+        let free = taken.indices.filter { !taken[$0] }.min { far($0) < far($1) }
+        if let free { taken[free] = true }
+        return free
+    }
+
+    func leave(_ seat: Int) { taken[seat] = false }
+
+    /// Where who has `seat` stands.
+    func seat(_ seat: Int) -> Vec3 {
+        ground.around((Float(seat) + 0.5) / Float(Source.seats), margin: 1.2)
+    }
+
+    /// Up to `most` of what there is, and the source gone with the last of it.
+    func take(_ most: Int) throws -> Int {
+        let given = min(most, amount)
+        amount -= given
+        if amount == 0, given > 0 { try Spawn.destroy(entity) }
+        return given
+    }
+}

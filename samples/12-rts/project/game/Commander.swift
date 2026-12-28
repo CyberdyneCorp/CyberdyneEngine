@@ -12,41 +12,60 @@ final class Commander: Behaviour {
     @Export(range: 0.8...5) var spacing: Float = 1.3
     /// The map's edge in metres; the camera looks at no ground beyond it.
     @Export(range: 16...512) var extent: Float = 96
+    /// Whose units these are.
+    @Export(range: 0...7) var side: Int = 0
     /// What the world shows of the game: its soldiers, those selected, the orders given, and how many
     /// of those last sent are there.
     @Export var soldiers: Int = 0
     @Export var selected: Int = 0
     @Export var orders: Int = 0
     @Export var arrived: Int = 0
+    /// And of the economy: its workers, its buildings, its stock, and how often it was told something.
+    @Export var workers: Int = 0
+    @Export var buildings: Int = 0
+    @Export var gold: Int = 0
+    @Export var wood: Int = 0
+    @Export var told: Int = 0
+    /// Whether the building it is choosing a place for may stand where it points: 0 none, 1 no, 2 yes.
+    @Export var site: Int = 0
 
     /// The banner that stands where the last order pointed.
     @Node("../Banner") var banner: Entity?
 
-    private var army: [Entity] = []
+    private var realm = Realm.of(0)
+    private var quartermaster: Quartermaster?
     private var selection = Selection()
+    /// The building selected, when no unit is.
+    private var post: Building?
     private var marked: Set<Entity> = []
-    private var order: (soldiers: [Entity], point: Vec3)?
+    private var given: [Order] = []
     private var sent: [Entity] = []
     private var eye = StrategyCamera()
     private var screen: CommandScreen?
+    /// The building it is choosing a place for, and where the pointer has it.
+    private var choosing: Plan?
+    /// The keys it has only while it chooses: Escape, which pauses the game at any other time.
+    private var placing: InputContext?
+    private var aim: Vec3?
+    private var pictures: SitePictures?
 
     override func onReady() throws {
-        army = roster()
-        soldiers = army.count
+        realm = Realm.of(side)
+        // At once: the workers bank after this has had its step.
+        realm.counted = { [weak self] stock in self?.count(stock) }
+        count(realm.stock)
+        quartermaster = try Quartermaster(realm, extent: extent, spacing: spacing, beside: entity)
+        pictures = SitePictures(beside: entity)
         eye = StrategyCamera(over: try Placement(entity, in: world).position(), extent: extent)
         screen = try CommandScreen(for: self)
+        placing = try Input.context("placing")
     }
 
-    /// Every soldier, by the names the editor gave them: "Soldier", "Soldier 2", "Soldier 3" and on.
-    private func roster() -> [Entity] {
-        var found: [Entity] = []
-        while let next = SceneTree.find(
-            found.isEmpty ? "../Soldier" : "../Soldier \(found.count + 1)", from: entity)
-        {
-            found.append(next)
-        }
-        return found
+    override func onDestroy() throws {
+        Realm.disband()
     }
+
+    // --- The frame -------------------------------------------------------------------------------
 
     override func onUpdate(_ delta: Double) throws {
         guard let camera = try Camera.active() else { return }
@@ -55,61 +74,126 @@ final class Commander: Behaviour {
             pan: try Input.action("pan").axis2, turn: try Input.action("turn").scalar,
             pointer: pointer, viewport: try camera.view().viewport, delta: Float(delta))
         try camera.overridePose(eye.pose)
-        try select(pointer, camera)
-        if pointer.pressed.contains(.right), !pointer.isOverUI, !selection.chosen.isEmpty,
-            let point = try Ground.hit(by: camera.ray(under: pointer))
-        {
-            order = (selection.chosen, point)
+        try listen()
+        if choosing != nil {
+            try choose(pointer, camera)
+        } else {
+            try select(pointer, camera)
+            try direct(pointer, camera)
         }
         try mark()
-        try screen?.show(
-            CommandScreen.Contents(
-                box: selection.box, soldiers: soldiers, selected: selection.chosen.count, sent: sent.count,
-                arrived: arrived))
+        try screen?.show(contents(), after: delta)
     }
 
-    override func onFixedUpdate(_ delta: Double) throws {
-        selected = selection.chosen.count
-        if let given = order {
-            order = nil
-            try NavAgent.move(
-                given.soldiers.map { NavAgent($0) }, to: given.point, spacing: spacing)
-            sent = given.soldiers
-            orders += 1
-            if let banner {
-                try Placement(banner, in: world).setPosition(given.point)
-            }
+    /// The keys, and the buttons that do the same.
+    private func listen() throws {
+        let pressed = screen?.pressed()
+        func asked(_ action: String, _ button: CommandScreen.Button) throws -> Bool {
+            try Input.action(action).justPressed || pressed == button
         }
-        arrived = try sent.filter { try NavAgent($0).state.status == .arrived }.count
+        if try Input.action("everyone").justPressed { pick(realm.soldiers) }
+        if try Input.action("workers").justPressed { pick(realm.workers.map(\.entity)) }
+        if try asked("barracks", .barracks) { try plan(.barracks) }
+        if try asked("storehouse", .storehouse) { try plan(.storehouse) }
+        if try asked("train", .train), let post { given.append(.train(post)) }
+        if try Input.action("cancel").justPressed { try hold(nil) }
+    }
+
+    private func pick(_ units: [Entity]) {
+        selection.replace(with: units)
+        post = nil
+    }
+
+    private func plan(_ building: Plan) throws {
+        guard !hands.isEmpty else {
+            realm.say("Select workers to build a \(building.name)")
+            return
+        }
+        try hold(building)
+    }
+
+    /// Takes a building in hand to choose its place, or lets go of it.
+    private func hold(_ plan: Plan?) throws {
+        if let placing, (plan == nil) != (choosing == nil) {
+            if plan == nil { try Input.pop(placing) } else { try Input.push(placing, priority: 1) }
+        }
+        choosing = plan
+        aim = nil
+    }
+
+    /// The workers among those selected.
+    private var hands: [Worker] { selection.chosen.compactMap { realm.worker($0) } }
+
+    /// The pointer has the building: the left button puts it there, the right one lets it go.
+    private func choose(_ pointer: Pointer, _ camera: Camera) throws {
+        guard let plan = choosing else { return }
+        aim = pointer.isOverUI ? nil : try Ground.hit(by: camera.ray(under: pointer))
+        if pointer.pressed.contains(.right) {
+            try hold(nil)
+        } else if pointer.pressed.contains(.left), let aim, let site = try Site(plan, at: aim) {
+            given.append(.found(site, hands))
+        }
+    }
+
+    /// A right click sends the selected to what is under it.
+    private func direct(_ pointer: Pointer, _ camera: Camera) throws {
+        guard pointer.pressed.contains(.right), !pointer.isOverUI,
+            let hit = try Ground.met(by: camera.ray(under: pointer))
+        else { return }
+        if let post {
+            given.append(.rally(post, hit.point))
+        } else if !selection.chosen.isEmpty {
+            given += Commander.orders(for: selection.chosen, hands, at: hit, of: realm)
+        }
+    }
+
+    /// Workers work where there is work. Everyone else goes there.
+    private static func orders(
+        for units: [Entity], _ hands: [Worker], at hit: Physics.Hit, of realm: Realm
+    ) -> [Order] {
+        let work: Order
+        if let source = Source.at(hit.entity) {
+            work = .gather(hands, source)
+        } else if let building = realm.building(under: hit), !building.isDone || building.plan.stores {
+            work = .help(hands, building)
+        } else {
+            return [.march(units, hit.point)]
+        }
+        let busy = Set(hands.map(\.entity))
+        let rest = units.filter { !busy.contains($0) }
+        return (hands.isEmpty ? [] : [work]) + (rest.isEmpty ? [] : [.march(rest, hit.point)])
     }
 
     /// A press on the world begins a pick, and its release makes it.
     private func select(_ pointer: Pointer, _ camera: Camera) throws {
-        if try Input.action("everyone").justPressed {
-            selection.replace(with: army)
-        }
         if pointer.pressed.contains(.left), !pointer.isOverUI {
             selection.press(at: pointer.position)
         }
         selection.drag(to: pointer.position)
-        if pointer.released.contains(.left), selection.isPicking {
-            selection.release(
-                at: pointer.position, over: try onScreen(camera),
-                adding: try Input.modifiers().contains(.shift))
+        guard pointer.released.contains(.left), selection.isPicking else { return }
+        let isClick = selection.box == nil
+        selection.release(
+            at: pointer.position, over: try onScreen(camera),
+            adding: try Input.modifiers().contains(.shift))
+        post = nil
+        if isClick, selection.chosen.isEmpty, let hit = try Ground.met(by: camera.ray(under: pointer)) {
+            post = realm.building(under: hit)
         }
     }
 
-    /// The soldiers the camera sees, and where on the screen.
+    /// The units the camera sees, and where on the screen.
     private func onScreen(_ camera: Camera) throws -> [Selection.Candidate] {
-        let places = try army.map { try Placement($0, in: world).position() }
-        return zip(army, try camera.project(places))
-            .filter { $1.isOnScreen && !$1.isBehind }
-            .map { Selection.Candidate(entity: $0, at: $1.position) }
+        let units = realm.units
+        let places = try units.map { try Placement($0, in: world).position() }
+        let soldiers = realm.soldiers.count
+        return zip(units, try camera.project(places)).enumerated()
+            .filter { $1.1.isOnScreen && !$1.1.isBehind }
+            .map { Selection.Candidate(entity: $1.0, at: $1.1.position, fights: $0 < soldiers) }
     }
 
     /// The selected are outlined, and nobody else.
     private func mark() throws {
-        let wanted = Set(selection.chosen)
+        let wanted = Set(selection.chosen + (post.map { [$0.look] } ?? []))
         guard let world, wanted != marked else { return }
         for soldier in marked.subtracting(wanted) {
             try world.clearHighlight(soldier)
@@ -118,5 +202,80 @@ final class Commander: Behaviour {
             try world.highlight(soldier, .selected(red: 72, green: 200, blue: 255))
         }
         marked = wanted
+    }
+
+    private func contents() -> CommandScreen.Contents {
+        var shown = CommandScreen.Contents()
+        shown.box = selection.box
+        shown.stock = realm.stock
+        shown.units = realm.population
+        shown.idle = realm.workers.filter(\.isIdle).count
+        shown.soldiers = soldiers
+        shown.selected = selection.chosen.count
+        shown.hands = hands.count
+        shown.sent = sent.count
+        shown.arrived = arrived
+        shown.choosing = choosing
+        shown.word = realm.word
+        shown.told = realm.told
+        shown.post = post.map {
+            CommandScreen.Post(
+                plan: $0.plan, progress: $0.isDone ? $0.schooling : $0.progress, isDone: $0.isDone,
+                queued: $0.queued)
+        }
+        return shown
+    }
+
+    // --- The fixed step --------------------------------------------------------------------------
+
+    override func onFixedUpdate(_ delta: Double) throws {
+        selected = selection.chosen.count
+        for order in given {
+            let done = try quartermaster?.carry(out: order) ?? false
+            try note(order, done: done)
+        }
+        given = []
+        try showSite()
+        arrived = try sent.filter { try NavAgent($0).state.status == .arrived }.count
+        report()
+    }
+
+    private func note(_ order: Order, done: Bool) throws {
+        switch order {
+        case .march(let units, let point):
+            sent = units
+            orders += 1
+            if let banner { try Placement(banner, in: world).setPosition(point) }
+        case .found(_, let workers):
+            guard done else { return }
+            release(workers)
+            try hold(nil)
+        case .gather(let workers, _), .help(let workers, _): release(workers)
+        case .rally, .train: break
+        }
+    }
+
+    /// Whoever was given work is no longer on the way to where they were sent.
+    private func release(_ workers: [Worker]) {
+        sent.removeAll { unit in workers.contains { $0.entity == unit } }
+    }
+
+    private func showSite() throws {
+        let place = try choosing.flatMap { plan in try aim.flatMap { try Site(plan, at: $0) } }
+        let allowed = try place.map { try $0.refusal(on: extent) == nil } ?? false
+        try pictures?.show(place, allowed: allowed)
+        site = place == nil ? 0 : allowed ? 2 : 1
+    }
+
+    private func count(_ stock: Stock) {
+        gold = stock.gold
+        wood = stock.wood
+    }
+
+    private func report() {
+        soldiers = realm.soldiers.count
+        workers = realm.workers.count
+        buildings = realm.buildings.count
+        told = realm.told
     }
 }

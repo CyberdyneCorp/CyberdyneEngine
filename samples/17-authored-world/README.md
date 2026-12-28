@@ -57,7 +57,8 @@ the same code.
 A behaviour reads these actions by name: `move`, `look`, `pointer`, `jump`, `sprint`, `interact` and `fire`
 (`gameplay_input.h` has the keys), or the project's own from `game/input/actions.cyinput`, which the cook
 stores as `input.cytables`. `--state <file>` writes where everything was left and a digest of every
-tick, and `--input-script <file>` plays a recording: `play/open-the-gate.input` plays the level through.
+tick, `--state-at 110,600` keeps it in `<file>.110` and `<file>.600` as well, as it was after those ticks,
+and `--input-script <file>` plays a recording: `play/open-the-gate.input` plays the level through.
 
 ## What is heard
 

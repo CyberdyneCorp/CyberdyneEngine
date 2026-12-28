@@ -9,7 +9,9 @@
 #include <cy/servers/input/server.h>
 #include <cy/servers/physics/server.h>
 
+#include <map>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "world_package.h"
@@ -55,6 +57,13 @@ public:
 
     /// Folds the state after every tick from here on, for `state`.
     void record() noexcept { recording_ = true; }
+    /// Keep the state too as it is after the frame of each of the ticks `at`, which `kept` then
+    /// has.
+    void record_at(std::vector<cy::u64> at) noexcept {
+        record();
+        moments_ = std::move(at);
+    }
+    [[nodiscard]] const std::map<cy::u64, std::string>& kept() const noexcept { return kept_; }
     /// The digest of every tick since `record`, and the state now, as text.
     [[nodiscard]] std::string state() const;
 
@@ -78,6 +87,8 @@ private:
     cy::abi::ModuleManifest manifest_;
     bool recording_ = false;
     cy::u64 digest_ = 0;
+    std::vector<cy::u64> moments_;
+    std::map<cy::u64, std::string> kept_;
 };
 
 }  // namespace sample::authored

@@ -156,8 +156,13 @@ Status WorldPlay::tick(cy::Nanoseconds now) noexcept {
 }
 
 Status WorldPlay::frame(const cy::game_backend::PlayFrame& frame) noexcept {
-    const Status begun = presence_.begin_frame();
-    return begun ? game_.frame(frame) : begun;
+    Status framed = presence_.begin_frame();
+    framed = framed ? game_.frame(frame) : framed;
+    const cy::u64 ticks = session_.report().ticks;
+    if (framed && std::ranges::find(moments_, ticks) != moments_.end()) {
+        kept_.insert_or_assign(ticks, state());
+    }
+    return framed;
 }
 
 std::string WorldPlay::state() const {

@@ -10,6 +10,8 @@
 //   --module <file>      the project's Swift module; a packaged game has its own
 //   --state <file>       with --play: write the state the world was left in, and a digest of every
 //   tick
+//   --state-at <n,...>   with --state: write it to <file>.<n> too, as it is after each of those
+//   ticks
 //
 //   --check              start the world without a window, say what it holds and leave, as with
 //   none of
@@ -28,6 +30,7 @@
 #include <fstream>
 #include <memory>
 #include <string>
+#include <vector>
 
 #include "game_icon.h"
 #include "golden.h"
@@ -58,6 +61,7 @@ struct Arguments {
     std::string picture;
     std::string module;
     std::string state;
+    std::vector<cy::u64> moments;
     u32 width = 1280;
     u32 height = 720;
     /// The time the picture is of: where the clouds have drifted to and how the wind bends.
@@ -100,6 +104,22 @@ struct Arguments {
     return true;
 }
 
+/// "110,600,1320".
+[[nodiscard]] bool read_moments(const char* text, std::vector<cy::u64>& out) {
+    for (;;) {
+        char* end = nullptr;
+        const cy::u64 moment = std::strtoull(text, &end, 10);
+        if (end == text || moment == 0 || (*end != ',' && *end != '\0')) {
+            return false;
+        }
+        out.push_back(moment);
+        if (*end == '\0') {
+            return true;
+        }
+        text = end + 1;
+    }
+}
+
 /// "1280x720".
 [[nodiscard]] bool read_size(const char* text, u32& width, u32& height) noexcept {
     cy::f32 across = 0.0F;
@@ -127,6 +147,8 @@ struct Arguments {
         out.module = value;
     } else if (is("--state")) {
         out.state = value;
+    } else if (is("--state-at")) {
+        return read_moments(value, out.moments);
     } else if (is("--size")) {
         return read_size(value, out.width, out.height);
     } else if (is("--seconds")) {
@@ -272,6 +294,21 @@ struct Arguments {
     return 1;
 }
 
+/// `--state` and `--state-at`.
+[[nodiscard]] int write_states(const Arguments& arguments, const WorldPlay& play) {
+    int code = written(arguments.state, play.state());
+    for (const cy::u64 moment : arguments.moments) {
+        const auto kept = play.kept().find(moment);
+        if (kept == play.kept().end()) {
+            std::fprintf(stderr, "%s: --state-at: the play ended before tick %llu\n", kTag,
+                         static_cast<unsigned long long>(moment));
+            return 1;
+        }
+        code |= written(arguments.state + "." + std::to_string(moment), kept->second);
+    }
+    return code;
+}
+
 /// `--capture`: a frame as the window showed it, the interface included.
 [[nodiscard]] Status keep_frame(const std::string& directory, cy::u64 frame,
                                 cy::Span<const u32> pixels, u32 width, u32 height) {
@@ -359,7 +396,7 @@ void print_window(const cy::play::PlayHost& host, const cy::play::PlayOptions& o
         std::string detail = "the picture";
         ready = ready ? game.start(arguments.world, arguments.module, detail) : ready;
         if (!arguments.state.empty()) {
-            game.play().record();
+            game.play().record_at(arguments.moments);
         }
         ready = ready ? host.attach(game) : ready;
         if (!ready) {
@@ -367,7 +404,7 @@ void print_window(const cy::play::PlayHost& host, const cy::play::PlayOptions& o
         } else if (const auto report = host.run(); report) {
             cy::play::print_play_report(*report);
             print_drawn(view.get());
-            code = arguments.state.empty() ? 0 : written(arguments.state, game.play().state());
+            code = arguments.state.empty() ? 0 : write_states(arguments, game.play());
         } else {
             code = failed("--play", report.error());
         }
