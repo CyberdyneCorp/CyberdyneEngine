@@ -478,6 +478,9 @@ Create > Volumetric Fog and Create > Fog Volume, or `scene.create-fog` and `scen
   in metres. The viewport outlines each. A frame takes the sixteen nearest in view.
 - **One picture.** The viewport, Play and a packaged game read the components from the world on every frame. A world
   without them is the frame it was.
+- **Point and spot lights glow in it.** The eight spots that matter most have shadows in the fog; other spots and all
+  point lights shine through walls there. The picture's exposure is set for daylight, so a lamp that shows needs a high
+  intensity: the dusk world of [`samples/17-authored-world`](../17-authored-world/README.md) uses 9 to 36 million candela.
 - **Not in the fog**: the authored ocean and particles.
 
 `smoke.editor_volumetric_fog` draws it, and with `CY_EDITOR_FOG_CAPTURE=<path>` keeps the pictures.

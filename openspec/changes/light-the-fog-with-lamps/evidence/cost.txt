@@ -1,0 +1,21 @@
+What lamps in the fog cost. i9-12900K, GeForce RTX 5060 (580.95.05), Linux, dev profile (-O1, asserts on), 2026-12-27.
+
+The dusk world of samples/17-authored-world, cooked, flown by cy_sample_authored-world in a window of 1920 x 1080, no
+vsync, fixed clock, from the scene's camera, which stood still. Three casting spots, a point light, 88 plants. 500 frames,
+the first 100 left out; two runs of each, in turn, with the machine idle (load average 0.5 to 1). Milliseconds.
+
+"Without" is the same build with the lamps withheld from the fog and no spot maps drawn: a switch made for the
+measurement and taken out again.
+
+                    march, device             spot maps, device     whole frame, p50
+                    without        with       with                  without        with
+                    p50    p99     p50   p99  p50    p99            run 1  run 2   run 1  run 2
+  low               0.04   0.04    0.12  0.13 0.017  0.018          5.05   5.04    5.15   5.14
+  medium (default)  0.11   0.13    0.26  0.31 0.016  0.018          5.10   5.10    5.32   5.31
+  high              0.42   0.49    0.62  0.69 0.016  0.019          5.45   5.44    5.68   5.70
+  ultra             0.64   0.71    1.30  1.49 0.016  0.017          5.64   5.68    6.38   6.37
+
+The p99 of the whole frame moved between 5.7 and 15.3 ms from run to run with no order to it, and says nothing here.
+
+Not measured: a froxel with the 16 lights its cluster may hold, eight maps, a scene with many casters in a spot's
+cone, a release build, another device.

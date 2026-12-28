@@ -1,0 +1,25 @@
+Each change below was made, the suites were built and run, and the source was put back. All pass without it.
+
+the inverse square at a sub-step's middle instead of its mean (mean_inverse_square)
+  unit.rendering_fog: "a stretch's inverse square is the mean over it, wherever the lamp is"
+  render.volumetric_fog: (h), the device against the host march
+a tile's corner left out of the host's lookup
+  unit.rendering_fog: "a spot's shadow is read from its own tile, and no slot is no shadow"
+the walk bounded by the grid's maximum alone
+  unit.rendering_fog: "the packed lamps never let a froxel walk past the most it takes"
+the spots' maps drawn with the sun's view block
+  render.volumetric_fog: (i); smoke.editor_volumetric_fog: "a point lamp glows in the fog ..."
+one view block for every tile
+  render.volumetric_fog: (i), with the spot in the first tile. It passed until the case was run in both orders.
+every map drawn into the first tile
+  render.volumetric_fog: (i)
+the casters only a spot sees not drawn; and every caster drawn into every map
+  render.volumetric_fog: (i), its count of draws
+the maps given in the order of importance
+  integration.render_pipeline: "the brightest spots in the picture get the maps, in the order of the list"
+the spots' extra casters put in the sun's list
+  integration.render_assembly: "each spot's casters are its own, and the frame's other lists are as they were"
+the authored frame naming no tile in its lights
+  smoke.editor_volumetric_fog: "a point lamp glows in the fog ...", the part behind the slab
+the authored frame giving the fog no lamps
+  smoke.editor_volumetric_fog: "a point lamp glows in the fog ..."
