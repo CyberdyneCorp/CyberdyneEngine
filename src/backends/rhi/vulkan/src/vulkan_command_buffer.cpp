@@ -95,6 +95,7 @@ void VulkanCommandBuffer::set_scissor(const Rect2D& scissor) noexcept {
 
 void VulkanCommandBuffer::bind_graphics_pipeline(GraphicsPipelineHandle pipeline) noexcept {
     if (VulkanPipeline* stored = device_->graphics_pipeline(pipeline); stored != nullptr) {
+        mark_pipeline(stored->journal);
         vkCmdBindPipeline(commands_, VK_PIPELINE_BIND_POINT_GRAPHICS, stored->pipeline);
         bind_point_ = VK_PIPELINE_BIND_POINT_GRAPHICS;
     }
@@ -102,6 +103,7 @@ void VulkanCommandBuffer::bind_graphics_pipeline(GraphicsPipelineHandle pipeline
 
 void VulkanCommandBuffer::bind_compute_pipeline(ComputePipelineHandle pipeline) noexcept {
     if (VulkanPipeline* stored = device_->compute_pipeline(pipeline); stored != nullptr) {
+        mark_pipeline(stored->journal);
         vkCmdBindPipeline(commands_, VK_PIPELINE_BIND_POINT_COMPUTE, stored->pipeline);
         bind_point_ = VK_PIPELINE_BIND_POINT_COMPUTE;
     }
@@ -313,17 +315,6 @@ void VulkanCommandBuffer::reset_queries(QueryPoolHandle pool, u32 first, u32 cou
     if (VulkanQueryPool* stored = device_->query_pool(pool); stored != nullptr) {
         vkCmdResetQueryPool(commands_, stored->pool, first, count);
     }
-}
-
-void VulkanCommandBuffer::write_breadcrumb(u32 slot, u32 value) noexcept {
-    // vkCmdFillBuffer rather than a copy: it needs no staging and it executes on the transfer
-    // stage, so the last value the GPU managed to write is the last pass it reached. That is what a
-    // device loss reads back when the trace tail did not survive.
-    if (slot >= device_->breadcrumb_slots() || device_->breadcrumb_buffer() == VK_NULL_HANDLE) {
-        return;
-    }
-    vkCmdFillBuffer(commands_, device_->breadcrumb_buffer(),
-                    static_cast<VkDeviceSize>(slot) * sizeof(u32), sizeof(u32), value);
 }
 
 // --- The barrier recorder

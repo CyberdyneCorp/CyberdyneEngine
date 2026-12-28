@@ -1028,7 +1028,7 @@ note = "the case `ecs-core`'s `Entities` entry names disappears from `unit.ecs`,
 # history` the day M11.d's gate turns green.
 [[criterion]]
 id = "core-rows-move-to-m11e"
-describe = "the Complete cells of `core-assets-and-io`, `core-jobs-and-concurrency`, `core-memory-and-containers`, `engine-architecture` and `core-platform-abstraction` are M11.e's, with the reason recorded: this ledger's `roadmap-tiers` expects none of them, M11.e's expects each at complete, M11.e still carries `every-requirement-maps` to receive them, the capability matrix places each Complete cell under M11.e and none under M11.d, `core-rows-at-complete-grade` no longer names them, and design.md §5.2 records the decision. `ecs-core`, whose map is written, stays Complete here"
+describe = "the Complete cells of `core-assets-and-io`, `core-jobs-and-concurrency`, `core-memory-and-containers`, `engine-architecture` and `core-platform-abstraction` are M11.e's, with the reason recorded: this ledger's `roadmap-tiers` expects none of them, M11.e's expects each at complete — or, since the owner deferred part of `core-platform-abstraction` past 1.0, the rung its deferral names does — M11.e still carries `every-requirement-maps` to receive them, the capability matrix places each Complete cell under that rung and none under M11.d, `core-rows-at-complete-grade` no longer names them, and design.md §5.2 records the decision. `ecs-core`, whose map is written, stays Complete here"
 source = "tasks 10.4a, design.md §5.2, delivery-roadmap (A spike may resize a milestone)"
 kind = "command"
 run = '''
@@ -1050,6 +1050,9 @@ def tiers(ledger):
 def criterion(ledger, name):
     return next((c for c in ledger.get("criterion", []) if c.get("id") == name), {})
 matrix = plan.read_matrix()
+register = tomllib.loads(pathlib.Path("docs/roadmap/deferrals.toml").read_text(encoding="utf-8"))
+deferred = {entry.get("capability"): str(entry.get("reenters_at", "")).lower()
+            for entry in register.get("deferral", [])}
 problems = []
 if tiers(here).get("ecs-core") != "complete":
     problems.append("m11d's roadmap-tiers no longer expects ecs-core, the row that stays")
@@ -1057,14 +1060,17 @@ audit = criterion(here, "core-rows-at-complete-grade").get("run", "")
 for row in moved:
     if row in tiers(here):
         problems.append(f"m11d's roadmap-tiers still expects {row}")
-    if tiers(there).get(row) != "complete":
-        problems.append(f"m11e's roadmap-tiers does not expect {row} at complete")
+    rung = deferred.get(row, "m11e")
+    owner = there if rung == "m11e" else tomllib.loads(
+        pathlib.Path(f"tools/roadmap/milestones/{rung}.toml").read_text(encoding="utf-8"))
+    if tiers(owner).get(row) != "complete":
+        problems.append(f"{rung}'s roadmap-tiers does not expect {row} at complete")
     if row in audit.split():
         problems.append(f"m11d:core-rows-at-complete-grade still judges {row} at Complete grade")
     if matrix.cells.get(row, {}).get("m11d") == "complete":
         problems.append(f"the capability matrix still places {row}'s Complete cell under M11.d")
-    if matrix.reaches(row, "complete") != "m11e":
-        problems.append(f"the capability matrix does not complete {row} at M11.e")
+    if matrix.reaches(row, "complete") != rung:
+        problems.append(f"the capability matrix does not complete {row} at {rung}")
 if "ecs-core" not in audit.split():
     problems.append("m11d:core-rows-at-complete-grade no longer judges ecs-core")
 if not criterion(there, "every-requirement-maps"):
@@ -1083,8 +1089,8 @@ ci_job = "milestone-m11d"
 [criterion.falsifies]
 mutate = "delete-lines"
 target = "tools/roadmap/milestones/m11e.toml"
-token = "core-platform-abstraction = \"complete\""
-note = "M11.e stops expecting `core-platform-abstraction`: the cell left this rung and arrived nowhere, which is the half of a move that loses a row silently"
+token = "engine-architecture = \"complete\""
+note = "M11.e stops expecting `engine-architecture`: the cell left this rung and arrived nowhere, which is the half of a move that loses a row silently"
 
 # --- Tasks 5.1 to 5.3: `rendering-forward-clustered`, the desktop half ---------------------------------
 #
@@ -1230,7 +1236,7 @@ ci_job = "milestone-m11d"
 
 [[criterion]]
 id = "roadmap-tiers"
-describe = "the status record is at this rung's exit tiers: THREE rows to Complete — `testing-and-quality`, `developer-workflow-and-just` and `ecs-core`. It was ten: `rhi-and-render-graph` moved to M11.d.5 with the two backends its Complete cell was entirely about, `build-and-packaging` to M11.e with downloadable content and distributed execution (task 7.6), and five core rows to M11.e when the full ledger found their requirements unmapped (task 10.4a). Two of the three were recorded at Seed since M0 with columns that have claimed Working since M3 and M6. IT FAILS UNTIL THE CLOSING CHANGE WRITES THEM AND IT IS MEANT TO, and `testing-and-quality` and `developer-workflow-and-just` are two of the four rows `m9:record-matches-plan-history` is about — so recording them here is half of closing that gap at M11.e"
+describe = "the status record is at this rung's exit tiers: ONE row to Complete, `ecs-core`, and two at Working, `testing-and-quality` and `developer-workflow-and-just`, which closed here at Complete and moved past 1.0 when the owner deferred part of each. It was ten: `rhi-and-render-graph` moved to M11.d.5 with the two backends its Complete cell was entirely about, `build-and-packaging` to M11.e with downloadable content and distributed execution (task 7.6), and five core rows to M11.e when the full ledger found their requirements unmapped (task 10.4a). Two of the three were recorded at Seed since M0 with columns that have claimed Working since M3 and M6. IT FAILS UNTIL THE CLOSING CHANGE WRITES THEM AND IT IS MEANT TO, and `testing-and-quality` and `developer-workflow-and-just` are two of the four rows `m9:record-matches-plan-history` is about — so recording them here is half of closing that gap at M11.e"
 source = "tasks, ROADMAP M11.d, delivery-roadmap"
 kind = "tiers"
 ci_job = "milestone-m11d"
@@ -1241,9 +1247,67 @@ ci_job = "milestone-m11d"
 # `core-assets-and-io`, `core-jobs-and-concurrency`, `core-memory-and-containers`,
 # `engine-architecture` and `core-platform-abstraction` MOVED TO M11.e — task 10.4a, design.md §5.2,
 # and `core-rows-move-to-m11e` above: 12 of their six rows' 71 requirements mapped, all `ecs-core`'s.
-testing-and-quality = "complete"
-developer-workflow-and-just = "complete"
+# DEMOTED BY `record-one-zero-deferrals`, AND THE FLOOR IS WHAT THEY STILL HOLD.
+# `testing-and-quality` (M14) and `developer-workflow-and-just` (M14) carry a deferral in
+# docs/roadmap/deferrals.toml, and a Complete row cannot carry one, so both are recorded at Working
+# again. `demoted-rows-move-past-one-point-oh` holds every half of the move.
+testing-and-quality = "working"
+developer-workflow-and-just = "working"
 ecs-core = "complete"
+
+# THE DEMOTIONS THE OWNER'S LATER DEFERRALS MADE, RECORDED AS A CHECK RATHER THAN A SENTENCE.
+# `testing-and-quality` and `developer-workflow-and-just` were recorded Complete here; on 2026-12-27
+# the owner deferred part of each to M14 (`record-one-zero-deferrals`), and a Complete row cannot carry
+# a deferral. A move has two halves and losing either loses the row: this ledger must not expect it at
+# Complete, and the rung its deferral names must.
+[[criterion]]
+id = "demoted-rows-move-past-one-point-oh"
+describe = "`testing-and-quality` and `developer-workflow-and-just`, recorded Complete by this rung, are Working again with part of each deferred past 1.0: this ledger's `roadmap-tiers` no longer expects either at Complete, the status record holds each at Working, docs/roadmap/deferrals.toml carries a deferral for each naming its re-entry rung, and that rung's ledger expects the row at Complete. A row that changed owner in only some of those places would be a row nobody owns"
+source = "record-one-zero-deferrals tasks 2, delivery-roadmap (Deferred scope has re-entry points)"
+kind = "command"
+run = '''
+set -eo pipefail
+python3 - <<'CHECK'
+import pathlib, sys, tomllib
+sys.path.insert(0, "tools/roadmap")
+import record as record_module
+moves = {"testing-and-quality": "m14", "developer-workflow-and-just": "m14"}
+def tiers(ledger):
+    found = {}
+    for criterion in ledger.get("criterion", []):
+        if criterion.get("kind") == "tiers":
+            found.update(criterion.get("expect_tiers", {}))
+    return found
+def ledger(rung):
+    return tomllib.loads(pathlib.Path(f"tools/roadmap/milestones/{rung}.toml").read_text(encoding="utf-8"))
+here = tiers(ledger("m11d"))
+recorded = {entry.capability: entry.tier for entry in record_module.load()}
+register = tomllib.loads(pathlib.Path("docs/roadmap/deferrals.toml").read_text(encoding="utf-8"))
+deferred = {entry.get("capability"): str(entry.get("reenters_at", "")).lower()
+            for entry in register.get("deferral", [])}
+problems = []
+for row, rung in moves.items():
+    if here.get(row) == "complete":
+        problems.append(f"m11d's roadmap-tiers still expects {row} at complete")
+    if recorded.get(row) != "working":
+        problems.append(f"the status record holds {row} at {recorded.get(row)}, not working")
+    if deferred.get(row) != rung:
+        problems.append(f"no deferral of {row} re-enters at {rung} (found {deferred.get(row)})")
+    elif tiers(ledger(rung)).get(row) != "complete":
+        problems.append(f"{rung}'s roadmap-tiers does not expect {row} at complete")
+for problem in problems:
+    print(f"  {problem}")
+print("demoted rows: " + ("each moved past 1.0, every half recorded" if not problems else "the move is incomplete"))
+sys.exit(1 if problems else 0)
+CHECK
+'''
+ci_job = "milestone-m11d"
+
+[criterion.falsifies]
+mutate = "delete-lines"
+target = "docs/roadmap/deferrals.toml"
+token = 'capability = "testing-and-quality"'
+note = "the row's deferral loses its capability, so the Working row this ledger once recorded Complete names no re-entry rung and the move has lost its second half."
 
 # THE HANDOVER CHECK, in the shape `implement-m11-reach` task 0.1 settled for all five rungs — AND
 # RE-POINTED, because a sixth rung was inserted above this one. It named `m11e` until M11.d's spike

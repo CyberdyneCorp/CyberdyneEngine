@@ -5,7 +5,8 @@
 manifest.py checks that an entry is well formed; this checks that it is allowed:
 
 * its licence is permissive, or it states why another one is acceptable. Code that links into a
-  shipped game can never be GPL, LGPL or AGPL, whatever it states;
+  shipped game can never be GPL, LGPL or AGPL, whatever it states, and MPL only as an optional
+  dependency;
 * it solves a problem the engine does not build itself;
 * the OpenSpec change that evaluated it exists and names it.
 
@@ -91,6 +92,8 @@ ENGINE_AREAS = {
 }
 
 _COPYLEFT = re.compile(r"\b(A|L)?GPL\b", re.IGNORECASE)
+# Copyleft by file: it asks for the source of changed files, and nothing of the program.
+_FILE_COPYLEFT = re.compile(r"\bMPL\b", re.IGNORECASE)
 
 
 def _fold(text: str) -> str:
@@ -124,6 +127,9 @@ def _licence(dependency: Dependency) -> list[str]:
     if ships and _COPYLEFT.search(dependency.licence):
         return [f"is {dependency.licence}, which would impose its terms on every game built with "
                 f"the engine. No exception is possible for code a game links."]
+    if ships and _FILE_COPYLEFT.search(dependency.licence) and not dependency.optional:
+        return [f"is {dependency.licence}, which is accepted only for an optional dependency of a "
+                f"feature that is off by default"]
     if not dependency.licence_exception:
         return [f"is {dependency.licence}, which is not in the permissive set, and states no "
                 f"licence_exception"]

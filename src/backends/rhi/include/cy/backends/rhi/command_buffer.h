@@ -27,6 +27,7 @@
 // about the object graph rather than a convention about which handle a worker was given.
 
 #include <cy/backends/rhi/acceleration.h>
+#include <cy/backends/rhi/device_journal.h>
 #include <cy/backends/rhi/handles.h>
 #include <cy/backends/rhi/pipeline.h>
 #include <cy/backends/rhi/resources.h>
@@ -164,9 +165,14 @@ public:
     virtual void write_timestamp(QueryPoolHandle pool, u32 index) noexcept = 0;
     virtual void reset_queries(QueryPoolHandle pool, u32 first, u32 count) noexcept = 0;
 
-    /// Write `value` into the device-visible breadcrumb buffer at `slot`. The last value the GPU
-    /// managed to write is what a device-loss report reads back to name the pass it died in.
-    virtual void write_breadcrumb(u32 slot, u32 value) noexcept = 0;
+    /// The commands that follow belong to the pass the journal numbered `pass`; the graph calls it
+    /// on a secondary before the pass is recorded into it. Writes nothing.
+    virtual void scope_pass(PassSerial pass) noexcept = 0;
+    /// The device writes a marker when it reaches the pass, and another when it has completed it.
+    /// Between them each new pipeline starts a draw group. See device_journal.h; both do nothing
+    /// for a zero serial, which is what the journal hands out when marking is off.
+    virtual void begin_pass_marker(PassSerial pass) noexcept = 0;
+    virtual void end_pass_marker(PassSerial pass) noexcept = 0;
 
     // --- The documented escape hatch
     // --------------------------------------------------------------

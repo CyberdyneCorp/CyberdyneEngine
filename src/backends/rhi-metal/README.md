@@ -193,6 +193,14 @@ and presentation cases remain in `integration.rhi_metal_shader` and
 `integration.rhi_metal_surface` so their unavoidable driver waits are charged to the integration
 budget. The M11.d.5 criterion runs all three on Apple hosts.
 
+### When a command buffer fails
+
+A failed command buffer is a lost device, and leaves the RHI's report. Metal says which encoders had
+completed, were running or had not begun (`MTLCommandBufferErrorOptionEncoderExecutionStatus`), and
+each encoder is labelled with its pass, so the passes are known without a marker of our own. It says
+nothing finer, so the level is passes. This was written against the headers and has not been compiled
+or run on a Mac.
+
 ## One change outside this directory
 
 `tools/layercheck/layercheck.py`'s `GPU_API_DIRECTORIES` gained `Metal` and `QuartzCore`. The rule

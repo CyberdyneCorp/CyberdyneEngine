@@ -1,0 +1,25 @@
+Each fault put in once, the suite run, and the fault taken out.
+
+fault                                                  caught by
+the end marker is never written                        integration.render_graph_scale, "the recorded
+                                                       stream is barrier, label, breadcrumb, ..."
+a torn word is taken for an earlier pass's             unit.rhi, "the words an earlier pass left in the
+                                                       slot do not speak for the one there now"
+the last group begun is named, not the first           unit.rhi, "the report names the running pass and
+unfinished                                             the pipeline of the draw group it was in"
+the newest running pass is named, not the oldest       unit.rhi, "each queue has its own state, ..."
+two calls that see the loss both report it             unit.rhi, "only the first call that sees the
+                                                       loss is told to report it"
+the hang watch never expires                           unit.rhi, "a wait is a hang only when nothing
+                                                       moves for the whole limit"
+a Vulkan wait ignores the hang watch                   smoke.device_loss_vulkan on lavapipe: a queue
+                                                       that never moves, and the program never returns
+the report leaves its graphics section out             integration.device_loss_null
+names keep their directories                           integration.device_loss_null, "the report carries
+                                                       a path from a pipeline's name"
+the play host does not tell the player                 smoke.first_person_play, "a lost device ends the
+                                                       game and tells the player"
+
+Found by a suite written here, before it was fixed:
+one word rewritten at each pipeline a pass binds       smoke.vulkan_frame, 8 SYNC-HAZARD-WRITE-AFTER-WRITE
+                                                       errors on an RTX 5060 and on a UHD 770

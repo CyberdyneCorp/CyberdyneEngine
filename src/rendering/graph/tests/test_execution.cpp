@@ -142,10 +142,12 @@ CY_TEST_CASE("the recorded stream is barrier, label, breadcrumb, then the pass's
     CY_CHECK_EQ(log[1].kind, cy::rhi::null::CommandKind::BeginDebugLabel);
     CY_CHECK_EQ(log[2].kind, cy::rhi::null::CommandKind::WriteBreadcrumb);
     CY_CHECK_EQ(log[3].kind, cy::rhi::null::CommandKind::Dispatch);
-    CY_CHECK_EQ(log[4].kind, cy::rhi::null::CommandKind::EndDebugLabel);
-    // Each pass carries its own breadcrumb value, so a device-loss report can name the pass the GPU
-    // reached rather than the frame it was in.
-    CY_CHECK_EQ(log[2].b, 1U);
+    CY_CHECK_EQ(log[4].kind, cy::rhi::null::CommandKind::WriteBreadcrumb);
+    CY_CHECK_EQ(log[5].kind, cy::rhi::null::CommandKind::EndDebugLabel);
+    // One where the pass begins and one where it ends, so a device-loss report can name the pass
+    // the GPU was in rather than the last one it reached.
+    CY_CHECK_EQ(log[2].a, 0U);
+    CY_CHECK_EQ(log[4].a, 1U);
 }
 
 CY_TEST_CASE("two runs of the same frame produce byte-identical plans and command streams") {

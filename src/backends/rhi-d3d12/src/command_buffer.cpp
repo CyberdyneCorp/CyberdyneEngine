@@ -133,6 +133,7 @@ void D3D12CommandBuffer::bind_graphics_pipeline(GraphicsPipelineHandle handle) n
     list->IASetPrimitiveTopology(pipeline->topology);
     graphics_pipeline_ = handle;
     compute_bound_ = false;
+    mark_pipeline(pipeline->journal);
 }
 
 void D3D12CommandBuffer::bind_compute_pipeline(ComputePipelineHandle handle) noexcept {
@@ -144,6 +145,7 @@ void D3D12CommandBuffer::bind_compute_pipeline(ComputePipelineHandle handle) noe
     list->SetPipelineState(pipeline->pipeline.Get());
     list->SetComputeRootSignature(layout->root_signature.Get());
     compute_bound_ = true;
+    mark_pipeline(pipeline->journal);
 }
 
 void D3D12CommandBuffer::bind_descriptor_sets(PipelineLayoutHandle layout_handle, u32 first_set,
@@ -402,8 +404,6 @@ void D3D12CommandBuffer::write_timestamp(QueryPoolHandle handle, u32 index) noex
 void D3D12CommandBuffer::reset_queries(QueryPoolHandle, u32, u32) noexcept {
     // D3D12 query heaps need no explicit reset; resolving a new value replaces the old result.
 }
-
-void D3D12CommandBuffer::write_breadcrumb(u32, u32) noexcept {}
 
 void D3D12BarrierRecorder::record_barriers(CommandBufferHandle command_handle,
                                            const BarrierBatch& batch) noexcept {

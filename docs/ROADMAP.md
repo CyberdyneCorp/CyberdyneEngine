@@ -1346,7 +1346,7 @@ evaluate on any machine it owns.
 | **M11.e** · Ship | 16 | 266 | `samples/11-ship` on every target, and the 1.0 record (twelve of its rows moved here from M11.c) |
 | **M12** · The Game | 8 | 189 | a vertical slice that proves the engine by using it, and the eight rows M11.e's sweep deferred to it |
 | **M13** · After 1.0 | 2 | 17 | Android, `ml-inference` and `xr-support`, each deferred by decision |
-| **M14** · Breadth | 32 | 595 | the breadth 1.0 ships without, deferred at M11.e's sweep and grouped by consumer |
+| **M14** · Breadth | 36 | 648 | the breadth 1.0 ships without, deferred at M11.e's sweep and by the owner after it, and grouped by consumer |
 
 **M11.d.5 was not in the split; M11.d's spike produced it.** That rung was written carrying Metal
 and D3D12, and the spike established what the plan had assumed: this project works on a Linux host
@@ -1820,6 +1820,12 @@ back, and the matrix carries its Complete cell at that rung. Its `roadmap-tiers`
 those ten, names the deferrals beside the table, and expects the three rows whose every requirement
 maps — `project-and-plugins`, `terrain` and `text-and-fonts` — instead.
 
+**Deferred by the owner on 2026-12-27**, from what the sweep had kept: engine health monitoring, a
+ready-made CI container, patching of third-party libraries, Intel Mac and Windows ARM builds, deploy
+to device, optional paid middleware, a perceptual golden-image metric, scheduled benchmarks and
+precompiled Swift packages, all to **M14**. `core-platform-abstraction` and `thirdparty-dependencies`
+leave this rung's `roadmap-tiers` with them; what else those two owe is still owed here.
+
 ---
 
 ## M12 — The Game
@@ -1907,11 +1913,13 @@ rows and 364 requirements — and the owner approved a build-or-defer triage of 
 is built at M11.e; what the RTS slice exercises re-enters at M12. Thirty-two rows' remaining
 requirements have no consumer on either rung: M12 is scoped by what its slice exercises, and M13
 admits Android, `ml-inference` and `xr-support` by name and refuses a fourth that does not argue
-for itself. A deferral needs a rung to name, so they name this one.
+for itself. A deferral needs a rung to name, so they name this one. Four more rows followed when the
+owner deferred nine further items on 2026-12-27
+([`record-one-zero-deferrals`](../openspec/changes/record-one-zero-deferrals/proposal.md)).
 
 | Consumer | Rows |
 |---|---|
-| **Editor and tooling** | `editor-architecture`, `editor-ui-ux`, `editor-viewport-and-gizmos`, `editor-visual-language`, `live-editing`, `visual-scripting`, `vfx-system`, `build-and-packaging`, `build-system-and-platforms`, `swift-scripting`, `diagnostics-profiling-and-crash` |
+| **Editor and tooling** | `editor-architecture`, `editor-ui-ux`, `editor-viewport-and-gizmos`, `editor-visual-language`, `live-editing`, `visual-scripting`, `vfx-system`, `build-and-packaging`, `build-system-and-platforms`, `swift-scripting`, `diagnostics-profiling-and-crash`, `developer-workflow-and-just`, `testing-and-quality`, `core-platform-abstraction`, `thirdparty-dependencies` |
 | **Rendering breadth** | `rendering-architecture`, `rendering-forward-clustered`, `rendering-lighting-and-shadows`, `rendering-materials-and-shading`, `rendering-post-processing`, `rendering-global-illumination`, `rendering-2d`, `virtual-shadows`, `virtual-texturing`, `ui-system`, `asset-import-pipeline` |
 | **World-building** | `world-partition-and-streaming`, `procedural-content-generation`, `foliage`, `water`, `weather-and-wind`, `environment-fields`, `save-and-persistence`, `audio` |
 | **Character and cinematics** | `animation-and-skinning`, `sequencing-and-cinematics` |

@@ -296,7 +296,9 @@ a build tree it finds no manifest beside the executable and changes nothing. Fro
    fill one cache together: each writes a file under a name of its own and moves it into place whole, unless
    another copy already has. What a killed launch left half written is never read, and goes after an hour.
 4. **Crash reports** go to `<user data>/crashes/` through the engine's crash handler
-   (`cy/core/diagnostics/crash.h`), stamped with the game, version, target and revision.
+   (`cy/core/diagnostics/crash.h`), stamped with the game, version, target and revision. A lost
+   graphics device leaves one too, `crash-*-graphics.txt`, naming the pass the card was in
+   ([When the graphics device is lost](graphics-device-loss.md)).
 5. **The settings file**, `<user config>/settings.cfg`, is read — or written with every default
    and a line saying what each does. Settings become the game's own flags ahead of the player's
    arguments, so a flag typed on the command line wins; a value the game cannot take is a warning,

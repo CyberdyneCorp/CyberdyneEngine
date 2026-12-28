@@ -168,6 +168,7 @@ Status VulkanDevice::build_swapchain(const SwapchainDescription& desc, VkSwapcha
     record.info.format = from_vulkan(chosen.format);
     record.info.present_mode = from_vulkan(present);
     record.info.extent = Extent2D{extent.width, extent.height};
+    journal_.note_resolution(record.info.extent);
     record.info.image_count = actual_count;
 
     for (u32 index = 0; index < actual_count; ++index) {
@@ -233,7 +234,7 @@ void VulkanDevice::release_swapchain(SwapchainRecord& record) noexcept {
     }
     record.views.clear();
     record.textures.clear();
-    if (record.swapchain != VK_NULL_HANDLE) {
+    if (record.swapchain != VK_NULL_HANDLE && !hung_) {
         vkDestroySwapchainKHR(device_, record.swapchain, nullptr);
         record.swapchain = VK_NULL_HANDLE;
     }
@@ -245,7 +246,7 @@ void VulkanDevice::destroy_swapchain(SwapchainHandle handle) noexcept {
     if (record == nullptr) {
         return;
     }
-    (void)vkDeviceWaitIdle(device_);
+    (void)wait_idle();
     release_swapchain(*record);
     (void)swapchains_.destroy(handle);
 }
@@ -276,7 +277,9 @@ Status VulkanDevice::resize_swapchain(SwapchainHandle handle, Extent2D extent) {
     // devices kept it, and `Device::resize_swapchain` promises the same handle. The new one is
     // built first, the old one handed to the driver as the swapchain it replaces, and only then
     // released: a rebuild that fails leaves the old swapchain as it was.
-    (void)vkDeviceWaitIdle(device_);
+    if (Status idle = wait_idle(); !idle) {
+        return idle;
+    }
     SwapchainRecord rebuilt(*allocator_);
     if (Status built = build_swapchain(description, record->swapchain, rebuilt); !built) {
         release_swapchain(rebuilt);
@@ -306,17 +309,29 @@ Expected<u32, Error> VulkanDevice::acquire_next_image(SwapchainHandle handle,
         }
         semaphore = stored->semaphore;
     }
+    if (journal_.lost()) {
+        return make_unexpected(device_lost_error());
+    }
     u32 index = 0;
-    const VkResult result =
-        vkAcquireNextImageKHR(device_, record->swapchain, timeout_ns == 0 ? ~0ULL : timeout_ns,
-                              semaphore, VK_NULL_HANDLE, &index);
+    const bool bounded = timeout_ns != 0 && timeout_ns != ~0ULL;
+    HangWatch watch(hang_limit_ns_);
+    VkResult result = VK_TIMEOUT;
+    do {
+        result = vkAcquireNextImageKHR(device_, record->swapchain,
+                                       bounded ? timeout_ns : HangWatch::kSliceNs, semaphore,
+                                       VK_NULL_HANDLE, &index);
+    } while (result == VK_TIMEOUT && !bounded && !stalled(watch));
+    if (result == VK_TIMEOUT && !bounded) {
+        lose(LossKind::Hang, result, "vkAcquireNextImageKHR");
+        return make_unexpected(device_lost_error());
+    }
     if (result == VK_ERROR_OUT_OF_DATE_KHR) {
         // Answered by resizing, not by failing the frame. Reported as Unavailable so that a caller
         // that does not care about the distinction still handles it as a recoverable condition.
         return fail(ErrorCode::Unavailable, "the swapchain is out of date; resize it");
     }
     if (result != VK_SUCCESS && result != VK_SUBOPTIMAL_KHR) {
-        return make_unexpected(error_from(result, "vkAcquireNextImageKHR"));
+        return make_unexpected(failed(result, "vkAcquireNextImageKHR"));
     }
     return index;
 }
@@ -351,6 +366,9 @@ Status VulkanDevice::present(SwapchainHandle handle, u32 image_index, SemaphoreH
         semaphore = stored->semaphore;
     }
 
+    if (journal_.lost()) {
+        return make_unexpected(device_lost_error());
+    }
     VkPresentInfoKHR info{};
     info.sType = VK_STRUCTURE_TYPE_PRESENT_INFO_KHR;
     info.waitSemaphoreCount = semaphore != VK_NULL_HANDLE ? 1U : 0U;
@@ -365,7 +383,7 @@ Status VulkanDevice::present(SwapchainHandle handle, u32 image_index, SemaphoreH
         return fail(ErrorCode::Unavailable, "the swapchain is out of date; resize it");
     }
     if (result != VK_SUCCESS) {
-        return make_unexpected(error_from(result, "vkQueuePresentKHR"));
+        return make_unexpected(failed(result, "vkQueuePresentKHR"));
     }
     return ok();
 }

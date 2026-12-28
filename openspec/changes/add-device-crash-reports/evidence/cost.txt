@@ -1,0 +1,31 @@
+RTX 5060, driver 580.95.05, 1920x1080. The marker levels in a random order in each round. The
+machine was building other work throughout (load 16 to 24), which the processor's figures show.
+
+1. The beauty scene (samples/12-beauty), GI and ambient occlusion on, 8 rounds of 300 frames.
+   Device ms a frame; the median of the rounds' medians.
+     cy_sample_beauty --materials <work> --supersample 1 --gi on --ambient-occlusion on \
+         --timing-frames 300 --gi-timing-frames 0 --gi-live-frames 0
+     off     5.712
+     passes  5.736    paired by round +0.032
+     draws   5.731    paired by round +0.017
+
+2. The same scene without VK_AMD_buffer_marker: the extension was refused by a temporary edit, so
+   passes are marked by a fill behind a barrier. 10 rounds.
+     off     5.688
+     passes  5.717    paired by round +0.025
+
+3. The first-person game (samples/15-first-person): GI, ambient occlusion, shadows, the temporal
+   upscaler. 12 rounds of 400 frames.
+     cy_sample_first-person --render <dir> --frames 400 --width 1920 --height 1080 --no-validation
+              device ms a frame            recording ms a frame
+     level    min     median  max          min     median  max
+     off      4.901   5.010   5.837        0.283   0.516   0.733
+     passes   4.872   5.032   5.635        0.270   0.456   0.626
+     draws    4.872   4.939   6.118        0.313   0.611   0.847
+   Paired by round, median of (level - off):
+     passes   device -0.016, recording -0.075
+     draws    device -0.009, recording +0.045
+
+The device pays 0.02 to 0.03 ms a frame in the beauty scene, half a percent or less, and nothing
+that can be seen in the game. The processor's cost is not settled: the difference is a tenth of the
+spread between runs of one level. Draw groups stay on by default.

@@ -17,7 +17,7 @@
 # unmutated, goes RED when the tooling breaks what it names, and still passes when
 # tools/roadmap/milestones/ is deleted. See tools/roadmap/falsify.py.
 
-# 324 proven, 370 not yet shown able to fail.
+# 325 proven, 370 not yet shown able to fail.
 
 [[proof]]
 ledger = "m0"
@@ -1198,9 +1198,17 @@ detail = "red under mutation of 1 file(s)"
 [[proof]]
 ledger = "m11d"
 criterion = "core-rows-move-to-m11e"
-digest = "71ca7b3cc7d48849"
+digest = "90363a4013559897"
 verdict = "proven"
-mutation = "delete-lines 'core-platform-abstraction = \"complete\"' in tools/roadmap/milestones/m11e.toml (declared)"
+mutation = "delete-lines 'engine-architecture = \"complete\"' in tools/roadmap/milestones/m11e.toml (declared)"
+detail = "red under mutation of 1 file(s)"
+
+[[proof]]
+ledger = "m11d"
+criterion = "demoted-rows-move-past-one-point-oh"
+digest = "91c2e22cf307e46d"
+verdict = "proven"
+mutation = "delete-lines 'capability = \"testing-and-quality\"' in docs/roadmap/deferrals.toml (declared)"
 detail = "red under mutation of 1 file(s)"
 
 [[proof]]
@@ -1358,7 +1366,7 @@ detail = "red under mutation of 1 file(s), rebuilt against build/m11d-records (e
 [[proof]]
 ledger = "m11d"
 criterion = "roadmap-tiers"
-digest = "3525ebf59d1a6c2a"
+digest = "d016c5363dac473e"
 verdict = "proven"
 mutation = "lower-tiers (derived)"
 detail = "red under mutation of 3 file(s)"
@@ -1622,10 +1630,10 @@ detail = "red under mutation of 1 file(s), rebuilt against build/release (exit 1
 [[proof]]
 ledger = "m11e"
 criterion = "roadmap-tiers"
-digest = "886f084afcca96a8"
+digest = "c5ecb1ce1ad76200"
 verdict = "red in the tree"
 mutation = "-"
-detail = "red unmutated, in the sandbox and in the repository (exit 1): atmosphere-sky-and-clouds: recorded 'working', below this milestone's exit of 'complete' … thirdparty-dependencies: recorded 'seed', below this milestone's exit of 'complete'"
+detail = "red unmutated, in the sandbox and in the repository (exit 1): atmosphere-sky-and-clouds: recorded 'working', below this milestone's exit of 'complete' … text-and-fonts: recorded 'working', below this milestone's exit of 'complete'"
 
 [[proof]]
 ledger = "m11e"
@@ -1686,7 +1694,7 @@ detail = "red under mutation of 1 file(s)"
 [[proof]]
 ledger = "m14"
 criterion = "roadmap-tiers"
-digest = "1b750bd5fc62b6ec"
+digest = "e34f615fdcaa3096"
 verdict = "red in the tree"
 mutation = "-"
 detail = "red unmutated, in the sandbox and in the repository (exit 1): animation-and-skinning: recorded 'working', below this milestone's exit of 'complete' … world-partition-and-streaming: recorded 'working', below this milestone's exit of 'complete'"

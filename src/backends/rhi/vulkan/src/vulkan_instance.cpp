@@ -7,6 +7,7 @@
 // `rhi-and-render-graph`: "The renderer SHALL branch on capabilities, never on backend identity."
 
 #include <cy/backends/rhi/backend.h>
+#include <cy/backends/rhi/device_identity.h>
 #include <cy/core/memory/pressure.h>
 
 #include <cy/backends/rhi/vulkan/vulkan_backend.h>
@@ -112,6 +113,7 @@ void StoredName::assign(const char* source) noexcept {
 
 VulkanDevice::VulkanDevice(Allocator& allocator, const DeviceDescription& desc) noexcept
     : allocator_(&allocator),
+      journal_(allocator),
       buffers_(MemoryDomain::Gpu, "rhi.vulkan.buffers"),
       textures_(MemoryDomain::Gpu, "rhi.vulkan.textures"),
       views_(MemoryDomain::Gpu, "rhi.vulkan.views"),
@@ -136,6 +138,8 @@ VulkanDevice::VulkanDevice(Allocator& allocator, const DeviceDescription& desc) 
       barriers_(this),
       break_on_validation_error_(desc.break_on_validation_error) {
     frames_in_flight_ = clamp_frames_in_flight(desc.frames_in_flight);
+    hang_limit_ns_ = desc.hang_limit_ns;
+    injected_ = desc.injected_loss;
 }
 
 Status VulkanDevice::initialise(const DeviceDescription& desc) noexcept {
@@ -161,7 +165,7 @@ Status VulkanDevice::initialise(const DeviceDescription& desc) noexcept {
     if (Status status = create_bindless_table(); !status) {
         return status;
     }
-    return create_breadcrumbs();
+    return create_breadcrumbs(desc.markers);
 }
 
 // --- Instance
@@ -395,6 +399,22 @@ Status VulkanDevice::create_logical_device(const DeviceDescription& desc) noexce
         }
     }
 
+    // A MARKER THE DEVICE WRITES WITHOUT A TRANSFER, which is what lets one be written inside a
+    // render pass and costs no barrier. Named for the vendor that wrote it; NVIDIA and Mesa's
+    // drivers have it too. A device without it marks passes with fills instead.
+    buffer_marker_ =
+        desc.markers != MarkerLevel::Off &&
+        has_extension(available.data(), extension_count, VK_AMD_BUFFER_MARKER_EXTENSION_NAME);
+    device_fault_ =
+        has_extension(available.data(), extension_count, VK_EXT_DEVICE_FAULT_EXTENSION_NAME);
+    for (const auto& [wanted, name] :
+         {std::pair{buffer_marker_, VK_AMD_BUFFER_MARKER_EXTENSION_NAME},
+          std::pair{device_fault_, VK_EXT_DEVICE_FAULT_EXTENSION_NAME}}) {
+        if (Status pushed = wanted ? device_extensions.push_back(name) : ok(); !pushed) {
+            return pushed;
+        }
+    }
+
     // RAY TRACING, WHICH WAS AN ENUMERATOR NOTHING SET FROM M3 UNTIL M11.c. What is recorded here
     // is what the DEVICE listed; what it reports as a feature is asked below, beside bindless, and
     // the two are different answers. `ray-tracing-infrastructure`'s README named this as "two edits
@@ -453,6 +473,12 @@ Status VulkanDevice::create_logical_device(const DeviceDescription& desc) noexce
         supported_ray_query.pNext = supported12.pNext;
         supported12.pNext = &supported_ray_query;
     }
+    VkPhysicalDeviceFaultFeaturesEXT supported_fault{};
+    supported_fault.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FAULT_FEATURES_EXT;
+    if (device_fault_) {
+        supported_fault.pNext = supported12.pNext;
+        supported12.pNext = &supported_fault;
+    }
     VkPhysicalDeviceVulkan11Features supported11{};
     supported11.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_1_FEATURES;
     supported11.pNext = supported12.pNext;
@@ -480,6 +506,16 @@ Status VulkanDevice::create_logical_device(const DeviceDescription& desc) noexce
     ray_tracing_.acceleration_structure_feature =
         supported_acceleration.accelerationStructure == VK_TRUE;
     ray_tracing_.ray_query_feature = supported_ray_query.rayQuery == VK_TRUE;
+
+    // The driver's own account of a fault, when it has one. Never a requirement.
+    device_fault_ = device_fault_ && supported_fault.deviceFault == VK_TRUE;
+    VkPhysicalDeviceFaultFeaturesEXT fault_features{};
+    fault_features.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FAULT_FEATURES_EXT;
+    fault_features.deviceFault = VK_TRUE;
+    if (device_fault_) {
+        fault_features.pNext = features12.pNext;
+        features12.pNext = &fault_features;
+    }
 
     const bool bindless = supported12.descriptorIndexing == VK_TRUE &&
                           supported12.descriptorBindingPartiallyBound == VK_TRUE &&
@@ -590,6 +626,10 @@ Status VulkanDevice::create_logical_device(const DeviceDescription& desc) noexce
 void VulkanDevice::fill_capabilities() noexcept {
     VkPhysicalDeviceSubgroupProperties subgroup{};
     subgroup.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SUBGROUP_PROPERTIES;
+    // NOLINTNEXTLINE(bugprone-invalid-enum-default-initialization): the driver fills it in.
+    VkPhysicalDeviceDriverProperties driver{};
+    driver.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DRIVER_PROPERTIES;
+    subgroup.pNext = &driver;
     VkPhysicalDeviceProperties2 properties{};
     properties.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2;
     properties.pNext = &subgroup;
@@ -603,11 +643,10 @@ void VulkanDevice::fill_capabilities() noexcept {
     // and the cook reads this rather than the backend's identity.
     capabilities_.set_native_shader_format(ShaderFormat::Spirv);
 
+    // The driver's own words for its version. `driverVersion` packs it as each vendor likes, and
+    // read as Vulkan's own packing NVIDIA's 580.95.05 comes out as 580.380.320.
     char version[64] = {};
-    const u32 driver = properties.properties.driverVersion;
-    (void)std::snprintf(version, sizeof(version), "%u.%u.%u (api %u.%u.%u)",
-                        VK_VERSION_MAJOR(driver), VK_VERSION_MINOR(driver),
-                        VK_VERSION_PATCH(driver),
+    (void)std::snprintf(version, sizeof(version), "%.42s (api %u.%u.%u)", driver.driverInfo,
                         VK_VERSION_MAJOR(properties.properties.apiVersion),
                         VK_VERSION_MINOR(properties.properties.apiVersion),
                         VK_VERSION_PATCH(properties.properties.apiVersion));
@@ -664,6 +703,7 @@ void VulkanDevice::fill_capabilities() noexcept {
     capabilities_.set_memory_observation(observe_memory(physical_));
     capabilities_.set(Capability::MemoryBudgetReporting, memory_budget_);
     capabilities_.set(Capability::DebugMarkers, debug_markers_);
+    capabilities_.set(Capability::DeviceFaultReporting, device_fault_);
     capabilities_.set(Capability::SubgroupBallot,
                       (subgroup.supportedOperations & VK_SUBGROUP_FEATURE_BALLOT_BIT) != 0);
     capabilities_.set(Capability::SubgroupArithmetic,
@@ -919,13 +959,21 @@ Status VulkanDevice::create_bindless_table() noexcept {
     return ok();
 }
 
-Status VulkanDevice::create_breadcrumbs() noexcept {
+Status VulkanDevice::create_breadcrumbs(MarkerLevel asked) noexcept {
+    if (hang_limit_ns_ == 0) {
+        const DeviceIdentity identity = classify_device_identity(
+            capabilities_.device_name(), capabilities_.vendor_id(), BackendKind::Vulkan);
+        hang_limit_ns_ = default_hang_limit_ns(identity.classification == DeviceClass::Software);
+    }
+    if (Status created = journal_.create(); !created) {
+        return created;
+    }
     // `rhi-and-render-graph`: breadcrumb markers per pass, "so that they survive into a crash
     // artefact when the trace tail does not". Host-visible and host-coherent, so the value the GPU
     // last managed to write is readable after a device loss without a working queue.
     VkBufferCreateInfo buffer{};
     buffer.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
-    buffer.size = static_cast<VkDeviceSize>(kBreadcrumbSlots) * sizeof(u32);
+    buffer.size = static_cast<VkDeviceSize>(kMarkerWordCount) * sizeof(u32);
     buffer.usage = VK_BUFFER_USAGE_TRANSFER_DST_BIT;
     buffer.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
 
@@ -938,9 +986,9 @@ Status VulkanDevice::create_breadcrumbs() noexcept {
     CY_VK_TRY(vmaCreateBuffer(vma_, &buffer, &allocation, &breadcrumb_buffer_,
                               &breadcrumb_allocation_, &info),
               "vmaCreateBuffer (breadcrumbs)");
-    breadcrumb_mapped_ = static_cast<u32*>(info.pMappedData);
-    if (breadcrumb_mapped_ != nullptr) {
-        std::memset(breadcrumb_mapped_, 0, static_cast<usize>(buffer.size));
+    if (info.pMappedData != nullptr) {
+        std::memset(info.pMappedData, 0, static_cast<usize>(buffer.size));
+        journal_.attach(static_cast<u32*>(info.pMappedData), choose_marker_level(asked));
     }
     name_object(reinterpret_cast<u64>(breadcrumb_buffer_), VK_OBJECT_TYPE_BUFFER, "cy.breadcrumbs");
     return ok();
