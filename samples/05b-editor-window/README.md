@@ -476,6 +476,11 @@ Create > Volumetric Fog and Create > Fog Volume, or `scene.create-fog` and `scen
   colour, how much it scatters forward, how far it is drawn, its quality, and a switch for every fog in the world.
 - **`FogVolume`**, any number: a box, sphere, cylinder or cone. The gizmo moves and turns it, and its scale is its size
   in metres. The viewport outlines each. A frame takes the sixteen nearest in view.
+- **Drifting mist.** `noise_strength` above zero, on either, gathers the fog into banks `noise_scale_metres` wide that the
+  wind carries at `noise_speed` times its own speed. It is the wind that moves the painted plants and grass,
+  `runtime/authored_wind.h`; a world cannot set it yet. The banks move by the time the frame is drawn at, as the grass
+  does, so they stop with a paused packaged game and go on in the viewport while Play is paused. An older world's fog gets
+  the three fields when Create > Volumetric Fog selects it.
 - **One picture.** The viewport, Play and a packaged game read the components from the world on every frame. A world
   without them is the frame it was.
 - **Point and spot lights glow in it.** The eight spots that matter most have shadows in the fog; other spots and all

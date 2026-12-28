@@ -3143,7 +3143,9 @@ Status AuthoredFrame::render(const ser::World& world, const first_light::Camera&
         sign_shading(clouds->quality);
         sign_shading(clouds->self_shadow);
     }
-    if (Status made = fog_.update(world, assembly_.description().color_format); !made) {
+    if (Status made = fog_.update(world, static_cast<f64>(seconds),
+                                  assembly_.description().color_format, assembly_.temporal());
+        !made) {
         return made;
     }
     if (fog_.active()) {
@@ -3783,6 +3785,8 @@ void AuthoredFrame::apply_lighting(FrameUpload& data, Vec3 eye, bool editor_ligh
     }
     if (fog_.active()) {
         data.view.volumetric_fog_control[0] = fog_slot_;
+        // Fog is the smoothest thing a frame draws, and a dark sky of it shows every step.
+        data.view.temporal_feedback[2] = 1.0F;
     }
     for (u32 index = 0; index < spot_shadow_count_; ++index) {
         spot_clips_[index] = spot_shadows_[index].relative_to_clip;

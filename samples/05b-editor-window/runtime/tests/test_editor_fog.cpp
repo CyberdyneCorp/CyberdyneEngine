@@ -59,6 +59,8 @@ type 5 runtime "VolumetricFog"
   field 12 float "falloff_height_metres" ""
   field 13 float "max_distance_metres" ""
   field 14 text "quality" ""
+  field 21 float "noise_strength" ""
+  field 22 float "noise_scale_metres" ""
 type 6 runtime "FogVolume"
   field 15 text "shape" ""
   field 16 float "visibility_metres" ""
@@ -170,6 +172,11 @@ std::string haze(const char* enabled, const char* quality = "medium") {
            "\"\n";
 }
 
+/// The haze gathered into banks.
+std::string banks(const char* strength) {
+    return haze("true") + "    field 21 " + strength + "\n    field 22 15\n";
+}
+
 /// A ball of mist two metres across, `ordinal` nodes after the scene's.
 std::string mist(const char* at, u32 ordinal = 0) {
     return "node " + std::to_string(5 + ordinal) +
@@ -272,8 +279,11 @@ public:
 
     [[nodiscard]] const AuthoredFrame& frame() const noexcept { return *frame_; }
 
-    /// The scene with `fog` in it. Empty without a device, or when a frame of it failed.
-    [[nodiscard]] Picture draw(const std::string& fog, const char* name = nullptr) {
+    /// The scene with `fog` in it. Empty without a device, or when a frame of it failed. `from` is
+    /// the time of the first of its frames.
+    [[nodiscard]] Picture draw(const std::string& fog, const char* name = nullptr,
+                               f32 from = 0.0F) {
+        from_ = from;
         return draw_world(std::string(kScene) + fog, name);
     }
     /// A whole world of its own.
@@ -301,8 +311,8 @@ private:
         camera.up = {0.0F, 1.0F, 0.0F};
         camera.fov_y_radians = 0.9F;
         for (u32 index = 0; index < kFrames; ++index) {
-            const Status drawn =
-                frame_->render(world, camera, false, nullptr, static_cast<f32>(index) / 60.0F);
+            const Status drawn = frame_->render(world, camera, false, nullptr,
+                                                from_ + (static_cast<f32>(index) / 60.0F));
             CY_REQUIRE(drawn.has_value());
             if (!drawn) {
                 std::fprintf(stderr, "%s\n", drawn.error().message);
@@ -317,7 +327,28 @@ private:
     rhi::Device* device_ = nullptr;
     std::unique_ptr<AuthoredFrame> frame_;
     u32 errors_ = 0;
+    f32 from_ = 0.0F;
 };
+
+/// The share of the 16x4 blocks in rows 8 to 56, all sky, that are one colour from side to side.
+f32 flat_share(const Picture& picture) {
+    u32 flat = 0;
+    u32 blocks = 0;
+    for (u32 row = 8; row < 56; row += 4) {
+        for (u32 column = 16; column + 32 <= kWidth; column += 16) {
+            const u32 first = picture[(static_cast<usize>(row) * kWidth) + column];
+            bool same = true;
+            for (u32 texel = 0; texel < 64; ++texel) {
+                const usize at =
+                    (static_cast<usize>(row + (texel / 16)) * kWidth) + column + (texel % 16);
+                same = same && picture[at] == first;
+            }
+            flat += same ? 1U : 0U;
+            ++blocks;
+        }
+    }
+    return static_cast<f32>(flat) / static_cast<f32>(blocks);
+}
 
 }  // namespace
 
@@ -444,4 +475,39 @@ CY_TEST_CASE("a point lamp glows in the fog and a spot's cone has the shadow of 
     CY_CHECK(added(shaded, 196, 193) > 20.0F);
     CY_CHECK(added(shaded, 230, 193) > 1.0F);
     CY_CHECK(added(shaded, 230, 193) < added(shaded, 196, 193) * 0.4F);
+}
+
+CY_TEST_CASE("a foggy sky has no bands: no step of it is a line one can follow") {
+    // A dark one, where a step of eight bits is tens of rows wide.
+    const Picture sky = Studio().draw_world(dusk("true", true, false), "dusk-sky");
+    if (sky.empty()) {
+        return;
+    }
+    const f32 flat = flat_share(sky);
+    std::printf("%.3f of the foggy sky is flat\n", static_cast<double>(flat));
+    CY_CHECK(flat < 0.1F);
+}
+
+CY_TEST_CASE("mist drifts with the frame's time, and at a given time is the same picture") {
+    const Picture even = Studio().draw(haze("true"));
+    if (even.empty()) {
+        return;
+    }
+    // Without strength there is no mist, whatever else the object says.
+    CY_CHECK_EQ(differing(even, Studio().draw(banks("0"))), 0U);
+    const Picture mist = Studio().draw(banks("1"), "mist-0s");
+    CY_CHECK(differing(even, mist) > kWidth * kHeight / 3);
+    CY_CHECK_EQ(differing(mist, Studio().draw(banks("1"))), 0U);
+    // Four seconds on the wind has carried it twelve metres, most of a bank.
+    const Picture later = Studio().draw(banks("1"), "mist-4s", 4.0F);
+    u32 moved = 0;
+    for (u32 row = 20; row + 20 < kHeight; row += 20) {
+        for (u32 column = 20; column + 20 < kWidth; column += 20) {
+            moved +=
+                std::fabs(patch(mist, column, row) - patch(later, column, row)) > 1.0F ? 1U : 0U;
+        }
+    }
+    std::printf("%u patches of the mist moved\n", moved);
+    CY_CHECK(moved > 50U);
+    CY_CHECK_EQ(differing(even, Studio().draw(haze("true"), nullptr, 4.0F)), 0U);
 }

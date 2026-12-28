@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // What an authored world says about its fog, read without a device. `unit.editor_fog_settings`.
 #include "authored_fog.h"
+#include "authored_wind.h"
 
 #include <cy/core/memory/system_allocator.h>
 #include <cy/core/reflect/registry.h>
@@ -30,11 +31,17 @@ type 1 runtime "VolumetricFog"
   field 5 float "anisotropy" ""
   field 6 float "max_distance_metres" ""
   field 7 text "quality" ""
+  field 15 float "noise_strength" ""
+  field 16 float "noise_scale_metres" ""
+  field 17 float "noise_speed" ""
 type 2 runtime "FogVolume"
   field 8 bool "enabled" ""
   field 9 text "shape" ""
   field 10 float "visibility_metres" ""
   field 11 float "edge_metres" ""
+  field 18 float "noise_strength" ""
+  field 19 float "noise_scale_metres" ""
+  field 20 float "noise_speed" ""
 type 3 runtime "Transform"
   field 12 quat "rotation" ""
   field 13 vec3 "translation" ""
@@ -175,6 +182,56 @@ CY_TEST_CASE("two fogs are told apart by their numbers, and one from itself is n
     CY_CHECK(numbers(volume_node(0, "box", "0 0 0")) != numbers(volume_node(0, "cone", "0 0 0")));
 }
 
+CY_TEST_CASE("mist is authored on the fog and on a volume, and is off where nothing asks for it") {
+    const std::string fog_node = "node 0 - \"test\" \"Fog\"\n  component 1\n    field 1 true\n";
+    const AuthoredFogSettings even = settings_of(fog_node + volume_node(1, "box", "0 0 0"));
+    CY_CHECK_EQ(even.height.noise.strength, 0.0F);
+    CY_REQUIRE_EQ(even.volumes.size(), 1U);
+    CY_CHECK_EQ(even.volumes[0].volume.noise.strength, 0.0F);
+    CY_CHECK_EQ(even.noise_speed, 1.0F);
+    const AuthoredFogSettings mist = settings_of(
+        fog_node + "    field 15 7\n    field 16 20\n    field 17 0.5\n" +
+        "node 1 - \"test\" \"Mist\"\n  component 2\n    field 8 true\n    field 18 0.4\n" +
+        "    field 19 0\n    field 20 -1\n");
+    CY_CHECK_EQ(mist.height.noise.strength, 1.0F);
+    CY_CHECK_EQ(mist.height.noise.scale, 20.0F);
+    CY_CHECK_EQ(mist.noise_speed, 0.5F);
+    CY_REQUIRE_EQ(mist.volumes.size(), 1U);
+    CY_CHECK_EQ(mist.volumes[0].volume.noise.strength, 0.4F);
+    CY_CHECK_EQ(mist.volumes[0].volume.noise.scale, 0.25F);
+    CY_CHECK_EQ(mist.volumes[0].noise_speed, -1.0F);
+}
+
+CY_TEST_CASE("the world's wind carries each mist at its own speed, and that is no edit") {
+    AuthoredFogSettings mist = settings_of(
+        "node 0 - \"test\" \"Fog\"\n  component 1\n    field 1 true\n    field 15 1\n"
+        "    field 17 0.5\nnode 1 - \"test\" \"Mist\"\n  component 2\n    field 8 true\n"
+        "    field 18 1\n    field 20 2\n");
+    std::vector<f32> before;
+    mist.append_to(before);
+    drift_fog(mist, 4.0);
+    check_near(mist.height.noise.drift, kWorldWind * 2.0F);
+    CY_REQUIRE_EQ(mist.volumes.size(), 1U);
+    check_near(mist.volumes[0].volume.noise.drift, kWorldWind * 8.0F);
+    std::vector<f32> after;
+    mist.append_to(after);
+    CY_CHECK(before == after);
+    // Of the time alone: the same moment is the same place.
+    drift_fog(mist, 100.0);
+    drift_fog(mist, 4.0);
+    check_near(mist.height.noise.drift, kWorldWind * 2.0F);
+    // And a change of any of the three is an edit.
+    for (u32 which = 0; which < 3; ++which) {
+        AuthoredFogSettings changed = mist;
+        (which == 0U   ? changed.noise_speed
+         : which == 1U ? changed.volumes[0].volume.noise.scale
+                       : changed.volumes[0].volume.noise.strength) *= 0.5F;
+        std::vector<f32> numbers;
+        changed.append_to(numbers);
+        CY_CHECK(numbers != before);
+    }
+}
+
 CY_TEST_CASE("the world the editor saves is the fog it was told to make") {
     // Written by cy-editor-interface's fog_objects test, byte for byte.
     std::ifstream file(CY_FOG_WORLD, std::ios::binary);
@@ -188,7 +245,13 @@ CY_TEST_CASE("the world the editor saves is the fog it was told to make") {
     CY_CHECK_EQ(said.height.anisotropy, 0.75F);
     CY_CHECK_EQ(said.max_distance, 300.0F);
     CY_CHECK(said.quality == rendering::QualityLevel::High);
+    CY_CHECK_EQ(said.height.noise.strength, 0.75F);
+    CY_CHECK_EQ(said.height.noise.scale, 16.0F);
+    CY_CHECK_EQ(said.noise_speed, 0.5F);
     CY_REQUIRE_EQ(said.volumes.size(), 1U);
+    CY_CHECK_EQ(said.volumes[0].volume.noise.strength, 0.5F);
+    CY_CHECK_EQ(said.volumes[0].volume.noise.scale, 2.0F);
+    CY_CHECK_EQ(said.volumes[0].noise_speed, 1.0F);
     const fog::FogVolume& cone = said.volumes[0].volume;
     CY_CHECK(cone.shape == fog::FogVolumeShape::Cone);
     CY_CHECK_EQ(cone.edge, 0.25F);
