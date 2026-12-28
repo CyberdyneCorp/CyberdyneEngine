@@ -87,6 +87,7 @@ class Game:
     # What a packaged project declares; the engine's version and no icon where it does not.
     version: str = ""
     icon: Path | None = None
+    fast_cores: bool = True
 
 
 GAMES = {
@@ -179,7 +180,8 @@ def carrying(game: Game, project: Path) -> Game:
         own = identity.read(project)
     except identity.IdentityError as refusal:
         raise PackageError(str(refusal)) from refusal
-    game = replace(game, version=own.version or "", icon=own.icon)
+    game = replace(game, version=own.version or "", icon=own.icon,
+                   fast_cores=own.fast_cores)
     if own.name is None:
         return game
     return replace(game, title=own.name, application=own.name,
@@ -606,6 +608,8 @@ def pack(staged: Staged, game: Game, build: Build, target: str, key: str | None)
                "--application", game.application, "--version", game.version or build.version,
                "--revision", build.revision, "--target", f"{target}-{architecture()}",
                "--profile", build.profile]
+    if not game.fast_cores:
+        command += ["--cores", "any"]
     for sealed in staged.sealed:
         command += ["--sealed", sealed]
     if key is not None:

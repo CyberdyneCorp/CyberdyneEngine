@@ -3,6 +3,8 @@
 
 #include "play_host.h"
 
+#include "loss_message.h"
+
 #include <cy/platform/host_loop.h>
 #include <cy/platform/sdl3_display_server.h>
 #include <cy/platform/sdl3_event_injector.h>
@@ -428,6 +430,11 @@ Status PlayHost::present_frame(f64& waited_ms) noexcept {
     return ok();
 }
 
+bool PlayHost::watched() const noexcept {
+    return !options_.headless && options_.input_script == nullptr && options_.frame_limit == 0 &&
+           options_.capture_every == 0;
+}
+
 void PlayHost::record_time(const FramePhases& phases) noexcept {
     const bool warm = frame_ < options_.warm_frames;
     if (options_.frame_log != nullptr) {
@@ -513,6 +520,11 @@ Status PlayHost::frame() noexcept {
     return ok();
 }
 
+bool PlayHost::wants_fast_cores() const noexcept {
+    return options_.cores == MainThreadCores::Fast ||
+           (options_.cores == MainThreadCores::WhenDrawing && options_.draw);
+}
+
 Expected<PlayReport, Error> PlayHost::run() noexcept {
     if (!open_ || game_ == nullptr) {
         return fail(ErrorCode::InvalidArgument, "open the play host and attach a game first");
@@ -523,19 +535,31 @@ Expected<PlayReport, Error> PlayHost::run() noexcept {
     if (audio_ != nullptr) {
         audio_->release();
     }
-    const HostLoopResult ran = run_host_loop(platform_->process, loop, [this] {
+    // Last, so that the game's workers and the device's threads were made by a thread that had the
+    // whole machine.
+    MainThreadPlacement cores;
+    if (wants_fast_cores()) {
+        (void)cores.place();
+    }
+    const HostLoopResult ran = run_host_loop(platform_->process, loop, [this, &cores] {
         if (failure_) {
             failure_ = frame();
         }
         if (!failure_) {
             platform_->process.request_exit(1);
         }
+        cores.tick(last_);
     });
+    cores.release();
+    report_.cores = cores.report();
     write_settings();
     if (audio_ != nullptr) {
         report_.audio = audio_->report();
     }
     if (!failure_) {
+        if (rhi::Device* const drawn = device(); drawn != nullptr && drawn->is_lost()) {
+            tell_device_lost(platform_->display, platform_->window, options_.title, watched());
+        }
         return make_unexpected(failure_.error());
     }
     report_.frames = ran.frames;

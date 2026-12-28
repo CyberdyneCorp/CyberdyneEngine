@@ -65,6 +65,8 @@ enum class CommandKind : u8 {
     InsertDebugLabel,
     WriteTimestamp,
     ResetQueries,
+    /// `a` is 0 where the pass begins and 1 where it ends. The pass is not in the record: its
+    /// number is the device's own count, and two runs of one frame record the same stream.
     WriteBreadcrumb,
     Barriers,
     ExecuteSecondary,

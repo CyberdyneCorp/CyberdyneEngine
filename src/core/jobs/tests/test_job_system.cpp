@@ -566,3 +566,24 @@ CY_TEST_CASE("inline arguments larger than the record are refused, not truncated
     CY_REQUIRE_FALSE(refused.has_value());
     CY_CHECK_EQ(refused.error().code, ErrorCode::InvalidArgument);
 }
+
+CY_TEST_CASE("a task given to sleeping workers wakes one of them") {
+    ScopedJobSystem system(2);
+    CY_REQUIRE(system.started());
+
+    // This thread never waits on the system, which would have it run the task itself: only a wake
+    // gets the task done before a sleep runs out. A missed one costs the whole sleep, a tenth of a
+    // second, so with no wakes at all the twenty rounds take two seconds.
+    Counter counter;
+    constexpr u32 kRounds = 20;
+    const i64 started = monotonic_now_ns();
+    for (u32 round = 0; round < kRounds; ++round) {
+        // Long past the time a worker stays awake looking.
+        Thread::sleep_for_ns(1'000'000);
+        CY_REQUIRE(system->submit(increment, &counter, "wake").has_value());
+        while (counter.value.load(std::memory_order_relaxed) <= round) {
+            Thread::yield();
+        }
+    }
+    CY_CHECK(monotonic_now_ns() - started < 1'000'000'000);
+}

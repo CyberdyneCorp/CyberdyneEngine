@@ -89,6 +89,7 @@ set(play_host_sources
     "${CMAKE_CURRENT_SOURCE_DIR}/bindings_file.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/frame_log.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/input_script.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/loss_message.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/pause.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/play_arguments.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/play_clock.cpp"
@@ -96,6 +97,7 @@ set(play_host_sources
     "${CMAKE_CURRENT_SOURCE_DIR}/play_ui.cpp")
 set(play_host_dependencies
     cy::core-base
+    cy::core-diagnostics
     cy::core-memory
     cy::game-backend-ui
     cy::platform-desktop-sdl3
@@ -151,6 +153,7 @@ if(CY_BUILD_TESTS)
             "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_play_clock.cpp"
             "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_play_frame_log.cpp"
             "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_play_input.cpp"
+            "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_play_loss_message.cpp"
         DEPENDENCIES cy::sample-play)
 
     # The host as a build WITHOUT the Vulkan renderer links it, in every build: the same sources

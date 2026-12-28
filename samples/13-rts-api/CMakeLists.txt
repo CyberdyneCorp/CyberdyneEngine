@@ -256,6 +256,7 @@ cy_add_module(
         # `--play`: the platform's keyboard, mouse and window, the selection outlines' component the
         # game marks what the player picked with, and the widget toolkit its menus are made with.
         cy::platform-desktop-sdl3
+        cy::platform-host
         cy::rendering-selection
         cy::ui-toolkit
         # `--play`'s output device, its buses and the player's settings, shared with samples/play.

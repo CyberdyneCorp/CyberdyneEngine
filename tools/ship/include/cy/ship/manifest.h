@@ -17,12 +17,16 @@
 //     target linux-x86_64
 //     profile dev
 //     signer 5c2d0a6e9b8f1c34
+//     cores any
 //     chunk-bytes 4194304
 //     content-bytes 7421690
 //     file 76309712 <blake3> bin/cyberdyne-rts
 //     sealed MacOS/cyberdyne-rts
 //     chunk 4194304 <blake3> content/chunk-0000.cychunk
 //     entry 0 7207068 <blake3> frontier.cypak
+//
+// `application` and `cores` are there when the game declares them. `cores any` says its main thread
+// is not to be kept on the fast cores.
 //
 // `file` is any file of the artefact, pinned by size and BLAKE3 digest. `chunk` is a slice of the
 // CONTENT STREAM — every cooked content file concatenated in name order and cut every `chunk-bytes`
@@ -79,6 +83,8 @@ struct Manifest {
     /// The folder its player's files are kept under, one path component; empty leaves the game's
     /// own.
     std::string application;
+    /// The project turned off keeping the main thread on the fast cores: `cores any`.
+    bool any_core = false;
     std::string version;
     std::string revision;
     std::string target;

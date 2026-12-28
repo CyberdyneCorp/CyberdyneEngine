@@ -62,9 +62,42 @@ function(cy_render_graph_declare_tests)
         KIND integration
         SOURCES
             "${cy_graph_tests_dir}/test_aliasing.cpp"
+            "${cy_graph_tests_dir}/test_device_loss.cpp"
             "${cy_graph_tests_dir}/test_execution.cpp"
             "${cy_graph_tests_dir}/test_multiview.cpp"
         DEPENDENCIES cy::rendering-graph cy::rhi-null)
+
+    # A PROGRAM THAT LOSES ITS DEVICE, and the report it leaves read back by the tool a person reads
+    # it with. A process of its own, because the report goes where the process's crash reports go.
+    # On the null device always, and on a real one in the smoke suite: `CY_RHI_LOSE_DEVICE` stops the
+    # device at the API and never harms it.
+    cy_add_module(
+        NAME cy_graph_loss_probe
+        LAYER rendering
+        TYPE EXECUTABLE
+        SOURCES "${cy_graph_tests_dir}/loss_probe.cpp"
+        PRIVATE_DEPENDENCIES cy::rendering-graph cy::rhi-null cy::core-diagnostics)
+    find_package(Python3 3.9 COMPONENTS Interpreter REQUIRED)
+    set(loss_backends null)
+    if(CY_RENDERER_VULKAN)
+        target_link_libraries(cy_graph_loss_probe PRIVATE cy::rhi-vulkan)
+        target_compile_definitions(cy_graph_loss_probe PRIVATE CY_LOSS_PROBE_VULKAN)
+        list(APPEND loss_backends vulkan)
+    endif()
+    foreach(backend IN LISTS loss_backends)
+        set(loss_kind integration)
+        if(backend STREQUAL "vulkan")
+            set(loss_kind smoke)
+        endif()
+        add_test(NAME ${loss_kind}.device_loss_${backend}
+            COMMAND ${Python3_EXECUTABLE} "${cy_graph_tests_dir}/test_device_loss.py"
+                    --probe $<TARGET_FILE:cy_graph_loss_probe>
+                    --tools "${CMAKE_SOURCE_DIR}/tools/trace"
+                    --build-dir "${CMAKE_BINARY_DIR}"
+                    --backend ${backend})
+        set_tests_properties(${loss_kind}.device_loss_${backend} PROPERTIES
+            TIMEOUT 120 LABELS ${loss_kind} SKIP_RETURN_CODE 77)
+    endforeach()
 
     # The Vulkan suite exists only when the Vulkan backend does. `smoke`, because a case here
     # creates a real device, submits real work and waits for the GPU: `testing-and-quality` puts

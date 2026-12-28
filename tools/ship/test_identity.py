@@ -92,6 +92,13 @@ class Declarations(Project):
         self.assertIn("not text", self.refusal({"name": 7}))
         self.assertIn("does not describe a project", self.refusal(["Yard"]))
 
+    def test_the_fast_cores_are_used_unless_the_project_says_not(self) -> None:
+        for facts, kept in (({}, True), ({"fast_cores": True}, True), ({"fast_cores": False}, False)):
+            for document in (facts, {"project": facts}):
+                game = package.carrying(WORLD, self.declare(document))
+                self.assertEqual(game.fast_cores, kept, document)
+        self.assertIn("fast_cores is not true or false", self.refusal({"fast_cores": "off"}))
+
     def test_a_manifest_that_is_not_json_is_refused(self) -> None:
         (self.root / "project.json").write_text("{", encoding="utf-8")
         with self.assertRaisesRegex(identity.IdentityError, "not valid JSON"):

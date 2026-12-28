@@ -224,6 +224,18 @@ CY_TEST_CASE("a worker that is still idle has its idle time reported, and only s
     CY_CHECK_EQ(over_reported, 0u);
 }
 
+CY_TEST_CASE("workers with nothing to do do not go through each other's queues") {
+    ScopedJobSystem system(4);
+    CY_REQUIRE(system.started());
+    CY_REQUIRE(a_worker_went_idle(*system));
+
+    // Each look takes a lock for every participant's queues. Looking once a millisecond and 64
+    // times over kept eight cores of a 24-thread machine busy in a game that gave them no work.
+    system->reset_stats();
+    std::this_thread::sleep_for(std::chrono::milliseconds(20));
+    CY_CHECK_EQ(system->stats().steal_attempts, 0u);
+}
+
 CY_TEST_CASE("a task's own time is busy and not idle as well") {
     JobSystemConfig config;
     config.worker_count = 1;

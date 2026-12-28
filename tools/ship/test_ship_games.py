@@ -24,6 +24,9 @@
                  executable.
   6. A CRASH     `--ship-crash` takes the packaged game down with SIGSEGV after its handler is
                  installed, and a report lands in the user's crash directory (POSIX hosts).
+     A LOST DEVICE  the first-person game, drawing, has its device lost at the API part way
+                 (CY_RHI_LOSE_DEVICE: simulated, and the card is not touched). It ends, and leaves a
+                 report that `crash_inspect.py` reads back with the pass the device was in.
   7. THE SWIFT RUNTIME TRAVELS WITH THE GAME, NOT THE ENGINE (`swift-scripting`'s "Swift is a
                  consumer of the ABI"). For a game with a Swift module, the packaged engine
                  executable links no Swift library, and every Swift library the module needs is in
@@ -419,6 +422,40 @@ class GameRun:
         self.report.did(f"{self.game.name}: a crash writes a report to the user's crash directory",
                         f"{reports[0].relative_to(user)}")
 
+    def act_device_loss(self, root: Path, scratch: Path) -> None:
+        """The graphics half of act 6: the device lost in the fifteenth submission, two of its
+        passes done. smoke.first_person_play loses it in a window, where the player is told."""
+        if self.game.name != "fps":
+            return
+        title = "fps: a lost graphics device is reported"
+        user = scratch / "loss-user"
+        frames = scratch / "loss-frames"
+        frames.mkdir()
+        environment = clean_environment(user)
+        environment.pop("SDL_VIDEO_DRIVER")
+        environment["CY_RHI_LOSE_DEVICE"] = "15:2"
+        result = run([executable_of(root, self.game), "--render", frames, "--frames", "20",
+                      "--width", "320", "--height", "180", "--no-validation"], environment,
+                     root.parent, self.scripted.seconds)
+        said = result.stdout + result.stderr
+        if "graphics device lost" not in said and "fps render" not in said:
+            self.report.not_evaluated(title, "no graphics device drew the frames")
+            return
+        expect(result.returncode != 0, f"{title}: the game ended as if nothing had happened:\n"
+               f"{said[-1500:]}")
+        reports = list(user.rglob("crash-*-graphics.txt"))
+        expect(len(reports) == 1, f"{title}: {len(reports)} reports under {user}")
+        text = reports[0].read_text(encoding="utf-8")
+        expect(str(user) not in text and str(ROOT) not in text,
+               f"{title}: the report carries a path of this machine")
+        read = run([sys.executable, ROOT / "tools" / "trace" / "crash_inspect.py", reports[0]],
+                   dict(os.environ), root.parent, 60)
+        likely = re.search(r'^\s*gpu_likely_pass\s+("[^"]+" on [^\n]+, running)$', read.stdout,
+                           re.MULTILINE)
+        expect(likely is not None, f"{title}: the report names no running pass:\n"
+               f"{read.stdout[:1500]}{read.stderr[-500:]}")
+        self.report.did(f"{title}, and the reader names the pass", likely.group(1))
+
 
 def act_shipping_check(build_dir: Path, report: Report) -> None:
     """`--require-shipping`'s symbol check, against a binary that does link the Slang compiler."""
@@ -460,6 +497,7 @@ def act_game(game: package.Game, artefact_path: Path, build_dir: Path, report: R
         acts.act_played(root, scratch)
         acts.act_tampering(root, scratch)
         acts.act_crash(root, scratch)
+        acts.act_device_loss(root, scratch)
         return startup
 
 

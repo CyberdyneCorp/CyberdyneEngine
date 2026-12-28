@@ -4,6 +4,8 @@
 
 #include <cy/backends/rhi-d3d12/backend.h>
 #include <cy/backends/rhi/device.h>
+#include <cy/backends/rhi/device_journal.h>
+#include <cy/backends/rhi/device_loss.h>
 #include <cy/core/memory/handle_pool.h>
 
 #include <d3d12.h>
@@ -112,6 +114,7 @@ struct D3D12DescriptorSet {
 
 struct D3D12GraphicsPipeline {
     ComPtr<ID3D12PipelineState> pipeline;
+    u32 journal = 0;  // the pipeline's number in the device's journal
     PipelineLayoutHandle layout{};
     D3D12_PRIMITIVE_TOPOLOGY topology = D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST;
     u32 vertex_strides[kMaxVertexAttributes]{};
@@ -120,6 +123,7 @@ struct D3D12GraphicsPipeline {
 
 struct D3D12ComputePipeline {
     ComPtr<ID3D12PipelineState> pipeline;
+    u32 journal = 0;
     PipelineLayoutHandle layout{};
 };
 
@@ -160,6 +164,20 @@ struct D3D12Swapchain {
     SwapchainInfo info{};
     TextureHandle textures[kMaxFramesInFlight]{};
     TextureViewHandle views[kMaxFramesInFlight]{};
+};
+
+/// The words the device writes its markers to: the process's own memory, opened as a heap.
+struct MarkerMemory {
+    u32* words = nullptr;
+    ComPtr<ID3D12Heap> heap;
+    ComPtr<ID3D12Resource> buffer;
+
+    MarkerMemory() = default;
+    MarkerMemory(const MarkerMemory&) = delete;
+    MarkerMemory& operator=(const MarkerMemory&) = delete;
+    MarkerMemory(MarkerMemory&&) = delete;
+    MarkerMemory& operator=(MarkerMemory&&) = delete;
+    ~MarkerMemory();
 };
 
 class D3D12Device;
@@ -209,13 +227,24 @@ public:
     void insert_debug_label(const char* name) noexcept override;
     void write_timestamp(QueryPoolHandle pool, u32 index) noexcept override;
     void reset_queries(QueryPoolHandle pool, u32 first, u32 count) noexcept override;
-    void write_breadcrumb(u32 slot, u32 value) noexcept override;
+    void scope_pass(PassSerial pass) noexcept override { pass_ = pass; }
+    void begin_pass_marker(PassSerial pass) noexcept override;
+    void end_pass_marker(PassSerial pass) noexcept override;
+    /// The passes marked in this list, which are consecutive.
+    [[nodiscard]] PassSerial first_pass() const noexcept { return first_pass_; }
+    [[nodiscard]] u32 pass_count() const noexcept { return pass_count_; }
     [[nodiscard]] void* native_handle() noexcept override { return list.Get(); }
 
     ComPtr<ID3D12CommandAllocator> allocator;
     ComPtr<ID3D12GraphicsCommandList> list;
+    /// The same list, where its queue's lists can write markers; null where they cannot.
+    ComPtr<ID3D12GraphicsCommandList2> marker_list;
 
 private:
+    void write_marker(PassSerial pass, MarkerWord word, u32 value, u32 group = 1) noexcept;
+    /// A pipeline was bound: the draw group before it ends and one of its own begins.
+    void mark_pipeline(u32 pipeline) noexcept;
+
     D3D12Device* device_ = nullptr;
     CommandBufferHandle handle_{};
     QueueKind queue_ = QueueKind::Graphics;
@@ -224,6 +253,9 @@ private:
     bool compute_bound_ = false;
     u32 frame_slot_ = 0;
     GraphicsPipelineHandle graphics_pipeline_{};
+    PassSerial pass_ = 0;
+    PassSerial first_pass_ = 0;
+    u32 pass_count_ = 0;
 };
 
 class D3D12BarrierRecorder final : public BarrierRecorder {
@@ -364,6 +396,10 @@ public:
         return barriers_;
     }
     [[nodiscard]] void* native_handle() noexcept override { return device_.Get(); }
+    [[nodiscard]] DeviceJournal* journal() noexcept override { return &journal_; }
+    [[nodiscard]] D3D12_GPU_VIRTUAL_ADDRESS marker_address() const noexcept {
+        return markers_.buffer->GetGPUVirtualAddress();
+    }
 
     [[nodiscard]] D3D12Buffer* buffer(BufferHandle handle) noexcept {
         return buffers_.resolve(handle);
@@ -422,6 +458,32 @@ private:
     void charge(GpuMemoryCategory category, u64 bytes) noexcept;
     void discharge(GpuMemoryCategory category, u64 bytes) noexcept;
     [[nodiscard]] bool drain_validation_messages() noexcept;
+
+    // --- Device loss: device_loss.cpp ------------------------------------------------------------
+
+    /// Before the device is made, which is when DRED can be asked.
+    void ask_for_page_faults() const noexcept;
+    [[nodiscard]] Status create_markers() noexcept;
+    [[nodiscard]] bool create_marker_buffer() noexcept;
+    void attach_markers(D3D12CommandBuffer& command) const noexcept;
+    [[nodiscard]] u32 journal_pipeline(const char* name, const D3D12ShaderModule* first,
+                                       const D3D12ShaderModule* second) noexcept;
+    /// Note what a submission holds. True when it is the one a test asked to lose.
+    [[nodiscard]] bool journal_submission(Span<const CommandBufferHandle> buffers,
+                                          u64 timeline) noexcept;
+    [[nodiscard]] u64 completed_value(u32 queue, bool& known) const noexcept;
+    [[nodiscard]] bool stalled(HangWatch& watch) const noexcept;
+    /// Wait for `fence` to reach `value`: for `timeout_ns`, or with ~0 until it does or the device
+    /// is called hung.
+    [[nodiscard]] Status wait_bounded(ID3D12Fence* fence, u64 value, HANDLE event, u64 timeout_ns,
+                                      const char* what) noexcept;
+    /// A call failed: the lost device's error when that is why, reported once, and `code` with
+    /// `message` otherwise.
+    [[nodiscard]] Unexpected<Error> failed(ErrorCode code, const char* message,
+                                           const char* where) noexcept;
+    void read_driver_fault(DeviceFault& fault) const noexcept;
+    void read_memory_budget() noexcept;
+    void lose(LossKind kind, HRESULT reason, const char* where) noexcept;
 
     Allocator* allocator_ = nullptr;
     DeviceDescription description_{};
@@ -489,6 +551,12 @@ private:
     Array<BindlessIndex> bindless_free_;
     u32 bindless_next_ = 0;
     D3D12BarrierRecorder barriers_;
+    DeviceJournal journal_;
+    MarkerMemory markers_;
+    D3D12_COMMAND_LIST_SUPPORT_FLAGS marker_lists_ = D3D12_COMMAND_LIST_SUPPORT_FLAG_NONE;
+    bool software_adapter_ = false;
+    u64 hang_limit_ns_ = 0;
+    u64 submissions_ = 0;
     ValidationCallback validation_callback_ = nullptr;
     void* validation_user_ = nullptr;
 };

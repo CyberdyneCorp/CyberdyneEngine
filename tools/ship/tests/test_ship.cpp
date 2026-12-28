@@ -91,6 +91,7 @@ struct Fixture {
     Manifest manifest;
     /// What the project declares its game to be called; empty for a game with a name of its own.
     std::string application;
+    bool any_core = false;
 
     explicit Fixture(const char* label) : scratch(label) {
         root = scratch.path() / "game";
@@ -110,6 +111,7 @@ struct Fixture {
         options.header.game = "test";
         options.header.title = "The Test Game";
         options.header.application = application;
+        options.header.any_core = any_core;
         options.header.version = "1.2.3";
         options.header.revision = "0123456789abcdef";
         options.header.target = "linux-x86_64";
@@ -664,6 +666,33 @@ CY_TEST_CASE("a packaged game keeps its player's files under the name its manife
         CY_CHECK(fs::exists(game.scratch.path() / "user" / expected / "config" / "settings.cfg"));
         CY_CHECK(fs::exists(game.scratch.path() / "user" / expected / "cache" / "content"));
     }
+}
+
+CY_TEST_CASE(
+    "a project that turns the fast cores off is heard, and a player's flag is heard last") {
+    Fixture game("cores");
+    game.any_core = true;
+    game.pack_with(development_secret_key());
+    const LaunchDirectories directories{game.scratch.path() / "user" / "data",
+                                        game.scratch.path() / "user" / "config",
+                                        game.scratch.path() / "user" / "cache"};
+    char program[] = "game";
+    char play[] = "--play";
+    char fast[] = "--fast-cores";
+    char* argv[] = {program, play, fast, nullptr};
+    Launch launch;
+    CY_REQUIRE(start_at(game.root / "bin" / "game", 3, argv, spec(), at(directories), launch));
+    CY_CHECK_EQ(arguments_of(launch),
+                (std::vector<std::string>{"game", "--any-core", "--window", "1280x720", "--play",
+                                          "--fast-cores"}));
+
+    std::string text = write_manifest(game.manifest);
+    CY_CHECK(text.find("\ncores any\n") != std::string::npos);
+    text.replace(text.find("cores any"), 9, "cores one");
+    Manifest read;
+    std::string error;
+    CY_CHECK_FALSE(parse_manifest(text, read, error));
+    CY_CHECK(error.find("cores is not 'any'") != std::string::npos);
 }
 
 CY_TEST_CASE("a manifest cannot send a player's files outside their folder") {

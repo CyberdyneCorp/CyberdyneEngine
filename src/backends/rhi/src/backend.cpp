@@ -6,8 +6,10 @@
 
 #include <cy/backends/rhi/backend.h>
 
+#include <cy/backends/rhi/device_loss.h>
 #include <cy/core/base/assert.h>
 
+#include <cstdlib>
 #include <cstring>
 #include <mutex>
 
@@ -171,6 +173,17 @@ Candidates resolve_candidates(Registry& table, const char* requested) noexcept {
     return out;
 }
 
+/// What the environment asks of the device over what the program did. Text that is neither a loss
+/// nor a level asks for nothing.
+DeviceDescription with_environment(const DeviceDescription& desc) noexcept {
+    DeviceDescription asked = desc;
+    if (asked.injected_loss.at_submission == 0) {
+        (void)parse_injected_loss(std::getenv(kLoseDeviceVariable), asked.injected_loss);
+    }
+    (void)parse_marker_level(std::getenv(kMarkersVariable), asked.markers);
+    return asked;
+}
+
 }  // namespace
 
 Expected<Device*, Error> create_device(Allocator& allocator, const char* requested,
@@ -187,6 +200,8 @@ Expected<Device*, Error> create_device(Allocator& allocator, const char* request
                     "no RHI backend is registered, not even the null one — link cy::rhi-null");
     }
 
+    const DeviceDescription asked = with_environment(desc);
+
     // A backend that is AVAILABLE can still fail to create a device: `is_available` answers without
     // creating one, and a Vulkan loader with no driver behind it — every hosted CI runner — loads
     // fine and then refuses `vkCreateInstance`. Chosen by default, such a backend is skipped for
@@ -199,7 +214,7 @@ Expected<Device*, Error> create_device(Allocator& allocator, const char* request
     const char* reason = candidates.reason;
     for (u32 index = 0; index < candidates.count; ++index) {
         chosen = &candidates.entries[index];
-        device = chosen->create(allocator, desc);
+        device = chosen->create(allocator, asked);
         if (device || (index == 0 && candidates.first_is_requested)) {
             break;
         }
