@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: MIT
 // An authored world's baked navigation in Play: agents that go round what is in their way, the
 // obstacles, links and costs its author gave it, and a bake that is refused by name. The mesh is
-// baked here over the yard's ground and a wall across it; no editor is needed.
+// baked here over the yard's ground and a wall across it; no editor is needed. And a battle on it,
+// as the picture has it: combat is where navigation is.
 
 #include <cy/core/assets/file.h>
 #include <cy/game_backend/authored_navigation.h>
+#include <cy/game_backend/play_picture.h>
 #include <cy/navigation/bake.h>
 #include <cy/navigation/bake_codec.h>
 #include <cy/navigation/recast.h>
@@ -511,4 +513,100 @@ CY_TEST_CASE("a hundred agents go round the wall together") {
     }
     // They crowd at the corner, where only a few abreast get by at a time.
     CY_CHECK(round > kAgents / 4U);
+}
+
+namespace {
+
+[[nodiscard]] std::string tower(u32 side, u32 health, u32 sight) {
+    return "  component 2\n    field 4 \"Tower\"\n    field 34 " + std::to_string(side) +
+           "\n    field 35 " + std::to_string(health) + "\n    field 36 " + std::to_string(sight) +
+           "\n";
+}
+
+/// Three towers of blue's, whole and hurt, and of red's near them and far away, each red one with a
+/// roof; and the arrow that blue shoots.
+constexpr u32 kHurt = 2;
+constexpr u32 kNear = 3;
+constexpr u32 kFar = 5;
+constexpr u32 kArrow = 7;
+[[nodiscard]] std::string siege() {
+    return types() + node(0, "Ground", "0 1 0", kTerrain) +
+           node(1, "Whole", "3 2 3", tower(0, 100, 6)) + node(2, "Hurt", "3 2 6", tower(0, 25, 6)) +
+           node(3, "Near", "8 2 4", tower(1, 50, 2)) + node(4, "NearRoof", "0 1 0", "", "3") +
+           node(5, "Far", "17 2 17", tower(1, 50, 2)) + node(6, "FarRoof", "0 1 0", "", "5") +
+           node(7, "Arrow", "0 0 0", "  component 11\n    field 32 false\n    field 33 true\n") +
+           node(8, "Navigation", "0 0 0", recorded(Bake{}));
+}
+
+/// Keeps the bars of the last frame.
+class Bars final : public cy::game_backend::PlayInterface {
+public:
+    void bind(cy::abi::Host& /*host*/) noexcept override {}
+    void clear() noexcept override {}
+    [[nodiscard]] Status frame(
+        f32 /*seconds*/, cy::Vec2 /*window*/, const CyInputPointer& /*pointer*/,
+        const std::function<void(const CyUiEvent&)>& /*deliver*/) noexcept override {
+        return cy::ok();
+    }
+    [[nodiscard]] bool pointer_over() const noexcept override { return false; }
+    void show_bars(cy::Span<const cy::game_backend::WorldBar> bars) noexcept override {
+        shown.assign(bars.begin(), bars.end());
+    }
+    std::vector<cy::game_backend::WorldBar> shown;
+};
+
+}  // namespace
+
+CY_TEST_CASE("the picture is what the shown side sees, with what it shoots") {
+    Yard yard_(siege());
+    cy::game_backend::PlayPicture picture;
+    yard_.game->gather_picture(picture);
+    CY_CHECK(picture.fog == nullptr);
+    CY_REQUIRE(yard_.start().has_value());
+    yard_.run(3);
+    CY_CHECK_EQ(yard_.count(kNear, "refused"), 0);
+    yard_.game->gather_picture(picture);
+    const auto identity = [&](u32 ordinal) { return yard_.world.nodes()[ordinal].identity; };
+    std::vector<u64> far_one{identity(kFar), identity(kFar + 1)};
+    std::ranges::sort(far_one);
+    CY_CHECK(picture.hidden == far_one);
+    CY_REQUIRE(picture.fog != nullptr);
+    CY_CHECK_EQ(picture.team, 1U);
+    // As large as the ground.
+    CY_CHECK_EQ(picture.fog->width(), 20U);
+    CY_CHECK_EQ(picture.fog->height(), 20U);
+    // Both of blue's shoot at the red one they see. Neither arrow is any node's, and each its own.
+    CY_REQUIRE(picture.flown.size() == 2U);
+    CY_CHECK_EQ(picture.flown[0].node, identity(kArrow));
+    CY_CHECK_NE(picture.flown[0].key, picture.flown[1].key);
+    const std::string state = yard_.game->describe();
+    CY_CHECK(state.find("\nshots 2 ") != std::string::npos);
+    CY_CHECK(state.find("\nfog ") != std::string::npos);
+    yard_.game->stop();
+    yard_.game->gather_picture(picture);
+    CY_CHECK(picture.hidden.empty());
+    CY_CHECK(picture.flown.empty());
+    CY_CHECK(picture.fog == nullptr);
+}
+
+CY_TEST_CASE("a health bar is over the hurt whom the player may see, and nobody else") {
+    Yard yard_(siege());
+    Bars bars;
+    yard_.game->set_interface(&bars);
+    CY_REQUIRE(yard_.start().has_value());
+    yard_.game->set_viewport(800, 600);
+    yard_.run(3);
+    CY_REQUIRE(bars.shown.size() == 2U);
+    const auto& ours = bars.shown[0].colour == 0x102030U ? bars.shown[0] : bars.shown[1];
+    const auto& theirs = bars.shown[0].colour == 0x102030U ? bars.shown[1] : bars.shown[0];
+    CY_CHECK_EQ(ours.left, 0.25F);
+    CY_CHECK_EQ(theirs.left, 0.5F);
+    CY_CHECK_EQ(theirs.colour, 0x102031U);
+    // Seen from above, with north up: red's is to the right of ours.
+    CY_CHECK_GT(theirs.middle.x, ours.middle.x + 20.0F);
+    CY_CHECK_GT(ours.size.x, ours.size.y);
+    CY_CHECK_GT(ours.middle.x, 0.0F);
+    CY_CHECK_LT(ours.middle.x, 400.0F);
+    yard_.game->stop();
+    yard_.game->set_interface(nullptr);
 }

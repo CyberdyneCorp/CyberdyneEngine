@@ -98,6 +98,7 @@
 #include "overlay.h"
 #include "physics_overlay.h"
 #include "pick_wire.h"
+#include "played_picture.h"
 #if defined(CY_EDITOR_WINDOW_HAS_VFX)
 #    include "scene_vfx_runtime.h"
 #endif
@@ -351,7 +352,8 @@ private:
 class GameOverlays {
 public:
     explicit GameOverlays(Allocator& allocator) noexcept
-        : selection_(allocator)
+        : selection_(allocator),
+          played_(allocator)
 #if defined(CY_EDITOR_WINDOW_HAS_INTERFACE)
           ,
           interface_(allocator)
@@ -360,7 +362,9 @@ public:
     }
 
     [[nodiscard]] Status add_to(AuthoredFrame& frame) noexcept {
-        const Status added = frame.add_overlay(selection_);
+        frame_ = &frame;
+        Status added = frame.add_overlay(selection_);
+        added = added ? played_.add_to(frame) : added;
 #if defined(CY_EDITOR_WINDOW_HAS_INTERFACE)
         return added ? frame.add_overlay(interface_) : added;
 #else
@@ -381,11 +385,16 @@ public:
 #else
         (void)game_view;
 #endif
+        if (frame_ != nullptr) {
+            played_.show(game, *frame_, game_view);
+        }
         return game.gather_marks(selection_.marks());
     }
 
 private:
     SelectionOverlay selection_;
+    PlayedPicture played_;
+    AuthoredFrame* frame_ = nullptr;
 #if defined(CY_EDITOR_WINDOW_HAS_INTERFACE)
     ViewportInterface interface_;
 #endif
