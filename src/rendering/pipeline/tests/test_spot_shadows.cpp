@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Which spots get a shadow map, and what a map covers. `integration.render_pipeline`.
 #include <cy/core/math/projection.h>
+#include <cy/core/memory/system_allocator.h>
 #include <cy/rendering/pipeline/spot_shadows.h>
 #include <cy/test/test.h>
 
@@ -56,6 +57,46 @@ CY_TEST_CASE("the brightest spots in the picture get the maps, in the order of t
     CY_CHECK_EQ(choose_spot_shadows({}, Vec3{}, camera(), chosen), 0U);
 }
 
+CY_TEST_CASE("a spot that casts into the picture and gets no map is said to have none") {
+    render::LightDescription lights[5];
+    for (u32 index = 0; index < 5U; ++index) {
+        lights[index] =
+            spot_at(Vec3{0.0F, 0.0F, -20.0F}, 1000.0F + (100.0F * static_cast<f32>(index)));
+    }
+    lights[1].casts_shadow = false;
+    lights[4].transform.translation = Vec3{0.0F, 0.0F, 60.0F};  // behind the camera
+    SpotShadow chosen[kMaxSpotShadows];
+    Array<u32> without(system_allocator(MemoryDomain::Renderer));
+    CY_REQUIRE_EQ(choose_spot_shadows(lights, Vec3{}, camera(), {chosen, 1}), 1U);
+    CY_CHECK_EQ(chosen[0].light, 3U);
+    CY_REQUIRE(spots_without_map(lights, camera(), {chosen, 1}, without).has_value());
+    CY_REQUIRE_EQ(without.size(), 2U);
+    CY_CHECK_EQ(without[0], 0U);
+    CY_CHECK_EQ(without[1], 2U);
+    const u32 count = choose_spot_shadows(lights, Vec3{}, camera(), chosen);
+    CY_REQUIRE_EQ(count, 3U);
+    CY_REQUIRE(spots_without_map(lights, camera(), {chosen, count}, without).has_value());
+    CY_CHECK_EQ(without.size(), 0U);
+}
+
+CY_TEST_CASE("the frame is told of the maps that were drawn, and of none by default") {
+    FrameViewData view;
+    CY_CHECK_EQ(view.spot_shadow_control[0], kNoMaterialTexture);
+    CY_CHECK_EQ(view.spot_shadow_control[1], 0U);
+    SpotShadow chosen[2] = {spot_shadow_of(spot_at(Vec3{1.0F, 7.0F, -5.0F}), 0, Vec3{}),
+                            spot_shadow_of(spot_at(Vec3{-3.0F, 2.0F, -9.0F}), 4, Vec3{})};
+    write_spot_shadows(122, chosen, view);
+    CY_CHECK_EQ(view.spot_shadow_control[0], 122U);
+    CY_CHECK_EQ(view.spot_shadow_control[1], 2U);
+    // Rows, as the shader takes them: the last is the distance along the lamp's axis.
+    const f32* const w = &view.spot_shadow_to_clip[1][12];
+    CY_CHECK_NEAR((w[0] * -3.0F) + (w[1] * 2.0F) + (w[2] * -15.0F) + w[3], 6.0F, 1e-3F);
+    // With no map drawn the slot is not named, for what is bound there then may be anything.
+    write_spot_shadows(122, {}, view);
+    CY_CHECK_EQ(view.spot_shadow_control[0], kNoMaterialTexture);
+    CY_CHECK_EQ(view.spot_shadow_control[1], 0U);
+}
+
 CY_TEST_CASE("a spot's map holds its cone, near the lamp the largest depth") {
     const Vec3 eye{100.0F, 5.0F, -40.0F};
     const SpotShadow shadow = spot_shadow_of(spot_at(Vec3{101.0F, 7.0F, -45.0F}), 3, eye);
@@ -74,6 +115,12 @@ CY_TEST_CASE("a spot's map holds its cone, near the lamp the largest depth") {
     CY_CHECK_LT(std::fabs(place(Vec3{edge, 0.0F, -5.0F}).x), 1.0F);
     CY_CHECK_GT(std::fabs(place(Vec3{edge, 0.0F, -5.0F}).x), 0.9F);
     CY_CHECK_GT(place(Vec3{0.0F, 0.0F, -1.0F}).z, place(Vec3{0.0F, 0.0F, -9.0F}).z);
+    // Mirrored, so that the shadow pipelines keep the faces the lamp lights: a triangle turned to
+    // it that they would drop has its corners the other way round in the map.
+    const Vec3 a = place(Vec3{0.0F, 0.0F, -5.0F});
+    const Vec3 b = place(Vec3{1.0F, 0.0F, -5.0F}) - a;
+    const Vec3 c = place(Vec3{0.0F, 1.0F, -5.0F}) - a;
+    CY_CHECK_LT((b.x * c.y) - (b.y * c.x), 0.0F);
     // Straight down has an up of its own, and the widest spot a map of 170 degrees.
     render::LightDescription down = spot_at(Vec3{});
     down.transform.rotation = Quat{-0.70710678F, 0.0F, 0.0F, 0.70710678F};

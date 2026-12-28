@@ -173,9 +173,23 @@ SPIR-V, and with an empty volume bound to the frame with none.
 `choose_spot_shadows` takes the eight casting spots in the picture that matter most, and `SpotShadowAtlas` draws one tile
 of 512 texels for each, every frame, with the pipelines that draw the sun's map: `FrameUpload::spot_shadows` gives each
 tile a view block of its own, whose shadow rows are that spot's. `AssemblyView::spot_shadow_casters` culls the scene once
-for each, and draws that no other pass has follow the sun's extra casters in the draw list. Volumetric fog reads the maps.
-**The forward pass does not**: a surface in a spot's light is lit through what stands in the way, as it always was. The
-authored frame draws them only when it has fog.
+for each, and draws that no other pass has follow the sun's extra casters in the draw list.
+
+**The forward pass reads them**, and volumetric fog. `write_spot_shadows` gives the view block the atlas' texture slot, the
+number of maps and each one's four rows, appended after `viewmodel_control` (the block is 1360 bytes) and defaulted to
+"none". `accumulateLights` then takes less of a spot by what its map says, for every material the forward lighting shades,
+on a draw that receives shadows. A frame with no map is byte for byte the frame it was. `spots_without_map` lists the casting
+spots a frame had no map for.
+
+- **The filter is fixed to the map**: a tent of 4 x 4 comparisons, three texels wide, by texel loads held inside the tile.
+  An edge is a function of where the surface is, so it is still while the camera moves and has no noise for temporal
+  accumulation to resolve. The rotated disc and the blocker search of the sun's map are not used.
+- **The bias is a distance**, from what a texel measures at the surface: two texels along the receiver's own plane's normal
+  times the sine of its slope, and half a texel towards the lamp.
+- **The maps hold the faces the lamp lights.** The shadow pipelines keep the faces turned away; a map's projection is
+  mirrored, which swaps the two. With the far faces, a solid that stands on the ground let a line of light through along its
+  foot.
+- **The stochastic path over many lights** has a visibility of its own and does not read them.
 
 ## Per-object motion — `FrameViewData::motion_control` and `instance_history.h`
 

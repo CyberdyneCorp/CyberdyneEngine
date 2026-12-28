@@ -32,7 +32,12 @@ SpotShadow spot_shadow_of(const render::LightDescription& light, u32 index, Vec3
     const Vec3 forward = normalize(light.transform.rotation * Vec3{0.0F, 0.0F, -1.0F});
     const Vec3 up = std::fabs(forward.y) > 0.95F ? Vec3{0.0F, 0.0F, 1.0F} : Vec3{0.0F, 1.0F, 0.0F};
     const f32 angle = math::min(light.outer_cone_radians * 2.0F * kMargin, kWidestCone);
-    const Mat4 projection = perspective_reversed_z(math::max(angle, 0.01F), 1.0F, kNearPlane,
+    // MIRRORED, which turns every triangle's winding round. The shadow pipelines keep the faces
+    // turned from the light, for the sun's map; here they keep the faces the lamp lights. A solid
+    // that stands on the ground has its far face in the ground's own plane, and the bias that lifts
+    // the ground clear of its own depth would lift it past that: a line of light along every foot.
+    const Mat4 projection = Mat4::from_scale(Vec3{-1.0F, 1.0F, 1.0F}) *
+                            perspective_reversed_z(math::max(angle, 0.01F), 1.0F, kNearPlane,
                                                    math::max(light.range, kNearPlane * 2.0F));
     const Vec3 at = light.transform.translation;
     // From the camera, not through the world: far from the origin the difference is what is exact.
@@ -83,6 +88,41 @@ u32 choose_spot_shadows(Span<const render::LightDescription> lights, Vec3 eye, c
     return count;
 }
 
+Status spots_without_map(Span<const render::LightDescription> lights, const Frustum& view,
+                         Span<const SpotShadow> chosen, Array<u32>& out) noexcept {
+    out.clear();
+    usize next = 0;
+    for (u32 index = 0; index < lights.size(); ++index) {
+        // Both lists are in the order of the lights.
+        if (next < chosen.size() && chosen[next].light == index) {
+            ++next;
+            continue;
+        }
+        if (!casts_spot_shadow(lights[index], view)) {
+            continue;
+        }
+        if (Status added = out.push_back(index); !added) {
+            return added;
+        }
+    }
+    return ok();
+}
+
+void write_spot_shadows(rhi::BindlessIndex texture_slot, Span<const SpotShadow> chosen,
+                        FrameViewData& view) noexcept {
+    const u32 count = math::min(static_cast<u32>(chosen.size()), kMaxSpotShadows);
+    view.spot_shadow_control[0] = count == 0U ? kNoMaterialTexture : texture_slot;
+    view.spot_shadow_control[1] = count;
+    for (u32 index = 0; index < count; ++index) {
+        const Mat4& to_clip = chosen[index].relative_to_clip;
+        for (u32 row = 0; row < 4; ++row) {
+            for (u32 column = 0; column < 4; ++column) {
+                view.spot_shadow_to_clip[index][(row * 4U) + column] = to_clip.at(row, column);
+            }
+        }
+    }
+}
+
 ShadowCullView spot_shadow_casters(const SpotShadow& shadow) noexcept {
     ShadowCullView view;
     view.shadow_frustum = Frustum::from_view_projection(shadow.world_to_clip);
@@ -116,9 +156,19 @@ Status SpotShadowAtlas::create(rhi::Device& device) noexcept {
         device.destroy_texture(*color);
         return make_unexpected(depth.error());
     }
+    rhi::TextureViewDescription sampled;
+    sampled.name = "spot shadow atlas sampled";
+    sampled.texture = *color;
+    Expected<rhi::TextureViewHandle, Error> view = device.create_texture_view(sampled);
+    if (!view.has_value()) {
+        device.destroy_texture(*color);
+        device.destroy_texture(*depth);
+        return make_unexpected(view.error());
+    }
     device_ = &device;
     color_ = *color;
     depth_ = *depth;
+    view_ = *view;
     timer_.create(device, "spot shadow timestamps", 2, device.frames_in_flight() - 1U);
     return ok();
 }
@@ -128,10 +178,12 @@ void SpotShadowAtlas::destroy() noexcept {
         return;
     }
     timer_.destroy();
+    device_->destroy_texture_view(view_);
     device_->destroy_texture(color_);
     device_->destroy_texture(depth_);
     color_ = {};
     depth_ = {};
+    view_ = {};
     device_ = nullptr;
 }
 
