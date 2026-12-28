@@ -64,7 +64,7 @@ them. Device time of the march on the RTX 5060, which does not depend on the pic
 | high | 240 x 135, 96, 2 | 0.39 ms |
 | ultra | 240 x 135, 120, 4 | 0.59 ms |
 
-With the four lamps of `samples/17-authored-world`'s dusk world: 0.12, 0.26, 0.62 and 1.30 ms, and 0.02 ms for its
+With the four lamps of `samples/17-authored-world`'s dusk world: 0.12, 0.26, 0.62 and 1.33 ms, and 0.02 ms for its
 three spot shadow maps.
 
 ## Point and spot lights
