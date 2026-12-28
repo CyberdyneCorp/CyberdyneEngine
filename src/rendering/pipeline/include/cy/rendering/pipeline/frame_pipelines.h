@@ -111,6 +111,10 @@ inline constexpr u32 kGlobalBindingCount = 4;
 /// samples an unwritten descriptor — which is undefined, and looks like a texture on most drivers.
 inline constexpr u32 kMaterialTextureSlots = 128;
 
+/// How many spot shadow maps one frame draws (`spot_shadows.h`). `cy/frame.slang`'s
+/// `kCyMaxSpotShadows`.
+inline constexpr u32 kMaxSpotShadows = 8;
+
 /// Field images sampled through `cy.field` at set 0, binding 3. This bounded table is written
 /// alongside the frame globals so a material can sample a field without a per-draw descriptor.
 inline constexpr u32 kEnvironmentFieldSlots = 16;
@@ -389,6 +393,15 @@ struct alignas(16) FrameViewData {
     /// x: `viewmodel::kViewmodelContactShadows` — the weapon view's policies the forward pass
     /// applies. yzw: reserved. Zero, the default, is a frame with no weapon view.
     u32 viewmodel_control[4] = {0, 0, 0, 0};
+    /// The spot shadow maps. x: the set 0 texture slot of `SpotShadowAtlas`, or
+    /// `kNoMaterialTexture` — the default, and the frame every caller that predates the field
+    /// draws. y: how many tiles were drawn. zw: reserved. `write_spot_shadows` fills this and the
+    /// field after it.
+    ///
+    /// APPENDED, for the reason `material_textures` gives.
+    u32 spot_shadow_control[4] = {kNoMaterialTexture, 0, 0, 0};
+    /// Camera-relative to each tile's clip space, four rows a tile.
+    f32 spot_shadow_to_clip[kMaxSpotShadows][16] = {};
 };
 
 /// `directional_lights[3]`'s flag, `cy/frame.slang`'s `kCyDirectionalListed`.
@@ -427,7 +440,9 @@ inline constexpr u32 kNoPreviousInstances = 0xFFFFFFFFU;
 inline constexpr u32 kSoftShadowPcss = 1U;
 inline constexpr u32 kSoftShadowContact = 2U;
 
-static_assert(sizeof(FrameViewData) == 832, "CyFrameData's std140 block is 832 bytes");
+static_assert(sizeof(FrameViewData) == 1360, "CyFrameData's std140 block is 1360 bytes");
+static_assert(offsetof(FrameViewData, spot_shadow_control) == 832);
+static_assert(offsetof(FrameViewData, spot_shadow_to_clip) == 848);
 static_assert(offsetof(FrameViewData, viewmodel_to_clip) == 688);
 static_assert(offsetof(FrameViewData, previous_viewmodel_to_clip) == 752);
 static_assert(offsetof(FrameViewData, viewmodel_control) == 816);

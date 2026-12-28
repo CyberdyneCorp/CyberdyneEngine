@@ -22,6 +22,9 @@ Usage:
 import pathlib
 import sys
 
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[4] / "tools" / "shaders"))
+from msl_layout import pack  # noqa: E402
+
 SPLIT_LINES = 300
 JOIN_BYTES = 60000
 CHUNK_BYTES = 16000
@@ -99,7 +102,7 @@ def main() -> int:
     for item in sys.argv[2:]:
         name, raw_path = item.split("=", 1)
         path = pathlib.Path(raw_path)
-        source = path.read_text(encoding="utf-8")
+        source = pack(path.read_text(encoding="utf-8"))
         if ")cy_msl\"" in source:
             raise ValueError(f"{path}: source contains the raw-string delimiter")
         size = len(source.encode("utf-8"))

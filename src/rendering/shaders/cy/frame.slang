@@ -108,6 +108,13 @@ import cy.packing;
 import cy.shadow;
 import cy.volumetric_fog;
 
+/// The atlas' tiles, their side in texels and how many stand in a row. `pipeline::kMaxSpotShadows`,
+/// `kSpotShadowTile` and `kSpotShadowColumns` are the same numbers.
+public static const uint kCyMaxSpotShadows = 8u;
+public static const uint kCySpotShadowTile = 512u;
+public static const uint kCySpotShadowColumns = 4u;
+static const uint kCySpotShadowRows = kCyMaxSpotShadows * 4u;
+
 // --- The per-view block -------------------------------------------------------------------------
 
 /// What one assembled frame tells its passes. `cy::rendering::pipeline::FrameViewData` is this
@@ -279,6 +286,13 @@ public struct CyFrameData
     /// x: `kCyViewmodel*` flags — the weapon view's policies the forward pass applies. yzw:
     /// reserved. Zero, the default, is a frame with no weapon view.
     public uint4 viewmodelControl;
+    /// The spot shadow maps, appended for the reason `materialTextures` gives. x: the frame texture
+    /// slot of `pipeline::SpotShadowAtlas`, or `kCyNoMaterialTexture` — the default, in which every
+    /// spot shines through what stands in its way. y: how many tiles were drawn. zw: reserved.
+    /// `pipeline::write_spot_shadows` fills this and the field after it.
+    public uint4 spotShadowControl;
+    /// Camera-relative space to each tile's clip space, four rows a tile.
+    public float4 spotShadowToClip[kCySpotShadowRows];
 };
 
 /// `CyDrawInstance::flags`' bit for a draw in the weapon view. `cy::render::kInstanceViewmodel` is
@@ -817,6 +831,96 @@ float directionalShadowVisibility(float3 relativePosition, float3 normal, float2
     return visible / 9.0;
 }
 
+// --- Spot shadow maps ----------------------------------------------------------------------------
+//
+// `pipeline::SpotShadowAtlas`: one perspective map a tile, reversed Z, texel by texel. Everything
+// about the filter is fixed to the map and nothing to the screen, so a shadow's edge is a function
+// of where the surface is and stands still under a moving camera.
+//
+// THE BIAS IS A DISTANCE, because a tile's texel is one: `w` metres down the lamp's axis it is
+// `2 w / (focal * side)` metres wide. A flat receiver reaches `kCySpotShadowReach` texels under the
+// filter, over which its depth changes by that times the tangent of its slope; moving the lookup
+// off the surface by that times the SINE covers it exactly. Facing the lamp it is nothing, so a
+// shadow stays attached to what casts it.
+
+/// Half the filter's width, texels: the tent reaches two on each side and weighs its rim near zero.
+static const float kCySpotShadowReach = 2.0;
+/// Towards the lamp whatever the slope, texels: what rounding and a curved receiver need.
+static const float kCySpotShadowLift = 0.5;
+
+/// The surface a pixel lies in, from how the position changes across the screen: a normal map or a
+/// smoothed normal is not the plane the map drew. `fallback` where a pixel gives no plane.
+float3 receiverPlane(float3 relativePosition, float3 fallback)
+{
+    let across = cross(ddx(relativePosition), ddy(relativePosition));
+    let squared = dot(across, across);
+    return squared > 0.0 ? across * rsqrt(squared) : fallback;
+}
+
+float spotShadowDepth(uint map, int2 texel)
+{
+    let side = int(kCySpotShadowTile);
+    let corner = int2(int(map % kCySpotShadowColumns), int(map / kCySpotShadowColumns)) * side;
+    // Held inside its own tile: the one beside it is another lamp's.
+    let inside = clamp(texel, int2(0, 0), int2(side - 1, side - 1));
+    return cyMaterialLoadTexture(cyFrame.spotShadowControl.x, uint2(corner + inside)).r;
+}
+
+/// How much of map `map`'s lamp reaches a surface: 1 for all of it, and for a lamp without a map.
+/// A tent of four by four comparisons. `plane` is the receiver's own, `towards` the lamp's
+/// direction.
+float spotShadowVisibility(uint map, float3 relativePosition, float3 plane, float3 towards)
+{
+    if (map >= min(cyFrame.spotShadowControl.y, kCyMaxSpotShadows) ||
+        cyFrame.spotShadowControl.x == kCyNoMaterialTexture)
+    {
+        return 1.0;
+    }
+    let first = map * 4u;
+    let row0 = cyFrame.spotShadowToClip[first];
+    let row1 = cyFrame.spotShadowToClip[first + 1u];
+    let row2 = cyFrame.spotShadowToClip[first + 2u];
+    let row3 = cyFrame.spotShadowToClip[first + 3u];
+    let along = dot(row3, float4(relativePosition, 1.0));
+    if (along <= 0.0)
+    {
+        return 1.0;
+    }
+    let side = float(kCySpotShadowTile);
+    // The first row is the focal length times a unit axis.
+    let texel = 2.0 * along * rsqrt(max(dot(row0.xyz, row0.xyz), 1e-12)) / side;
+    let cosine = dot(plane, towards);
+    let sine = sqrt(saturate(1.0 - cosine * cosine));
+    let off = plane * (cosine < 0.0 ? -sine : sine) * kCySpotShadowReach;
+    let from = float4(relativePosition + (off + towards * kCySpotShadowLift) * texel, 1.0);
+    let clip = float4(dot(row0, from), dot(row1, from), dot(row2, from), dot(row3, from));
+    if (clip.w <= 0.0)
+    {
+        return 1.0;
+    }
+    let ndc = clip.xyz / clip.w;
+    if (abs(ndc.x) > 1.0 || abs(ndc.y) > 1.0)
+    {
+        return 1.0;  // Outside the map, which is wider than the cone.
+    }
+    let at = float2(ndc.x * 0.5 + 0.5, 0.5 - ndc.y * 0.5) * side - 0.5;
+    let base = floor(at);
+    let part = at - base;
+    // A tent three texels wide, slid under the texels: smooth in where the surface is.
+    let weightX = float4(1.0 - part.x, 1.0, 1.0, part.x) / 3.0;
+    let weightY = float4(1.0 - part.y, 1.0, 1.0, part.y) / 3.0;
+    float visible = 0.0;
+    for (int y = 0; y < 4; ++y)
+    {
+        for (int x = 0; x < 4; ++x)
+        {
+            let stored = spotShadowDepth(map, int2(base) + int2(x - 1, y - 1));
+            visible += ndc.z >= stored ? weightX[x] * weightY[y] : 0.0;
+        }
+    }
+    return visible;
+}
+
 /// What the lightmap says about the lights, for one surface: whether the surface is lightmapped at
 /// all, and its shadow mask, sampled once outside the light loop.
 struct CyBakedLights
@@ -841,6 +945,29 @@ float bakedLightFactor(uint index, float4 mask)
         }
     }
     return 1.0;
+}
+
+/// What the spot shadow maps need of a surface; not active where there are none to read or the draw
+/// receives no shadow.
+struct CySpotReceiver
+{
+    bool active;
+    float3 plane;
+    float3 normal;
+};
+
+CySpotReceiver spotReceiverOf(uint instanceFlags, float3 relativePosition, float3 normal)
+{
+    CySpotReceiver receiver;
+    receiver.active = cyFrame.spotShadowControl.y != 0u &&
+                      (instanceFlags & kCyInstanceReceivesShadow) != 0u;
+    receiver.plane = normal;
+    receiver.normal = normal;
+    if (receiver.active)
+    {
+        receiver.plane = receiverPlane(relativePosition, normal);
+    }
+    return receiver;
 }
 
 // --- Area lights ----------------------------------------------------------------------------------
@@ -912,14 +1039,24 @@ AreaShading frameAreaShading(uint index, Surface surface, float3 relativePositio
 // material, which only this pass has, so it is the reservoir's light shaded by `accumulateLights`'
 // local loop and weighted — one sample a pixel, reused spatially and temporally, and not denoised.
 
-/// A punctual light's sample, scaled by what the lightmap left of it. Unchanged, bit for bit, on a
-/// surface with no lightmap.
-LightSample bakedLightSample(uint index, float3 relativePosition, CyBakedLights baked)
+/// A punctual light's sample, less what its shadow map and the lightmap took of it: the darker of the
+/// two, so what both saw in the way counts once. Unchanged, bit for bit, on a surface with neither.
+LightSample shadowedLightSample(uint index, float3 relativePosition, CySpotReceiver receiver,
+                                CyBakedLights baked)
 {
     var sample = evaluateLight(cyLights[index], relativePosition);
-    if (baked.active)
+    float visibility = baked.active ? bakedLightFactor(index, baked.mask) : 1.0;
+    // Only a lit surface asks its map. A light of another kind carries something else in the word.
+    if (receiver.active && cyLights[index].kind == kLightSpot && sample.attenuation > 0.0 &&
+        dot(receiver.normal, sample.direction) > 0.0)
     {
-        sample.illuminance *= bakedLightFactor(index, baked.mask);
+        visibility = min(visibility, spotShadowVisibility(cyLights[index].shapeWord,
+                                                          relativePosition, receiver.plane,
+                                                          sample.direction));
+    }
+    if (visibility != 1.0)
+    {
+        sample.illuminance *= visibility;
     }
     return sample;
 }
@@ -1054,6 +1191,7 @@ float3 accumulateLights(Surface surface, float3 relativePosition, float3 normal,
                         float2 fragmentCentre, uint instanceFlags, CyBakedLights baked)
 {
     let clusterPixel = frameClusterPixel(instanceFlags, relativePosition, fragmentCentre);
+    let receiver = spotReceiverOf(instanceFlags, relativePosition, normal);
     float3 lit = float3(0.0);
     let lightCount = cyFrame.counts.x;
 
@@ -1134,7 +1272,7 @@ float3 accumulateLights(Surface surface, float3 relativePosition, float3 normal,
                        sample.illuminance * normalDotLight * walk.weight;
             continue;
         }
-        let sample = bakedLightSample(index, relativePosition, baked);
+        let sample = shadowedLightSample(index, relativePosition, receiver, baked);
         lit += shadeSurfaceWithLight(surface, normal, viewDir, sample);
     }
     return walk.stochastic ? lit + sampled : lit;

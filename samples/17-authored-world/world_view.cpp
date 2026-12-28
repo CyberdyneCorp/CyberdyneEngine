@@ -84,8 +84,19 @@ Status WorldView::draw(const Eye& eye, cy::f32 seconds, WorldPresence& presence)
     camera.up = Vec3{0.0F, 1.0F, 0.0F};
     camera.fov_y_radians = eye.fov_y;
     frame_.look_through(eye.camera);
-    return frame_.render(world_->world, camera, studio_light_, nullptr, seconds,
-                         presence.effects());
+    const Status drawn =
+        frame_.render(world_->world, camera, studio_light_, nullptr, seconds, presence.effects());
+    name_unshadowed_spots();
+    return drawn;
+}
+
+void WorldView::name_unshadowed_spots() noexcept {
+    const auto spots = frame_.unshadowed_spots();
+    for (; unshadowed_spots_named_ < spots.size(); ++unshadowed_spots_named_) {
+        std::fprintf(stderr, "'%s' casts no shadow: a frame has shadow maps for %u spot lights\n",
+                     spots[unshadowed_spots_named_].object.c_str(),
+                     cy::rendering::pipeline::kMaxSpotShadows);
+    }
 }
 
 Eye WorldView::first_eye() const noexcept {

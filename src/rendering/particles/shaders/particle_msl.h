@@ -6,7 +6,7 @@
 
 namespace cy::rendering::particles {
 
-/// issue15-particle-vertex.metal, 5565 bytes.
+/// issue15-particle-vertex.metal, 5664 bytes.
 inline constexpr char kParticleVertexMsl[] = R"cy_msl(#include <metal_stdlib>
 #include <metal_math>
 #include <metal_texture>
@@ -42,7 +42,7 @@ struct ClusterGrid_0
 };
 
 
-#line 115 "src/rendering/shaders/cy/frame.slang"
+#line 122 "src/rendering/shaders/cy/frame.slang"
 struct CyFrameData_0
 {
     float4 relativeToClipRow0_0;
@@ -96,17 +96,19 @@ struct CyFrameData_0
     float4 previousViewmodelToClipRow2_0;
     float4 previousViewmodelToClipRow3_0;
     uint4 viewmodelControl_0;
+    uint4 spotShadowControl_0;
+    array<float4, int(32)> spotShadowToClip_0;
 };
 
 
 #line 34 "src/rendering/shaders/cy/light.slang"
 struct Light_0
 {
-    float3 positionRelativeToCamera_0;
+    packed_float3 positionRelativeToCamera_0;
     float range_0;
-    float3 direction_0;
+    packed_float3 direction_0;
     float intensity_0;
-    float3 color_1;
+    packed_float3 color_1;
     uint kind_0;
     float2 spotScaleBias_0;
     uint shapeWord_0;
@@ -114,7 +116,7 @@ struct Light_0
 };
 
 
-#line 350 "src/rendering/shaders/cy/frame.slang"
+#line 364 "src/rendering/shaders/cy/frame.slang"
 struct CyDrawInstance_0
 {
     uint instanceSlot_0;
@@ -149,7 +151,7 @@ struct CyFrameViewSet_default_0
 };
 
 
-#line 372
+#line 386
 struct KernelContext_0
 {
     CyParticlePassSet_default_0 constant* cyParticlePass_0;
@@ -157,7 +159,7 @@ struct KernelContext_0
 };
 
 
-#line 438
+#line 452
 float4 transformToClip_0(float3 relative_0, KernelContext_0 thread* kernelContext_0)
 {
     float4 _S1 = float4(relative_0, 1.0);
@@ -165,7 +167,7 @@ float4 transformToClip_0(float3 relative_0, KernelContext_0 thread* kernelContex
 }
 
 
-#line 441
+#line 455
 struct cyParticleVertex_Result_0
 {
     float4 position_0 [[position]];

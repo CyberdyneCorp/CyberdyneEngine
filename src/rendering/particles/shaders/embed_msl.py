@@ -5,11 +5,14 @@
 import pathlib
 import sys
 
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[4] / "tools" / "shaders"))
+from msl_layout import pack  # noqa: E402
+
 
 def argument_buffers(source: str, name: str) -> str:
+    source = pack(source)
     if name != "kParticleVertexMsl":
         return source
-    source = source.replace("uint3 dimensions_0;", "packed_uint3 dimensions_0;")
     particle = "cyParticlePass_1 [[buffer(0)]]"
     frame = "cyFrameView_1 [[buffer(1)]]"
     if particle not in source or frame not in source:

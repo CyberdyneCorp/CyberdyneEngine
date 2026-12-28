@@ -1,0 +1,37 @@
+Each change below was made, the shaders regenerated where it touches one, the suites built and run, and the source put
+back. All pass without it.
+
+no offset along the receiver's plane
+  smoke.editor_spot_shadows: "a surface with nothing before it does not shadow itself ...", "a ball is shadowed ..."
+the filter shifted by a noise of the pixel, two texels
+  smoke.editor_spot_shadows: "a shadow's edge is soft and stands still while the camera moves", and the two above
+one comparison in place of the filter
+  smoke.editor_spot_shadows: "a shadow's edge is soft and stands still while the camera moves"
+lifted sixteen texels towards the lamp in place of half of one
+  smoke.editor_spot_shadows: "a shadow begins where the object that throws it stands", its low block. It passed until the
+  case had a low block.
+a tile's corner left out of the lookup
+  smoke.editor_spot_shadows: "eight spots have a map each, and the ninth is named"
+no surface reads the maps
+  smoke.editor_spot_shadows: five cases; smoke.editor_foliage: "the ground, its plants and its grass take a spot's shadow";
+  smoke.editor_authored_frame_vulkan: "authored native frame shades a posed character with a spot's shadow map";
+  smoke.editor_surface_materials: "a compiled graph takes a spot's shadow ...", which passed until it looked at the shadow
+the projection not mirrored, so that the maps hold the far faces
+  smoke.editor_spot_shadows: "a shadow begins where ..." (0.757 of the light at the foot);
+  integration.render_pipeline: "a spot's map holds its cone ..."
+the maps' rows given as columns
+  integration.render_pipeline: "the frame is told of the maps that were drawn ..."; smoke.editor_spot_shadows: five cases
+a lamp behind the camera counted as one without a map
+  integration.render_pipeline: "a spot that casts into the picture and gets no map is said to have none"
+the maps drawn only for a world with fog, as before this change
+  smoke.editor_spot_shadows: five cases
+the ninth spot not named; and named in every frame
+  smoke.editor_spot_shadows: "eight spots have a map each, and the ninth is named"
+the texture slot kept once a spot has cast; and not compared with the materials' slots
+  smoke.editor_surface_materials: "a world with more images than a spot's map leaves room for says so"
+the view block's spot fields moved by 16 bytes in the Metal frame shaders; the cluster grid, a light or a cluster element
+left with Metal's own vectors
+  tools/shaders/tests/test_msl_frame_layout.py and test_msl_light_layout.py, which `just quality-shader-headers` runs
+
+NOT HELD BY A TEST: the clamp that keeps a texel inside its tile (a map is a margin wider than its cone, so no lit surface
+reaches a tile's edge), and the slot limit handed to the terrain's and the plants' textures, which no world here comes near.
