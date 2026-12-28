@@ -233,6 +233,10 @@ Status PlayNavigation::start(abi::Host& host, const ser::World& authored,
                                                    worlds_, host.game.clock, config);
     adapter_->set_motion(motion_.get());
     bind(host, adapter_.get());
+    combat_ =
+        std::make_unique<CombatAdapter>(*allocator_, *session_->world(), *adapter_, motion_.get());
+    bind(host, combat_.get());
+    clock_ = &host.game.clock;
     for (u32 row = 0; row < authored.nodes().size(); ++row) {
         if (Status watched = watch(authored, row); !watched) {
             return watched;
@@ -316,6 +320,9 @@ Status PlayNavigation::update(f32 dt) noexcept {
     }
     if (Status settled = settle_obstacles(); !settled) {
         return settled;
+    }
+    if (Status fought = combat_->update(clock_->tick, dt); !fought) {
+        return fought;
     }
     const Status updated = adapter_->update(dt);
     motion_->settle();

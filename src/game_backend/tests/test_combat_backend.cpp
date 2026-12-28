@@ -375,13 +375,23 @@ CY_TEST_CASE("nobody sees farther than their sight, or lets go of whom they pick
     field.run(1);
     CY_CHECK_EQ(field.state(blue).target, nearer);
     CY_CHECK((field.state(blue).flags & CY_COMBAT_CHASING) != 0U);
-    // It runs, as fast as whoever is behind it, and gets away.
+    // It runs, and faster than whoever is behind it.
+    CyNavAgentParams swift{};
+    swift.struct_size = sizeof(swift);
+    swift.max_speed = 8.0F;
+    swift.radius = 0.35F;
+    CY_REQUIRE(table().nav_agent_configure(field.engine(), nearer, &swift) == CY_RESULT_OK);
     CY_CHECK_EQ(field.order({red, nearer}, CY_COMBAT_ORDER_MOVE, Vec3{47.0F, 0.0F, 10.0F}),
                 CY_RESULT_OK);
-    CY_CHECK_EQ(field.state(blue).target, nearer);
-    field.run(120);
-    CY_CHECK_EQ(field.state(blue).target, nearer);
-    CY_CHECK_GT(field.at(blue).x, 14.0F);
+    const auto apart = [&] { return length(field.at(nearer) - field.at(blue)) - 0.7F; };
+    f32 farthest = 0.0F;
+    for (u32 tick = 0; tick < 240U && field.state(blue).target == nearer; ++tick) {
+        farthest = std::max(farthest, apart());
+        field.run(1);
+    }
+    CY_CHECK_NE(field.state(blue).target, nearer);
+    CY_CHECK_GT(farthest, 11.5F);
+    CY_CHECK_LT(farthest, 12.5F);
 }
 
 CY_TEST_CASE("a unit picks who can strike back, then who walks, then what stands") {
@@ -413,8 +423,8 @@ CY_TEST_CASE("a unit picks who can strike back, then who walks, then what stands
 
 CY_TEST_CASE("of two as near, everybody picks the same one") {
     Field field;
-    const CyEntity first = field.unit(harmless(kRed), Vec3{20.0F, 0.0F, 23.0F});
-    const CyEntity second = field.unit(harmless(kRed), Vec3{20.0F, 0.0F, 17.0F});
+    const CyEntity first = field.unit(harmless(kRed), Vec3{20.0F, 0.0F, 25.0F});
+    const CyEntity second = field.unit(harmless(kRed), Vec3{20.0F, 0.0F, 15.0F});
     const CyEntity blue = field.unit(archer(kBlue), Vec3{20.0F, 0.0F, 20.0F});
     field.run(1);
     CY_CHECK_EQ(field.state(blue).target, std::min(first, second));
@@ -462,7 +472,13 @@ CY_TEST_CASE("a group sent at somebody far away gets there, fells them and stand
             CY_CHECK_EQ(field.order({red}, CY_COMBAT_ORDER_MOVE, Vec3{38.0F, 0.0F, 45.0F}),
                         CY_RESULT_OK);
         }
-        field.run(1500);
+        // Together, until they are near.
+        field.run(120);
+        game_backend::NavigationAdapter::Body body;
+        CY_CHECK(field.navigation->body(army[0], body));
+        CY_CHECK_FALSE(body.away);
+        CY_CHECK_GT(body.position.x, 8.0F);
+        field.run(1380);
         CY_CHECK_FALSE(field.alive(red));
         CY_CHECK(field.alive(other));
         for (const CyEntity each : army) {
@@ -484,6 +500,14 @@ CY_TEST_CASE("a building is fought at its walls and falls, and a tower shoots wh
     CY_CHECK_EQ(field.order(army, CY_COMBAT_ORDER_ATTACK, {}, house), CY_RESULT_OK);
     for (u32 tick = 0; tick < 1200U && field.alive(house); ++tick) {
         field.run(1);
+        // The way of one that is near is to the wall.
+        CyNavAgentState way{};
+        way.struct_size = sizeof(way);
+        CY_REQUIRE(table().nav_agent_state(field.engine(), army[0], &way) == CY_RESULT_OK);
+        if (way.status == CY_NAV_PATH_STATUS_FOLLOWING &&
+            (field.state(army[0]).flags & CY_COMBAT_CHASING) != 0U && field.at(army[0]).x > 16.0F) {
+            CY_CHECK_NEAR(way.target[0], 22.0F, 0.01F);
+        }
         for (const CyEntity each : army) {
             if ((field.state(each).flags & CY_COMBAT_STRUCK) != 0U) {
                 // From its edge to the wall, not to the middle of the house.

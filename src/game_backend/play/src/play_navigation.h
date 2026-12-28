@@ -3,13 +3,15 @@
 // The baked navigation of a playing world, and the agents a behaviour sends along it. Each fixed
 // step finds the paths asked for and moves every agent on its way: a character through its
 // controller, a body by its velocity, and any other node by its place, at the height it stood above
-// the mesh.
+// the mesh. Those of them that are armed fight on their way: `combat`, bound with the navigation,
+// because nobody fights where nobody can walk.
 
 #include <cy/abi/host.h>
 #include <cy/core/base/expected.h>
 #include <cy/core/memory/allocator.h>
 #include <cy/game_backend/authored_navigation.h>
 #include <cy/game_backend/character_backend.h>
+#include <cy/game_backend/combat_backend.h>
 #include <cy/game_backend/navigation_backend.h>
 #include <cy/gameplay/play/session.h>
 #include <cy/navigation/components.h>
@@ -46,6 +48,8 @@ public:
     [[nodiscard]] Status watch(const scene::serialization::World& authored, u32 row);
     /// After the step's behaviours, before the characters are placed.
     [[nodiscard]] Status update(f32 dt) noexcept;
+    /// Who fights. Null where there is no navigation.
+    [[nodiscard]] const CombatAdapter* combat() const noexcept { return combat_.get(); }
 
 private:
     struct Level;
@@ -76,6 +80,8 @@ private:
     std::vector<Obstacle> obstacles_;
     std::unique_ptr<Motion> motion_;
     std::unique_ptr<NavigationAdapter> adapter_;
+    std::unique_ptr<CombatAdapter> combat_;
+    const abi::game::GameClock* clock_ = nullptr;
 };
 
 }  // namespace cy::game_backend

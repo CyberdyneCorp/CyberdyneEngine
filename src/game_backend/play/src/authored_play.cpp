@@ -105,6 +105,20 @@ void append_animator(std::string& out, const abi::game::AnimationBackend* animat
     out += text.data();
 }
 
+/// Everybody who is armed: the health for a person to read, and the rest folded.
+void append_combat(std::string& out, const CombatAdapter* combat) {
+    for (u32 index = 0; combat != nullptr && index < combat->count(); ++index) {
+        CyCombatState state{};
+        state.struct_size = static_cast<u32>(sizeof(state));
+        (void)combat->state(combat->entity(index), state);
+        std::array<char, 80> text{};
+        (void)std::snprintf(text.data(), text.size(), "combat %u side %u health %u %016llx\n",
+                            index, state.side, state.health,
+                            static_cast<unsigned long long>(combat->digest(index)));
+        out += text.data();
+    }
+}
+
 [[nodiscard]] const ser::WorldNode* terrain_node(const ser::World& world) noexcept {
     for (const ser::WorldNode& node : world.nodes()) {
         for (const ser::WorldComponent& component : node.components()) {
@@ -689,6 +703,7 @@ std::string AuthoredPlay::describe() const {
             out += "\n";
         }
     }
+    append_combat(out, running_->navigation.combat());
     out += "collisions " + std::to_string(collisions_) + "\n";
     return out;
 }
