@@ -1,0 +1,23 @@
+# worlds/ridge.cyworld played for its battle, in a window of 1280 by 720: the army fights its way to the red
+# keep, brings it down and walks on through where it stood. See tools/ship/test_rts_battle.py.
+# The pointer to the middle, off the edges, which pan the camera. F selects everyone.
+5    mouse to 640 360
+20   key f down
+22   key f up
+# The camera over the red base, and Ctrl with a right click: attack whoever is met on the way there.
+30   key w down
+40   key d down
+134  key w up
+153  key d up
+160  key leftControl down
+162  mouse right down
+164  mouse right up
+166  key leftControl up
+# The red side has fallen. A right click behind the keep: the straight way is over where it stood.
+2900 mouse to 807 209
+2902 mouse right down
+2904 mouse right up
+2906 mouse to 640 360
+# X, on the way: everybody stands.
+3100 key x down
+3102 key x up

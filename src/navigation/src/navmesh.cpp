@@ -83,6 +83,18 @@ constexpr f32 kEdgeEpsilon = 0.01f;  ///< a centimetre: two tiles' border vertic
     return a + (ab * v) + (ac * w);
 }
 
+/// The closest place to `p` on the triangle `a b c`, seen from above: how high either is does not
+/// count.
+[[nodiscard]] Vec3 closest_from_above(Vec3 a, Vec3 b, Vec3 c, Vec3 p) noexcept {
+    const auto flat = [](Vec3 v) noexcept { return Vec3{v.x, 0.0F, v.z}; };
+    Vec3 on = closest_on_triangle(flat(a), flat(b), flat(c), flat(p));
+    const Vec3 up = cross(b - a, c - a);
+    // A triangle that is a line from above has no plane to be on.
+    const f32 rise = up.y != 0.0F ? ((up.x * (a.x - on.x)) + (up.z * (a.z - on.z))) / up.y : 0.0F;
+    on.y = std::clamp(a.y + rise, std::min({a.y, b.y, c.y}), std::max({a.y, b.y, c.y}));
+    return on;
+}
+
 /// Is `p` inside the convex polygon, seen from above? Winding-agnostic: it accepts a point that is
 /// on the same side of every edge, whichever side that is.
 [[nodiscard]] bool inside_xz(const Vec3* verts, u32 count, Vec3 p) noexcept {
@@ -712,6 +724,18 @@ bool NavMesh::contains_point(PolyRef ref, Vec3 point, f32 vertical_tolerance,
 
 PolyRef NavMesh::find_nearest(Vec3 point, Vec3 extents, AreaMask areas,
                               Vec3& nearest) const noexcept {
+    return find_by(point, extents, areas, &closest_on_triangle, 1.0F, nearest);
+}
+
+PolyRef NavMesh::find_under(Vec3 point, Vec3 extents, AreaMask areas, Vec3& under) const noexcept {
+    // Height is there to choose between floors over one another.
+    constexpr f32 kHeightCounts = 1e-4F;
+    return find_by(point, extents, areas, &closest_from_above, kHeightCounts, under);
+}
+
+PolyRef NavMesh::find_by(Vec3 point, Vec3 extents, AreaMask areas,
+                         Vec3 (*closest)(Vec3, Vec3, Vec3, Vec3) noexcept, f32 height_counts,
+                         Vec3& nearest) const noexcept {
     const Aabb search = Aabb::from_center_extents(point, extents);
     PolyRef best = kInvalidPoly;
     f32 best_distance = math::kInfinity;
@@ -737,8 +761,7 @@ PolyRef NavMesh::find_nearest(Vec3 point, Vec3 extents, AreaMask areas,
                 continue;
             }
             for (u32 index = 1; index + 1 < count; ++index) {
-                const Vec3 candidate =
-                    closest_on_triangle(verts[0], verts[index], verts[index + 1], point);
+                const Vec3 candidate = closest(verts[0], verts[index], verts[index + 1], point);
                 // THE CANDIDATE ITSELF MUST BE WITHIN `extents`, not merely in a tile that overlaps
                 // them. Rejecting only whole tiles made this function answer "the nearest polygon
                 // in the tile" however far away it was, which is not what its declaration says and
@@ -749,7 +772,9 @@ PolyRef NavMesh::find_nearest(Vec3 point, Vec3 extents, AreaMask areas,
                 if (!search.contains(candidate)) {
                     continue;
                 }
-                const f32 distance = length_squared(candidate - point);
+                const Vec3 off = candidate - point;
+                const f32 distance =
+                    (off.x * off.x) + (off.y * off.y * height_counts) + (off.z * off.z);
                 if (distance < best_distance) {
                     best_distance = distance;
                     best = ref;

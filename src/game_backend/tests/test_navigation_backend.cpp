@@ -59,9 +59,9 @@ constexpr f32 kDelta = 1.0F / 60.0F;
 /// edges match. The same construction as src/navigation/tests/nav_fixture.h, which this suite
 /// cannot include.
 ///
-/// `open(row, column)` says which quads there are.
+/// `open(row, column)` says which quads there are, and `rise` how much each metre east is higher.
 template <class Open>
-NavTileData grid_of(u32 cells, const Open& open, TileCoord coord = {}) noexcept {
+NavTileData grid_of(u32 cells, const Open& open, TileCoord coord = {}, f32 rise = 0.0F) noexcept {
     NavTileData data(allocator());
     data.coord = coord;
     const Vec3 corner_of_tile{static_cast<f32>(coord.x) * kTileSize, 0.0F,
@@ -69,9 +69,10 @@ NavTileData grid_of(u32 cells, const Open& open, TileCoord coord = {}) noexcept 
     const f32 step = kTileSize / static_cast<f32>(cells);
     for (u32 row = 0; row <= cells; ++row) {
         for (u32 column = 0; column <= cells; ++column) {
+            const f32 east = static_cast<f32>(column) * step;
             CY_REQUIRE(data.vertices()
-                           .push_back(corner_of_tile + Vec3{static_cast<f32>(column) * step, 0.0F,
-                                                            static_cast<f32>(row) * step})
+                           .push_back(corner_of_tile +
+                                      Vec3{east, east * rise, static_cast<f32>(row) * step})
                            .has_value());
         }
     }
@@ -123,6 +124,13 @@ struct Level {
     explicit Level(bool walled = false, bool carving = false) noexcept {
         mesh.set_carving(carving);
         CY_REQUIRE(mesh.add_tile(grid_tile(walled)).has_value());
+        start({});
+    }
+
+    /// One tile that `rise`s to the east.
+    explicit Level(f32 rise) noexcept {
+        const auto open = [](u32 /*row*/, u32 /*column*/) noexcept { return true; };
+        CY_REQUIRE(mesh.add_tile(grid_of(kCells, open, {}, rise)).has_value());
         start({});
     }
 
@@ -1115,6 +1123,32 @@ CY_TEST_CASE("one that is pressed at the edge of the mesh stays on it") {
     }
     CY_CHECK_GT(lowest, -0.011F);
     CY_CHECK_GT(level.state(walker).position[0], 14.0F);
+}
+
+CY_TEST_CASE("one that is not quite on the ground of a slope walks on over it") {
+    // REGRESSION. The nearest place to one that is above a slope, or below, is not straight under
+    // it, so it was held to be off the mesh, and one that came to an edge of a polygon was led back
+    // to it for ever: gatherers of samples/12-rts stood on open ground.
+    for (const f32 height : {1.0F, -1.0F}) {
+        Level level(0.25F);
+        CyEntity walkers[7] = {};
+        for (u32 index = 0; index < 7U; ++index) {
+            const f32 east = 2.0F * static_cast<f32>(index + 1U);
+            walkers[index] =
+                level.agent(Vec3{east, (east * 0.25F) + height, 1.0F + (2.0F * index)});
+        }
+        level.tick([&] {
+            for (u32 index = 0; index < 7U; ++index) {
+                move_to(level, walkers[index], Vec3{7.0F, 1.75F, 1.0F + (2.0F * index)});
+            }
+        });
+        for (u32 tick = 0; tick < 200U; ++tick) {
+            level.tick();
+        }
+        for (const CyEntity walker : walkers) {
+            CY_CHECK_NEAR(level.state(walker).position[0], 7.0F, 0.5F);
+        }
+    }
 }
 
 CY_TEST_CASE("one that leaves its group's way to pursue goes on with it after") {

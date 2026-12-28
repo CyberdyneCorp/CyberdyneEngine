@@ -392,6 +392,11 @@ public:
     /// a position and an agent is somewhere, not on a polygon reference.
     [[nodiscard]] PolyRef find_nearest(Vec3 point, Vec3 extents, AreaMask areas,
                                        Vec3& nearest) const noexcept;
+    /// The same seen from above: how far beside `point` it is decides, and how high only between
+    /// floors over one another. On a slope the nearest place to one that floats over it is uphill;
+    /// this is the one it is over, whether anything is within `extents`, and where that is.
+    [[nodiscard]] PolyRef find_under(Vec3 point, Vec3 extents, AreaMask areas,
+                                     Vec3& under) const noexcept;
     [[nodiscard]] bool contains_point(PolyRef ref, Vec3 point, f32 vertical_tolerance,
                                       Vec3& on_poly) const noexcept;
 
@@ -438,6 +443,12 @@ public:
     [[nodiscard]] Stats stats() const noexcept;
 
 private:
+    /// What `closest` finds nearest to `point` on any triangle, with `height_counts` of its height
+    /// off it, squared.
+    [[nodiscard]] PolyRef find_by(Vec3 point, Vec3 extents, AreaMask areas,
+                                  Vec3 (*closest)(Vec3, Vec3, Vec3, Vec3) noexcept,
+                                  f32 height_counts, Vec3& nearest) const noexcept;
+
     struct Tile {
         TileCoord coord;
         Aabb bounds;

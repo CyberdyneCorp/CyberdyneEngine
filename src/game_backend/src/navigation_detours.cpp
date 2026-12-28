@@ -247,11 +247,11 @@ Vec3 NavigationAdapter::on_ground(const Agent& agent, const NavAgent& component,
     const navigation::NavMesh* mesh = worlds_->mesh(agent.world);
     Vec3 nearest;
     if (mesh == nullptr ||
-        mesh->find_nearest(component.position + step, kOnMesh, component.areas, nearest).valid() ||
-        !mesh->find_nearest(component.position, kOnMesh, component.areas, nearest).valid()) {
+        mesh->find_under(component.position + step, kOnMesh, component.areas, nearest).valid() ||
+        !mesh->find_under(component.position, kOnMesh, component.areas, nearest).valid()) {
         return step;  // it stays on the mesh, or was off it before
     }
-    return mesh->find_nearest(component.position + step, kLedBack, component.areas, nearest).valid()
+    return mesh->find_under(component.position + step, kLedBack, component.areas, nearest).valid()
                ? level(nearest - component.position)
                : Vec3{};
 }

@@ -1,0 +1,154 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: MIT
+"""smoke.rts_game_battle — samples/12-rts played for its battle, by a recorded hand, as it ships.
+
+  1. PACKAGED    the committed world, which smoke.rts_game holds to its script.
+  2. FOUGHT      the whole army is sent to attack the red base. Its soldiers, archers and towers defend it,
+                 and some of the army fall. Whoever is dead is gone from the world.
+  3. RAZED       the towers and the keep fall, and what is built on them with them.
+  4. OPENED      the army is sent on, and walks through where the keep stood. Stop, and everybody stands.
+  5. AS PLAY     the editor's Play mode gives the same digest of every tick, and so does the package a second
+                 time, as far as the middle of the fight.
+"""
+
+from __future__ import annotations
+
+import argparse
+import re
+import subprocess
+import sys
+import tempfile
+from dataclasses import dataclass
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "samples" / "harness"))
+sys.path.insert(0, str(ROOT / "tools" / "ship"))
+
+import package  # noqa: E402
+from artefact import Failed, Report, expect  # noqa: E402
+from authored_level import act_package, packageable, whole  # noqa: E402
+from test_rts_game import ARMY, LEVEL, SAMPLE, Game, in_play_mode, place, together  # noqa: E402
+
+HAND = SAMPLE / "play" / "storm-the-keep.input"
+#: The frames looked at: in the middle of the fight, with it won, on the way over the ruin, and twice after
+#: everybody was told to stop.
+START, FIGHT, WON, THROUGH, STOPPED, END = 60, 1500, 2890, 3040, 3120, 3180
+FRAMES = (START, FIGHT, FIGHT + 1, WON, THROUGH, STOPPED, END)
+#: Who guards the red base, and what stands in it.
+GARRISON = {"Red Soldier": 12, "Red Archer": 8}
+RED_BUILDINGS = {"RedKeep": "RedRoof", "RedTowerA": "RedCapA", "RedTowerB": "RedCapB"}
+#: The least and the most of the army that may fall: a fight, and one it wins.
+LOSSES = range(1, 60)
+#: The keep that falls, a little within its walls.
+KEEP, HALF = (81.0, 15.0), (3.5, 3.0)
+
+
+@dataclass
+class Battle:
+    """One moment of the game, read from its state."""
+
+    state: str
+
+    def named(self, *kinds: str) -> dict[str, tuple[float, float]]:
+        names = re.findall(rf"^node ((?:{'|'.join(kinds)})(?: \d{{1,3}})?) (?:[0-9a-f]{{8}} ?)+$", self.state,
+                           re.MULTILINE)
+        return {name: place(self.state, name) for name in names}
+
+    def army(self) -> dict[str, tuple[float, float]]:
+        return self.named("Soldier", "Archer")
+
+    def garrison(self) -> dict[str, tuple[float, float]]:
+        return self.named(*GARRISON)
+
+    def standing(self) -> set[str]:
+        """Red's buildings, and what is built on them."""
+        return {name for pair in RED_BUILDINGS.items() for name in pair
+                if re.search(rf"^node {name} [0-9a-f]{{8}} ", self.state, re.MULTILINE)}
+
+    def health(self, side: int) -> list[int]:
+        """Of everyone who fights on `side`, and of its buildings."""
+        return [int(value) for value in re.findall(rf"^combat \d+ side {side} health (\d+)", self.state,
+                                                   re.MULTILINE)]
+
+    def dead(self) -> set[str]:
+        return set(re.findall(r"^combat (\d+) side \d+ health 0\b", self.state, re.MULTILINE))
+
+    def one(self, export: str) -> int:
+        return whole(self.state, f"export Commander.{export}")
+
+
+def act_fought(seen: dict[int, Battle], report: Report) -> None:
+    start, fight, won = (seen[frame] for frame in (START, FIGHT, WON))
+    expect(len(start.army()) == ARMY and len(start.garrison()) == sum(GARRISON.values()),
+           f"{len(start.army())} against {len(start.garrison())} at first")
+    expect(sum(fight.health(0)) < sum(start.health(0)) and sum(fight.health(1)) < sum(start.health(1)),
+           "nobody was hurt in the middle of the fight")
+    expect(not won.garrison() and not won.health(1), f"still there: {sorted(won.garrison())}")
+    lost = ARMY - len(won.army())
+    expect(lost in LOSSES, f"{lost} of the army fell")
+    expect((won.one("lost"), won.one("soldiers")) == (lost, ARMY - lost),
+           f"the screen says {won.one('lost')} fell of whom {lost} did")
+    # Whoever falls in a step buries themselves in the next.
+    expect(not fight.dead() & seen[FIGHT + 1].dead(), "somebody dead is still in the world")
+    expect(not won.dead() and not seen[END].dead(), "somebody dead is in the world after the fight")
+    report.did("the army fights its way to the red base, and the garrison and its towers fight back",
+               f"{sum(GARRISON.values())} of theirs and {lost} of ours fell")
+
+
+def act_razed(seen: dict[int, Battle], report: Report) -> None:
+    everything = {name for pair in RED_BUILDINGS.items() for name in pair}
+    expect(seen[START].standing() == everything, f"at first there are {seen[START].standing()}")
+    expect(not seen[WON].standing(), f"still standing: {seen[WON].standing()}")
+    report.did("the towers and the keep fall, with what is built on them")
+
+
+def act_opened(seen: dict[int, Battle], report: Report) -> None:
+    def in_the_ruin(battle: Battle) -> int:
+        return sum(abs(x - KEEP[0]) < HALF[0] and abs(z - KEEP[1]) < HALF[1]
+                   for x, z in battle.army().values())
+
+    expect(in_the_ruin(seen[FIGHT]) == 0, "somebody was in the keep while it stood")
+    through = in_the_ruin(seen[THROUGH])
+    expect(through > 5, f"{through} of the army were where the keep stood, and the way led there")
+    report.did("the army walks through where the keep stood", f"{through} at once")
+    expect(seen[STOPPED].army() == seen[END].army(), "somebody walked on after they were told to stop")
+    expect(seen[THROUGH].army() != seen[STOPPED].army(), "nobody was walking")
+    report.did("told to stop, everybody stands")
+
+
+def play_through(build: package.Build, scratch: Path, report: Report) -> None:
+    world = packageable(build, package.AuthoredWorld(LEVEL.sample, LEVEL.export), scratch, report)
+    game = Game(act_package(build, world, scratch, report), scratch)
+    # Looked at in one play: an unoptimised build plays too slowly for one to each look.
+    (_, _, states), (again, _), reference = together(
+        lambda: game.watched("watched", HAND, END, FRAMES), lambda: game.play("again", HAND, FIGHT),
+        lambda: in_play_mode(build, world, scratch, END, HAND))
+    seen = {frame: Battle(state) for frame, state in zip(FRAMES, states)}
+    act_fought(seen, report)
+    act_razed(seen, report)
+    act_opened(seen, report)
+    expect(again == seen[FIGHT].state, "the same hand gave two different runs")
+    expect(reference == seen[END].state, "the package and Play mode differ")
+    report.did("the same hand gives the same digest twice, and in the editor's Play mode to the end",
+               reference.splitlines()[0])
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__,
+                                     formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--build-dir", required=True)
+    arguments = parser.parse_args(argv)
+    report = Report()
+    try:
+        with tempfile.TemporaryDirectory(prefix="cy-rts-battle-") as scratch:
+            play_through(package.Build.of(Path(arguments.build_dir).resolve()), Path(scratch).resolve(), report)
+    except (Failed, package.PackageError, package.release.ReleaseError,
+            subprocess.TimeoutExpired) as failure:
+        print(f"\nFAILED  {failure}")
+        report.failed(str(failure))
+    return report.summarise()
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
