@@ -15,12 +15,12 @@ the medium has changed. The volume SHALL be the same for the same sequence of fr
 #### Scenario: Nothing is left behind
 
 - **WHEN** a lamp moves, goes out or changes colour, or the edge of a shadow moves
-- **THEN** the picture SHALL nowhere be brighter than the new moment's own picture by more than 3 per cent of its brightest
+- **THEN** the picture SHALL nowhere be brighter or darker than the new moment's own picture by more than 3 per cent of its brightest
 
 #### Scenario: The camera turns and walks
 
 - **WHEN** the camera turns by up to three degrees a frame, or walks
-- **THEN** the picture SHALL nowhere be brighter than the new moment's own picture by more than 1 per cent of its brightest
+- **THEN** the picture SHALL nowhere be brighter or darker than the new moment's own picture by more than 1 per cent of its brightest
 - **AND** it SHALL be nearer to the integral than one frame alone is
 
 #### Scenario: The same picture every time

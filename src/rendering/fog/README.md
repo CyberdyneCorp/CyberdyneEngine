@@ -57,7 +57,8 @@ clouds or the cleared picture. A frame with a sky records it at the end of its S
 ## Quality
 
 `fog_settings_for(level, far)` gives the volume of a quality level. The medium and its light are the same in all of
-them. Device time of the march on the RTX 5060, which does not depend on the picture's size:
+them. Device time of the march on the RTX 5060, for one frame alone
+without lamps, which does not depend on the picture's size:
 
 | Level | Columns, slices, sub-steps | March |
 |---|---|---|
@@ -70,10 +71,10 @@ In `samples/17-authored-world`'s dusk world, with its four lamps:
 
 | Level | One frame alone | With a history | And drifting mist |
 |---|---|---|---|
-| low | 0.12 ms | 0.24 ms | 0.27 ms |
-| medium | 0.26 ms | 0.32 ms | 0.38 ms |
-| high | 0.61 ms | 0.98 ms | 1.23 ms |
-| ultra | 1.33 ms | 1.23 ms | 1.54 ms |
+| low | 0.12 ms | 0.23 ms | 0.27 ms |
+| medium | 0.26 ms | 0.32 ms | 0.37 ms |
+| high | 0.61 ms | 0.97 ms | 1.21 ms |
+| ultra | 1.33 ms | 1.21 ms | 1.51 ms |
 
 Its three spot shadow maps take 0.02 ms.
 
