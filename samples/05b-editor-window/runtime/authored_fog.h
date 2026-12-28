@@ -114,6 +114,8 @@ public:
     /// Draw the fog over the sky that `sky` draws, or over none. After whatever else sets `sky`.
     void cover(rendering::FramePassCallback& sky) noexcept;
 
+    /// Whether the last frame's fog was built on the one before it.
+    [[nodiscard]] bool history_kept() const noexcept { return active_ && pass_->history_kept(); }
     /// How many volumes the last frame had no room for.
     [[nodiscard]] u32 left_out() const noexcept { return left_out_; }
     /// The march's time on the device.

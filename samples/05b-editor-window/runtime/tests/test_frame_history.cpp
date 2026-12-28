@@ -121,3 +121,31 @@ CY_TEST_CASE("a behaviour that sets its camera's target every frame keeps the hi
     driven.history_id = 22;
     CY_CHECK(draw(history, {.view = {driven_camera(driven), {}, kAhead}}));
 }
+
+CY_TEST_CASE("what is kept of the world goes only with the place, not with a turn or the light") {
+    struct Change {
+        Drawn drawn;
+        bool cuts;
+    };
+    const Change changes[] = {
+        {{.light = 2}, false},
+        {{.late = 1}, false},
+        {{.view = {7, {}, Vec3{1.0F, 0.0F, 0.0F}}}, false},
+        {{.view = {7, Vec3{0.0F, 0.0F, 3.0F}, kAhead}}, false},
+        {{.view = {7, Vec3{0.0F, 0.0F, 5.0F}, kAhead}}, true},
+        {{.view = {8, {}, kAhead}}, true},
+    };
+    for (const Change& change : changes) {
+        FrameHistory history;
+        (void)settle(history, {});
+        CY_CHECK(history.cuts_world());
+        history.drawn();
+        (void)settle(history, change.drawn);
+        CY_CHECK_EQ(history.cuts_world(), change.cuts);
+    }
+    FrameHistory history;
+    (void)draw(history, {});
+    history.cut();
+    (void)settle(history, {});
+    CY_CHECK(history.cuts_world());
+}

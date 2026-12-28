@@ -3452,7 +3452,8 @@ Status AuthoredFrame::capture(u32 slot, const ser::World& world, const first_lig
     view.cull.fov_y_radians = view.fov_y_radians;
     view.lights = lights_.span();
     view.sun_direction = Vec3{0.28F, 0.82F, 0.50F};
-    view.cut = history_.settle({view_identity_, eye, forward});
+    view.cut_surfaces = history_.settle({view_identity_, eye, forward});
+    view.cut = history_.cuts_world();
     TextureRequest output;
     output.name = "editor authored output";
     output.format = kOutputFormat;

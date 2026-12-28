@@ -277,6 +277,7 @@ public:
     Studio(const Studio&) = delete;
     Studio& operator=(const Studio&) = delete;
 
+    [[nodiscard]] bool has_gpu() const noexcept { return frame_ != nullptr; }
     [[nodiscard]] const AuthoredFrame& frame() const noexcept { return *frame_; }
 
     /// The scene with `fog` in it. Empty without a device, or when a frame of it failed. `from` is
@@ -288,9 +289,33 @@ public:
     }
     /// A whole world of its own.
     [[nodiscard]] Picture draw_world(const std::string& text, const char* name = nullptr) {
-        if (frame_ == nullptr || !draw_frames(text)) {
+        if (frame_ == nullptr) {
             return {};
         }
+        for (u32 index = 0; index < kFrames; ++index) {
+            step(text, 0.0F, from_ + (static_cast<f32>(index) / 60.0F));
+        }
+        return taken(name);
+    }
+    /// One frame of `text`, the camera turned by so many degrees to the right.
+    void step(const std::string& text, f32 turned, f32 seconds = 0.0F) {
+        ser::World world(allocator_);
+        CY_REQUIRE(ser::read_world(text, "fog.cyworld", world).has_value());
+        CY_REQUIRE(ser::resolve_against(world, engine_.schema).has_value());
+        const f32 angle = turned * (3.14159265F / 180.0F);
+        cy::sample::first_light::Camera camera;
+        camera.position[1] = 2.0;
+        camera.forward = normalize(Vec3{std::sin(angle), 0.12F, -std::cos(angle)});
+        camera.up = {0.0F, 1.0F, 0.0F};
+        camera.fov_y_radians = 0.9F;
+        const Status drawn = frame_->render(world, camera, false, nullptr, seconds);
+        if (!drawn) {
+            std::fprintf(stderr, "%s\n", drawn.error().message);
+        }
+        CY_REQUIRE(drawn.has_value());
+    }
+    /// The last frame's picture.
+    [[nodiscard]] Picture taken(const char* name = nullptr) {
         const auto pixels = frame_->pixels();
         CY_REQUIRE_EQ(pixels.size(), static_cast<usize>(kWidth) * kHeight);
         Picture picture(pixels.begin(), pixels.end());
@@ -301,27 +326,6 @@ public:
     }
 
 private:
-    [[nodiscard]] bool draw_frames(const std::string& text) {
-        ser::World world(allocator_);
-        CY_REQUIRE(ser::read_world(text, "fog.cyworld", world).has_value());
-        CY_REQUIRE(ser::resolve_against(world, engine_.schema).has_value());
-        cy::sample::first_light::Camera camera;
-        camera.position[1] = 2.0;
-        camera.forward = normalize(Vec3{0.0F, 0.12F, -1.0F});
-        camera.up = {0.0F, 1.0F, 0.0F};
-        camera.fov_y_radians = 0.9F;
-        for (u32 index = 0; index < kFrames; ++index) {
-            const Status drawn = frame_->render(world, camera, false, nullptr,
-                                                from_ + (static_cast<f32>(index) / 60.0F));
-            CY_REQUIRE(drawn.has_value());
-            if (!drawn) {
-                std::fprintf(stderr, "%s\n", drawn.error().message);
-                return false;
-            }
-        }
-        return true;
-    }
-
     Allocator& allocator_;
     EngineTypes engine_;
     rhi::Device* device_ = nullptr;
@@ -348,6 +352,124 @@ f32 flat_share(const Picture& picture) {
         }
     }
     return static_cast<f32>(flat) / static_cast<f32>(blocks);
+}
+
+/// The dusk world with its point lamp at `x`. It reaches five metres, so not into the spot's cone.
+std::string dusk_with_lamp_at(f32 x) {
+    std::string text = dusk("true", true);
+    const auto set = [&text](const std::string& from, const std::string& to) {
+        const usize at = text.find(from);
+        CY_REQUIRE(at != std::string::npos);
+        text.replace(at, from.size(), to);
+    };
+    set("field 5 -4 3 -12", "field 5 " + std::to_string(x) + " 3 -12");
+    set("field 17 12", "field 17 5");
+    return text;
+}
+
+/// A part of the picture with the sky behind it, in blocks of four pixels.
+struct Region {
+    u32 left;
+    u32 top;
+    u32 columns;
+    u32 rows;
+};
+/// The first metre and a half of the spot's cone, down to the slab, and the point lamp's glow.
+constexpr Region kTip{380, 88, 30, 17};
+constexpr Region kGlow{132, 148, 30, 17};
+
+std::vector<f32> blocks(const Picture& picture, const Region& region) {
+    std::vector<f32> out;
+    for (u32 row = 0; row < region.rows; ++row) {
+        for (u32 column = 0; column < region.columns; ++column) {
+            f32 sum = 0.0F;
+            for (u32 texel = 0; texel < 16; ++texel) {
+                const u32 y = region.top + (row * 4) + (texel / 4);
+                sum += luma(picture[(static_cast<usize>(y) * kWidth) + region.left + (column * 4) +
+                                    (texel % 4)]);
+            }
+            out.push_back(sum / 16.0F);
+        }
+    }
+    return out;
+}
+
+f32 brightest(const std::vector<f32>& values) {
+    return *std::ranges::max_element(values);
+}
+
+/// Root mean square, over the brightest of `truth`.
+f32 off(const std::vector<f32>& values, const std::vector<f32>& truth) {
+    f32 sum = 0.0F;
+    for (usize index = 0; index < values.size(); ++index) {
+        const f32 difference = values[index] - truth[index];
+        sum += difference * difference;
+    }
+    return std::sqrt(sum / static_cast<f32>(values.size())) / brightest(truth);
+}
+
+/// The brightest, or darkest, of the nine blocks about each.
+std::vector<f32> spread(const std::vector<f32>& values, const Region& region, bool bright) {
+    std::vector<f32> out = values;
+    for (u32 index = 0; index < values.size(); ++index) {
+        const u32 x = index % region.columns;
+        const u32 y = index / region.columns;
+        for (u32 row = std::max(y, 1U) - 1U; row <= std::min(y + 1U, region.rows - 1U); ++row) {
+            for (u32 column = std::max(x, 1U) - 1U; column <= std::min(x + 1U, region.columns - 1U);
+                 ++column) {
+                const f32 value = values[(static_cast<usize>(row) * region.columns) + column];
+                out[index] = bright ? std::max(out[index], value) : std::min(out[index], value);
+            }
+        }
+    }
+    return out;
+}
+
+/// A moment as a frame with no past draws it, and as one that has seen nothing else for long does.
+struct Pictures {
+    Picture alone;
+    Picture settled;
+};
+
+Pictures pictures_of(const std::string& world, f32 turned) {
+    Pictures out;
+    Studio studio;
+    studio.step(world, turned);
+    CY_CHECK(!studio.frame().fog().history_kept());
+    out.alone = studio.taken();
+    for (u32 index = 0; index < 63; ++index) {
+        studio.step(world, turned);
+    }
+    CY_CHECK(studio.frame().fog().history_kept());
+    out.settled = studio.taken();
+    return out;
+}
+
+/// The most a block changes from one frame to the next, over the brightest.
+f32 step_between(const Picture& last, const Picture& next, const Region& region) {
+    const std::vector<f32> a = blocks(last, region);
+    const std::vector<f32> b = blocks(next, region);
+    f32 most = 0.0F;
+    for (usize block = 0; block < a.size(); ++block) {
+        most = std::max(most, std::fabs(a[block] - b[block]));
+    }
+    return most / brightest(b);
+}
+
+/// The furthest `picture` is outside what those two are within a block of there, over the
+/// brightest: light that was left where a lamp was, or a shadow.
+f32 astray(const Picture& picture, const Pictures& now, const Region& region) {
+    const std::vector<f32> values = blocks(picture, region);
+    const std::vector<f32> alone = blocks(now.alone, region);
+    const std::vector<f32> settled = blocks(now.settled, region);
+    const std::vector<f32> high[] = {spread(alone, region, true), spread(settled, region, true)};
+    const std::vector<f32> low[] = {spread(alone, region, false), spread(settled, region, false)};
+    f32 most = 0.0F;
+    for (usize index = 0; index < values.size(); ++index) {
+        most = std::max({most, values[index] - std::max(high[0][index], high[1][index]),
+                         std::min(low[0][index], low[1][index]) - values[index]});
+    }
+    return most / brightest(settled);
 }
 
 }  // namespace
@@ -510,4 +632,96 @@ CY_TEST_CASE("mist drifts with the frame's time, and at a given time is the same
     std::printf("%u patches of the mist moved\n", moved);
     CY_CHECK(moved > 50U);
     CY_CHECK_EQ(differing(even, Studio().draw(haze("true"), nullptr, 4.0F)), 0U);
+}
+
+CY_TEST_CASE("a camera that turns keeps the fog's history, and stops without a jump") {
+    const std::string world = dusk("true", true);
+    // How well one frame alone does depends on where its froxels fall, so over the last few poses.
+    constexpr u32 kPoses = 5;
+    // A slow look round at sixty frames a second, and a quick one: so many frames away and back
+    // again, twice.
+    struct Look {
+        f32 degrees;
+        u32 away;
+    };
+    for (const Look look : {Look{1.0F, 10U}, Look{3.0F, 5U}}) {
+        Studio studio;
+        if (!studio.has_gpu()) {
+            return;
+        }
+        for (u32 index = 0; index < 24; ++index) {
+            studio.step(world, 0.0F);
+        }
+        const u32 count = look.away * 4U;
+        f32 alone = 0.0F;
+        f32 with = 0.0F;
+        f32 share = 0.0F;
+        for (u32 index = 1; index <= count; ++index) {
+            const u32 phase = index % (2U * look.away);
+            const u32 steps = std::min(phase, (2U * look.away) - phase);
+            const f32 turned = -static_cast<f32>(steps) * look.degrees;
+            studio.step(world, turned);
+            CY_CHECK(studio.frame().fog().history_kept());
+            if (index + kPoses <= count) {
+                continue;
+            }
+            const Picture seen = studio.taken(index == count ? "turned" : nullptr);
+            const Pictures now = pictures_of(world, turned);
+            const std::vector<f32> truth = blocks(now.settled, kTip);
+            alone += off(blocks(now.alone, kTip), truth) / static_cast<f32>(kPoses);
+            with += off(blocks(seen, kTip), truth) / static_cast<f32>(kPoses);
+            share = std::max({share, astray(seen, now, kTip), astray(seen, now, kGlow)});
+        }
+        // Then it stands: each frame is all but the last one, from the first.
+        Picture last = studio.taken();
+        f32 jump = 0.0F;
+        for (u32 index = 0; index < 24; ++index) {
+            studio.step(world, 0.0F);
+            Picture next = studio.taken();
+            jump =
+                std::max({jump, step_between(last, next, kTip), step_between(last, next, kGlow)});
+            last = std::move(next);
+        }
+        std::printf(
+            "turning by %.0f degrees a frame: the tip is %.4f off alone, %.4f with the history; "
+            "%.4f astray at worst; %.4f from one frame to the next at most on stopping\n",
+            static_cast<double>(look.degrees), static_cast<double>(alone),
+            static_cast<double>(with), static_cast<double>(share), static_cast<double>(jump));
+        CY_CHECK(with < alone);
+        CY_CHECK(share < 0.01F);
+        CY_CHECK(jump < 0.03F);
+        // And one frame alone finds the tip of a cone narrower than its froxels.
+        CY_CHECK(alone < 0.015F);
+    }
+}
+
+CY_TEST_CASE("a lamp that moves leaves the rest of the fog its history, and nothing behind it") {
+    Studio studio;
+    if (!studio.has_gpu()) {
+        return;
+    }
+    // Three metres a second.
+    constexpr f32 kStep = 0.05F;
+    f32 x = -4.0F - (24.0F * kStep);
+    for (u32 index = 0; index < 24; ++index) {
+        studio.step(dusk_with_lamp_at(x), 0.0F);
+    }
+    for (u32 index = 0; index < 24; ++index) {
+        x += kStep;
+        studio.step(dusk_with_lamp_at(x), 0.0F);
+        CY_CHECK(studio.frame().fog().history_kept());
+    }
+    const Picture moved = studio.taken("lamp-moved");
+    const Pictures now = pictures_of(dusk_with_lamp_at(x), 0.0F);
+    const std::vector<f32> truth = blocks(now.settled, kTip);
+    const f32 alone = off(blocks(now.alone, kTip), truth);
+    const f32 with = off(blocks(moved, kTip), truth);
+    std::printf("beside a moving lamp the spot's tip is %.4f off alone, %.4f with the history\n",
+                static_cast<double>(alone), static_cast<double>(with));
+    CY_CHECK(with < alone);
+    for (const Region& region : {kTip, kGlow}) {
+        const f32 share = astray(moved, now, region);
+        std::printf("  %.4f astray at worst\n", static_cast<double>(share));
+        CY_CHECK(share < 0.03F);
+    }
 }

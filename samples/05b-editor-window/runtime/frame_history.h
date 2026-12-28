@@ -56,6 +56,13 @@ public:
         view_ = view;
         return !kept_so_far() || signature_ != previous_signature_ || jumped();
     }
+    /// Whether the settled frame is of another place or world altogether. What is kept of places in
+    /// the world, as the fog's froxels are, goes only then: it is found again however fast the
+    /// camera turns, and the fog looks for changes of the light itself.
+    [[nodiscard]] bool cuts_world() const noexcept {
+        CY_ASSERT_MSG(settled_, "asked before the frame's history was settled");
+        return !kept_so_far() || elsewhere();
+    }
     void drawn() noexcept {
         previous_signature_ = signature_;
         previous_view_ = view_;
@@ -64,10 +71,12 @@ public:
     }
 
 private:
-    [[nodiscard]] bool jumped() const noexcept {
+    [[nodiscard]] bool elsewhere() const noexcept {
         return view_.camera != previous_view_.camera ||
-               dot(view_.forward, previous_view_.forward) < kLeastTurnCosine ||
                length(view_.position - previous_view_.position) > kFarthestStep;
+    }
+    [[nodiscard]] bool jumped() const noexcept {
+        return elsewhere() || dot(view_.forward, previous_view_.forward) < kLeastTurnCosine;
     }
 
     u64 signature_ = 0;
