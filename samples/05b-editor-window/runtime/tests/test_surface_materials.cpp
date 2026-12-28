@@ -574,6 +574,7 @@ CY_TEST_CASE("a world with more images than a spot's map leaves room for says so
     };
     add_graph(8);
     add_graph(8);
+    add_graph(5);
     CY_REQUIRE(stage.render(objects, Light::Spot).has_value());
     CY_REQUIRE(stage.frame().material_problems().empty());
 
