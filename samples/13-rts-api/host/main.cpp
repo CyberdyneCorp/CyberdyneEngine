@@ -54,6 +54,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstring>
+#include <iterator>
 
 #include "battle.h"
 #include "company.h"
@@ -185,6 +186,8 @@ struct PlayFlags {
     bool paced = false;
     /// `--stress`: the strategy-stress armies, two hundred blue units (game/Battle.swift).
     bool stress = false;
+    /// `--any-core`: the main thread is not kept on the fast cores.
+    bool any_core = false;
     /// `--frame-log <file>`: every timed frame's costs, a line each (play.h).
     const char* frame_log = nullptr;
 
@@ -211,9 +214,10 @@ struct PlayFlags {
             ticks = std::strtoull(argv[++index], nullptr, 10);
             return true;
         }
-        bool* const switches[] = {&play, &headless, &validation, &paced, &stress};
-        const char* const names[] = {"--play", "--headless", "--validation", "--paced", "--stress"};
-        for (std::size_t which = 0; which < 5U; ++which) {
+        bool* const switches[] = {&play, &headless, &validation, &paced, &stress, &any_core};
+        const char* const names[] = {"--play",  "--headless", "--validation",
+                                     "--paced", "--stress",   "--any-core"};
+        for (std::size_t which = 0; which < std::size(switches); ++which) {
             if (std::strcmp(flag, names[which]) == 0) {
                 *switches[which] = true;
                 return true;
@@ -407,6 +411,8 @@ void print_report(RtsHost& host, const Findings& seen) noexcept {
 constexpr cy::ship::Setting kShipSettings[] = {
     {"vsync", "on", cy::ship::SettingKind::Switch, nullptr, "--no-vsync",
      "Wait for the display between frames: on or off."},
+    {"fast_cores", "on", cy::ship::SettingKind::Switch, nullptr, "--any-core",
+     "Keep the game on the fast cores of a processor that has two kinds: on or off."},
 #if defined(CY_RTS_API_MAP)
     // `--width` is the map renderer's flag, and a build without it refuses the flag by name.
     {"width", "1920", cy::ship::SettingKind::Count, "--width", nullptr,
@@ -495,6 +501,7 @@ int play_session(RtsHost& host, const PlayFlags& flags, const MapFlags& map,
     options.frames = flags.frames;
     options.ticks = flags.ticks;
     options.paced = flags.paced;
+    options.fast_cores = !flags.any_core;
     options.frame_log = flags.frame_log != nullptr ? flags.frame_log : "";
     options.online = online;
 #if defined(CY_RTS_API_MAP)

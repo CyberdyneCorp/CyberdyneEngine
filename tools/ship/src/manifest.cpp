@@ -97,6 +97,10 @@ private:
                 return true;
             }
         }
+        if (keyword == "cores") {
+            out_.any_core = value == "any";
+            return out_.any_core ? true : fail("cores is not 'any'");
+        }
         if (keyword == "chunk-bytes") {
             return parse_u64(value, out_.chunk_bytes) && out_.chunk_bytes > 0
                        ? true
@@ -229,6 +233,9 @@ std::string write_manifest(const Manifest& manifest) {
         if (value != &manifest.application || !value->empty()) {
             text += std::string(name) + " " + *value + "\n";
         }
+    }
+    if (manifest.any_core) {
+        text += "cores any\n";
     }
     text += "chunk-bytes " + std::to_string(manifest.chunk_bytes) + "\n";
     text += "content-bytes " + std::to_string(manifest.content_bytes) + "\n";

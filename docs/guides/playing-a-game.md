@@ -252,6 +252,22 @@ frame's work to 16.7 ms. A mean can hide a slow frame, so `smoke.third_person_pl
 game's own named numbers (`PlayGame::frame_scopes`: a system's milliseconds, a count). Use it to
 find what a slow frame was doing (samples/play/README.md, "The frame log").
 
+**The main thread's cores.** On a processor with fast and slow cores the play host keeps the thread
+that runs the frames on the fast ones, all of them, once everything the game starts with has started.
+The workers, the audio device's thread and the driver's keep the whole machine. It does nothing on a
+processor with one kind of core, nor to a game that was started with cores of its own (`taskset`, a
+launcher, a container). The report says what was done:
+
+```
+play cores   main=fast cpus=0-15 of=24 means=affinity freed=0 aside=0
+```
+
+`--any-core` turns it off, as does `"fast_cores": false` in `project.json` for a packaged world. A
+run that draws nothing is not placed unless it is given `--fast-cores`. A program the game starts
+gets the game's cores on Linux. Where something else keeps the fast cores busy the thread leaves them for a while,
+and `aside` counts the times. `openspec/changes/keep-the-main-thread-on-fast-cores` has the
+measurements.
+
 ## 9. Pitfalls
 
 - **Lay out what `onUpdate` wrote before flattening.** A menu shown this frame has no rect until a

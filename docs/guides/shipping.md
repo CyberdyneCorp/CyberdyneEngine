@@ -133,6 +133,11 @@ login. On Wayland the window's icon comes from
 that menu entry, except on a desktop that lets a program set its own. `--play` prints `world window title="…" icon=…`
 once the window is open: the icon's size, or `none` and why the desktop refused it.
 
+**The fast cores.** On a processor with fast and slow cores a packaged world keeps its main thread on the fast
+ones ([Making a game playable](playing-a-game.md), "The main thread's cores"). `"fast_cores": false` in
+`project.json` turns that off for the project: the manifest carries it as `cores any`. A player turns it off with
+`fast_cores = off` in the settings file or with `--any-core`, and overrules the project with `--fast-cores`.
+
 Renaming a game that people already have gives it a new folder: their settings stay in the old one.
 
 **Material graphs are compiled when you package**, and the game carries the shaders and no compiler. A
@@ -301,8 +306,8 @@ a build tree it finds no manifest beside the executable and changes nothing. Fro
 
    | Game | Settings |
    |---|---|
-   | RTS | `vsync = on`, `width = 1920` (the height follows at 16:9), `validation = off` |
-   | first- and third-person | `window = 1280x720`, `fullscreen = off`, `vsync = on` |
+   | RTS | `vsync = on`, `width = 1920` (the height follows at 16:9), `validation = off`, `fast_cores = on` |
+   | first- and third-person | `window = 1280x720`, `fullscreen = off`, `vsync = on`, `fast_cores = on` |
 
 6. **No arguments — a double-click — plays.** The RTS and the first- and third-person games start
    with `--play`; samples/11-ship's card opens its window.

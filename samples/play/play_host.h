@@ -43,6 +43,7 @@
 #include <cy/core/math/vec.h>
 #include <cy/core/memory/allocator.h>
 #include <cy/core/platform/display_server.h>
+#include <cy/platform/thread_placement.h>
 #include <cy/servers/input/server.h>
 
 #include <functional>
@@ -109,6 +110,15 @@ public:
     [[nodiscard]] virtual Span<const FrameScope> frame_scopes() noexcept { return {}; }
 };
 
+/// Whether the main thread is kept on a hybrid processor's fast cores (thread_placement.h).
+enum class MainThreadCores : u8 {
+    /// While the run draws. A run with no picture has no frame to be late with, and tests run many
+    /// of them at once.
+    WhenDrawing,
+    Fast,
+    Any,
+};
+
 struct PlayOptions {
     const char* title = "CyberEngine";
     /// The window's icon, read when it opens. Without pixels the desktop shows its own.
@@ -163,6 +173,8 @@ struct PlayOptions {
     /// Every frame's phases and the game's scopes written here as CSV at the end of the run
     /// (frame_log.h); null writes none.
     const char* frame_log = nullptr;
+    /// Where the main thread runs. It changes when a frame is done, never what is in it.
+    MainThreadCores cores = MainThreadCores::WhenDrawing;
 };
 
 /// Frame times over the counted frames, milliseconds.
@@ -212,6 +224,8 @@ struct PlayReport {
     /// Where the player's settings came from at start, and how often they were written.
     SettingsSource settings_source = SettingsSource::Missing;
     u32 settings_saves = 0;
+    /// Where the main thread ran, or why nothing was changed.
+    PlacementReport cores;
 };
 
 class PlayHost {
@@ -255,6 +269,7 @@ public:
 
 private:
     [[nodiscard]] Status frame() noexcept;
+    [[nodiscard]] bool wants_fast_cores() const noexcept;
     [[nodiscard]] Status window_events() noexcept;
     void scan_pause_keys() noexcept;
     void assign_gamepads() noexcept;
