@@ -776,7 +776,7 @@ CY_TEST_CASE("the device's volume is the single-scattering integral over the med
     options.medium.height.scale_height = 1.5F;
     options.medium.height.albedo = Vec3{0.9F, 0.92F, 0.95F};
     options.medium.height.anisotropy = 0.6F;
-    options.medium.volume_count = 1;
+    options.medium.volume_count = 2;
     cy::rendering::fog::FogVolume& sphere = options.medium.volumes[0];
     sphere.shape = FogVolumeShape::Sphere;
     sphere.centre = Vec3{-0.8F, 0.2F, -9.0F};
@@ -786,6 +786,14 @@ CY_TEST_CASE("the device's volume is the single-scattering integral over the med
     sphere.albedo = Vec3{0.7F, 0.6F, 0.5F};
     sphere.anisotropy = 0.4F;
     sphere.emission = Vec3{300.0F, 120.0F, 40.0F};
+    // A slab on its corner: turned the other way, or not at all, it is in other froxels.
+    cy::rendering::fog::FogVolume& slab = options.medium.volumes[1];
+    slab.shape = FogVolumeShape::Box;
+    slab.centre = Vec3{1.5F, 0.6F, -8.0F};
+    slab.size = Vec3{2.4F, 0.9F, 1.4F};
+    slab.edge = 0.9F;
+    slab.extinction = 0.2F;
+    slab.rotation = cy::Quat{0.0F, 0.0F, 0.38268343F, 0.92387953F};
     FrameRun run(fixture, options);
     CY_REQUIRE(run.render());
     save("volumetric_fog_energy.png", run.pixels());

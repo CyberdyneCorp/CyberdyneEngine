@@ -1,0 +1,36 @@
+What the fog costs. i9-12900K, GeForce RTX 5060 (580.95.05), Linux, dev profile (-O1, asserts on), 2026-12-27.
+
+The march, device time, as smoke.editor_volumetric_fog prints it. Its textures' sizes are the level's, not the
+picture's. The left column is the best runs, two that agree to 0.02 ms; the right one is the slowest seen, with the
+machine busy. Why the same work takes 1.6 times as long there was not looked into.
+
+                                        best       slowest
+
+  low     96 x  54 x  48, 1 sub-step    0.035 ms   0.062 ms
+  medium 160 x  90 x  64, 2 sub-steps   0.10 ms    0.16 ms    the default
+  high   240 x 135 x  96, 2 sub-steps   0.39 ms    0.51 ms
+  ultra  240 x 135 x 120, 4 sub-steps   0.59 ms    0.90 ms
+
+The worst 8 x 8 patch of a 640 x 360 picture is 1.4 levels of 255 from ultra's at low and high, 0.3 at medium.
+
+samples/12-rts packaged from the map before and after its haze (medium), played by play/take-the-pass.input with its
+pointer scaled, in a window of 1920 x 1008, no vsync, fixed clock, on the processor's fast cores, one run after the other in
+turn. The processor was shared, load average 8 to 11 of 24 threads. Frames 250 to 1500, milliseconds. Budget 16.7 ms.
+
+                 without         with
+                 p50    p99      p50    p99
+  run 1  frame   10.23  13.33    9.61   12.74
+  run 2  frame    9.69  13.48    9.54   12.19
+  run 3  frame    9.36  11.89    9.61   11.89
+  over 16.7       0, 3, 0        0, 0, 0
+
+The difference is less than that between two runs of the same package.
+
+Its simulation is what it was. The digest of every tick differs, because the state it is taken of names every node and
+the fog is one: after 2,800 ticks of the march and 2,900 of the economy, the fog's own line is the only one in the state
+that differs.
+
+A profile build, which has no shader compiler (CY_SHADER_SLANG off), passes unit.editor_fog_settings,
+render.volumetric_fog and smoke.editor_volumetric_fog. A whole game was not packaged from one.
+
+Not measured: the lookup in the forward pass and the backdrop on their own, a release build, another device.

@@ -148,8 +148,9 @@ CY_TEST_CASE("every shape fills the box its object's scale is, wherever the obje
 CY_TEST_CASE("of more volumes than a frame takes, the nearest in view are taken") {
     std::string nodes;
     for (u32 index = 0; index < 20; ++index) {
-        nodes += volume_node(index, "sphere", "0 0 " + std::to_string(-200 + (int(index) * 10)),
-                             "2 2 2");
+        nodes +=
+            volume_node(index, "sphere",
+                        "0 0 " + std::to_string(-200 + (static_cast<i32>(index) * 10)), "2 2 2");
     }
     // Behind the eye, and so not one of them.
     nodes += volume_node(20, "sphere", "0 0 20", "2 2 2");

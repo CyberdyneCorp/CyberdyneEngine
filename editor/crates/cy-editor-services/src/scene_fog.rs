@@ -160,7 +160,7 @@ fn create_fog_volume() -> Command {
         let document = context
             .document_mut(id)
             .ok_or_else(|| Problem::not_found("the world"))?;
-        let node = document.with_transaction(&format!("Create {label}"), actor, |document| {
+        let node = document.with_transaction(format!("Create {label}"), actor, |document| {
             let node = document.create_node(None)?;
             document.set_name(node, label)?;
             place_sized(document, node, middle, [0.0, 0.0, 0.0, 1.0], size)?;

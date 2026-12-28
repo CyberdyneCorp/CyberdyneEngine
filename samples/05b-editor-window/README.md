@@ -467,6 +467,21 @@ frames never carry it.
 The same steps run over MCP with the `navigation.*` tools; see
 [`docs/guides/navigation.md`](../../docs/guides/navigation.md).
 
+## Volumetric fog
+
+Create > Volumetric Fog and Create > Fog Volume, or `scene.create-fog` and `scene.create-fog-volume` over MCP.
+`runtime/authored_fog.h` lists the fields of both components.
+
+- **`VolumetricFog`**, one to a world: how far one sees, the height it is densest below and how it thins above, its
+  colour, how much it scatters forward, how far it is drawn, its quality, and a switch for every fog in the world.
+- **`FogVolume`**, any number: a box, sphere, cylinder or cone. The gizmo moves and turns it, and its scale is its size
+  in metres. The viewport outlines each. A frame takes the sixteen nearest in view.
+- **One picture.** The viewport, Play and a packaged game read the components from the world on every frame. A world
+  without them is the frame it was.
+- **Not in the fog**: the authored ocean and particles.
+
+`smoke.editor_volumetric_fog` draws it, and with `CY_EDITOR_FOG_CAPTURE=<path>` keeps the pictures.
+
 ## Global illumination views and volumes
 
 Issue #35. The runtime serves `illumination.report` and draws the GI's views through

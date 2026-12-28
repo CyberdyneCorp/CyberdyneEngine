@@ -745,18 +745,23 @@ struct AuthoredFrame::CloudPreview {
         return device->update_descriptor_set(*set, Span<const rhi::DescriptorWrite>(&volume, 1));
     }
 
-    /// The mean radiance of the upper half of the sky `cloud_viewport.slang` draws: its gradient's,
-    /// and the clouds' ambient over as much of it as they cover. What stands in that sky's light —
-    /// the fog, which ends in it at the horizon — takes it from here, since the picture's sky is
-    /// brighter than the atmosphere the surfaces' ambient is integrated from.
+    /// The mean radiance, over every direction, of the sky `cloud_viewport.slang` draws: its
+    /// gradient above, with the clouds' ambient over as much of it as they cover, and the horizon's
+    /// colour below. What stands in that sky's light — the fog, which ends in it at the horizon —
+    /// takes it from here, since the picture's sky is brighter than the atmosphere the surfaces'
+    /// ambient is integrated from.
     static Vec3 mean_radiance(const CloudActorSettings& settings) noexcept {
         // The mean of `lerp(horizon, zenith, sqrt(altitude))` over a hemisphere is two thirds in.
-        constexpr Vec3 kClear{0.2533F, 0.4033F, 0.6733F};
+        constexpr Vec3 kHorizon{0.58F, 0.69F, 0.80F};
+        constexpr Vec3 kAbove{0.2533F, 0.4033F, 0.6733F};
         constexpr Vec3 kCloud{0.23F, 0.25F, 0.29F};
         const f32 diffuse = diffuse_blend(settings);
-        const f32 grey = dot(kClear, Vec3{0.2126F, 0.7152F, 0.0722F});
-        const Vec3 sky = lerp(kClear, Vec3{grey, grey, grey}, diffuse);
-        return lerp(sky, kCloud, math::clamp(settings.coverage, 0.0F, 1.0F)) * 65536.0F;
+        const auto drawn = [diffuse](Vec3 clear) {
+            const f32 grey = dot(clear, Vec3{0.2126F, 0.7152F, 0.0722F});
+            return lerp(clear, Vec3{grey, grey, grey}, diffuse);
+        };
+        const Vec3 above = lerp(drawn(kAbove), kCloud, math::clamp(settings.coverage, 0.0F, 1.0F));
+        return (above + drawn(kHorizon)) * (0.5F * 65536.0F);
     }
 
     /// How far the sky behind the clouds has gone from blue to grey.
