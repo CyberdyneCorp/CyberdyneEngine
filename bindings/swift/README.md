@@ -231,7 +231,9 @@ let tick = try Time.now.tick                                     // any phase
   `stop` and `setVolume` succeed and do nothing, and `play` returns nil — as it does when the mixer
   has no voice to give. A fixed step must not branch on `Voice.isPlaying`.
 * **Spawning is simulation**: `instantiate` and `destroy` are refused in `onUpdate` with
-  `.permissionDenied`. `Spawn.prefab(_:)` loads an asset only at initialisation; resolve prefabs in
+  `.permissionDenied`. In a world made in the editor a node is the prefab: `Spawn.copy(of:)`, and
+  `SceneTree.setEnabled` and `setVisible` for a pattern its author switched off (ABI 1.24).
+  `Spawn.prefab(_:)` loads an asset only at initialisation; resolve prefabs in
   `onCreate` and keep the `Prefab`, and a fixed step never stalls on a load. The same calls in the
   same fixed step give the same entities on every run.
 * **`Time.now` in `onFixedUpdate`** reports `frameDelta` and `interpolation` as zero, so a fixed

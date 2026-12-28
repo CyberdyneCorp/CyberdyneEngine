@@ -3775,8 +3775,8 @@ const _: () = assert!(
 );
 
 const _: () = assert!(
-    size_of::<ffi::CyInterface>() == 1960,
-    "CyInterface is not 1960 bytes; the ABI description and rustc disagree"
+    size_of::<ffi::CyInterface>() == 1968,
+    "CyInterface is not 1968 bytes; the ABI description and rustc disagree"
 );
 const _: () = assert!(
     align_of::<ffi::CyInterface>() == 8,
@@ -4758,6 +4758,10 @@ const _: () = assert!(
     offset_of!(ffi::CyInterface, nav_group_move_to) == 1952,
     "CyInterface::nav_group_move_to is not at byte 1952"
 );
+const _: () = assert!(
+    offset_of!(ffi::CyInterface, spawn_prefab_of) == 1960,
+    "CyInterface::spawn_prefab_of is not at byte 1960"
+);
 
 const _: () = assert!(
     size_of::<ffi::CyModuleInit>() == 40,
@@ -4804,7 +4808,7 @@ fn the_table_has_every_entry_the_description_declares() {
     // it and be invisible to a compiler that only sees Rust.
     assert_eq!(
         (size_of::<ffi::CyInterface>() - size_of::<ffi::CyInterfaceHeader>()) / size_of::<usize>(),
-        243,
+        244,
         "CyInterface has a different number of function-pointer entries than the ABI description"
     );
 }

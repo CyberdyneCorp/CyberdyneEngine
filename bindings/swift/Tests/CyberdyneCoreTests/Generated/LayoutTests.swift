@@ -1214,7 +1214,7 @@ final class GeneratedLayoutTests: XCTestCase {
     }
 
     func testInterfaceLayout() {
-        XCTAssertEqual(MemoryLayout<CyInterface>.size, 1960, "CyInterface size")
+        XCTAssertEqual(MemoryLayout<CyInterface>.size, 1968, "CyInterface size")
         XCTAssertEqual(MemoryLayout<CyInterface>.alignment, 8, "CyInterface alignment")
         XCTAssertEqual(MemoryLayout<CyInterface>.offset(of: \CyInterface.header), 0, "CyInterface.header offset")
         XCTAssertEqual(MemoryLayout<CyInterface>.offset(of: \CyInterface.log), 16, "CyInterface.log offset")
@@ -1460,6 +1460,7 @@ final class GeneratedLayoutTests: XCTestCase {
         XCTAssertEqual(MemoryLayout<CyInterface>.offset(of: \CyInterface.behaviour_export_count), 1936, "CyInterface.behaviour_export_count offset")
         XCTAssertEqual(MemoryLayout<CyInterface>.offset(of: \CyInterface.behaviour_export), 1944, "CyInterface.behaviour_export offset")
         XCTAssertEqual(MemoryLayout<CyInterface>.offset(of: \CyInterface.nav_group_move_to), 1952, "CyInterface.nav_group_move_to offset")
+        XCTAssertEqual(MemoryLayout<CyInterface>.offset(of: \CyInterface.spawn_prefab_of), 1960, "CyInterface.spawn_prefab_of offset")
     }
 
     func testModuleInitLayout() {
@@ -1477,7 +1478,7 @@ final class GeneratedLayoutTests: XCTestCase {
     /// The table itself. `Interface` reads entries by name through the imported struct, so if Swift
     /// laid `CyInterface` out differently from the engine, every call would go to the wrong entry.
     func testInterfaceTableSize() {
-        XCTAssertEqual(MemoryLayout<CyInterface>.size, 1960,
+        XCTAssertEqual(MemoryLayout<CyInterface>.size, 1968,
                        "CyInterface size")
         XCTAssertEqual(Int(ABI.interfaceTableSize), MemoryLayout<CyInterface>.size,
                        "the generated table size and the imported one")
@@ -1523,8 +1524,8 @@ final class GeneratedLayoutTests: XCTestCase {
     /// this is the same claim from Swift's side, and it is what makes `ABI.entryNames` — which a
     /// diagnostic uses to say *which* entry a short table stops at — worth trusting.
     func testEntryNameCount() {
-        XCTAssertEqual(ABI.entryNames.count, 243)
+        XCTAssertEqual(ABI.entryNames.count, 244)
         XCTAssertEqual(ABI.entryNames.first, "log")
-        XCTAssertEqual(ABI.entryNames.last, "nav_group_move_to")
+        XCTAssertEqual(ABI.entryNames.last, "spawn_prefab_of")
     }
 }

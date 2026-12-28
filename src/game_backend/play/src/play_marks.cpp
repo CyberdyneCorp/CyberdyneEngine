@@ -31,10 +31,10 @@ Status PlayMarks::gather(const gameplay::PlaySession& session, ecs::World& world
     std::vector<const rendering::selection::HighlightMark*> marked(authored.nodes().size());
     for (usize row = 0; row < marked.size(); ++row) {
         const scene::serialization::WorldNode& node = authored.nodes()[row];
-        if (!node.live) {
+        if (!node.shown()) {
             continue;
         }
-        marked[row] = by_entity_.find(session.entity_for(node.identity).bits());
+        marked[row] = by_entity_.find(session.entity_at(static_cast<u32>(row)).bits());
         if (marked[row] == nullptr && node.parent < row) {
             marked[row] = marked[node.parent];
         }

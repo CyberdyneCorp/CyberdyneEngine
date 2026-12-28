@@ -73,6 +73,14 @@ public:
         }
         return CY_RESULT_OK;
     }
+    CyResult prefab_of(CyEntity entity, CyPrefab& out_prefab) noexcept override {
+        ++calls;
+        if (entity != kRoot) {
+            return cy::abi::report(CY_RESULT_NOT_FOUND, "no authored node");
+        }
+        out_prefab = kTank;
+        return CY_RESULT_OK;
+    }
     CyResult destroy(CyEntity root) noexcept override {
         ++calls;
         if (root < kRoot || root >= kRoot + issued) {
@@ -268,5 +276,30 @@ CY_TEST_CASE("spawn: with no backend every entry is UNAVAILABLE") {
                 CY_RESULT_UNAVAILABLE);
     CY_CHECK_EQ(table().spawn_destroy(&host, kRoot), CY_RESULT_UNAVAILABLE);
     CY_CHECK_EQ(table().spawn_destroy(nullptr, kRoot), CY_RESULT_INVALID_ARGUMENT);
+    cy::abi::clear_last_error();
+}
+
+CY_TEST_CASE("spawn: the prefab of an authored node, in any phase, and not of every host") {
+    SpawnHost fixture;
+    const cy::u64 before = fixture.world.epoch;
+    for (const CyPhase phase : {CY_PHASE_NONE, CY_PHASE_FIXED_UPDATE, CY_PHASE_FRAME_UPDATE}) {
+        fixture.host.game.clock.phase = phase;
+        CyPrefab prefab = CY_PREFAB_NULL;
+        CY_CHECK_EQ(table().spawn_prefab_of(&fixture.host, kRoot, &prefab), CY_RESULT_OK);
+        CY_CHECK_EQ(prefab, kTank);
+    }
+    CyPrefab prefab = CY_PREFAB_NULL;
+    CY_CHECK_EQ(table().spawn_prefab_of(&fixture.host, kRoot + 1, &prefab), CY_RESULT_NOT_FOUND);
+    CY_CHECK_EQ(prefab, CY_PREFAB_NULL);
+    CY_CHECK_EQ(table().spawn_prefab_of(&fixture.host, CY_ENTITY_NULL, &prefab),
+                CY_RESULT_INVALID_ARGUMENT);
+    CY_CHECK_EQ(table().spawn_prefab_of(&fixture.host, kRoot, nullptr), CY_RESULT_INVALID_ARGUMENT);
+    // Nothing is made, so what a behaviour has borrowed is as good as it was.
+    CY_CHECK_EQ(fixture.world.epoch, before);
+
+    // One that has only prefabs with a path says so.
+    CY_CHECK_EQ(fixture.spawn.SpawnBackend::prefab_of(kRoot, prefab), CY_RESULT_UNAVAILABLE);
+    fixture.host.game.spawn = nullptr;
+    CY_CHECK_EQ(table().spawn_prefab_of(&fixture.host, kRoot, &prefab), CY_RESULT_UNAVAILABLE);
     cy::abi::clear_last_error();
 }

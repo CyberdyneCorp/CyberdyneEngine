@@ -184,6 +184,7 @@ CY_TEST_CASE("bake settings refuse an automatic back end and a mismatched mesh")
         agent_profile(settings(NavBuildBackend::Engine), Name::intern("walker"));
     CY_CHECK_EQ(profile.radius, 0.25F);
     CY_CHECK_EQ(profile.max_climb, 0.4F);
+    CY_CHECK_EQ(profile.cell_size, settings(NavBuildBackend::Engine).cell_size);
     const NavBuildParams params = build_params(settings(NavBuildBackend::Engine));
     CY_CHECK_EQ(params.agent_max_climb, 0.4F);
     CY_CHECK_EQ(params.backend, NavBuildBackend::Engine);
@@ -464,6 +465,42 @@ CY_TEST_CASE("moving an obstacle reports the tiles under its old and new footpri
     CY_CHECK(has(across->affected.span(), TileCoord{2, 0, 0}));
     CY_CHECK_EQ(mesh.obstacle_count(), 1U);
     CY_CHECK_FALSE(move_obstacle(mesh, 99, seam).has_value());
+}
+
+CY_TEST_CASE("a mesh says where it changed, and says all of it when that is too long ago") {
+    const NavBakeSettings bake = settings(NavBuildBackend::Engine);
+    testing::SourceGeometry geometry(allocator());
+    geometry.ground(0.0F, 0.0F, 16, 16, 1.0F);
+    NavMesh mesh = mesh_for(bake);
+    CY_REQUIRE(bake_tiles(allocator(), bake, source_of(geometry), box(0.0F, 0.0F, 16.0F, 16.0F),
+                          mesh, nullptr)
+                   .has_value());
+    const u32 before = mesh.version();
+    CY_CHECK(mesh.changed_since(before).is_empty());
+
+    NavObstacleShape shape;
+    shape.bounds = box(2.0F, 2.0F, 4.0F, 4.0F);
+    CY_REQUIRE(mesh.add_obstacle(shape).has_value());
+    const u32 placed = mesh.version();
+    shape.bounds = box(10.0F, 10.0F, 12.0F, 12.0F);
+    const Expected<ObstacleId, Error> second = mesh.add_obstacle(shape);
+    CY_REQUIRE(second.has_value());
+
+    const Aabb both = mesh.changed_since(before);
+    CY_CHECK_LE(both.min.x, 2.0F);
+    CY_CHECK_GE(both.max.x, 12.0F);
+    const Aabb one = mesh.changed_since(placed);
+    CY_CHECK_GT(one.min.x, 8.0F);
+    CY_CHECK_LT(one.max.x, 14.0F);
+
+    for (u32 change = 0; change < 100U; ++change) {
+        CY_REQUIRE(mesh.remove_obstacle(*second).has_value());
+        CY_REQUIRE(mesh.add_obstacle(shape).has_value());
+    }
+    CY_CHECK_GT(mesh.changed_since(mesh.version() - 1U).min.x, 8.0F);
+    const Aabb all = mesh.changed_since(before);
+    CY_CHECK_LT(all.min.x, 1.5F);
+    CY_CHECK_GT(all.max.x, 14.5F);
 }
 
 CY_TEST_CASE("the source fingerprint follows the bake inputs and ignores obstacles and links") {

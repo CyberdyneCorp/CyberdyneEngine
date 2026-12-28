@@ -634,7 +634,7 @@ impl InputMap {
     #[must_use]
     pub fn conflicts(&self) -> Vec<Conflict> {
         let mut found = Vec::new();
-        for context in &self.contexts {
+        for (place, context) in self.contexts.iter().enumerate() {
             let mut users: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
             for binding in &context.bindings {
                 for component in &binding.components {
@@ -646,7 +646,8 @@ impl InputMap {
             }
             for (control, actions) in users {
                 let label = control_label(control);
-                if let Some(why) = reserved(control) {
+                // A context that the game pushes for a while may take it for that while.
+                if let Some(why) = reserved(control).filter(|_| place == 0) {
                     found.push(Conflict {
                         control: control.to_owned(),
                         why: format!("{} is bound to {label}. {why}.", actions.join(" and ")),

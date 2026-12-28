@@ -18,10 +18,7 @@ namespace {
 using navigation::NavAgent;
 using navigation::NavPathStatus;
 
-/// How long a member gets no nearer to its slot before it stands where it is, once it is with the
-/// group: the others stand between it and its slot. How far past the group's own width that
-/// reaches, in slots.
-constexpr f32 kStalledSeconds = 1.0F;
+/// How far past the group's own width a member that has stalled stands where it is, in slots.
 constexpr f32 kSettleSlots = 2.0F;
 /// And how long when nobody who stands is in its way.
 constexpr f32 kPatienceSeconds = 4.0F;
@@ -42,9 +39,6 @@ constexpr f32 kFreeSlots = 0.8F;
 constexpr f32 kTouchingBodies = 0.9F;
 /// From how far, in slots, a member sees whether its place is still free.
 constexpr f32 kClaimSlots = 4.0F;
-/// The share of its pace at which a member still gets nearer. One that creeps through those who
-/// stand is not on its way.
-constexpr f32 kLeastPace = 0.15F;
 /// The room between two members when the order names none, in the radii of the widest.
 constexpr f32 kDefaultRoom = 3.0F;
 /// A field's cells at most: beyond it they grow, and a passage narrower than one may be missed.
@@ -72,10 +66,16 @@ constexpr f32 kMostCells = 262'144.0F;
 }
 
 /// A cell as wide as what two sides of a wall are apart (`FlowFieldParams::centres_only`), or as
-/// large as keeps the field within its most cells.
+/// large as keeps the field within its most cells. On the mesh's own grid, where that is known: the
+/// edge of the mesh is as near a wall as its cells are wide, and a field's cells that lay across it
+/// would add as much again and reach into the wall.
 [[nodiscard]] f32 cell_size_for(const navigation::NavMesh& mesh, const Aabb& bounds) noexcept {
     const Vec3 size = bounds.size();
-    const f32 widest = std::clamp(mesh.profile().radius * 1.4F, 0.25F, 1.0F);
+    const f32 own = mesh.profile().cell_size;
+    f32 widest = std::clamp(mesh.profile().radius * 1.4F, 0.25F, 1.0F);
+    if (own > 0.0F && own <= widest) {
+        widest = own * std::floor((widest / own) + 0.01F);
+    }
     return std::max(widest, std::sqrt((size.x * size.z) / kMostCells));
 }
 
@@ -263,13 +263,30 @@ Status NavigationAdapter::form_group(Group& group, u32 tick) noexcept {
     return ok();
 }
 
-void NavigationAdapter::refresh_fields() noexcept {
-    for (Group& group : groups_.span()) {
-        const navigation::NavMesh* mesh = worlds_->mesh(group.world);
-        if (!group.formed || mesh == nullptr || mesh->version() == group.field.mesh_version()) {
+void NavigationAdapter::refresh_group(Group& group, const navigation::NavMesh& mesh) noexcept {
+    const auto updated =
+        group.field.regenerate(mesh, mesh.changed_since(group.field.mesh_version()));
+    if (!updated || !group.field.reachable_at(group.target)) {
+        // Where it was going is covered. Formed again, it goes to the nearest place that is not.
+        group.formed = false;
+        return;
+    }
+    for (usize index = group.slots.size(); index > 0; --index) {
+        if (!group.field.clear_line(group.target, group.slots[index - 1U])) {
+            group.slots.erase(index - 1U);
+        }
+    }
+    for (Agent& agent : agents_.span()) {
+        if (agent.group != group.id) {
             continue;
         }
-        (void)group.field.build(*mesh, {&group.target, 1});
+        NavAgent& component = component_of(agent);
+        if (group.field.clear_line(group.target, component.target)) {
+            continue;
+        }
+        if (!take_nearest_place(agent, component, group)) {
+            component.target = group.target;
+        }
     }
 }
 
@@ -392,13 +409,21 @@ void NavigationAdapter::steer_in_group(Agent& agent, NavAgent& component, f32 dt
             return;
         }
         agent.stood_with = group.id;
+        set_squeezing(agent, component, false);
         leave_group(agent);
         raise_event(component, NavPathStatus::Arrived);
         return;
     }
+    // One near its place looks for a free one instead.
+    if (agent.has_place) {
+        set_squeezing(agent, component, false);
+    } else {
+        squeeze_past(agent, component, component.target);
+    }
     Vec3 waypoint;
     if (!navigation::group_waypoint(group.field, component.position, component.target, waypoint)) {
         // Pushed off the field, or the mesh changed: a path of its own from here.
+        set_squeezing(agent, component, false);
         leave_group(agent);
         walk_alone(agent, component, navigation::kInvalidQuery, static_cast<u32>(clock_->tick));
         return;

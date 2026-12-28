@@ -659,15 +659,41 @@ Expected<QueryId, Error> PathQueue::submit(u64 owner, Vec3 start, Vec3 end, Vec3
     (*entry)->filter = filter;
     (*entry)->deliver_tick = tick + latency_;
     (*entry)->state = QueryState::Pending;
-    return static_cast<QueryId>(entries_.size() - 1);
+    return first_ + static_cast<QueryId>(entries_.size() - 1);
+}
+
+PathQueue::Entry* PathQueue::find(QueryId id) noexcept {
+    return id >= first_ && id - first_ < entries_.size() ? &entries_[id - first_] : nullptr;
+}
+
+const PathQueue::Entry* PathQueue::find(QueryId id) const noexcept {
+    return id >= first_ && id - first_ < entries_.size() ? &entries_[id - first_] : nullptr;
+}
+
+void PathQueue::forget_oldest() noexcept {
+    const auto* const kept = std::ranges::find_if(entries_, [](const Entry& entry) {
+        return entry.state == QueryState::Pending || entry.state == QueryState::Ready;
+    });
+    const auto done = static_cast<usize>(kept - entries_.begin());
+    // Not for every one: those kept are moved down.
+    if (done < kForgetBatch || done * 2U < entries_.size()) {
+        return;
+    }
+    std::move(entries_.begin() + done, entries_.end(), entries_.begin());
+    const usize left = entries_.size() - done;
+    while (entries_.size() > left) {
+        entries_.pop_back();
+    }
+    first_ += static_cast<QueryId>(done);
 }
 
 Status PathQueue::cancel(QueryId id) noexcept {
-    if (id >= entries_.size()) {
+    Entry* const entry = find(id);
+    if (entry == nullptr) {
         return fail(ErrorCode::NotFound, "no such path query");
     }
-    if (entries_[id].state == QueryState::Pending) {
-        entries_[id].state = QueryState::Cancelled;
+    if (entry->state == QueryState::Pending) {
+        entry->state = QueryState::Cancelled;
     }
     return ok();
 }
@@ -677,7 +703,7 @@ bool PathQueue::replace(QueryId id, Vec3 start, Vec3 end, Vec3 extents,
     if (state(id) != QueryState::Pending) {
         return false;
     }
-    Entry& entry = entries_[id];
+    Entry& entry = *find(id);
     entry.start = start;
     entry.end = end;
     entry.extents = extents;
@@ -686,6 +712,7 @@ bool PathQueue::replace(QueryId id, Vec3 start, Vec3 end, Vec3 extents,
 }
 
 u32 PathQueue::update(u32 tick) noexcept {
+    forget_oldest();
     completed_.clear();
     last_charge_ = 0;
     u32 count = 0;
@@ -728,7 +755,7 @@ u32 PathQueue::update(u32 tick) noexcept {
                                    path_length);
         }
         entry.state = QueryState::Ready;
-        if (!completed_.push_back(static_cast<QueryId>(index))) {
+        if (!completed_.push_back(first_ + static_cast<QueryId>(index))) {
             return count;
         }
         ++count;
@@ -737,21 +764,24 @@ u32 PathQueue::update(u32 tick) noexcept {
 }
 
 bool PathQueue::consume(QueryId id, PathCorridor& corridor, PathResult& result) noexcept {
-    if (id >= entries_.size() || entries_[id].state != QueryState::Ready) {
+    Entry* const entry = find(id);
+    if (entry == nullptr || entry->state != QueryState::Ready) {
         return false;
     }
-    corridor = std::move(entries_[id].corridor);
-    result = entries_[id].result;
-    entries_[id].state = QueryState::Consumed;
+    corridor = std::move(entry->corridor);
+    result = entry->result;
+    entry->state = QueryState::Consumed;
     return true;
 }
 
 QueryState PathQueue::state(QueryId id) const noexcept {
-    return (id < entries_.size()) ? entries_[id].state : QueryState::Cancelled;
+    const Entry* const entry = find(id);
+    return entry != nullptr ? entry->state : QueryState::Cancelled;
 }
 
 u64 PathQueue::owner(QueryId id) const noexcept {
-    return (id < entries_.size()) ? entries_[id].owner : 0;
+    const Entry* const entry = find(id);
+    return entry != nullptr ? entry->owner : 0;
 }
 
 u32 PathQueue::pending() const noexcept {

@@ -151,4 +151,25 @@ CyResult spawn_destroy(CyEngine engine, CyEntity root) {
     return structural_ok(engine);
 }
 
+CyResult spawn_prefab_of(CyEngine engine, CyEntity entity, CyPrefab* out_prefab) {
+    SpawnBackend* backend = enter(engine, kPhaseAny, "spawn_prefab_of");
+    if (backend == nullptr) {
+        return last_error_code();
+    }
+    if (entity == CY_ENTITY_NULL || out_prefab == nullptr) {
+        return report(CY_RESULT_INVALID_ARGUMENT, "spawn_prefab_of needs an entity and an output");
+    }
+    CyPrefab prefab = CY_PREFAB_NULL;
+    if (const CyResult result = backend->prefab_of(entity, prefab); result != CY_RESULT_OK) {
+        return result;
+    }
+    *out_prefab = prefab;
+    clear_last_error();
+    return CY_RESULT_OK;
+}
+
+CyResult SpawnBackend::prefab_of(CyEntity /*entity*/, CyPrefab& /*out_prefab*/) noexcept {
+    return report(CY_RESULT_UNAVAILABLE, "this host plays no authored world to copy a node of");
+}
+
 }  // namespace cy::abi::game

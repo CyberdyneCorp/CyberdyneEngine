@@ -337,6 +337,7 @@ AgentProfile agent_profile(const NavBakeSettings& settings, Name name) noexcept 
     profile.height = settings.agent_height;
     profile.max_climb = settings.step_height;
     profile.max_slope_degrees = settings.max_slope_degrees;
+    profile.cell_size = settings.cell_size;
     return profile;
 }
 

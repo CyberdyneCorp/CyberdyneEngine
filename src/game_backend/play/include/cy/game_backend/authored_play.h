@@ -17,6 +17,11 @@
 // `host()` before `start`; a behaviour that asks for a service nobody bound is told it is
 // unavailable.
 //
+// A GAME MAKES THINGS WHILE IT RUNS. `Spawn` copies a node of the world with everything below it
+// and what its author gave each (play_spawn.h); what stands in the way of a navigation mesh is an
+// obstacle from the tick it is there. A node its author left disabled has no behaviour until it is
+// enabled, so it can be a pattern that is only ever copied.
+//
 // SAME INPUT, SAME WORLD. Everything simulated happens in `tick`, in one order: this tick's
 // contacts are delivered, behaviours run in the order their nodes are in the file, and characters
 // move where their behaviours moved them. The camera is presentation and nothing simulated reads
@@ -106,7 +111,7 @@ public:
     [[nodiscard]] const camera::EvaluatedCamera* camera() const noexcept;
 
     [[nodiscard]] bool scripted() const noexcept { return static_cast<bool>(runtime_); }
-    /// How many behaviours `start` attached.
+    /// How many behaviours there are now.
     [[nodiscard]] u32 count() const noexcept { return static_cast<u32>(scripts_.size()); }
     /// What the behaviours have marked now (`World.highlight`), by the node each draw is of, for
     /// the picture's outlines. Empty while nothing plays.
@@ -131,7 +136,7 @@ public:
 
 private:
     struct Script {
-        u64 identity = 0;
+        u32 row = 0;
         ecs::Entity entity;
         u32 slot = 0;
         std::string type;
@@ -143,10 +148,19 @@ private:
     [[nodiscard]] Status start_ground(const terrain::RegionSnapshot& surface) noexcept;
     [[nodiscard]] Status start_trunks(const TrunkStand& stand) noexcept;
     [[nodiscard]] Status start_scripts(const AuthoredPlayStart& what) noexcept;
-    [[nodiscard]] Status attach(const scene::serialization::WorldNode& node,
-                                const std::string& type) noexcept;
-    [[nodiscard]] Status apply_overrides(u32 slot,
-                                         const scene::serialization::WorldNode& node) noexcept;
+    [[nodiscard]] Status load_module(const AuthoredPlayStart& what) noexcept;
+    /// The behaviour the node at `row` runs, if it does; or once it is enabled.
+    [[nodiscard]] Status attach(u32 row) noexcept;
+    [[nodiscard]] Status attach(u32 row, const std::string& type) noexcept;
+    [[nodiscard]] Status apply_overrides(u32 slot, u32 row) noexcept;
+    /// What a copy made while playing is given: behaviours, obstacles.
+    [[nodiscard]] Status populate(const gameplay::CopiedNode& copy) noexcept;
+    /// Behaviours for the nodes that have been enabled since they were authored or copied.
+    [[nodiscard]] Status wake() noexcept;
+    /// Forget the behaviours whose node is gone.
+    void prune() noexcept;
+    /// The author's name for an authored node, the tree's own for a copy.
+    [[nodiscard]] std::string name_of(u32 row) const;
     [[nodiscard]] Status place_characters() noexcept;
     [[nodiscard]] Status route_pointer(f32 seconds) noexcept;
 
@@ -158,6 +172,8 @@ private:
     std::unique_ptr<Running> running_;
     UniquePtr<abi::BehaviourRuntime> runtime_;
     std::vector<Script> scripts_;
+    /// Rows with a behaviour that wait to be enabled for it.
+    std::vector<u32> dormant_;
     std::string problem_;
     std::string refused_override_;
     render::ViewportRect picture_{0, 0, 1280, 720};

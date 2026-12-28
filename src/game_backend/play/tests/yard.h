@@ -49,6 +49,9 @@ type 1 runtime "Transform"
 type 2 runtime "ScriptBehaviour"
   field 4 text "class" ""
   field 5 float "speed" ""
+  field 34 float "many" ""
+  field 35 float "at" ""
+  field 36 float "until" ""
 type 3 runtime "Collider"
   field 6 text "shape" ""
   field 7 vec3 "extent" ""
@@ -59,6 +62,9 @@ type 4 runtime "RigidBody"
 type 5 runtime "TerrainAuthoring"
   field 10 text "source" ""
 type 6 runtime "KinematicBody"
+type 11 runtime "NodeFlags"
+  field 32 bool "visible" ""
+  field 33 bool "enabled" ""
 type 10 authoring "FoliageStroke"
   field 30 text "tool" ""
   field 31 bool "enabled" ""
@@ -88,6 +94,15 @@ inline constexpr f32 kGroundHeight = 1.0F;
 
 [[nodiscard]] inline std::string mover(std::string_view speed) {
     return "  component 2\n    field 4 \"Mover\"\n    field 5 " + std::string(speed) + "\n";
+}
+
+/// A node that is only there to be copied.
+inline constexpr std::string_view kOff = "  component 11\n    field 32 false\n    field 33 false\n";
+
+[[nodiscard]] inline std::string maker(u32 many, u32 at, u32 until) {
+    return "  component 2\n    field 4 \"Maker\"\n    field 34 " + std::to_string(many) +
+           "\n    field 35 " + std::to_string(at) + "\n    field 36 " + std::to_string(until) +
+           "\n";
 }
 
 [[nodiscard]] inline std::string stroke(std::string_view tool, bool enabled) {

@@ -78,7 +78,7 @@ extern "C" {
 /* The version this header declares. A module records it at compile time and the loader compares it
  * with what the engine exports; see `cy_module_entry` for which direction each check runs in. */
 #define CY_ABI_MAJOR 1u
-#define CY_ABI_MINOR 23u
+#define CY_ABI_MINOR 24u
 #define CY_ABI_PATCH 0u
 
 /* One comparable number, so a `#if` in a module can ask "is this at least 1.3?" without arithmetic
@@ -867,10 +867,14 @@ typedef struct CyNavAgentParams {
     float max_speed;
     float max_acceleration;
     float arrival_distance;
-    uint32_t priority; /* higher yields less */
+    uint32_t priority; /* higher yields less; CY_NAV_PRIORITY_UNYIELDING keeps to its path */
     uint64_t area_mask;
     uint64_t capabilities;
 } CyNavAgentParams;
+
+/* 1.24. The priority of an agent that steers round nobody and passes through whoever is in its way.
+ * The others still steer round it. */
+#define CY_NAV_PRIORITY_UNYIELDING 0xFFFFFFFFu
 
 /* Set for the one tick after the agent arrived or failed. */
 #define CY_NAV_AGENT_EVENT 0x1u
@@ -3493,6 +3497,18 @@ typedef struct CyInterface {
      * Takes effect in this tick's navigation update. A zero `count` is OK and does nothing. */
     CyResult (*nav_group_move_to)(CyEngine engine, const CyEntity* entities, uint32_t count,
                                   const float* target_xyz, float spacing);
+
+    /* --- 1.24: more of what a world was authored with --- */
+
+    /* [N F U] A prefab that is the authored node `entity` stands for, with everything below it, as
+     * its author left it: `spawn_instantiate` then makes another, with its components, model, body
+     * and behaviours, however the node has been moved or changed since, and after it is destroyed.
+     * An instance's root stands at the pose given, at its authored size times the scale given, and
+     * is enabled and visible though the node was authored disabled or hidden, which is how a world
+     * holds a pattern that is not itself in the game. For an instance, the prefab it was made from.
+     * NOT_FOUND when `entity` is no authored node, UNAVAILABLE when the host plays no authored
+     * world. Asking again returns the same handle. */
+    CyResult (*spawn_prefab_of)(CyEngine engine, CyEntity entity, CyPrefab* out_prefab);
 } CyInterface;
 
 /* THE ONE EXPORTED SYMBOL.

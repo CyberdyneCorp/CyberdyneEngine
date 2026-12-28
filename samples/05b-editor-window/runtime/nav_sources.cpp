@@ -55,8 +55,8 @@ template <class Place>
     return node.live && ComponentReader(world, node, "TerrainAuthoring").present();
 }
 
-/// What the solver moves is not ground: a crate or a gate would leave its hole, or its top, in the
-/// mesh after it had gone.
+/// What the solver moves is not ground, nor is what stands on it: a crate or a gate would leave its
+/// hole, or its top, in the mesh after it had gone.
 [[nodiscard]] bool is_moved_by_the_solver(const ser::World& world,
                                           const ser::WorldNode& node) noexcept {
     return ComponentReader(world, node, "RigidBody").present() ||
@@ -192,6 +192,19 @@ enum class MeshAuthor : u8 { Primitive = 1, Import, Cooked };
 
 }  // namespace
 
+bool stays_in_the_mesh(const ser::World& world, u32 row) noexcept {
+    while (row != ser::WorldNode::kNoParent) {
+        const ser::WorldNode& node = world.nodes()[row];
+        const ComponentReader obstacle(world, node, "NavObstacle");
+        if (!ComponentReader(world, node, "NodeFlags").flag("enabled", true) ||
+            (obstacle.present() && obstacle.integer("area", nav::kAreaNull) == nav::kAreaNull)) {
+            return false;
+        }
+        row = ser::parent_row(world, node);
+    }
+    return true;
+}
+
 struct NavigationSources::LoadedMesh {
     import::MeshData data;
     Aabb bounds;
@@ -297,6 +310,20 @@ Status NavigationSources::gather(const ser::World& authored, const NavigationGro
     return read;
 }
 
+bool NavigationSources::goes_about(const ser::World& authored, u32 row) noexcept {
+    while (row != ser::WorldNode::kNoParent) {
+        const ser::WorldNode& node = authored.nodes()[row];
+        const std::string reference = ComponentReader(authored, node, "MeshRenderer").text("mesh");
+        const LoadedMesh* loaded = reference.empty() ? nullptr : mesh(reference);
+        if (is_moved_by_the_solver(authored, node) ||
+            (loaded != nullptr && !loaded->data.skin.empty())) {
+            return true;
+        }
+        row = ser::parent_row(authored, node);
+    }
+    return false;
+}
+
 Status NavigationSources::gather_node(const ser::World& authored, usize row, const Mat4& matrix,
                                       const NavigationGround& ground, NavigationAuthor& author,
                                       editor::NavSourceBuffers& out) noexcept {
@@ -309,12 +336,11 @@ Status NavigationSources::gather_node(const ser::World& authored, usize row, con
         return ok();
     }
     const std::string reference = ComponentReader(authored, node, "MeshRenderer").text("mesh");
-    if (reference.empty() || !node.live || is_moved_by_the_solver(authored, node)) {
+    if (reference.empty() || !node.live || !stays_in_the_mesh(authored, static_cast<u32>(row))) {
         return ok();
     }
     const LoadedMesh* loaded = mesh(reference);
-    // A model posed by a skeleton is somebody, who walks away from where the author put them.
-    if (loaded == nullptr || !loaded->data.skin.empty()) {
+    if (loaded == nullptr || goes_about(authored, static_cast<u32>(row))) {
         return ok();
     }
     author.add_mesh(row, loaded->authored);

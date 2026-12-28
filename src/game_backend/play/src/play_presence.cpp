@@ -28,20 +28,23 @@ namespace {
 
 void PlayPresence::note(gameplay::PlaySession& session,
                         const scene::serialization::World& authored) noexcept {
-    const Span<const scene::serialization::WorldNode> nodes = authored.nodes();
-    const bool first = nodes_.size() != nodes.size();
-    nodes_.resize(nodes.size());
-    for (usize index = 0; index < nodes.size(); ++index) {
-        Known& known = nodes_[index];
-        scene::Node node = session.tree()->node(known.entity);
-        if (!node.valid() && (first || known.entity.valid())) {
-            known.entity =
-                nodes[index].live ? session.entity_for(nodes[index].identity) : ecs::Entity{};
-            node = session.tree()->node(known.entity);
-        }
-        known.body = node.valid() ? session.bridge()->body_of(known.entity) : physics::BodyHandle{};
-        known.placed = node.local_transform();
+    const auto rows = static_cast<u32>(authored.nodes().size());
+    nodes_.resize(rows);
+    for (u32 row = 0; row < rows; ++row) {
+        note_row(session, row);
     }
+}
+
+void PlayPresence::note_row(gameplay::PlaySession& session, u32 row) noexcept {
+    nodes_.resize(std::max(nodes_.size(), usize{row} + 1U));
+    Known& known = nodes_[row];
+    const ecs::Entity entity = session.entity_at(row);
+    const scene::Node node = session.tree()->node(entity);
+    if (known.entity != entity) {
+        known = Known{entity, {}, {}, node.enabled(), node.visible()};
+    }
+    known.body = node.valid() ? session.bridge()->body_of(entity) : physics::BodyHandle{};
+    known.placed = node.local_transform();
 }
 
 Status PlayPresence::update(gameplay::PlaySession& session, CharacterAdapter& characters) noexcept {
@@ -76,15 +79,24 @@ Status PlayPresence::settle_nodes(gameplay::PlaySession& session) noexcept {
         if (Status moved = settle_place(session, node, known); !moved) {
             return moved;
         }
-        if (node.enabled() == known.enabled) {
-            continue;
-        }
-        known.enabled = node.enabled();
-        if (Status marked = node.set_enabled(known.enabled); !marked) {
+        if (Status marked = settle_flags(node, known); !marked) {
             return marked;
         }
     }
     return ok();
+}
+
+Status PlayPresence::settle_flags(const scene::Node& node, Known& known) noexcept {
+    Status marked = ok();
+    if (node.enabled() != known.enabled) {
+        known.enabled = node.enabled();
+        marked = node.set_enabled(known.enabled);
+    }
+    if (marked && node.visible() != known.visible) {
+        known.visible = node.visible();
+        marked = node.set_visible(known.visible);
+    }
+    return marked;
 }
 
 Status PlayPresence::settle_characters(scene::SceneTree& tree,

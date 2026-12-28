@@ -280,6 +280,14 @@ fn a_control_two_actions_share_is_a_conflict_and_the_starting_map_has_none() {
         .conflicts();
     assert_eq!(conflicts.len(), 1);
     assert!(conflicts[0].why.contains("pauses"));
+
+    // A context that the game pushes for a while may have it for that while.
+    let tool = format!(
+        "{DEFAULT_MAP}\ncontext tool priority 1\nbinding jump Simple schemes KeyboardMouse\n  \
+         control keyboard/escape\n"
+    );
+    let map = InputMap::decode(&tool, DEFAULT_IDENTITY).unwrap();
+    assert_eq!(map.conflicts(), []);
 }
 
 #[test]

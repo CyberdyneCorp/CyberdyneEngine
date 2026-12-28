@@ -156,6 +156,8 @@ struct BehaviourInstance {
     BehaviourRecord* record = nullptr;
     CyEntity entity = CY_ENTITY_NULL;
     u32 generation = 0;
+    /// The dispatch it was created in or after. It takes part from the next one on.
+    u64 created_in = 0;
 };
 
 /// Why a reload was refused. Returned rather than logged, because the loader's caller is what keeps
@@ -240,6 +242,8 @@ public:
     [[nodiscard]] Status set_export(u32 slot, const char* name, const CyVar& value) noexcept;
 
     /// Create an instance of a registered behaviour type. The instance remembers this generation.
+    /// A callback may create others, or destroy any: what is made during a dispatch is not part of
+    /// it, and the slot of one that is gone goes to a later one.
     [[nodiscard]] Expected<u32, Error> create(const char* type_name, CyEntity entity) noexcept;
 
     /// Destroy one instance through the vtable of the generation that created it.
@@ -295,6 +299,21 @@ private:
         CyEntity entity = CY_ENTITY_NULL;
     };
 
+    /// `visit(instance)` for every live instance that was there when it began, in slot order. The
+    /// instance is a copy: a callback that creates another may move all of them.
+    template <class Visit>
+    void dispatch(Visit&& visit) noexcept {
+        const u64 now = ++dispatches_;
+        // By slot: a callback may move them all.
+        // NOLINTNEXTLINE(modernize-loop-convert)
+        for (usize slot = 0; slot < instances_.size(); ++slot) {
+            const BehaviourInstance live = instances_[slot];
+            if (live.instance != nullptr && live.created_in < now) {
+                visit(live);
+            }
+        }
+    }
+
     [[nodiscard]] Status bring_up(ModuleImage& image) noexcept;
     [[nodiscard]] Expected<u32, Error> quiesce_and_save(Array<SavedInstance>& saved,
                                                         Array<u8>& blobs) noexcept;
@@ -305,6 +324,9 @@ private:
     Host& host_;
     Array<ModuleImage> images_;
     Array<BehaviourInstance> instances_;
+    /// Slots whose instance is gone, the last first.
+    Array<u32> free_slots_;
+    u64 dispatches_ = 0;
     CyModuleInit init_{};
     const ModuleManifest* manifest_ = nullptr;
 };

@@ -35,4 +35,11 @@ void PauseState::focus_gained() noexcept {
     focused_ = true;
 }
 
+bool toggles_pause(const input::InputServer& input, const input::DeviceEvent& event,
+                   bool paused) noexcept {
+    const bool asks = event.control == input::key_control(input::Key::Escape) ||
+                      event.control == input::gamepad_control(input::GamepadControl::Start);
+    return asks && event.value >= 0.5F && (paused || !input.binds(0, event.control));
+}
+
 }  // namespace cy::play

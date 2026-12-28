@@ -374,13 +374,17 @@ let aim = try Input.action("aim").axis2                 // Two axes
 ![The Input Actions panel, waiting for a key](../design/images/editor-input-actions.png)
 
 A renamed action keeps its bindings, but a behaviour asks by name: change it there too. The panel warns when
-two actions share a control. `Esc` and the gamepad's Start pause the game, so nothing can be bound to them. A
+two actions share a control. `Esc` and the gamepad's Start pause the game, so the panel binds nothing to them. A
+game that has something open which `Esc` should close binds it, in the file, in a second context that it pushes
+with `Input.push(_:)` for as long as that is open: then `Esc` is the game's and does not pause a packaged one. In the
+editor `Esc` always gives the mouse back, so offer another way too, such as the right button. A
 line the engine cannot read stops Play and packaging, by its number. The package carries the actions.
 
 What this host does **not** do yet is as important:
 
-* `Spawn` throws `CyberdyneError.status(.unavailable, …)`, and `@System`s do not run. A game that needs many
-  of a thing places them in the editor: `scene.duplicate-entity` makes a grid of copies.
+* `@System`s do not run.
+* `Spawn.prefab(_:)` finds nothing, because a project has no prefab assets. Copy a node of the world instead, with
+  `Spawn.copy(of:)` ([below](#spawning-prefabs)).
 
 A behaviour that only reads and writes components, as `SpinCube` does, works in the editor today. A
 game that uses the services runs under a host that binds them, which is what the RTS sample's C++
@@ -734,7 +738,7 @@ survive a module reload, and do not survive the world or level that issued them.
 | Agent orders | `NavAgent.move(to:)`, `stop()` | | yes | |
 | Agent state | `NavAgent.state` | yes | yes | yes |
 | Audio | `Audio.cue`, `Audio.bus`, `Audio.play`, `Voice.stop`, `AudioBus.setVolume` | yes | yes | yes |
-| Prefab resolve | `Spawn.prefab(_:)` (loads only in `N`) | yes | yes | yes |
+| Prefab resolve | `Spawn.prefab(_:)` (loads only in `N`), `Spawn.copy(of:)` | yes | yes | yes |
 | Spawn, destroy | `Prefab.instantiate`, `Spawn.destroy`, `World.spawn`, `World.destroy` | yes | yes | |
 
 The per-entry notes (what each adapter does, what each test proves) are in
@@ -943,7 +947,8 @@ one fixed step. "Has it arrived" is an event, not a distance.
 In a world made in the editor the mesh is the one baked there
 ([navigation](navigation.md#what-is-baked-and-what-walks-on-it)), and world 0, the default, is its first
 navigation world. The agent moves what its entity is: a character through its controller, a body by its
-horizontal velocity, anything else by its transform at the height it stood above the mesh. An agent that
+horizontal velocity, anything else by its transform at the height it stood above the mesh. For that last
+kind `state.position` is on the mesh, at its feet. An agent that
 is not on its way moves nothing, so a character's behaviour goes on calling `move(velocity:)` with zero
 while it stands, or it does not fall. [`Guard.swift`](../../samples/17-authored-world/playable/game/Guard.swift)
 does both. It cuts a corner by up to its
@@ -958,6 +963,10 @@ try NavAgent.move(selected.map { NavAgent($0) }, to: point, spacing: 1.3)   // F
 They follow one flow field and search for no path, two hundred as cheaply as two, and each is given a place of
 its own round the point, `spacing` metres from the next. Each arrives by itself, so read `state` for each. An
 order that names something that is not an agent is refused, and then nobody moves.
+
+**A crowd that stands** is on no mesh and in no field, so nobody plans a way round it. Whoever is stopped by one
+waits a second and passes through, unless somebody stands where it was sent. For one that must not wait, a worker
+with a load, set `priority: NavAgent.Parameters.unyielding`: it steers round nobody, and the others round it.
 
 Two ways to get a path without an agent. `Navigation.findPath(from:to:options:)` answers now, in
 any phase, at the cost of the whole search in the calling tick; `Path` has `points`, `found`,
@@ -1004,6 +1013,31 @@ batch is all or nothing. The same calls in the same fixed step give the same ent
 `World.spawn(prefab:at:scale:parent:)` resolves and instantiates in one call — convenient in
 `onCreate`, a lookup per call anywhere else. A prefab is a `SceneDescription` today; spawning a
 cooked `EntityTemplate` through the ABI is a follow-up recorded in the change's tasks.
+
+**In a world made in the editor, a node of that world is the prefab** (ABI 1.24):
+
+```swift
+let soldiers = try Spawn.copy(of: soldier)                        // resolve in onReady
+let recruit = try soldiers.instantiate(at: Pose(position: gate))  // N F
+try Spawn.destroy(recruit)
+```
+
+A copy has what the node was **authored** with, everything below it included: behaviours and their exports, model,
+rig, body, agent, obstacle. What has happened to the node since does not matter, even that it was destroyed. The
+copy's `onReady` runs at the start of the next step. It is gone when Play stops, and never saved.
+
+To have something to copy that is not in the game itself, hide and disable it in the editor: set `visible` and
+`enabled` of its `NodeFlags` to false. It is then not drawn, runs no behaviour, has no body and is in nobody's way.
+Its copies start the same way, so show them:
+
+```swift
+let house = try houses.instantiate(at: Pose(position: site))
+try SceneTree.setEnabled(house, true)      // F: what is below follows its parent
+try SceneTree.setVisible(house, true)
+```
+
+Showing and hiding costs little, so what a unit carries can be a child that is shown while it is carried. A copied
+model should have an imported material. A material graph takes a slot for each node that has one, and there are 128.
 
 ### Selection highlights
 
@@ -1883,7 +1917,7 @@ callback, and the instance is disabled.
 | A file in a subdirectory of `game/` is not compiled | `cy_swift_module.py` copies `sources.glob("*.swift")`, the top level only | keep module sources flat in `game/` |
 | The loader reports the module "did not export its declared entry symbol" | no `@GameModule` in the game's own module | add one; it must not live in a dependency |
 | `permissionDenied` from `Input.pointer()`, a camera read, `instantiate` or `NavAgent.move(to:)` | the call is in the wrong phase | pointer and camera in `onUpdate`; spawning and orders in `onFixedUpdate` or `onCreate` |
-| `.unavailable` from `Navigation` or `Spawn` during editor Play | the authored-world runtime binds neither | run the game under a host that binds the adapters (section 6) |
+| `.notFound` from `Spawn.prefab` in a project | a project has no prefab assets | copy a node of its world: `Spawn.copy(of:)` |
 | Actions never fire during editor Play | the editor has the keyboard and mouse until the Game view is clicked | click the Game view; the line at its foot says who has them |
 | A gamepad does nothing during editor Play | the editor sends Play the keyboard and mouse only | play the packaged world with it |
 | A gate or a crate does not move when its node is written | the solver owns a body's node and writes it every tick | set the body's velocity with `RigidBody` |
@@ -1912,8 +1946,7 @@ specs; listed here so a game does not plan around them:
   only; a resource term is refused at registration.
 * **Tree callbacks on a bare entity.** Only a behaviour attached to a scene node gets
   `onEnterTree` … `onExitTree`; one created on a plain entity has no tree.
-* **A gamepad in the editor's Play**, and `Navigation`, `Spawn` and `@System`s there and in a packaged world
-  (section 2).
+* **A gamepad in the editor's Play**, and `@System`s there and in a packaged world (section 2).
 * **More of the interface than five kinds.** No `.cyss` sheet or interface asset a module loads (style
   is set per element), no keyboard or gamepad navigation driven from a module (focus is set, not
   navigated), no text input field, no image upload through the ABI (the embedder uploads atlas

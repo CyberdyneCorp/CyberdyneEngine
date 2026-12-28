@@ -23,6 +23,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstring>
+#include <span>
 
 namespace {
 
@@ -54,26 +55,26 @@ constexpr f32 kDelta = 1.0F / 60.0F;
 /// edges match. The same construction as src/navigation/tests/nav_fixture.h, which this suite
 /// cannot include.
 ///
-/// With `walled`, the quads of two columns are left out except in the last two rows: a wall with a
-/// way round it at one end.
-NavTileData grid_tile(bool walled = false) noexcept {
+/// `open(row, column)` says which quads there are.
+template <class Open>
+NavTileData grid_of(u32 cells, const Open& open) noexcept {
     NavTileData data(allocator());
     data.coord = TileCoord{0, 0, 0};
-    const f32 step = kTileSize / static_cast<f32>(kCells);
-    for (u32 row = 0; row <= kCells; ++row) {
-        for (u32 column = 0; column <= kCells; ++column) {
+    const f32 step = kTileSize / static_cast<f32>(cells);
+    for (u32 row = 0; row <= cells; ++row) {
+        for (u32 column = 0; column <= cells; ++column) {
             CY_REQUIRE(data.vertices()
                            .push_back(Vec3{static_cast<f32>(column) * step, 0.0F,
                                            static_cast<f32>(row) * step})
                            .has_value());
         }
     }
-    const auto vertex_of = [](u32 row, u32 column) noexcept {
-        return (row * (kCells + 1U)) + column;
+    const auto vertex_of = [cells](u32 row, u32 column) noexcept {
+        return (row * (cells + 1U)) + column;
     };
-    for (u32 row = 0; row < kCells; ++row) {
-        for (u32 column = 0; column < kCells; ++column) {
-            if (walled && (column == 3U || column == 4U) && row < kCells - 2U) {
+    for (u32 row = 0; row < cells; ++row) {
+        for (u32 column = 0; column < cells; ++column) {
+            if (!open(row, column)) {
                 continue;
             }
             NavPoly poly;
@@ -92,6 +93,14 @@ NavTileData grid_tile(bool walled = false) noexcept {
     return data;
 }
 
+/// With `walled`, the quads of two columns are left out except in the last two rows: a wall with a
+/// way round it at one end.
+NavTileData grid_tile(bool walled = false) noexcept {
+    return grid_of(kCells, [walled](u32 row, u32 column) noexcept {
+        return !walled || (column != 3U && column != 4U) || row >= kCells - 2U;
+    });
+}
+
 /// An ECS world, a mesh, its queue, the registry, a host with the adapter bound, and a clock.
 struct Level {
     ecs::World world{allocator()};
@@ -105,7 +114,8 @@ struct Level {
     alignas(game_backend::NavigationAdapter) unsigned char storage[sizeof(
         game_backend::NavigationAdapter)] = {};
 
-    explicit Level(bool walled = false) noexcept {
+    explicit Level(bool walled = false, bool carving = false) noexcept {
+        mesh.set_carving(carving);
         CY_REQUIRE(world.initialize().has_value());
         const Expected<NavComponents, Error> ids = NavComponents::register_all(world);
         CY_REQUIRE(ids.has_value());
@@ -327,6 +337,30 @@ CY_TEST_CASE("a READY path too big for the buffer stays READY until a poll has r
     CY_CHECK_EQ(table().nav_poll_path(level.engine(), query, whole, static_cast<u32>(needed), &out),
                 CY_RESULT_NOT_FOUND);
     CY_CHECK_EQ(table().nav_cancel_path(level.engine(), query), CY_RESULT_NOT_FOUND);
+    abi::clear_last_error();
+}
+
+CY_TEST_CASE("a path that is found is there to be taken though a house was built since") {
+    // REGRESSION. It was kept as polygons until somebody polled. An obstacle that cuts the mesh
+    // puts others in their place, and the poll failed.
+    Level level(false, true);
+    const CyNavPathRequest path = request(Vec3{1.0F, 0.0F, 1.0F}, Vec3{15.0F, 0.0F, 3.0F});
+    CyNavQuery query = CY_NAV_QUERY_NULL;
+    level.tick([&] {
+        CY_REQUIRE(table().nav_request_path(level.engine(), &path, &query) == CY_RESULT_OK);
+    });
+    for (u32 index = 0; index < kLatency; ++index) {
+        level.tick();
+    }
+    NavObstacleShape house;
+    house.bounds = Aabb::from_min_max(Vec3{6.5F, -1.0F, 0.5F}, Vec3{9.5F, 3.0F, 5.5F});
+    CY_REQUIRE(level.mesh.add_obstacle(house).has_value());
+    const abi::game::PhaseScope fixed(level.host.game.clock, CY_PHASE_FIXED_UPDATE);
+    float points[3 * 16] = {};
+    CyNavPathResult out = result();
+    CY_CHECK_EQ(table().nav_poll_path(level.engine(), query, points, 16, &out), CY_RESULT_OK);
+    CY_CHECK_EQ(out.state, static_cast<u32>(CY_NAV_QUERY_READY));
+    CY_CHECK_GE(out.point_count, 2U);
     abi::clear_last_error();
 }
 
@@ -628,6 +662,44 @@ u32 ticks_to_stand(u32 shuffle, f32 radius, Vec3 middle) noexcept {
 //
 // The last one walked at the others for ever when they stopped it a little farther out than the
 // group reaches.
+CY_TEST_CASE("nobody of a group cuts the end of a wall") {
+    // REGRESSION. The field's cells lay across those of the mesh, and what each of the two may be
+    // off by added up: of a crowd at the end of a wall some were pressed into it.
+    constexpr u32 kFine = 40;
+    constexpr f32 kStep = kTileSize / static_cast<f32>(kFine);
+    constexpr f32 kRadius = 0.4F;
+    const auto from_the_wall = [](f32 x, f32 z) noexcept {
+        return std::hypot(std::max({6.2F - x, x - 7.1F, 0.0F}), std::max(z - 11.7F, 0.0F));
+    };
+    Level level;
+    // As a bake leaves it: without the cells whose middle is nearer to the wall than the radius.
+    level.mesh.set_profile({Name::intern("walker"), kRadius, 1.8F, 0.4F, 45.0F, kStep});
+    CY_REQUIRE(level.mesh
+                   .add_tile(grid_of(
+                       kFine,
+                       [&](u32 row, u32 column) noexcept {
+                           return from_the_wall((static_cast<f32>(column) + 0.5F) * kStep,
+                                                (static_cast<f32>(row) + 0.5F) * kStep) > kRadius;
+                       }))
+                   .has_value());
+    const Troop troop(level);
+    level.tick([&] { CY_REQUIRE(troop.send(level, Vec3{13.0F, 0.0F, 4.0F}) == CY_RESULT_OK); });
+    f32 nearest = kRadius;
+    u32 past = 0;
+    for (u32 tick = 0; tick < 700U; ++tick) {
+        level.tick();
+        past = 0;
+        for (const CyEntity member : troop.members) {
+            const CyNavAgentState state = level.state(member);
+            nearest = std::min(nearest, from_the_wall(state.position[0], state.position[2]));
+            past += state.position[0] > 7.1F ? 1U : 0U;
+        }
+    }
+    CY_CHECK_GT(past, kGroup / 2U);
+    // The corner of a cell is so much nearer than its middle.
+    CY_CHECK_GT(nearest, kRadius - (kStep * 0.7072F));
+}
+
 CY_TEST_CASE("the last through a doorway the others fill stands") {
     CY_CHECK_LT(ticks_to_stand(3U, 0.45F, Vec3{10.0F, 0.0F, 14.5F}), kLongestMarch);
 }
@@ -771,4 +843,235 @@ CY_TEST_CASE("an agent that stands is walked round as one that stands") {
                                                still.position[2] - walker.position[2]));
     }
     CY_CHECK_GT(nearest, 0.2F);
+}
+
+namespace {
+
+/// Two rows of agents that stand from one end of the mesh to the other, a metre apart: nobody finds
+/// a gap there.
+void stand_across(Level& level, f32 x) noexcept {
+    for (u32 row = 0; row < 16U; ++row) {
+        (void)level.agent(Vec3{x, 0.0F, 0.5F + static_cast<f32>(row)});
+        (void)level.agent(Vec3{x + 1.0F, 0.0F, 0.5F + static_cast<f32>(row)});
+    }
+}
+
+/// Ticks until `walker` has arrived at `target`, up to `most`.
+u32 ticks_to_arrive(Level& level, CyEntity walker, Vec3 target, u32 most) noexcept {
+    level.tick([&] { move_to(level, walker, target); });
+    u32 ticks = 0;
+    while (ticks < most && level.state(walker).status != CY_NAV_PATH_STATUS_ARRIVED) {
+        level.tick();
+        ++ticks;
+    }
+    return ticks;
+}
+
+}  // namespace
+
+CY_TEST_CASE("one that yields to nobody passes through a crowd that stands across its way") {
+    // Ten metres at four a second. The ordinary one stops at them first.
+    u32 taken[2] = {};
+    for (const bool yields : {false, true}) {
+        Level level;
+        stand_across(level, 8.0F);
+        const CyEntity walker = level.agent(Vec3{3.0F, 0.0F, 8.0F});
+        CyNavAgentParams params{};
+        params.struct_size = sizeof(CyNavAgentParams);
+        params.max_speed = 4.0F;
+        params.arrival_distance = 0.25F;
+        params.priority = yields ? 0U : CY_NAV_PRIORITY_UNYIELDING;
+        CY_REQUIRE(table().nav_agent_configure(level.engine(), walker, &params) == CY_RESULT_OK);
+        taken[yields ? 1 : 0] = ticks_to_arrive(level, walker, Vec3{13.0F, 0.0F, 8.0F}, 600U);
+        // And it may be made one that yields again.
+        params.priority = 0;
+        CY_REQUIRE(table().nav_agent_configure(level.engine(), walker, &params) == CY_RESULT_OK);
+        const auto* agent =
+            level.world.get<NavAgent>(ecs::Entity::from_bits(walker), level.components.agent);
+        CY_CHECK_EQ(agent->avoidance.max_neighbours, navigation::AvoidanceParams{}.max_neighbours);
+    }
+    CY_CHECK_LT(taken[0], 200U);
+    CY_CHECK_GT(taken[1], taken[0] + 30U);
+}
+
+CY_TEST_CASE("one a standing crowd has stopped passes through it, then avoids others again") {
+    // REGRESSION. It stood before them for ever, still on its way: a recruit whose rally point was
+    // behind the army never got there.
+    Level level;
+    stand_across(level, 4.0F);
+    // One more in its way beyond them, with room to go round.
+    const Vec3 post{12.0F, 0.0F, 8.0F};
+    (void)level.agent(post);
+    const CyEntity walker = level.agent(Vec3{1.5F, 0.0F, 8.0F});
+    level.tick([&] { move_to(level, walker, Vec3{14.5F, 0.0F, 8.0F}); });
+    f32 nearest = math::kInfinity;
+    u32 ticks = 0;
+    while (ticks < 900U && level.state(walker).status != CY_NAV_PATH_STATUS_ARRIVED) {
+        level.tick();
+        ++ticks;
+        const CyNavAgentState state = level.state(walker);
+        nearest =
+            std::min(nearest, std::hypot(state.position[0] - post.x, state.position[2] - post.z));
+    }
+    CY_CHECK_LT(ticks, 900U);
+    CY_CHECK_GT(nearest, 0.1F);
+    CY_TEST_MESSAGE("arrived after ", ticks, " ticks, ", nearest, " m from the last who stood");
+}
+
+CY_TEST_CASE("a group that a standing crowd has stopped passes through it") {
+    // REGRESSION, as above: they never got past it.
+    Level level;
+    stand_across(level, 6.0F);
+    CyEntity walkers[6] = {};
+    for (u32 index = 0; index < 6U; ++index) {
+        const u32 row = index / 2U;
+        walkers[index] = level.agent(
+            Vec3{1.5F + static_cast<f32>(index % 2U), 0.0F, 7.0F + static_cast<f32>(row)}, 0.35F);
+    }
+    const float target[3] = {12.5F, 0.0F, 8.0F};
+    level.tick([&] {
+        CY_REQUIRE(table().nav_group_move_to(level.engine(), walkers, 6U, target, 0.9F) ==
+                   CY_RESULT_OK);
+    });
+    for (u32 tick = 0; tick < 900U; ++tick) {
+        level.tick();
+    }
+    for (const CyEntity walker : walkers) {
+        const CyNavAgentState state = level.state(walker);
+        CY_CHECK_EQ(state.status, static_cast<u32>(CY_NAV_PATH_STATUS_ARRIVED));
+        CY_CHECK_GT(state.position[0], 9.0F);
+    }
+}
+
+CY_TEST_CASE("one sent to where another of a crowd stands does not go into it") {
+    Level level;
+    stand_across(level, 8.0F);
+    const CyEntity walker = level.agent(Vec3{3.0F, 0.0F, 8.5F});
+    level.tick([&] { move_to(level, walker, Vec3{8.0F, 0.0F, 8.5F}); });
+    for (u32 tick = 0; tick < 600U; ++tick) {
+        level.tick();
+        CY_REQUIRE(level.state(walker).position[0] < 7.7F);
+    }
+}
+
+// --- A mesh that changes under them -------------------------------------------------------------
+
+namespace {
+
+/// Two columns of the mesh, up to its last row but one: a wall with a way round its end.
+NavObstacleShape barrier() noexcept {
+    NavObstacleShape shape;
+    shape.bounds = Aabb::from_min_max(Vec3{6.0F, -1.0F, -1.0F}, Vec3{10.0F, 3.0F, 12.0F});
+    return shape;
+}
+
+/// By more than half a cell of a group's field, which is as near as a member walks past a corner.
+bool inside(const NavObstacleShape& shape, const float (&at)[3]) noexcept {
+    return shape.bounds.expanded(-0.4F).contains(Vec3{at[0], 0.0F, at[2]});
+}
+
+/// Ticks until everybody stands, up to `most`. `entered` when one of them was ever in `shape`.
+u32 walk_all(Level& level, std::span<const CyEntity> walkers, const NavObstacleShape& shape,
+             u32 most, bool& entered) noexcept {
+    entered = false;
+    for (u32 tick = 0; tick < most; ++tick) {
+        level.tick();
+        bool walking = false;
+        for (const CyEntity walker : walkers) {
+            const CyNavAgentState state = level.state(walker);
+            CY_REQUIRE(state.status != static_cast<u32>(CY_NAV_PATH_STATUS_FAILED));
+            walking |= state.status != static_cast<u32>(CY_NAV_PATH_STATUS_ARRIVED);
+            entered |= inside(shape, state.position);
+        }
+        if (!walking) {
+            return tick;
+        }
+    }
+    return most;
+}
+
+}  // namespace
+
+CY_TEST_CASE("one on its way goes round an obstacle put across its path") {
+    // REGRESSION. An agent on a path of its own never looked at the mesh again.
+    Level level;
+    const CyEntity walker = level.agent(Vec3{2.0F, 0.0F, 3.0F}, 0.3F);
+    level.tick([&] { move_to(level, walker, Vec3{14.0F, 0.0F, 3.0F}); });
+    for (u32 tick = 0; tick < 30; ++tick) {
+        level.tick();
+    }
+    CY_REQUIRE(level.state(walker).position[0] < 5.0F);
+    const Expected<ObstacleId, Error> placed = level.mesh.add_obstacle(barrier());
+    CY_REQUIRE(placed.has_value());
+    bool entered = false;
+    CY_CHECK_LT(walk_all(level, {&walker, 1}, barrier(), 900U, entered), 900U);
+    CY_CHECK_FALSE(entered);
+    CY_CHECK_NEAR(level.state(walker).position[0], 14.0F, 0.5F);
+    CY_CHECK_EQ(level.adapter->agent_paths(), 2U);
+
+    // Taken away again, the way back is straight: twelve metres at four a second.
+    CY_REQUIRE(level.mesh.remove_obstacle(*placed).has_value());
+    level.tick([&] { move_to(level, walker, Vec3{2.0F, 0.0F, 3.0F}); });
+    CY_CHECK_LT(walk_all(level, {&walker, 1}, barrier(), 900U, entered), 240U);
+    CY_CHECK(entered);
+}
+
+CY_TEST_CASE("an obstacle that is not in the way asks nobody for a new path") {
+    Level level;
+    const CyEntity walker = level.agent(Vec3{2.0F, 0.0F, 3.0F}, 0.3F);
+    level.tick([&] { move_to(level, walker, Vec3{14.0F, 0.0F, 3.0F}); });
+    for (u32 tick = 0; tick < 30; ++tick) {
+        level.tick();
+    }
+    NavObstacleShape aside;
+    aside.bounds = Aabb::from_min_max(Vec3{6.0F, -1.0F, 10.0F}, Vec3{10.0F, 3.0F, 14.0F});
+    CY_REQUIRE(level.mesh.add_obstacle(aside).has_value());
+    level.tick();
+    CY_CHECK_EQ(level.adapter->agent_paths(), 1U);
+    CY_CHECK_EQ(level.state(walker).status, static_cast<u32>(CY_NAV_PATH_STATUS_FOLLOWING));
+}
+
+CY_TEST_CASE("a group on its way goes round an obstacle, and one put on its target beside it") {
+    // REGRESSION. The field was built again to the same place, and with that covered it led
+    // nowhere: everybody stopped where they were, or walked into it alone.
+    Level level;
+    CyEntity walkers[6] = {};
+    for (u32 index = 0; index < 6U; ++index) {
+        const u32 row = index / 2U;
+        walkers[index] = level.agent(
+            Vec3{1.5F + static_cast<f32>(index % 2U), 0.0F, 2.0F + static_cast<f32>(row)}, 0.3F);
+    }
+    const float target[3] = {13.0F, 0.0F, 3.0F};
+    level.tick();
+    level.tick([&] {
+        CY_REQUIRE(table().nav_group_move_to(level.engine(), walkers, 6U, target, 1.0F) ==
+                   CY_RESULT_OK);
+    });
+    for (u32 tick = 0; tick < 20; ++tick) {
+        level.tick();
+    }
+    CY_REQUIRE(level.mesh.add_obstacle(barrier()).has_value());
+    NavObstacleShape house;
+    house.bounds = Aabb::from_min_max(Vec3{12.0F, -1.0F, 2.0F}, Vec3{14.0F, 3.0F, 4.0F});
+    CY_REQUIRE(level.mesh.add_obstacle(house).has_value());
+    bool entered = false;
+    CY_CHECK_LT(walk_all(level, walkers, barrier(), 1500U, entered), 1500U);
+    CY_CHECK_FALSE(entered);
+    for (const CyEntity walker : walkers) {
+        const CyNavAgentState state = level.state(walker);
+        CY_CHECK_FALSE(inside(house, state.position));
+        CY_CHECK_GT(state.position[0], 10.0F);
+    }
+    // On one field, and nobody was given a path of their own for it.
+    CY_CHECK_EQ(level.adapter->agent_paths(), 0U);
+}
+
+CY_TEST_CASE("the query of an agent that is gone is taken back") {
+    Level level;
+    const CyEntity walker = level.agent(Vec3{2.0F, 0.0F, 3.0F}, 0.3F);
+    level.tick([&] { move_to(level, walker, Vec3{14.0F, 0.0F, 3.0F}); });
+    CY_REQUIRE_EQ(level.queue.pending(), 1U);
+    CY_REQUIRE(level.world.destroy(ecs::Entity::from_bits(walker)).has_value());
+    level.tick();
+    CY_CHECK_EQ(level.queue.pending(), 0U);
 }

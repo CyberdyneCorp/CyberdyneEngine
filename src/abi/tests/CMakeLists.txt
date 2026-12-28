@@ -122,6 +122,7 @@ function(cy_abi_declare_tests)
         NAME abi
         KIND unit
         SOURCES
+            "${tests_dir}/test_behaviour_dispatch.cpp"
             "${tests_dir}/test_interface.cpp"
             "${tests_dir}/test_layout.cpp"
             "${tests_dir}/test_manifest.cpp"

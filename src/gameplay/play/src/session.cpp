@@ -35,6 +35,11 @@ constexpr std::string_view kFieldRadius = "radius";
 constexpr std::string_view kFieldHeight = "height";
 constexpr std::string_view kFieldTrigger = "trigger";
 
+/// The two flags the scene tree has on every node, as an author sets them.
+constexpr std::string_view kNodeFlags = "NodeFlags";
+constexpr std::string_view kFieldVisible = "visible";
+constexpr std::string_view kFieldEnabled = "enabled";
+
 using authored::bool_of;
 using authored::field_named;
 using authored::float_of;
@@ -110,6 +115,8 @@ PlaySession::PlaySession(Allocator& allocator, ser::World& authored) noexcept
       allocator_(&allocator),
       simulated_(allocator),
       entities_(allocator),
+      origins_(allocator),
+      copied_rows_(allocator),
       snapshot_(allocator),
       rewritten_(allocator) {}
 
@@ -253,6 +260,8 @@ Status PlaySession::build(const PlayConfiguration& configuration) noexcept {
     // 5. One entity per live authored node, then the parents, then the physics.
     simulated_.clear();
     entities_.clear();
+    origins_.clear();
+    copied_rows_.clear();
     const Array<ser::WorldNode>& nodes = authored_->nodes();
     if (Status sized = entities_.resize(nodes.size()); !sized) {
         return sized;
@@ -274,6 +283,9 @@ Status PlaySession::build(const PlayConfiguration& configuration) noexcept {
         if (Status named = name_authored(entry); !named) {
             return named;
         }
+        if (Status flagged = flag_authored(entry); !flagged) {
+            return flagged;
+        }
     }
     for (const Simulated& entry : simulated_) {
         if (Status attached = attach_physics(nodes[entry.node], entry.entity); !attached) {
@@ -288,6 +300,9 @@ Status PlaySession::build(const PlayConfiguration& configuration) noexcept {
             scene::propagate(*tree_, scene::PropagationPhase::Simulation, nullptr, nullptr);
         !propagated) {
         return propagated;
+    }
+    if (Status settled = settle_presence(); !settled) {
+        return settled;
     }
 
     // 6. The bridge, and the schedule that runs it in the `Physics` stage.
@@ -325,7 +340,8 @@ Status PlaySession::build(const PlayConfiguration& configuration) noexcept {
     return ok();
 }
 
-Status PlaySession::spawn_authored(const ser::WorldNode& node, u32 index) noexcept {
+Status PlaySession::spawn_authored(const ser::WorldNode& node, u32 index,
+                                   ecs::Entity parent) noexcept {
     Transform placement;
     // A node with no `Transform` the engine resolved sits at the origin, which is where an
     // unplaced node is. Not an error: an authored node is allowed to be a container.
@@ -342,6 +358,7 @@ Status PlaySession::spawn_authored(const ser::WorldNode& node, u32 index) noexce
     request.name = Name::intern(label);
     request.placement = placement;
     request.policy = SpawnPolicy::ExactPosition;
+    request.parent = parent;
     const Expected<SpawnResult, Error> spawned = spawns_->spawn(request, clock_.tick());
     if (!spawned) {
         return make_unexpected(spawned.error());
@@ -371,6 +388,24 @@ Status PlaySession::name_authored(const Simulated& entry) noexcept {
         return ok();
     }
     return tree_->node(entry.entity).set_name(Name::intern(name));
+}
+
+Status PlaySession::flag_authored(const Simulated& entry) noexcept {
+    const ser::WorldTypeDecl* declared = type_named(*authored_, kNodeFlags);
+    const ser::WorldComponent* component =
+        declared != nullptr ? authored_->nodes()[entry.node].find(declared->file_type) : nullptr;
+    if (component == nullptr) {
+        return ok();
+    }
+    const scene::Node node = tree_->node(entry.entity);
+    if (!bool_of(field_named(*authored_, *declared, *component, kFieldVisible), true)) {
+        if (Status hidden = node.set_visible(false); !hidden) {
+            return hidden;
+        }
+    }
+    return bool_of(field_named(*authored_, *declared, *component, kFieldEnabled), true)
+               ? ok()
+               : node.set_enabled(false);
 }
 
 Status PlaySession::attach_physics(const ser::WorldNode& node, ecs::Entity entity) noexcept {
@@ -561,6 +596,9 @@ Status PlaySession::advance_one() noexcept {
         return propagated;
     }
     report_.ticks = clock_.tick();
+    if (Status settled = settle_presence(); !settled) {
+        return settled;
+    }
     return publish_placements();
 }
 
@@ -747,6 +785,9 @@ Status PlaySession::replace_node(scene::Node old, const Simulated& fresh) noexce
     if (Status named = name_authored(fresh); !named) {
         return named;
     }
+    if (Status flagged = flag_authored(fresh); !flagged) {
+        return flagged;
+    }
     return made.parent() == held_by ? made.set_sibling_index(place) : ok();
 }
 
@@ -826,7 +867,7 @@ Transform PlaySession::placement_to_store(const Simulated& entry,
 }
 
 Status PlaySession::publish_placements() noexcept {
-    // THE ONE WRITE INTO THE AUTHORED WORLD, and mechanism 1 of task 5.2. Everything else in this
+    // THE ONE WRITE INTO AN AUTHORED NODE, and mechanism 1 of task 5.2. Everything else in this
     // file reads it.
     for (const Simulated& entry : simulated_) {
         const auto* world_transform =
@@ -945,8 +986,10 @@ Status PlaySession::stop() noexcept {
     // MECHANISM 2: the value that was there, written back into the same field of the same
     // component.
     report_.restored = 0;
+    drop_copies();
     for (const Simulated& entry : simulated_) {
         ser::WorldNode& node = authored_->nodes()[entry.node];
+        node.absent = false;
         if (ser::set_transform(*authored_, node, entry.before)) {
             ++report_.restored;
         }

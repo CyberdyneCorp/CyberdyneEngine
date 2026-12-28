@@ -2179,7 +2179,7 @@ pub struct CyInterfaceHeader {
     pub table_size: u32,
 }
 
-/// `CyInterface` — 1960 bytes, 8-byte aligned.
+/// `CyInterface` — 1968 bytes, 8-byte aligned.
 #[derive(Clone, Copy, Debug)]
 #[repr(C)]
 pub struct CyInterface {
@@ -2927,6 +2927,8 @@ pub struct CyInterface {
     /// `CyResult(*)(CyEngine, const CyEntity*, uint32_t, const float*, float)` at byte 1952.
     pub nav_group_move_to:
         Option<unsafe extern "C" fn(CyEngine, *const CyEntity, u32, *const f32, f32) -> i32>,
+    /// `CyResult(*)(CyEngine, CyEntity, CyPrefab*)` at byte 1960.
+    pub spawn_prefab_of: Option<unsafe extern "C" fn(CyEngine, CyEntity, *mut CyPrefab) -> i32>,
 }
 
 /// `CyModuleInit` — 40 bytes, 8-byte aligned.
@@ -3212,5 +3214,6 @@ impl CyInterface {
         behaviour_export_count: None,
         behaviour_export: None,
         nav_group_move_to: None,
+        spawn_prefab_of: None,
     };
 }

@@ -1,7 +1,7 @@
 {
   "abi": {
     "major": 1,
-    "minor": 23,
+    "minor": 24,
     "patch": 0
   },
   "functions": [
@@ -1242,10 +1242,15 @@
         "index": 243,
         "name": "nav_group_move_to",
         "type": "CyResult(*)(CyEngine, const CyEntity*, uint32_t, const float*, float)"
+      },
+      {
+        "index": 244,
+        "name": "spawn_prefab_of",
+        "type": "CyResult(*)(CyEngine, CyEntity, CyPrefab*)"
       }
     ],
     "name": "CyInterface",
-    "size": 1960
+    "size": 1968
   },
   "types": [
     {
@@ -10407,10 +10412,17 @@
           "offset": 1952,
           "size": 8,
           "type": "CyResult(*)(CyEngine, const CyEntity*, uint32_t, const float*, float)"
+        },
+        {
+          "alignment": 8,
+          "name": "spawn_prefab_of",
+          "offset": 1960,
+          "size": 8,
+          "type": "CyResult(*)(CyEngine, CyEntity, CyPrefab*)"
         }
       ],
       "name": "CyInterface",
-      "size": 1960
+      "size": 1968
     },
     {
       "kind": "enum",

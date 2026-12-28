@@ -745,6 +745,29 @@ Expected<u32, Error> World::create_node_with_ordinal(u64 ordinal, u32 parent) no
     return index;
 }
 
+Status World::copy_authored(u32 from, u32 into) noexcept {
+    if (from >= nodes_.size() || into >= nodes_.size() || from == into) {
+        return fail(ErrorCode::InvalidArgument, "a node is copied from one row into another");
+    }
+    const WorldNode& source = nodes_[from];
+    WorldNode& copy = nodes_[into];
+    copy.layer = source.layer;
+    copy.name = source.name;
+    copy.components().clear();
+    for (const WorldComponent& component : source.components()) {
+        WorldComponent own(*allocator_);
+        own.file_type = component.file_type;
+        own.engine_type = component.engine_type;
+        if (Status copied = own.fields().append(component.fields().span()); !copied) {
+            return copied;
+        }
+        if (Status kept = copy.components().push_back(std::move(own)); !kept) {
+            return kept;
+        }
+    }
+    return ok();
+}
+
 void World::reidentify() noexcept {
     for (WorldNode& node : nodes_) {
         const u64 before = node.identity;

@@ -242,6 +242,9 @@ struct NavObstacleShape {
     AreaType area = kAreaNull;
 
     [[nodiscard]] bool contains(Vec3 point) const noexcept;
+    /// Whether `point` is within the outline it is cut out by, which goes round a cylinder in
+    /// eight straight sides and so holds a little more than `contains`.
+    [[nodiscard]] bool outlines(Vec3 point) const noexcept;
     [[nodiscard]] Aabb extent() const noexcept;
 };
 
@@ -253,6 +256,9 @@ struct AgentProfile {
     f32 height = 2.0f;
     f32 max_climb = 0.4f;
     f32 max_slope_degrees = 45.0f;
+    /// The side of the cells that the mesh was built from, on whose grid its edges lie. 0 when not
+    /// known.
+    f32 cell_size = 0.0f;
 };
 
 /// What a tile publication changed, so a caller can report rather than guess.
@@ -286,10 +292,20 @@ public:
     [[nodiscard]] const AgentProfile& profile() const noexcept { return profile_; }
     /// Set before the tiles are added: they are joined where the agent can step across.
     void set_profile(const AgentProfile& profile) noexcept { profile_ = profile; }
+    /// Have obstacles cut the polygons they cover in part, along their sides, so that they mark
+    /// their own ground and no other. Without it one marks each polygon whose centre it covers,
+    /// whole: on open ground, where a polygon is as large as a house, that is too much or nothing
+    /// at all. Set before the tiles are added, which are then kept as they came too. For a mesh
+    /// that is played on: the tiles near an obstacle that comes or goes get new references, and
+    /// what is read from them is no longer the bake.
+    void set_carving(bool on) noexcept { carves_ = on; }
 
     /// Advanced by every publication and every removal. `navigation`'s "the navigation mesh version
     /// changes and an agent's corridor is invalidated" is a comparison against this.
     [[nodiscard]] u32 version() const noexcept { return version_; }
+    /// The box round everything that changed after `version`: a tile, an obstacle's footprint. The
+    /// whole mesh when that is too long ago to say. Empty when nothing did.
+    [[nodiscard]] Aabb changed_since(u32 version) const noexcept;
 
     // --- Tiles
     // ------------------------------------------------------------------------------------
@@ -347,8 +363,8 @@ public:
     // --- Obstacles
     // ---------------------------------------------------------------------------------
 
-    /// Add an obstacle. Polygons whose centre it covers take its area immediately; nothing is
-    /// voxelised and no tile is rebuilt. Returns its id.
+    /// Add an obstacle. Polygons whose centre it covers take its area immediately, cut to its
+    /// outline first with `set_carving`; nothing is voxelised. Returns its id.
     [[nodiscard]] Expected<ObstacleId, Error> add_obstacle(const NavObstacleShape& shape) noexcept;
     [[nodiscard]] Status remove_obstacle(ObstacleId id) noexcept;
     [[nodiscard]] u32 obstacle_count() const noexcept;
@@ -401,6 +417,9 @@ private:
         Array<u32> link_starts;
         /// The area an obstacle imposes, one per polygon, or `kAreaCount` for "none".
         Array<u8> obstacle_area;
+        /// The tile as it was added, when obstacles cut it; and whether they have.
+        NavTileData baked;
+        bool cut = false;
         u32 salt = 1;
         bool resident = false;
 
@@ -412,7 +431,17 @@ private:
               neighbours(allocator),
               links(allocator),
               link_starts(allocator),
-              obstacle_area(allocator) {}
+              obstacle_area(allocator),
+              baked(allocator) {}
+    };
+
+    /// An edge from one corner of its tile to another, which joins nothing: `at` is its place in
+    /// `Tile::neighbours`.
+    struct OpenEdge {
+        u32 from = 0;
+        u32 to = 0;
+        u32 poly = 0;
+        u32 at = 0;
     };
 
     struct ObstacleEntry {
@@ -433,17 +462,35 @@ private:
     [[nodiscard]] const Tile* resident_tile(u32 slot) const noexcept;
     [[nodiscard]] Expected<u32, Error> acquire_slot(TileCoord coord) noexcept;
     [[nodiscard]] static Status bound_polys(Tile& tile) noexcept;
+    /// Put `data` in slot `index` in place of what is there, connected to the tiles beside it.
+    [[nodiscard]] Expected<TileChange, Error> publish(u32 index, const NavTileData& data) noexcept;
+    /// Cut the tiles under `where`, and those beside them, anew. navmesh_carve.cpp.
+    [[nodiscard]] Status carve(const Aabb& where) noexcept;
+    /// Have the polygons carry what the obstacles are now, one of which came or went within
+    /// `where`.
+    [[nodiscard]] Status remark(const Aabb& where) noexcept;
     void disconnect_tile(u32 slot) noexcept;
     [[nodiscard]] Status connect_tile(u32 slot, u32& internal_edges, u32& border_edges) noexcept;
     /// The two halves of `connect_tile`: adjacency inside one tile, by welded vertex index, and
     /// adjacency across a tile border, by position. Split because together they were the most
     /// complex function in this module by a wide margin, and because the two match on different
     /// things for different reasons.
-    [[nodiscard]] u32 connect_within(u32 slot) noexcept;
-    [[nodiscard]] bool connect_across(u32 slot, u32 other_slot, usize poly_index, usize here,
-                                      Vec3 a0, Vec3 a1) noexcept;
+    [[nodiscard]] Status connect_within(u32 slot, u32& matched) noexcept;
+    [[nodiscard]] Status connect_across(u32 slot, u32 other_slot, u32& matched) noexcept;
+    [[nodiscard]] Status open_edges(u32 slot, Array<OpenEdge>& out) const noexcept;
     [[nodiscard]] Status rebuild_links(u32 slot) noexcept;
     void reapply_obstacles(u32 slot) noexcept;
+    [[nodiscard]] Aabb whole_bounds() const noexcept;
+    /// What an obstacle marks: its own box and that of every polygon it marks.
+    [[nodiscard]] Aabb footprint_of(const NavObstacleShape& shape) const noexcept;
+    /// Advance the version, for a change within `where`.
+    void changed(const Aabb& where) noexcept;
+
+    struct Change {
+        u32 version = 0;
+        Aabb where;
+    };
+    static constexpr u32 kChangesKept = 64;
 
     Name name_;
     f32 tile_size_ = 32.0f;
@@ -452,6 +499,9 @@ private:
     Array<TileCoord> tile_coords_;  ///< parallel to tiles_, for the linear coordinate lookup
     Array<ObstacleEntry> obstacles_;
     Array<LinkEntry> links_;
+    /// The last changes, one for each version, the newest last.
+    Array<Change> changes_;
+    bool carves_ = false;
     u32 version_ = 1;
     u32 live_tiles_ = 0;
     u32 tile_builds_ = 0;

@@ -155,7 +155,7 @@ it with the same code.
 - A Swift trap (an index out of range, a forced nil) ends the game: a thrown error is reported and the game
   goes on.
 - The simulation is drawn as its last tick left it, with no smoothing above 60 frames a second.
-- The navigation mesh stays as it was baked: nothing that moves opens or closes a way.
+- The navigation mesh stays as it was baked, but for its obstacles, which come, go and move with their objects.
 - Cut-out and see-through graphs cannot be packaged; the viewport does not draw them either.
 - Linux with Vulkan only.
 - One icon size, which desktops scale, and one name for every language.

@@ -6,6 +6,8 @@
 //     let tank = try World.spawn(prefab: "units/tank", at: Pose(position: p))
 //     let squad = try Spawn.prefab("units/rifleman").instantiate(at: formation, parent: tank)
 //     try World.destroy(tank)                        // the whole subtree, children first
+//     let soldier = try Spawn.copy(of: pattern)      // in a project: more of what its world has
+//     let recruit = try soldier.instantiate(at: Pose(position: gate))
 //
 // PHASES. Creating and destroying entities is simulation, so `instantiate` and `destroy` are
 // allowed in a fixed step (`onFixedUpdate`) and at initialisation, and REFUSED in a frame update
@@ -77,6 +79,21 @@ public enum Spawn {
         let engine = try GameServices.engine()
         var prefab: CyPrefab = 0  // CY_PREFAB_NULL
         try path.withCString { try engine.spawnResolve(asset: $0, into: &prefab) }
+        return Prefab(raw: prefab)
+    }
+
+    /// The prefab that the authored node `entity` is, with everything below it, as its author left
+    /// it: what a game played from a project's world makes more of its units, trees and buildings
+    /// from, with their models, animation, bodies and behaviours. What has become of `entity` since
+    /// changes nothing, so keep the answer and make copies long after the node is gone.
+    ///
+    /// An instance's root is enabled and visible, though its author turned the node off so that it
+    /// is only a pattern. `.notFound` for an entity that is no authored node; `.unavailable` where
+    /// no authored world is played.
+    public static func copy(of entity: Entity) throws -> Prefab {
+        let engine = try GameServices.engine()
+        var prefab: CyPrefab = 0  // CY_PREFAB_NULL
+        try engine.spawnPrefabOf(entity: entity.bits, into: &prefab)
         return Prefab(raw: prefab)
     }
 

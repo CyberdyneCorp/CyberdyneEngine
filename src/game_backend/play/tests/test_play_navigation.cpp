@@ -58,8 +58,9 @@ struct Bake {
 };
 
 /// The yard's ground, where its node stands, and the wall, baked and written below `kProject`. The
-/// ground rises by `slope` for each metre north.
-[[nodiscard]] Bake bake_yard(f32 slope) {
+/// ground rises by `slope` for each metre north. `rock` is one more box on it, unless it is empty.
+[[nodiscard]] Bake bake_yard(f32 slope, cy::Aabb rock = {},
+                             nav::NavBuildBackend by = nav::NavBuildBackend::Engine) {
     cy::terrain::RegionSnapshot ground(allocator());
     lay_ground(ground);
     cy::Array<Vec3> vertices(allocator());
@@ -70,6 +71,9 @@ struct Bake {
                 .has_value());
     }
     add_box({0, 0.5F, kWallZ - 0.3F}, {kGap, 4, kWallZ + 0.3F}, vertices, ground.indices);
+    if (!rock.is_empty()) {
+        add_box(rock.min, rock.max, vertices, ground.indices);
+    }
     const nav::NavSurfaceVolume surface{1, cy::Aabb::from_min_max({0, 0, 0}, {20, 5, 20}), false};
     nav::NavBakeSource source;
     source.geometry =
@@ -79,6 +83,7 @@ struct Bake {
     source.areas = {&mud, 1};
     nav::NavBakeSettings settings;
     settings.cell_size = 0.4F;  // as the example level's
+    settings.backend = by;
     nav::NavMesh mesh(allocator(), cy::Name::intern("test"), settings.tile_size);
     const auto report = nav::bake_tiles(allocator(), settings, source,
                                         nav::surface_region(source.surfaces), mesh, nullptr);
@@ -196,6 +201,24 @@ CY_TEST_CASE("a bare node goes up and down with the ground it was baked on") {
     CY_CHECK_NEAR(walk.end.y, 2.4F + (kSlope * (15.0F - walk.end.z)), 0.2F);
 }
 
+CY_TEST_CASE("one that stands beside a rock is on the ground, not on the rock") {
+    // REGRESSION. The floor nearest to a node was taken for the one it stands on. A model's node is
+    // its middle, so beside a rock as high as that it was the rock's top: its paths began up there
+    // and led nowhere, or it was lifted onto it.
+    const cy::Aabb rock = cy::Aabb::from_min_max({3.5F, 0.5F, 13.0F}, {7.5F, 1.9F, 17.0F});
+    Yard yard_(walled(node(kSeeker, "Seeker", "3.4 1.9 15", agent_of(2)), bake_yard(0.0F, rock)));
+    yard_.what.navigation = kProject;
+    CY_REQUIRE(yard_.start().has_value());
+    f32 highest = 0.0F;
+    for (u32 tick = 0; tick < 600; ++tick) {
+        yard_.run(1);
+        highest = std::max(highest, yard_.place(kSeeker).y);
+    }
+    CY_CHECK_LT(highest, 2.1F);
+    CY_CHECK_NEAR(yard_.place(kSeeker).z, 6.0F, 0.5F);
+    CY_CHECK_EQ(yard_.count(kSeeker, "arrived"), 1);
+}
+
 CY_TEST_CASE("an agent below another object goes its way and keeps the turns it is given") {
     // It and its goal are below a camp turned by 73.74 degrees, and stand where the others do.
     for (const u32 kind : {0U, 2U}) {
@@ -273,6 +296,50 @@ CY_TEST_CASE("an authored obstacle closes the way, and an area's cost turns an a
     };
     CY_CHECK(widest(mud("1")) < 1.0F);
     CY_CHECK(widest(mud("20")) > 2.0F);
+}
+
+CY_TEST_CASE("an obstacle made while playing closes the way, and opens it again when it is gone") {
+    const auto played = [](u32 until) {
+        Yard yard_(walled(
+            node(kSeeker, "Seeker", "3 1.9 15", seeker("4", true)) +
+            node(4, "Pattern", "1 9 1",
+                 "  component 8\n    field 23 3.2 2 1\n    field 28 1\n" + std::string(kOff)) +
+            node(5, "Maker", "17 1.5 10", maker(1, 30, until))));
+        yard_.what.navigation = kProject;
+        CY_REQUIRE(yard_.start().has_value());
+        const Walk walk = follow(yard_, 700);
+        CY_CHECK_EQ(yard_.count(5, "made"), 1);
+        CY_CHECK_EQ(yard_.count(kSeeker, "failed"), 0);
+        return walk;
+    };
+    CY_CHECK(played(0).end.z > kWallZ);
+    CY_CHECK_NEAR(played(50).end.z, 6.0F, 0.5F);
+}
+
+CY_TEST_CASE("a house on open ground is gone round, wherever on it") {
+    // REGRESSION. It took the polygons whose centre it covered. Recast makes them larger than a
+    // house on open ground, and one beside their middle stood in nobody's way.
+    const Bake large = bake_yard(0.0F, {}, nav::NavBuildBackend::Recast);
+    for (const f32 x : {8.0F, 10.0F, 12.5F}) {
+        CY_TEST_INFO("house at ", x);
+        Yard yard_(types() + node(0, "Ground", "0 1 0", kTerrain) +
+                   node(1, "Navigation", "0 0 0", recorded(large)) +
+                   node(2, "Goal", "17 1.9 15", "") +
+                   node(kSeeker, "Seeker", "3 1.9 15", seeker("4", true)) +
+                   node(4, "House", std::to_string(x) + " 1.5 15.2",
+                        "  component 8\n    field 23 1 2 1.1\n    field 28 1\n"));
+        yard_.what.navigation = kProject;
+        CY_REQUIRE(yard_.start().has_value());
+        bool inside = false;
+        for (u32 tick = 0; tick < 300; ++tick) {
+            yard_.run(1);
+            const Vec3 at = yard_.place(kSeeker);
+            // Its own middle may cut a corner by a little.
+            inside = inside || (std::abs(at.x - x) < 0.7F && std::abs(at.z - 15.2F) < 0.8F);
+        }
+        CY_CHECK_FALSE(inside);
+        CY_CHECK_EQ(yard_.count(kSeeker, "arrived"), 1);
+    }
 }
 
 CY_TEST_CASE("a mesh that is missing, damaged or another bake's is refused by name") {

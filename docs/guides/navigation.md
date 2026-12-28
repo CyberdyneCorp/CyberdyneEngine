@@ -65,10 +65,15 @@ the engine too: the runtime sends `navigation.clear`, and path, flow-field and p
 
 A bake is made from the terrain as it is sculpted, with its holes, and from every `MeshRenderer` a surface
 overlaps, except on an entity with a `RigidBody` or a `KinematicBody`, and except a model that has a skeleton:
-a crate, a gate or a soldier moves, and would leave its hole behind. A character drawn by a mesh **without** a
+a crate, a gate or a soldier moves, and would leave its hole behind. What is below one of those in the tree, a hat or
+a load, goes with it. A character drawn by a mesh **without** a
 skeleton is baked where it stands, because nothing in the world says it will walk away; its agent finds the mesh
 beside it, but many in rows would shut each other in. A statue that has a skeleton stops nobody: give it a
 `NavObstacle`.
+
+Nor is what may go away: an entity that is disabled, or that has a `NavObstacle` which blocks, itself or on
+something above it. The obstacle is marked on the mesh while the entity is there, and a hole baked under it would stay
+when it had gone.
 
 **Painted trees.** A bake keeps the agent's radius away from every trunk under a surface. Bushes, ferns and
 grass stop nobody and are not in it. Trees painted outside every surface change nothing. Until a world's
@@ -80,7 +85,14 @@ Play mode and a packaged game load that bake, with the obstacles, links and area
 Swift's `NavAgent` and `Navigation` use it ([swift](swift.md#navigation)). Play runs on what was last
 baked, stale or not, and refuses a mesh that is missing or damaged. A world never baked plays, and says
 that nothing will find a path. Packaging refuses all of these and a stale one, by the navigation world's
-number. While playing, the mesh does not change.
+number.
+
+**While playing, obstacles come and go.** A `NavObstacle` is on the mesh while its entity is alive and enabled,
+follows the entity when it moves, and is off again when the entity is destroyed or disabled. Agents on their way are
+sent round one that appears across it. An obstacle takes the ground within its box and no other: the mesh is cut along
+its sides, and is as it was baked again when the obstacle goes. An agent is steered by its middle, so make the
+`shape.half_extents` larger than what it stands for by the agent's radius and a little, 0.6 m or more for a person. The
+editor's view of the mesh does not cut it: it shows each polygon whose centre an obstacle covers as taken, whole.
 
 A tick of 100 walking agents, each a character with a behaviour, takes 0.45 to 0.5 ms (dev profile, a busy
 desktop; `openspec/changes/play-triggers-and-navigation/evidence/cost.txt`). Asking for a path costs much
@@ -143,12 +155,16 @@ navigation.world.create
 navigation.settings.set   values="agent_radius=0.25; tile_size=8; backend=engine"
 navigation.surface.add    values="bounds.min=-16, -1, -16; bounds.max=16, 4, 16"
 navigation.obstacle.add   values="shape.offset=4, 0, 4; shape.radius=1"
+navigation.obstacle.add   values="shape.half_extents=4.6, 3, 3.8"
 navigation.overlay.set    overlays="polygons, obstacles"
 navigation.bake
 navigation.bake.status    refresh=true
 navigation.path.query     start=[0,0,0] end=[12,0,12]
 edit.undo
 ```
+
+An obstacle is a cylinder, or a box when its `shape.radius` is 0. The commands set the radius to 0 when they are given
+`shape.half_extents`; in the Inspector, do both.
 
 `navigation.bake`, `navigation.path.query`, `navigation.flowfield.query` and
 `navigation.point.pick` return a request id. Their answers appear in `navigation.bake.status`.

@@ -633,3 +633,92 @@ CY_TEST_CASE("the solver has room for two bodies on each node, and the trees") {
     const ser::World none(allocator());
     CY_CHECK_EQ(cy::game_backend::play_body_capacity(none, {}), 1024U);
 }
+
+namespace {
+
+/// Ground, a crate that is only a pattern, and what makes `many` of it on tick 10.
+[[nodiscard]] std::string workshop(u32 many, u32 until = 0) {
+    return std::string(kTypes) + node(0, "Ground", "0 1 0", kTerrain) +
+           node(1, "Pattern", "15 3 15",
+                std::string(kCrate) + std::string(kStruck) + std::string(kOff)) +
+           node(2, "Maker", "8 3 9", maker(many, 10, until));
+}
+
+[[nodiscard]] u32 count_of(const std::string& text, std::string_view what) {
+    u32 count = 0;
+    for (cy::usize at = text.find(what); at != std::string::npos; at = text.find(what, at + 1)) {
+        ++count;
+    }
+    return count;
+}
+
+}  // namespace
+
+CY_TEST_CASE("a behaviour makes copies of a node, each with its body and its behaviour") {
+    Yard yard_(workshop(4));
+    CY_REQUIRE(yard_.start().has_value());
+    // The pattern is off, so it has no behaviour and does not fall.
+    CY_CHECK_EQ(yard_.game->count(), 1U);
+    yard_.run(9);
+    CY_CHECK_EQ(yard_.world.nodes().size(), 3U);
+    yard_.run(1);
+    CY_CHECK_EQ(yard_.count(2, "made"), 4);
+    CY_CHECK_EQ(yard_.count(2, "refused"), 0);
+    CY_CHECK_EQ(yard_.game->count(), 5U);
+    yard_.run(120);
+    CY_CHECK_NEAR(yard_.place(1).y, 3.0F, 1e-6F);
+    for (u32 index = 0; index < 4U; ++index) {
+        const u32 row = 3U + index;
+        CY_CHECK_NEAR(yard_.place(row).x, 8.0F + (1.2F * static_cast<f32>(index)), 0.05F);
+        CY_CHECK_NEAR(yard_.place(row).y, kGroundHeight + 0.2F, 0.05F);
+        CY_CHECK_EQ(yard_.count(row, "ready"), 1);
+        CY_CHECK_EQ(yard_.count(row, "hits"), 1);
+    }
+    // Each is told from the others by the name the tree gave it.
+    const std::string state = yard_.game->describe();
+    CY_CHECK_EQ(count_of(state, "node Pattern"), 5U);
+    CY_CHECK_EQ(count_of(state, "node Pattern "), 1U);
+    CY_CHECK_EQ(count_of(state, "export Struck.hits"), 4U);
+
+    CY_REQUIRE(yard_.session->stop().has_value());
+    CY_CHECK(yard_.session->report().restored_exactly);
+    CY_CHECK_EQ(yard_.world.nodes().size(), 3U);
+}
+
+CY_TEST_CASE("copies that are destroyed are gone, and the same things happen every time") {
+    const auto recorded_run = [] {
+        Yard yard_(workshop(5, 60));
+        CY_REQUIRE(yard_.start().has_value());
+        std::vector<std::string> states;
+        for (u32 tick = 0; tick < 90; ++tick) {
+            yard_.run(1);
+            states.push_back(yard_.game->describe());
+        }
+        CY_CHECK_EQ(yard_.game->count(), 1U);
+        for (u32 row = 3; row < yard_.world.nodes().size(); ++row) {
+            CY_CHECK_FALSE(yard_.world.nodes()[row].shown());
+        }
+        return states;
+    };
+    const std::vector<std::string> states = recorded_run();
+    CY_CHECK_EQ(count_of(states[40], "node Pattern"), 6U);
+    CY_CHECK_EQ(count_of(states.back(), "node Pattern"), 1U);
+    CY_CHECK_EQ(count_of(states.back(), "export Struck"), 0U);
+    CY_CHECK(states == recorded_run());
+}
+
+CY_TEST_CASE("a node its author hid or disabled is so from the start of Play") {
+    // REGRESSION. What its author unticked was ignored: it was simulated and shown all the same.
+    Yard yard_(
+        std::string(kTypes) + node(0, "Ground", "0 1 0", kTerrain) +
+        node(1, "Player", "5 2.5 15", mover("3")) +
+        node(2, "Off", "9 3 9", std::string(kCrate) + std::string(kStruck) + std::string(kOff)) +
+        node(3, "Below", "0 1 0", kStruck, "2"));
+    CY_REQUIRE(yard_.start().has_value());
+    yard_.run(60);
+    CY_CHECK_EQ(yard_.game->count(), 1U);
+    CY_CHECK_NEAR(yard_.place(2).y, 3.0F, 1e-6F);
+    CY_CHECK_FALSE(yard_.world.nodes()[2].shown());
+    CY_CHECK_FALSE(yard_.world.nodes()[3].shown());
+    CY_CHECK(yard_.world.nodes()[1].shown());
+}

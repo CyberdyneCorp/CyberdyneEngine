@@ -81,6 +81,12 @@ function(cy_navigation_declare_tests)
         DEPENDENCIES cy::navigation-recast)
 
     cy_add_test(
+        NAME navigation_carve
+        KIND integration
+        SOURCES "${cy_navigation_tests_dir}/test_carve.cpp"
+        DEPENDENCIES cy::navigation)
+
+    cy_add_test(
         NAME navigation_crowd
         KIND integration
         SOURCES "${cy_navigation_tests_dir}/test_crowd.cpp"

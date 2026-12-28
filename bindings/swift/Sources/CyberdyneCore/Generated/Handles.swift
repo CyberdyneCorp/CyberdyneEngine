@@ -1018,6 +1018,11 @@ public struct Engine: @unchecked Sendable {
     public func navGroupMoveTo(entities: UnsafePointer<CyEntity>?, count: UInt32, target: UnsafePointer<Float>?, spacing: Float) throws {
         try interface.navGroupMoveTo(engine: raw, entities: entities, count: count, target: target, spacing: spacing)
     }
+
+    @inlinable
+    public func spawnPrefabOf(entity: CyEntity, into: UnsafeMutablePointer<CyPrefab>?) throws {
+        try interface.spawnPrefabOf(engine: raw, entity: entity, into: into)
+    }
 }
 
 public struct World: @unchecked Sendable {

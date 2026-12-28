@@ -1144,6 +1144,17 @@ CY_TEST_CASE("editor runtime: nothing is baked or opened until the painted trees
     CY_CHECK_FALSE(reopened.stale(baked));
 }
 
+namespace {
+
+/// A node below the test map's crate, drawn as `mesh`.
+[[nodiscard]] std::string on_the_crate(const std::string& mesh) {
+    return "node 7 1 \"nav\" \"Pack\"\n  component 1\n    field 1 0 0 0 1\n    field 2 0 1 0\n"
+           "    field 3 1 1 1\n  component 2\n    field 4 \"" +
+           mesh + "\"\n    field 5 \"\"\n";
+}
+
+}  // namespace
+
 CY_TEST_CASE("editor runtime: what the solver moves is not baked as ground") {
     Runtime runtime;
     const auto triangles = [&runtime] {
@@ -1158,6 +1169,46 @@ CY_TEST_CASE("editor runtime: what the solver moves is not baked as ground") {
     runtime.reload(text);
     // The crate is a box.
     CY_CHECK_EQ(triangles() + 12, with_crate);
+    // And so is what is on it, which goes where it goes.
+    runtime.reload(text + on_the_crate("nav_crate.cyprim"));
+    CY_CHECK_EQ(triangles() + 12, with_crate);
+}
+
+CY_TEST_CASE("editor runtime: what may go away is not baked as ground") {
+    // REGRESSION. A house that is only a pattern for the game to copy left its hole in the mesh,
+    // and so did a mine, which stayed when the mine was worked out.
+    struct Case {
+        const char* what;
+        const char* type;
+        const char* fields;
+        bool baked;
+    };
+    for (const Case& each :
+         {Case{"disabled", "type 9 runtime \"NodeFlags\"\n  field 90 bool \"enabled\" \"\"\n",
+               "  component 9\n    field 90 false\n", false},
+          Case{"an obstacle", "", "  component 6\n    field 54 63\n", false},
+          Case{"slow ground", "", "  component 6\n    field 54 5\n", true}}) {
+        CY_TEST_INFO(each.what);
+        Runtime runtime;
+        const auto triangles = [&runtime] {
+            NavSourceBuffers sources(allocator());
+            CY_REQUIRE(runtime.source.gather(kMapWorld, sources).has_value());
+            return sources.indices.size() / 3;
+        };
+        const auto meshes = [&runtime] {
+            std::vector<NavNodeState> nodes;
+            CY_REQUIRE(runtime.source.describe(nodes).has_value());
+            return std::ranges::count(nodes, NavRole::Mesh, &NavNodeState::role);
+        };
+        const usize with_crate = triangles();
+        const auto known = meshes();
+        const std::string mesh = "    field 4 \"nav_crate.cyprim\"\n    field 5 \"\"\n";
+        std::string text = edited(runtime.text, "node 0 ", std::string(each.type) + "node 0 ");
+        runtime.reload(edited(std::move(text), mesh, mesh + each.fields));
+        CY_CHECK_EQ(triangles() + (each.baked ? 0U : 12U), with_crate);
+        // And a bake made with it there is known to be stale.
+        CY_CHECK_EQ(meshes() + (each.baked ? 0 : 1), known);
+    }
 }
 
 namespace {
@@ -1266,9 +1317,10 @@ struct Imported {
         write("/.cy/cooked/" + std::string(kImported) + ".cyasset", cooked.span());
     }
 
-    void gather(NavSourceBuffers& out) const {
+    /// `more` is what the map has besides.
+    void gather(NavSourceBuffers& out, const std::string& more = "") const {
         Runtime runtime;
-        std::string text = edited(runtime.text, "nav_crate.cyprim", kImported);
+        std::string text = edited(runtime.text, "nav_crate.cyprim", kImported) + more;
         text = edited(std::move(text), "    field 4 \"nav_ground.cyprim\"\n", "    field 4 \"\"\n");
         runtime.reload(text);
         NavigationSources sources(allocator(), root);
@@ -1309,13 +1361,25 @@ CY_TEST_CASE("editor runtime: a model posed by a skeleton is not baked as ground
     // REGRESSION. Two hundred soldiers in rows were two hundred obstacles where they stood, and
     // once each had the agent's radius round it nobody inside the rows could leave.
     const Imported project;
-    const auto triangles = [&project] {
+    const auto triangles = [&project](const std::string& more = "") {
         NavSourceBuffers sources(allocator());
-        project.gather(sources);
+        project.gather(sources, more);
         return sources.indices.size() / 3;
     };
     project.cook(false);
     const usize standing = triangles();
     project.cook(false, true);
     CY_CHECK_EQ(triangles() + 12, standing);
+
+    // Nor is what they carry. REGRESSION: forty workers' hats were forty floors in the air, which
+    // had no way down, and nobody who started under one could leave.
+    std::string box = "hat.cyprim";
+    Array<u8> primitive(allocator());
+    CY_REQUIRE(assets::fs::read_whole((std::string(CY_NAV_TEST_DATA) + "/nav_crate.cyprim").c_str(),
+                                      primitive)
+                   .has_value());
+    project.write("/" + box, primitive.span());
+    CY_CHECK_EQ(triangles(on_the_crate(box)) + 12, standing);
+    project.cook(false);
+    CY_CHECK_EQ(triangles(on_the_crate(box)), standing + 12);
 }

@@ -233,6 +233,8 @@ final class NavigationTests: XCTestCase {
         XCTAssertEqual(Nav.params.radius, 0.4)
         XCTAssertEqual(Nav.params.max_speed, 6)
         XCTAssertEqual(Nav.params.priority, 3)
+        try agent.configure(.init(priority: NavAgent.Parameters.unyielding))
+        XCTAssertEqual(Nav.params.priority, UInt32.max)
         XCTAssertEqual(Nav.params.height, 0)  // zero: the engine's default
 
         try agent.move(to: Vec3(x: 3, y: 0, z: 4))

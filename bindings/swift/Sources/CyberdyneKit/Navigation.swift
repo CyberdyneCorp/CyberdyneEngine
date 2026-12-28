@@ -215,12 +215,17 @@ public struct NavAgent: Hashable, Sendable {
         public var maxAcceleration: Float
         /// How close to the target counts as there.
         public var arrivalDistance: Float
-        /// Higher yields less.
+        /// Higher yields less. At ``unyielding`` it steers round nobody.
         public var priority: UInt32
         /// The area types the agent may traverse; zero is all of them.
         public var areaMask: UInt64
         /// The off-mesh link capabilities the agent has; zero is all of them.
         public var capabilities: UInt64
+
+        /// The priority of an agent that keeps to its path and passes through whoever is in its way. The
+        /// others still steer round it. For one that must get there, such as a worker with a load: a crowd
+        /// that stands across the way stops every other.
+        public static let unyielding: UInt32 = CY_NAV_PRIORITY_UNYIELDING
 
         /// Every field defaulted unless given.
         public init(

@@ -30,9 +30,10 @@
 //
 // Three mechanisms, in increasing order of how much they would cost to fool:
 //
-//   1. **Play writes ONE thing.** The only write into the authored world during a session is a
-//      node's transform, through `set_transform`. There is no other mutating call in session.cpp
-//      and the world is otherwise reached through `const` references.
+//   1. **Play writes ONE thing into what was authored.** The only write into an authored node
+//      during a session is its transform, through `set_transform`, and `absent`, which no file
+//      has. What a game makes while it plays (`copy_node`) is in rows of its own, after the
+//      authored ones, and `stop()` takes those away (copies.cpp).
 //   2. **The pre-play placement of every node is kept**, and `stop()` writes each one back. Not
 //      "reset to identity", not "recompute" — the value that was there, restored into the same
 //      field of the same component.
@@ -174,8 +175,20 @@ struct PlayReport {
     u64 restored_difference = 0;
     u64 restored_length_before = 0;
     u64 restored_length_after = 0;
+    /// Nodes `copy_node` made over the session, each copy's children included, and how many of them
+    /// there are now.
+    u64 copied = 0;
+    u32 copies = 0;
     /// Set when the byte comparison failed and the whole snapshot had to be re-read over the world.
     bool total_restore = false;
+};
+
+/// One copy of an authored node, with what is below it: `count` rows of the world from `row`, the
+/// node's own first and each parent before its children.
+struct CopiedNode {
+    ecs::Entity root;
+    u32 row = 0;
+    u32 count = 0;
 };
 
 /// One play session over one authored world.
@@ -253,6 +266,29 @@ public:
     /// The entity an authored node's identity is simulating as, or a null entity.
     [[nodiscard]] ecs::Entity entity_for(u64 identity) const noexcept;
 
+    /// The entity simulating the authored world's node at `row`, or a null entity.
+    [[nodiscard]] ecs::Entity entity_at(u32 row) const noexcept;
+    /// The row `entity` simulates, or `WorldNode::kNoParent`.
+    [[nodiscard]] u32 row_of(ecs::Entity entity) const noexcept;
+
+    // --- What a game makes while it plays --------------------------------------------------------
+    //
+    // A copy is a node of the authored world like any other, so whatever draws, picks, animates or
+    // saves a picture of that world has it with nothing said to it. Its rows are `stop()`'s to take
+    // away. See copies.cpp.
+
+    /// The authored row that `row` is a copy of, or `row` itself.
+    [[nodiscard]] u32 origin_of(u32 row) const noexcept;
+    /// Make another of the authored node at `row`, with everything below it: as its author left it,
+    /// whatever has become of it in play, but enabled and visible itself. It stands at `placement`
+    /// under `parent`, or under the root for a null one, at its authored size times the
+    /// placement's. Its physics is there from the next step; its behaviours are the caller's to
+    /// attach.
+    ///
+    /// All or nothing. The same calls in the same order make the same rows, entities and names.
+    [[nodiscard]] Expected<CopiedNode, Error> copy_node(u32 row, const Transform& placement,
+                                                        ecs::Entity parent = {}) noexcept;
+
     /// The configuration this session entered with, so a restart can re-enter with the same one.
     /// Meaningless outside a session.
     [[nodiscard]] const PlayConfiguration& configuration() const noexcept { return configuration_; }
@@ -304,8 +340,11 @@ private:
     };
 
     [[nodiscard]] Status build(const PlayConfiguration& configuration) noexcept;
-    [[nodiscard]] Status spawn_authored(const scene::serialization::WorldNode& node,
-                                        u32 index) noexcept;
+    /// The entity of the node at `index`, below `parent`, or below the root for a null one.
+    [[nodiscard]] Status spawn_authored(const scene::serialization::WorldNode& node, u32 index,
+                                        ecs::Entity parent = {}) noexcept;
+    /// Give a simulated node the two flags its author did.
+    [[nodiscard]] Status flag_authored(const Simulated& entry) noexcept;
     /// Gives a simulated node its authored name, so a behaviour finds it by the path its author
     /// sees in the outliner.
     [[nodiscard]] Status name_authored(const Simulated& entry) noexcept;
@@ -333,6 +372,27 @@ private:
     /// Bring the bodies of what was carried to where their nodes now stand, as fast as they were.
     [[nodiscard]] Status carry_bodies(Span<const Carried> below) noexcept;
     [[nodiscard]] Status publish_placements() noexcept;
+
+    // --- copies.cpp
+    /// The rows of an authored node and of all below it, each parent before its children.
+    [[nodiscard]] Status list_authored(u32 row, Array<u32>& out) const noexcept;
+    /// `count` rows for a copy, those of one that is gone if there are any. Returns the first.
+    [[nodiscard]] Expected<u32, Error> take_rows(u32 count) noexcept;
+    [[nodiscard]] Status write_copy(Span<const u32> sources, u32 first,
+                                    const Transform& placement) noexcept;
+    [[nodiscard]] Status simulate_copy(const CopiedNode& copy, ecs::Entity parent) noexcept;
+    /// Undo what a copy that was refused had got to.
+    void abandon_copy(const CopiedNode& copy) noexcept;
+    /// Where the copy's nodes are, for whoever asks before the next propagation.
+    void place_copy(const CopiedNode& copy) noexcept;
+    [[nodiscard]] Status join_copy(const CopiedNode& copy) noexcept;
+    /// Mark what is out of sight, and let go of the copies that were destroyed.
+    [[nodiscard]] Status settle_presence() noexcept;
+    void retire_copy(const Simulated& entry) noexcept;
+    /// Whether the world still has a copy's row at `row`.
+    [[nodiscard]] bool holds_copy(u32 row) const noexcept;
+    /// Take away every row this session added.
+    void drop_copies() noexcept;
     /// What the authored node has to hold for its readers, who put its authored parents' places on
     /// it, to find it where it `stands`.
     [[nodiscard]] Transform placement_to_store(const Simulated& entry,
@@ -372,6 +432,16 @@ private:
     Array<Simulated> simulated_;
     /// The entity simulating each authored node, by its row. Null for a deleted one.
     Array<ecs::Entity> entities_;
+    /// The authored row each row is a copy of, or `kNoParent` for one that is not a copy.
+    Array<u32> origins_;
+    /// The rows of one copy, kept together so that the next copy of as many nodes can have them:
+    /// a game that makes and destroys all day has as many rows as it ever had at once.
+    struct CopiedRows {
+        u32 first = 0;
+        u32 count = 0;
+        u32 alive = 0;
+    };
+    Array<CopiedRows> copied_rows_;
     /// The whole file as it was at `enter()`. See the header, mechanism 3.
     Array<char> snapshot_;
     Array<char> rewritten_;

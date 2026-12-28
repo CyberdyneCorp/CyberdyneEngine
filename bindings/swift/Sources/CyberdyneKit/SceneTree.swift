@@ -48,4 +48,50 @@ public enum SceneTree {
             position: Vec3(x: try field(4), y: try field(5), z: try field(6)),
             rotation: Quat(x: try field(0), y: try field(1), z: try field(2), w: try field(3)))
     }
+
+    /// Draw `node` and what is below it, or stop drawing them. They are simulated either way.
+    ///
+    /// A write to the simulation, so make it in `onFixedUpdate`; the next picture has it.
+    public static func setVisible(_ node: Entity, _ visible: Bool) throws {
+        try setFlag(.visible, of: node, visible)
+    }
+
+    /// Simulate `node` and what is below it, or stop: one that is disabled has no body and is in
+    /// nobody's way, and it is still drawn. The next step has it.
+    public static func setEnabled(_ node: Entity, _ enabled: Bool) throws {
+        try setFlag(.enabled, of: node, enabled)
+    }
+
+    /// Whether `node` itself is to be drawn: false for one shown below another that is not.
+    public static func isVisible(_ node: Entity) throws -> Bool {
+        try flag(.visible, of: node)
+    }
+
+    /// Whether `node` itself runs and is in the way: false for one that is switched off, whatever is
+    /// said of those above it.
+    public static func isEnabled(_ node: Entity) throws -> Bool {
+        try flag(.enabled, of: node)
+    }
+
+    /// The fields of `cy::scene::NodeFlags`, in its order.
+    private enum Flag: UInt32 {
+        case visible = 0
+        case enabled = 1
+    }
+
+    private static func flag(_ which: Flag, of node: Entity) throws -> Bool {
+        let (world, flags) = try nodeFlags()
+        return try world.value(node, flags, field: which.rawValue) == .bool(true)
+    }
+
+    private static func setFlag(_ which: Flag, of node: Entity, _ value: Bool) throws {
+        let (world, flags) = try nodeFlags()
+        try world.setValue(.bool(value), node, flags, field: which.rawValue)
+    }
+
+    private static func nodeFlags() throws -> (World, ComponentType) {
+        _ = try GameServices.engine()
+        guard let world = Runtime.world else { throw CyberdyneError.invalidHandle }
+        return (world, world.find(component: "cy::scene::NodeFlags"))
+    }
 }
