@@ -29,6 +29,9 @@ the ninth spot not named; and named in every frame
   smoke.editor_spot_shadows: "eight spots have a map each, and the ninth is named"
 the texture slot kept once a spot has cast; and not compared with the materials' slots
   smoke.editor_surface_materials: "a world with more images than a spot's map leaves room for says so"
+the view block's spot fields moved by 16 bytes in the Metal frame shaders; the cluster grid, a light or a cluster element
+left with Metal's own vectors
+  tools/shaders/tests/test_msl_frame_layout.py and test_msl_light_layout.py, which `just quality-shader-headers` runs
 
 NOT HELD BY A TEST: the clamp that keeps a texel inside its tile (a map is a margin wider than its cone, so no lit surface
 reaches a tile's edge), and the slot limit handed to the terrain's and the plants' textures, which no world here comes near.

@@ -7,6 +7,7 @@
 
 - [x] `spotShadowVisibility` in `cy/frame.slang`: bounded, checked, filtered and biased in the map's own texels
 - [x] Every embedded header that reads the block regenerated, SPIR-V and MSL
+- [x] The block's fields, the lights and the cluster elements where the CPU writes them in every Metal module
 
 ## 3. The authored frame
 

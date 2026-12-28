@@ -26,5 +26,8 @@ The specification asks for spot shadows on surfaces.
 - Affected code: `cy/frame.slang` and the headers generated from it, `src/rendering/pipeline`, the authored frame of
   `samples/05b-editor-window/runtime`, `samples/17-authored-world`.
 - The frame's view block grows from 832 to 1360 bytes, appended. No ABI change.
+- On Metal, many lights, light assignment, particles, strips and selection read their lights, cluster elements or cluster
+  grid with 16-byte vectors where the CPU writes 12, and strips and selection the rest of the view block with them. Their
+  embed steps pack them now. `just quality-shader-headers` compares every Metal view block with the SPIR-V's offsets.
 - Not in this change: point light shadows, tiles of several sizes, maps kept from frame to frame, hardware comparison, a
   penumbra that widens with distance.
