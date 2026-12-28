@@ -203,7 +203,7 @@ struct Field {
         CY_REQUIRE(table().combat_state(engine(), entity, &out) == CY_RESULT_OK);
         return out;
     }
-    [[nodiscard]] Vec3 at(CyEntity entity) noexcept {
+    [[nodiscard]] Vec3 at(CyEntity entity) const noexcept {
         game_backend::NavigationAdapter::Body body;
         CY_REQUIRE(navigation->body(entity, body));
         return body.position;
@@ -459,6 +459,7 @@ CY_TEST_CASE("one told to move passes enemies by, and one told to attack-move fi
     for (const bool fights : {false, true}) {
         Field field;
         std::vector<CyEntity> army;
+        army.reserve(6);
         for (u32 index = 0; index < 6U; ++index) {
             army.push_back(field.unit(soldier(kBlue),
                                       Vec3{4.0F, 0.0F, 20.0F + (0.9F * static_cast<f32>(index))}));
@@ -485,6 +486,7 @@ CY_TEST_CASE("a group sent at somebody far away gets there, fells them and stand
     for (const bool walks : {false, true}) {
         Field field;
         std::vector<CyEntity> army;
+        army.reserve(6);
         for (u32 index = 0; index < 6U; ++index) {
             army.push_back(field.unit(soldier(kBlue),
                                       Vec3{4.0F, 0.0F, 20.0F + (0.9F * static_cast<f32>(index))}));
@@ -518,6 +520,7 @@ CY_TEST_CASE("a building is fought at its walls and falls, and a tower shoots wh
     stone.health = 200;
     const CyEntity house = field.building(stone, Vec3{24.0F, 0.0F, 24.0F});
     std::vector<CyEntity> army;
+    army.reserve(5);
     for (u32 index = 0; index < 5U; ++index) {
         army.push_back(
             field.unit(soldier(kBlue), Vec3{8.0F, 0.0F, 22.0F + (0.9F * static_cast<f32>(index))}));
@@ -561,8 +564,9 @@ u64 battle(u32 count, u32 ticks, u32& fallen) {
     Field field;
     std::vector<CyEntity> armies[2];
     for (u32 index = 0; index < count; ++index) {
+        const u32 behind = index / 10U;
         const f32 row = static_cast<f32>(index % 10U);
-        const f32 rank = static_cast<f32>(index / 10U);
+        const f32 rank = static_cast<f32>(behind);
         const bool shoots = index >= count / 2U;
         armies[0].push_back(field.unit(shoots ? archer(kBlue) : soldier(kBlue),
                                        Vec3{12.0F - rank, 0.0F, 18.0F + row}));

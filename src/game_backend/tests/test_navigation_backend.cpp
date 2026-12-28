@@ -1005,9 +1005,10 @@ struct Clash {
             level.adapter->set_side(standing.back(), 1U);
         }
         for (u32 index = 0; index < 6U; ++index) {
-            walkers[index] = level.agent(Vec3{1.5F + static_cast<f32>(index % 2U), 0.0F,
-                                              7.0F + static_cast<f32>(index / 2U)},
-                                         0.35F);
+            const u32 row = index / 2U;
+            walkers[index] = level.agent(
+                Vec3{1.5F + static_cast<f32>(index % 2U), 0.0F, 7.0F + static_cast<f32>(row)},
+                0.35F);
             CyNavAgentParams params{};
             params.struct_size = sizeof(params);
             params.max_speed = 4.0F;
@@ -1134,12 +1135,13 @@ CY_TEST_CASE("one that is not quite on the ground of a slope walks on over it") 
         CyEntity walkers[7] = {};
         for (u32 index = 0; index < 7U; ++index) {
             const f32 east = 2.0F * static_cast<f32>(index + 1U);
-            walkers[index] =
-                level.agent(Vec3{east, (east * 0.25F) + height, 1.0F + (2.0F * index)});
+            walkers[index] = level.agent(
+                Vec3{east, (east * 0.25F) + height, 1.0F + (2.0F * static_cast<f32>(index))});
         }
         level.tick([&] {
             for (u32 index = 0; index < 7U; ++index) {
-                move_to(level, walkers[index], Vec3{7.0F, 1.75F, 1.0F + (2.0F * index)});
+                move_to(level, walkers[index],
+                        Vec3{7.0F, 1.75F, 1.0F + (2.0F * static_cast<f32>(index))});
             }
         });
         for (u32 tick = 0; tick < 200U; ++tick) {
@@ -1368,9 +1370,10 @@ CY_TEST_CASE("a group on its way round a building goes through where it was once
         CY_REQUIRE(placed.has_value());
         CyEntity walkers[6] = {};
         for (u32 index = 0; index < 6U; ++index) {
-            walkers[index] = level.agent(Vec3{1.5F + static_cast<f32>(index % 2U), 0.0F,
-                                              2.0F + static_cast<f32>(index / 2U)},
-                                         0.3F);
+            const u32 row = index / 2U;
+            walkers[index] = level.agent(
+                Vec3{1.5F + static_cast<f32>(index % 2U), 0.0F, 2.0F + static_cast<f32>(row)},
+                0.3F);
         }
         const float target[3] = {13.0F, 0.0F, 3.0F};
         level.tick();

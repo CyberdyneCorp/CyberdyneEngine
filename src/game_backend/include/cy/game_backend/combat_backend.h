@@ -143,7 +143,7 @@ private:
     [[nodiscard]] CyResult check_target(Span<const CyEntity> entities,
                                         const CyCombatOrder& order) const noexcept;
     [[nodiscard]] CyResult send(Span<const CyEntity> units, const CyCombatOrder& order) noexcept;
-    void take_order(Fighter& fighter, const CyCombatOrder& order) const noexcept;
+    static void take_order(Fighter& fighter, const CyCombatOrder& order) noexcept;
 
     /// Metres between the edges of two; zero when they touch.
     [[nodiscard]] static f32 gap(const Fighter& a, const Fighter& b) noexcept;

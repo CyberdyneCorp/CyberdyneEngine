@@ -218,7 +218,7 @@ CyResult CombatAdapter::send(Span<const CyEntity> units, const CyCombatOrder& or
     return navigation_->group_move_to(units, target, order.spacing);
 }
 
-void CombatAdapter::take_order(Fighter& fighter, const CyCombatOrder& order) const noexcept {
+void CombatAdapter::take_order(Fighter& fighter, const CyCombatOrder& order) noexcept {
     const bool walks = order.kind != CY_COMBAT_ORDER_STOP && order.kind != CY_COMBAT_ORDER_HOLD;
     // One who cannot fight goes there, and that is all.
     fighter.state.stance = walks && fighter.spec.damage == 0 ? Stance::Move : stance_of(order.kind);
