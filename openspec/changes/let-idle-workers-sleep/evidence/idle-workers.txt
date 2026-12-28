@@ -1,0 +1,67 @@
+Idle job workers, before ("old") and after ("new").
+
+Machine: i9-12900K, 24 threads, Linux 6.8. g++ -O3 -DNDEBUG on src/core/jobs, 2026-12-27. Other
+builds were running, so old and new are interleaved; the load averages are at both ends.
+
+"beyond main" is the processor time of the process less the main thread's, over the wall time.
+  idle   the main thread sleeps
+  one    the main thread works and submits nothing
+  frame  the main thread works 7 ms, then submits 8 jobs of 200 us and waits for them
+
+The "frame:" tables time a fixed amount of work rather than a fixed time, in microseconds.
+"main50" is the main thread's own work, "batch" the jobs and the wait for them.
+
+load:  12:04:56 up 8 days, 23:44,  1 user,  load average: 20,03, 19,75, 17,57
+== idle game: 23 workers, 3 runs each, interleaved
+new 23 workers one   cpu/wall 1.004  beyond main 0.004 cores  ctx/s 720 steal_attempts/s 0.00M  q_lat_us 0.0
+new 23 workers one   cpu/wall 1.003  beyond main 0.003 cores  ctx/s 722 steal_attempts/s 0.00M  q_lat_us 0.0
+new 23 workers one   cpu/wall 1.007  beyond main 0.007 cores  ctx/s 738 steal_attempts/s 0.00M  q_lat_us 0.0
+old 23 workers one   cpu/wall 9.437  beyond main 8.437 cores  ctx/s 14895 steal_attempts/s 26.60M  q_lat_us 0.0
+old 23 workers one   cpu/wall 9.677  beyond main 8.677 cores  ctx/s 14594 steal_attempts/s 26.17M  q_lat_us 0.0
+old 23 workers one   cpu/wall 9.707  beyond main 8.707 cores  ctx/s 14295 steal_attempts/s 25.66M  q_lat_us 0.0
+new 23 workers idle  cpu/wall 0.004  beyond main 0.004 cores  ctx/s 730 steal_attempts/s 0.00M  q_lat_us 0.0
+new 23 workers idle  cpu/wall 0.010  beyond main 0.010 cores  ctx/s 739 steal_attempts/s 0.00M  q_lat_us 0.0
+new 23 workers idle  cpu/wall 0.004  beyond main 0.004 cores  ctx/s 729 steal_attempts/s 0.00M  q_lat_us 0.0
+old 23 workers idle  cpu/wall 8.547  beyond main 8.547 cores  ctx/s 12314 steal_attempts/s 22.01M  q_lat_us 0.0
+old 23 workers idle  cpu/wall 8.547  beyond main 8.547 cores  ctx/s 15049 steal_attempts/s 26.40M  q_lat_us 0.0
+old 23 workers idle  cpu/wall 8.506  beyond main 8.506 cores  ctx/s 13515 steal_attempts/s 24.39M  q_lat_us 0.0
+new 23 workers frame cpu/wall 1.223  beyond main 0.223 cores  ctx/s 1897 steal_attempts/s 0.19M  q_lat_us 70.1 batch_us p50 308 p99 487 submit p50 18
+new 23 workers frame cpu/wall 1.232  beyond main 0.232 cores  ctx/s 1830 steal_attempts/s 0.12M  q_lat_us 41.9 batch_us p50 285 p99 470 submit p50 21
+new 23 workers frame cpu/wall 1.220  beyond main 0.220 cores  ctx/s 1853 steal_attempts/s 0.18M  q_lat_us 79.0 batch_us p50 329 p99 446 submit p50 28
+old 23 workers frame cpu/wall 10.014  beyond main 9.014 cores  ctx/s 14966 steal_attempts/s 26.83M  q_lat_us 6.7 batch_us p50 219 p99 294 submit p50 8
+old 23 workers frame cpu/wall 10.077  beyond main 9.077 cores  ctx/s 14980 steal_attempts/s 26.62M  q_lat_us 9.8 batch_us p50 219 p99 1370 submit p50 10
+old 23 workers frame cpu/wall 9.992  beyond main 8.992 cores  ctx/s 10972 steal_attempts/s 19.61M  q_lat_us 171.1 batch_us p50 239 p99 7750 submit p50 16
+== frame: workers, main units, jobs, job units, frames = 23 1000 8 50 200 (us)
+main50 batch50 batch99 | frame50 frame99 worst | cores  (median of runs)
+frame_old  5755.00   504.00  2161.00  6261.00 10268.00 10339.00    10.12
+frame_new  4918.00   588.00   705.00  5530.00  6207.00  7970.00     1.44
+== frame: workers, main units, jobs, job units, frames = 23 1000 32 10 200 (us)
+main50 batch50 batch99 | frame50 frame99 worst | cores  (median of runs)
+frame_old  5761.00   158.00  4196.00  6236.00 13238.00 13862.00    12.68
+frame_new  4994.00   225.00   467.00  5285.00  8072.00  9053.00     1.53
+== frame: workers, main units, jobs, job units, frames = 23 100 8 4 2000 (us)
+main50 batch50 batch99 | frame50 frame99 worst | cores  (median of runs)
+frame_old   578.00    56.00   339.00   643.00  1288.00  5015.00    14.16
+frame_new   573.00    50.00   105.00   624.00   671.00   978.00     1.76
+== frame: workers, main units, jobs, job units, frames = 3 1000 8 50 200 (us)
+main50 batch50 batch99 | frame50 frame99 worst | cores  (median of runs)
+frame_old  4916.00   534.00   957.00  5450.00  6629.00  6785.00     1.48
+frame_new  4725.00   560.00   743.00  5284.00  5627.00  5823.00     1.29
+== throughput bench, 7 runs each
+median(min): calib_ns serial_ms parallel_ms pfor_ms dispatch_ns
+throughput_old   5624.0( 5572.5)    112.6(  111.8)     10.7(   10.6)      5.8(    5.8)    348.0(  280.0)
+throughput_new   4759.1( 4629.2)     94.5(   93.2)     10.9(   10.8)      5.8(    5.7)    382.0(  366.0)
+load:  12:07:04 up 8 days, 23:46,  1 user,  load average: 24,94, 21,58, 18,51
+
+== one job at a time to sleeping workers, the sleep made 5 s so that a missed wake shows
+without the idle lock   1 worker 210 680 rounds, 2 missed; 2 workers 281 313, 0; 4 workers 276 931, 0
+as committed            1 worker 260 956 rounds, 0 missed; 2 workers 271 814, 0; 4 workers 279 301, 0
+
+== samples/12-rts packaged, dev profile, 1500 frames of play/take-the-pass.input at 1920x1080, no vsync, the card to itself,
+   old and new interleaved. Processor seconds of the run; then frames 250 to 1500, ms, and frames over 16.7 ms.
+         old                                       new
+  run    cpu s   p50   p99  worst  over            cpu s   p50   p99  worst  over
+  1        219   8.7  16.3   21.0    10               14   6.1  11.4   13.5     0
+  2        139   6.7  13.8   17.5     1               11   5.6   9.1    9.7     0
+  3        125   6.6  14.5   16.7     0               11   5.4   6.9   10.8     0
+  4        212   7.9  18.9   30.8    21               11   5.5   8.7   18.4     1
