@@ -947,7 +947,7 @@ typedef struct CyCombatState {
     uint32_t max_health;
     uint32_t cooldown; /* fixed steps until it may strike */
     uint32_t kills;
-    CyEntity target; /* zero: nobody */
+    CyEntity target; /* zero: nobody who lives */
 } CyCombatState;
 
 /* --- 1.3: audio ------------------------------------------------------------------------------

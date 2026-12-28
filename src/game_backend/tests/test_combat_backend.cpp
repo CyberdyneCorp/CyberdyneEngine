@@ -272,7 +272,7 @@ CY_TEST_CASE("a hit takes what armour leaves of it, at the pace of the cooldown"
     CY_CHECK_EQ(field.state(red).health, 0U);
     CY_CHECK_FALSE(field.alive(red));
     CY_CHECK_EQ(field.state(blue).kills, 1U);
-    field.run(1);
+    // Nor whom it was about: a game that looks there may have destroyed it by now.
     CY_CHECK_EQ(field.state(blue).target, CY_ENTITY_NULL);
 }
 

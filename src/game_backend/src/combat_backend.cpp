@@ -243,7 +243,11 @@ CyResult CombatAdapter::state(CyEntity entity, CyCombatState& out_state) const n
     out_state.max_health = fighter->spec.health;
     out_state.cooldown = state.cooldown;
     out_state.kills = state.kills;
-    out_state.target = state.target.entity;
+    // Not whom it has just brought down, whose entity the game may have destroyed since.
+    const Fighter* target = find(state.target.entity);
+    const bool there = target != nullptr && target->alive() &&
+                       world_->is_alive(ecs::Entity::from_bits(target->entity));
+    out_state.target = there ? target->entity : CY_ENTITY_NULL;
     return CY_RESULT_OK;
 }
 
