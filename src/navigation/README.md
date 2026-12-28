@@ -140,7 +140,8 @@ The editor never voxelises, tiles or hashes: it sends a request and records what
 - **Obstacles that cut.** An obstacle marks the polygons whose centre it covers, whole. With `NavMesh::set_carving`, on
   while a world is played and nowhere else, it first cuts them along its sides (eight for a cylinder), so that it marks
   its own ground. The tiles near one that comes or goes are cut anew from what was baked, and get new references: keep
-  a path as points, not as polygons, from one tick to the next.
+  a path as points, not as polygons, from one tick to the next. Only the polygons that its sides go through are cut and
+  joined again. The rest are copied, joined as they were when baked, which each tile keeps for it.
 - **What changed since.** `NavMesh::changed_since(version)` gives the bounds of what changed after a version, from the
   last 64 changes, or says that it no longer knows. `cy::game-backend` asks it once a tick, and sends only those agents
   on another path whose way the change touches.

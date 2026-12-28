@@ -24,4 +24,4 @@ for the directions.
 
 Placing a barracks is a tick of 10 ms too, and no group need be walking. Its cause is another: the building is cut out
 of the mesh (`NavMesh::carve`), 5 to 8 ms for the four tiles that it touches and the three beside them, two thirds of it
-publishing the tiles again. It is recorded as a gap in `implement-m12-the-game`.
+publishing the tiles again. `cut-only-what-an-obstacle-crosses` takes that away.

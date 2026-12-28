@@ -108,7 +108,7 @@ to the piece, and nobody is inside a building. Again the same digest twice, and 
 - Workers who gather walk through soldiers and each other. Whoever else is stopped by a crowd that stands waits a
   second and walks through it: a recruit whose way is behind the army does so at the door.
 - Units that stand set off about a tenth of a second after an order across the map, while the way across the map is searched for.
-- Placing a building takes one tick of about 10 ms in the dev profile, to cut it out of the navigation mesh.
+- Placing a building takes one tick of 3 to 4 ms in the dev profile, where one is 1.5 otherwise.
 - A plan is red while anybody crosses the ground under it, your own workers too.
 - Soldiers avoid each other by steering, so in the pass they brush past one another.
 - A soldier hidden by others is hatched when it is selected, which is busy in a dense crowd.

@@ -37,6 +37,7 @@ a fix.
 | D23 | `navigation.obstacle.add` given `shape.half_extents` kept the radius that a new obstacle has, and with a radius the engine takes it for a cylinder: a barracks of nine metres was a post of one, and workers walked through it | `navigation` | working | regression test `an_obstacle_given_half_extents_is_a_box`, `cy-editor-services` |
 | D24 | A group's field had cells of its own size, laid across those of the mesh, and what each may be off by added up: at the end of a wall a soldier was pressed 4 cm into it | `navigation` | working | regression test "nobody of a group cuts the end of a wall", `integration.game_backend_navigation` |
 | D25 | The whole way of a group was searched in the update of the order: a frame of 16 to 22 ms on the strategy game's map, and another whenever a building came or went under it | `navigation` | working | regression test "an order across a large map holds no update up", `integration.game_backend_navigation` |
+| D26 | A building that came or went had the tiles it touches, and those beside them, taken apart and joined anew, whole: up to 8 ms of a tick for a barracks on the strategy game's map | `navigation` | working | regression test "a house that comes or goes costs what lies along its walls, not its tiles", `integration.navigation_carve` |
 
 ### Capability gaps: closed by step 1
 
@@ -66,7 +67,6 @@ Declared, not fixed. The step that meets each first is named.
 | The ABI has no strategy camera; the game drives the camera's pose itself | none yet |
 | The picture keeps the size the window started with, and is letterboxed after | M13 |
 | Play in the editor runs one tick for each frame drawn, so a slow frame is a slow game | none yet |
-| Cutting a building out of the navigation mesh takes one tick of up to 10 ms in the dev profile, most of it publishing the tiles beside it again | none yet |
 | A free cursor in a window is not kept in it, so an edge of the picture is easily overrun | M13 |
 | Posed models are not batched: 600 draws for 200 soldiers in view | M13 |
 | Each frame waits for the device before it returns, so the CPU's and the GPU's times add up | M13 |
