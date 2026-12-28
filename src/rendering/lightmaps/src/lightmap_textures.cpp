@@ -4,8 +4,8 @@
 #include <cy/backends/rhi/access.h>
 #include <cy/backends/rhi/command_buffer.h>
 #include <cy/rendering/gi/resolve.h>
-#include <cy/rendering/graph/executor.h>
 #include <cy/rendering/graph/graph.h>
+#include <cy/rendering/graph/upload.h>
 #include <cy/rendering/lightmap_bake/asset.h>
 #include <cy/rendering/lightmap_bake/mips.h>
 #include <cy/rendering/lightmaps/lightmap_textures.h>
@@ -188,24 +188,7 @@ void plan_levels(const lightmap_bake::BakedLightmap& lightmap, bool masked,
     if (Status declared = graph.status(); !declared) {
         return declared;
     }
-    const Expected<u32, Error> began = device.begin_frame();
-    if (!began.has_value()) {
-        return make_unexpected(began.error());
-    }
-    Status executed = ok();
-    {
-        GraphExecutor executor(allocator, device);
-        if (auto result = executor.execute(graph, CompileOptions{}, ExecuteOptions{}); !result) {
-            executed = make_unexpected(result.error());
-        } else {
-            executed = device.wait_idle();
-        }
-        executor.release();
-    }
-    if (Status ended = device.end_frame(); !ended && executed) {
-        executed = ended;
-    }
-    return executed;
+    return execute_between_frames(graph, allocator, device);
 }
 
 [[nodiscard]] bool well_formed(const lightmap_bake::BakedLightmap& lightmap) noexcept {

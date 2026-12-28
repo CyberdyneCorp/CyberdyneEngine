@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 #include <cy/rendering/gi_gpu/gpu_frame.h>
 
-#include <cy/rendering/graph/executor.h>
+#include <cy/rendering/graph/upload.h>
 #include <cy/rendering/raytracing_gpu/device_structures.h>
 
 #include <algorithm>
@@ -117,21 +117,12 @@ Status GpuGiFrame::create_hardware() noexcept {
     system_->acceleration().set_mirror(structures_.get());
     (void)system_->acceleration().update();
     // THE STRUCTURES ARE BUILT BEFORE THE FIRST FRAME, so the first frame's ray queries find a
-    // traceable scene — `samples/12-beauty`'s order, in a device frame of their own.
-    if (!device_->begin_frame().has_value()) {
-        return fail(ErrorCode::Internal, "the GI's structure frame did not begin");
-    }
+    // traceable scene — `samples/12-beauty`'s order, between the host's frames.
     RenderGraph graph(*allocator_);
     Status declared = structures_->declare(graph);
     if (declared) {
-        GraphExecutor executor(*allocator_, *device_);
-        auto executed = executor.execute(graph, CompileOptions{}, ExecuteOptions{});
-        if (!executed) {
-            declared = make_unexpected(executed.error());
-        }
+        declared = execute_between_frames(graph, *allocator_, *device_);
     }
-    (void)device_->wait_idle();
-    (void)device_->end_frame();
     if (!declared) {
         return declared;
     }
