@@ -1,7 +1,7 @@
 {
   "abi": {
     "major": 1,
-    "minor": 25,
+    "minor": 26,
     "patch": 0
   },
   "functions": [
@@ -1262,10 +1262,25 @@
         "index": 247,
         "name": "combat_state",
         "type": "CyResult(*)(CyEngine, CyEntity, CyCombatState*)"
+      },
+      {
+        "index": 248,
+        "name": "combat_set_health",
+        "type": "CyResult(*)(CyEngine, CyEntity, uint32_t)"
+      },
+      {
+        "index": 249,
+        "name": "combat_show_side",
+        "type": "CyResult(*)(CyEngine, uint32_t, uint32_t)"
+      },
+      {
+        "index": 250,
+        "name": "fog_show",
+        "type": "CyResult(*)(CyEngine, uint32_t)"
       }
     ],
     "name": "CyInterface",
-    "size": 1992
+    "size": 2016
   },
   "types": [
     {
@@ -3255,7 +3270,7 @@
       "size": 56
     },
     {
-      "alignment": 4,
+      "alignment": 8,
       "kind": "struct",
       "members": [
         {
@@ -3334,10 +3349,45 @@
           "offset": 44,
           "size": 4,
           "type": "uint32_t"
+        },
+        {
+          "alignment": 4,
+          "name": "height",
+          "offset": 48,
+          "size": 4,
+          "type": "float"
+        },
+        {
+          "alignment": 4,
+          "name": "projectile_speed",
+          "offset": 52,
+          "size": 4,
+          "type": "float"
+        },
+        {
+          "alignment": 4,
+          "name": "projectile_arc",
+          "offset": 56,
+          "size": 4,
+          "type": "float"
+        },
+        {
+          "alignment": 4,
+          "name": "projectile_rise",
+          "offset": 60,
+          "size": 4,
+          "type": "float"
+        },
+        {
+          "alignment": 8,
+          "name": "projectile",
+          "offset": 64,
+          "size": 8,
+          "type": "CyEntity"
         }
       ],
       "name": "CyCombatSpec",
-      "size": 48
+      "size": 72
     },
     {
       "kind": "enum",
@@ -10706,10 +10756,31 @@
           "offset": 1984,
           "size": 8,
           "type": "CyResult(*)(CyEngine, CyEntity, CyCombatState*)"
+        },
+        {
+          "alignment": 8,
+          "name": "combat_set_health",
+          "offset": 1992,
+          "size": 8,
+          "type": "CyResult(*)(CyEngine, CyEntity, uint32_t)"
+        },
+        {
+          "alignment": 8,
+          "name": "combat_show_side",
+          "offset": 2000,
+          "size": 8,
+          "type": "CyResult(*)(CyEngine, uint32_t, uint32_t)"
+        },
+        {
+          "alignment": 8,
+          "name": "fog_show",
+          "offset": 2008,
+          "size": 8,
+          "type": "CyResult(*)(CyEngine, uint32_t)"
         }
       ],
       "name": "CyInterface",
-      "size": 1992
+      "size": 2016
     },
     {
       "kind": "enum",

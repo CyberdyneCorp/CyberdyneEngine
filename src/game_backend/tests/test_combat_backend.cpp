@@ -740,3 +740,174 @@ CY_TEST_CASE("a battle is the same in a world that numbers its entities otherwis
     CY_CHECK_EQ(looks(0), looks(1));
     CY_CHECK_EQ(looks(0), looks(7));
 }
+
+// --- What flies, and what a picture shows ---
+
+namespace {
+
+/// One whose arrows take their time: ten metres a second.
+CyCombatSpec bowman(u32 side) noexcept {
+    CyCombatSpec spec = archer(side);
+    spec.projectile_speed = 10.0F;
+    spec.projectile_arc = 0.5F;
+    spec.projectile_rise = 1.5F;
+    spec.projectile = 77U;
+    return spec;
+}
+
+}  // namespace
+
+CY_TEST_CASE("an arrow strikes when it gets there, and flies in an arc from the bow to the body") {
+    Field field;
+    const CyEntity blue = field.unit(bowman(kBlue), Vec3{10.0F, 0.0F, 10.0F});
+    const CyEntity red = field.unit(harmless(kRed), Vec3{16.0F, 0.0F, 10.0F});
+    field.run(1);
+    CY_CHECK((field.state(blue).flags & CY_COMBAT_STRUCK) != 0U);
+    CY_CHECK_EQ(field.state(red).health, 60U);
+    CY_REQUIRE(field.combat->shot_count() == 1U);
+    const auto first = field.combat->flight(0);
+    CY_CHECK_EQ(first.look, 77U);
+    CY_CHECK(std::fabs(first.position.y - 1.5F) < 0.01F);
+    CY_CHECK(first.along.y > 0.5F);
+    // Six metres at ten a second: 36 ticks, and the highest half way, three metres above its line.
+    f32 highest = 0.0F;
+    f32 where = 0.0F;
+    for (u32 tick = 0; tick < 35; ++tick) {
+        field.run(1);
+        CY_CHECK_EQ(field.state(red).health, 60U);
+        const Vec3 at = field.combat->flight(0).position;
+        if (at.y > highest) {
+            highest = at.y;
+            where = at.x;
+        }
+    }
+    CY_CHECK(std::fabs(highest - 4.2F) < 0.1F);
+    CY_CHECK(std::fabs(where - 13.0F) < 0.4F);
+    CY_CHECK(field.combat->flight(0).along.y < -0.5F);
+    field.run(1);
+    CY_CHECK_EQ(field.state(red).health, 54U);
+}
+
+CY_TEST_CASE("an arrow follows who walks away, and falls where one fell before it came") {
+    Field field;
+    CyCombatSpec one_shot = bowman(kBlue);
+    one_shot.cooldown = 20.0F;
+    const CyEntity blue = field.unit(one_shot, Vec3{10.0F, 0.0F, 10.0F});
+    const CyEntity red = field.unit(harmless(kRed), Vec3{16.0F, 0.0F, 10.0F});
+    CY_REQUIRE(field.order({red}, CY_COMBAT_ORDER_MOVE, Vec3{16.0F, 0.0F, 30.0F}) == CY_RESULT_OK);
+    field.run(36);
+    CY_CHECK_EQ(field.state(red).health, 60U);
+    CY_CHECK(field.combat->flight(0).position.z > 11.0F);
+    field.run(40);
+    CY_CHECK_EQ(field.state(red).health, 54U);
+    CY_CHECK_EQ(field.combat->shot_count(), 0U);
+    CY_CHECK_EQ(field.state(blue).kills, 0U);
+
+    // Two shoot at one who has a blow left. The one nearer has the kill, and the other's arrow is
+    // gone.
+    Field other;
+    CyCombatSpec weak = harmless(kRed);
+    weak.health = 1;
+    const CyEntity far_one = other.unit(one_shot, Vec3{10.0F, 0.0F, 10.0F});
+    const CyEntity near_one = other.unit(one_shot, Vec3{20.0F, 0.0F, 10.0F});
+    const CyEntity down = other.unit(weak, Vec3{16.5F, 0.0F, 10.0F});
+    other.run(30);
+    CY_CHECK_FALSE(other.alive(down));
+    CY_CHECK_EQ(other.combat->shot_count(), 1U);
+    // Its entity too may be gone before the arrow comes down.
+    CY_REQUIRE(other.world.destroy(ecs::Entity::from_bits(down)).has_value());
+    other.run(20);
+    CY_CHECK_EQ(other.combat->shot_count(), 0U);
+    CY_CHECK_EQ(other.state(near_one).kills, 1U);
+    CY_CHECK_EQ(other.state(far_one).kills, 0U);
+}
+
+CY_TEST_CASE("an arrow of one who is gone still strikes") {
+    Field field;
+    const CyEntity blue = field.unit(bowman(kBlue), Vec3{10.0F, 0.0F, 10.0F});
+    CyCombatSpec weak = harmless(kRed);
+    weak.health = 1;
+    const CyEntity red = field.unit(weak, Vec3{16.0F, 0.0F, 10.0F});
+    field.run(1);
+    CY_REQUIRE(field.world.destroy(ecs::Entity::from_bits(blue)).has_value());
+    field.run(36);
+    CY_CHECK_FALSE(field.alive(red));
+}
+
+CY_TEST_CASE("those sent at one who falls fight on among the living") {
+    Field field;
+    std::vector<CyEntity> blues;
+    for (u32 index = 0; index < 4; ++index) {
+        blues.push_back(
+            field.unit(soldier(kBlue), Vec3{10.0F, 0.0F, 10.0F + static_cast<f32>(index)}));
+    }
+    CyCombatSpec weak = harmless(kRed);
+    weak.health = 20;
+    const CyEntity mark = field.unit(weak, Vec3{20.0F, 0.0F, 11.0F});
+    // Past the mark, and out of sight of who fells it.
+    const CyEntity behind = field.unit(harmless(kRed), Vec3{27.5F, 0.0F, 11.0F});
+    CY_REQUIRE(field.order(blues, CY_COMBAT_ORDER_ATTACK, {}, mark) == CY_RESULT_OK);
+    u32 ticks = 0;
+    while (field.alive(mark) && ticks < 600U) {
+        field.run(1);
+        ++ticks;
+    }
+    CY_REQUIRE(ticks < 600U);
+    for (const CyEntity blue : blues) {
+        CY_CHECK_EQ(field.state(blue).stance, static_cast<u32>(CY_COMBAT_STANCE_ATTACK_MOVE));
+    }
+    field.run(600);
+    CY_CHECK_FALSE(field.alive(behind));
+    // With nobody left they stand.
+    for (const CyEntity blue : blues) {
+        CY_CHECK_EQ(field.state(blue).stance, static_cast<u32>(CY_COMBAT_STANCE_IDLE));
+    }
+}
+
+CY_TEST_CASE("health is given up to what one can have, and never to the dead") {
+    Field field;
+    const CyEntity blue = field.unit(archer(kBlue), Vec3{10.0F, 0.0F, 10.0F});
+    CyCombatSpec weak = harmless(kRed);
+    weak.health = 7;
+    const CyEntity red = field.unit(weak, Vec3{13.0F, 0.0F, 10.0F});
+    CY_CHECK_EQ(table().combat_set_health(field.engine(), blue, 12U), CY_RESULT_OK);
+    CY_CHECK_EQ(field.state(blue).health, 12U);
+    CY_CHECK_EQ(table().combat_set_health(field.engine(), blue, 900U), CY_RESULT_OK);
+    CY_CHECK_EQ(field.state(blue).health, 40U);
+    field.run(31);
+    CY_REQUIRE(!field.alive(red));
+    CY_CHECK_EQ(table().combat_set_health(field.engine(), red, 5U), CY_RESULT_OK);
+    CY_CHECK_FALSE(field.alive(red));
+    CY_CHECK_EQ(table().combat_set_health(field.engine(), 12345U, 5U), CY_RESULT_NOT_FOUND);
+    abi::clear_last_error();
+}
+
+CY_TEST_CASE("a bar is over the living of a side that is shown") {
+    Field field;
+    CyCombatSpec tall = harmless(kRed);
+    tall.height = 2.5F;
+    const CyEntity blue = field.unit(harmless(kBlue), Vec3{10.0F, 0.0F, 10.0F});
+    const CyEntity red = field.unit(tall, Vec3{30.0F, 0.0F, 10.0F});
+    const CyEntity house = field.building(tall, Vec3{30.0F, 0.0F, 30.0F});
+    const auto bar_of = [&](CyEntity entity, game_backend::CombatAdapter::Bar& out) {
+        for (u32 index = 0; index < field.combat->count(); ++index) {
+            if (field.combat->entity(index) == entity) {
+                return field.combat->bar(index, out);
+            }
+        }
+        return false;
+    };
+    game_backend::CombatAdapter::Bar bar;
+    CY_CHECK_FALSE(bar_of(red, bar));
+    CY_CHECK_EQ(table().combat_show_side(field.engine(), kRed, 0x102030U), CY_RESULT_OK);
+    CY_CHECK_EQ(table().combat_show_side(field.engine(), kRed, 0xF03C28U), CY_RESULT_OK);
+    CY_CHECK_FALSE(bar_of(blue, bar));
+    CY_CHECK_EQ(table().combat_set_health(field.engine(), red, 15U), CY_RESULT_OK);
+    CY_REQUIRE(bar_of(red, bar));
+    CY_CHECK_EQ(bar.colour, 0xF03C28U);
+    CY_CHECK_EQ(bar.left, 0.25F);
+    CY_CHECK_EQ(bar.height, 2.5F);
+    CY_CHECK_EQ(bar.position.x, 30.0F);
+    CY_REQUIRE(bar_of(house, bar));
+    CY_CHECK_EQ(bar.width, 4.0F);
+}

@@ -129,6 +129,12 @@ public enum FogOfWar {
         return FogSight(rawValue: raw) ?? .hidden
     }
 
+    /// Draw the game as `team` knows it: the ground under its fog, and nobody of another team that it does
+    /// not see. Zero draws everything, as at first. In any phase, and it changes nothing that is simulated.
+    public static func show(team: UInt32) throws {
+        try GameServices.engine().fogShow(team: team)
+    }
+
     /// The grid and its last update.
     public static var status: Status {
         get throws {

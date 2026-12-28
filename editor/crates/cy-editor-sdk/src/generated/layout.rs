@@ -1006,12 +1006,12 @@ const _: () = assert!(
 );
 
 const _: () = assert!(
-    size_of::<ffi::CyCombatSpec>() == 48,
-    "CyCombatSpec is not 48 bytes; the ABI description and rustc disagree"
+    size_of::<ffi::CyCombatSpec>() == 72,
+    "CyCombatSpec is not 72 bytes; the ABI description and rustc disagree"
 );
 const _: () = assert!(
-    align_of::<ffi::CyCombatSpec>() == 4,
-    "CyCombatSpec is not 4-byte aligned"
+    align_of::<ffi::CyCombatSpec>() == 8,
+    "CyCombatSpec is not 8-byte aligned"
 );
 const _: () = assert!(
     offset_of!(ffi::CyCombatSpec, struct_size) == 0,
@@ -1056,6 +1056,26 @@ const _: () = assert!(
 const _: () = assert!(
     offset_of!(ffi::CyCombatSpec, reserved) == 44,
     "CyCombatSpec::reserved is not at byte 44"
+);
+const _: () = assert!(
+    offset_of!(ffi::CyCombatSpec, height) == 48,
+    "CyCombatSpec::height is not at byte 48"
+);
+const _: () = assert!(
+    offset_of!(ffi::CyCombatSpec, projectile_speed) == 52,
+    "CyCombatSpec::projectile_speed is not at byte 52"
+);
+const _: () = assert!(
+    offset_of!(ffi::CyCombatSpec, projectile_arc) == 56,
+    "CyCombatSpec::projectile_arc is not at byte 56"
+);
+const _: () = assert!(
+    offset_of!(ffi::CyCombatSpec, projectile_rise) == 60,
+    "CyCombatSpec::projectile_rise is not at byte 60"
+);
+const _: () = assert!(
+    offset_of!(ffi::CyCombatSpec, projectile) == 64,
+    "CyCombatSpec::projectile is not at byte 64"
 );
 
 const _: () = assert!(
@@ -3902,8 +3922,8 @@ const _: () = assert!(
 );
 
 const _: () = assert!(
-    size_of::<ffi::CyInterface>() == 1992,
-    "CyInterface is not 1992 bytes; the ABI description and rustc disagree"
+    size_of::<ffi::CyInterface>() == 2016,
+    "CyInterface is not 2016 bytes; the ABI description and rustc disagree"
 );
 const _: () = assert!(
     align_of::<ffi::CyInterface>() == 8,
@@ -4901,6 +4921,18 @@ const _: () = assert!(
     offset_of!(ffi::CyInterface, combat_state) == 1984,
     "CyInterface::combat_state is not at byte 1984"
 );
+const _: () = assert!(
+    offset_of!(ffi::CyInterface, combat_set_health) == 1992,
+    "CyInterface::combat_set_health is not at byte 1992"
+);
+const _: () = assert!(
+    offset_of!(ffi::CyInterface, combat_show_side) == 2000,
+    "CyInterface::combat_show_side is not at byte 2000"
+);
+const _: () = assert!(
+    offset_of!(ffi::CyInterface, fog_show) == 2008,
+    "CyInterface::fog_show is not at byte 2008"
+);
 
 const _: () = assert!(
     size_of::<ffi::CyModuleInit>() == 40,
@@ -4947,7 +4979,7 @@ fn the_table_has_every_entry_the_description_declares() {
     // it and be invisible to a compiler that only sees Rust.
     assert_eq!(
         (size_of::<ffi::CyInterface>() - size_of::<ffi::CyInterfaceHeader>()) / size_of::<usize>(),
-        247,
+        250,
         "CyInterface has a different number of function-pointer entries than the ABI description"
     );
 }

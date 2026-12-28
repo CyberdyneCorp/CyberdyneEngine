@@ -13,6 +13,7 @@ private enum Seen {
     nonisolated(unsafe) static var spec = CyCombatSpec()
     nonisolated(unsafe) static var orders: [CyCombatOrder] = []
     nonisolated(unsafe) static var units: [CyEntity] = []
+    nonisolated(unsafe) static var shown: (UInt32, UInt32) = (0, 0)
 
     static func reset() {
         spec = CyCombatSpec()
@@ -69,6 +70,40 @@ final class CombatTests: XCTestCase {
         XCTAssertEqual(Seen.spec.half_extents.0, 4)
         XCTAssertEqual(Seen.spec.half_extents.1, 3.5)
         XCTAssertEqual(Seen.spec.damage, 0)
+    }
+
+    func testAProjectileSendsHowItFliesAndWhatItLooksLike() throws {
+        installArm()
+        let arrow = Combatant.Projectile(speed: 14, arc: 0.6, rise: 1.4, look: Entity(bits: 21))
+        try Combatant(Entity(bits: 7)).arm(
+            .init(side: 0, health: 40, height: 2.5, projectile: arrow))
+        XCTAssertEqual(Seen.spec.height, 2.5)
+        XCTAssertEqual(Seen.spec.projectile_speed, 14)
+        XCTAssertEqual(Seen.spec.projectile_arc, 0.6)
+        XCTAssertEqual(Seen.spec.projectile_rise, 1.4)
+        XCTAssertEqual(Seen.spec.projectile, 21)
+        try Combatant(Entity(bits: 7)).arm(.init(side: 0, health: 40))
+        XCTAssertEqual(Seen.spec.height, 0)
+        XCTAssertEqual(Seen.spec.projectile_speed, 0)
+        XCTAssertEqual(Seen.spec.projectile, 0)
+    }
+
+    func testHealthIsGivenAndASideIsShown() throws {
+        FakeEngine.install { table in
+            table.combat_set_health = { _, entity, health in
+                Seen.units = [entity, CyEntity(health)]
+                return CY_RESULT_OK
+            }
+            table.combat_show_side = { _, side, colour in
+                Seen.shown = (side, colour)
+                return CY_RESULT_OK
+            }
+        }
+        try Combatant(Entity(bits: 7)).setHealth(12)
+        XCTAssertEqual(Seen.units, [7, 12])
+        try Combatant.showHealth(ofSide: 1, colour: 0xF0_3C28)
+        XCTAssertEqual(Seen.shown.0, 1)
+        XCTAssertEqual(Seen.shown.1, 0xF0_3C28)
     }
 
     func testEveryOrderSaysWhatItIsAndWhere() throws {

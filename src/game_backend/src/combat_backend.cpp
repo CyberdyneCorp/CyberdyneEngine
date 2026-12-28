@@ -31,6 +31,8 @@ static_assert(static_cast<u32>(Stance::Hold) == CY_COMBAT_STANCE_HOLD);
 constexpr f32 kLosesSight = 1.5F;
 /// For how many ticks one that found no way to an enemy does not go after it.
 constexpr u32 kBeyond = 600;
+/// What a unit is as high as, unless its spec says.
+constexpr f32 kUnitHeight = 1.8F;
 /// The cells that units are sorted into, in metres: about the sight of one.
 constexpr f32 kCell = 8.0F;
 
@@ -69,7 +71,10 @@ CombatAdapter::CombatAdapter(Allocator& allocator, const ecs::World& world,
       fighters_(allocator),
       units_(allocator, kCell),
       structures_(allocator),
-      blows_(allocator) {}
+      blows_(allocator),
+      fallen_(allocator),
+      shots_(allocator),
+      looks_(allocator) {}
 
 CombatAdapter::Fighter* CombatAdapter::find(u64 entity) noexcept {
     auto* const at = std::ranges::lower_bound(fighters_, entity, {}, &Fighter::entity);
@@ -141,7 +146,12 @@ CyResult CombatAdapter::arm(CyEntity entity, const CyCombatSpec& spec) noexcept 
                          .sight = spec.sight,
                          .half_x = structure ? spec.half_extents[0] : 0.0F,
                          .half_z = structure ? spec.half_extents[1] : 0.0F,
-                         .structure = structure};
+                         .height = spec.height > 0.0F ? spec.height : kUnitHeight,
+                         .structure = structure,
+                         .shot_speed = spec.projectile_speed,
+                         .shot_arc = spec.projectile_arc,
+                         .shot_rise = spec.projectile_rise,
+                         .shot_look = spec.projectile};
     fighter->position = body.position;
     fighter->radius = structure ? 0.0F : body.radius;
     if (!structure) {
@@ -199,6 +209,28 @@ CyResult CombatAdapter::order(Span<const CyEntity> entities, const CyCombatOrder
     return CY_RESULT_OK;
 }
 
+CyResult CombatAdapter::set_health(CyEntity entity, u32 health) noexcept {
+    Fighter* fighter = find(entity);
+    if (fighter == nullptr) {
+        return abi::report(CY_RESULT_NOT_FOUND, "combat_set_health: the entity is not armed");
+    }
+    if (fighter->alive()) {
+        fighter->state.health = std::min(health, fighter->spec.health);
+    }
+    return CY_RESULT_OK;
+}
+
+CyResult CombatAdapter::show_side(u32 side, u32 colour) noexcept {
+    auto* const known = std::ranges::find(looks_, side, &SideLook::side);
+    if (known != looks_.end()) {
+        known->colour = colour;
+        return CY_RESULT_OK;
+    }
+    return looks_.push_back(SideLook{side, colour})
+               ? CY_RESULT_OK
+               : abi::report(CY_RESULT_OUT_OF_MEMORY, "combat_show_side");
+}
+
 CyResult CombatAdapter::send(Span<const CyEntity> units, const CyCombatOrder& order) noexcept {
     if (order.kind == CY_COMBAT_ORDER_STOP || order.kind == CY_COMBAT_ORDER_HOLD) {
         for (const CyEntity entity : units) {
@@ -230,6 +262,7 @@ void CombatAdapter::take_order(Fighter& fighter, const CyCombatOrder& order) noe
     fighter.diverted = false;
     fighter.ordered = true;
     fighter.under_way = walks;
+    fighter.spacing = order.spacing;
 }
 
 CyResult CombatAdapter::state(CyEntity entity, CyCombatState& out_state) const noexcept {
@@ -273,8 +306,20 @@ u64 CombatAdapter::digest(u32 index) const noexcept {
     out = hash_combine(hash_combine(out, fighter.repath_at), fighter.beyond_until);
     out = hash_combine(hash_combine(out, fighter.spec.side), fighter.spec.health);
     out = hash_combine(hash_combine(out, fighter.spec.armour), fighter.spec.damage);
-    return fold(fold(fold(out, fighter.spec.cooldown_seconds), fighter.spec.range),
-                fighter.spec.sight);
+    out = fold(fold(fold(out, fighter.spec.cooldown_seconds), fighter.spec.range),
+               fighter.spec.sight);
+    return fold(fold(fold(out, fighter.spec.shot_speed), fighter.spec.shot_arc), fighter.spacing);
+}
+
+u64 CombatAdapter::shots_digest() const noexcept {
+    u64 out = shot_;
+    for (const Shot& shot : shots_) {
+        out = hash_combine(hash_combine(out, shot.number), shot.damage);
+        out =
+            hash_combine(hash_combine(out, place_of(Target{shot.from})), place_of(Target{shot.at}));
+        out = fold(fold(fold(out, shot.place.x), shot.place.z), shot.flown);
+    }
+    return out;
 }
 
 // --- What the rules ask ---
@@ -385,25 +430,162 @@ void CombatAdapter::look_round(Fighter& fighter, u64 tick) const noexcept {
 
 Status CombatAdapter::strike(Fighter& fighter, Target target) noexcept {
     fighter.state.struck = true;
-    return blows_.push_back(Blow{.from = static_cast<u32>(&fighter - fighters_.begin()),
-                                 .at = static_cast<u32>(find(target.entity) - fighters_.begin())});
+    if (fighter.spec.shot_speed > 0.0F) {
+        return shoot(fighter, *find(target.entity));
+    }
+    return blows_.push_back(
+        Blow{.from = fighter.entity, .at = target.entity, .damage = fighter.spec.damage});
 }
 
-void CombatAdapter::land() noexcept {
-    for (const Blow blow : blows_) {
-        Fighter& fighter = fighters_[blow.from];
-        Fighter& other = fighters_[blow.at];
-        if (!other.alive()) {
+Status CombatAdapter::land() noexcept {
+    for (const Blow& blow : blows_) {
+        Fighter* other = find(blow.at);
+        if (other == nullptr || !other->alive()) {
             continue;
         }
-        other.state.health -=
-            gameplay::combat::taken(fighter.spec.damage, other.spec.armour, other.state.health);
-        if (!other.alive()) {
-            ++fighter.state.kills;
-            fall(other);
+        other->state.health -=
+            gameplay::combat::taken(blow.damage, other->spec.armour, other->state.health);
+        if (other->alive()) {
+            continue;
+        }
+        // Who shot it may be gone since.
+        if (Fighter* fighter = find(blow.from); fighter != nullptr) {
+            ++fighter->state.kills;
+        }
+        fall(*other);
+        if (Status kept = fallen_.push_back(blow.at); !kept) {
+            return kept;
         }
     }
     blows_.clear();
+    return ok();
+}
+
+Status CombatAdapter::fight_on() noexcept {
+    Array<CyEntity> units(*allocator_);
+    for (const u64 entity : fallen_) {
+        const Fighter& down = *find(entity);
+        units.clear();
+        Vec3 middle;
+        f32 spacing = 0.0F;
+        for (const Fighter& fighter : fighters_) {
+            const bool sent = fighter.alive() && fighter.state.stance == Stance::Attack &&
+                              fighter.state.target.entity == entity;
+            if (!sent) {
+                continue;
+            }
+            if (Status kept = units.push_back(fighter.entity); !kept) {
+                return kept;
+            }
+            middle = middle + fighter.position;
+            spacing = std::max(spacing, fighter.spacing);
+        }
+        if (units.empty()) {
+            continue;
+        }
+        const Vec3 to = approach(down, middle * (1.0F / static_cast<f32>(units.size())));
+        CyCombatOrder go{};
+        go.struct_size = static_cast<u32>(sizeof(go));
+        go.kind = CY_COMBAT_ORDER_ATTACK_MOVE;
+        go.point[0] = to.x;
+        go.point[1] = to.y;
+        go.point[2] = to.z;
+        go.spacing = spacing;
+        // Nowhere to go there: they stand, and fight whom they see.
+        (void)order(units.span(), go);
+    }
+    fallen_.clear();
+    return ok();
+}
+
+// --- Shots ---
+
+Vec3 CombatAdapter::mark_on(const Fighter& target, Vec3 from) noexcept {
+    Vec3 mark = approach(target, from);
+    mark.y += target.spec.height * 0.5F;
+    return mark;
+}
+
+Status CombatAdapter::shoot(const Fighter& fighter, const Fighter& target) noexcept {
+    Shot shot;
+    shot.number = shot_++;
+    shot.from = fighter.entity;
+    shot.at = target.entity;
+    shot.damage = fighter.spec.damage;
+    shot.speed = fighter.spec.shot_speed;
+    shot.arc = fighter.spec.shot_arc;
+    shot.look = fighter.spec.shot_look;
+    shot.from_place = fighter.position + Vec3{0.0F, fighter.spec.shot_rise, 0.0F};
+    shot.place = shot.from_place;
+    shot.aim = mark_on(target, shot.from_place);
+    return shots_.push_back(shot);
+}
+
+Status CombatAdapter::fly(f32 dt) noexcept {
+    u32 kept = 0;
+    // Those still on their way are moved up in place: `kept` never passes the one being read.
+    for (Shot shot : shots_) {
+        const Fighter* target = find(shot.at);
+        const bool there = target != nullptr && target->alive();
+        if (there) {
+            shot.aim = mark_on(*target, shot.from_place);
+        }
+        const Vec3 off{shot.aim.x - shot.place.x, 0.0F, shot.aim.z - shot.place.z};
+        const f32 left = std::hypot(off.x, off.z);
+        const f32 step = shot.speed * dt;
+        if (left > step) {
+            shot.place = shot.place + (off * (step / left));
+            shot.flown += step;
+            shots_[kept++] = shot;
+            continue;
+        }
+        const Blow blow{.from = shot.from, .at = shot.at, .damage = shot.damage};
+        if (Status landed = there ? blows_.push_back(blow) : ok(); !landed) {
+            return landed;
+        }
+    }
+    while (shots_.size() > kept) {
+        shots_.pop_back();
+    }
+    return ok();
+}
+
+CombatAdapter::Flight CombatAdapter::flight(u32 index) const noexcept {
+    const Shot& shot = shots_[index];
+    const Vec3 off{shot.aim.x - shot.place.x, 0.0F, shot.aim.z - shot.place.z};
+    const f32 left = std::hypot(off.x, off.z);
+    const f32 whole = std::max(shot.flown + left, 0.01F);
+    const f32 gone = shot.flown / whole;
+    // A parabola from the one to the other, `arc` of their distance above the line between them.
+    const f32 climb = shot.aim.y - shot.from_place.y;
+    const f32 bow = 4.0F * shot.arc * whole;
+    Flight out;
+    out.number = shot.number;
+    out.look = shot.look;
+    out.position =
+        Vec3{shot.place.x, shot.from_place.y + (climb * gone) + (bow * gone * (1.0F - gone)),
+             shot.place.z};
+    const Vec3 level = left > 0.0F ? off * (1.0F / left) : Vec3{0.0F, 0.0F, 1.0F};
+    out.along =
+        normalize(level + Vec3{0.0F, (climb + (bow * (1.0F - (2.0F * gone)))) / whole, 0.0F});
+    return out;
+}
+
+// --- Bars ---
+
+bool CombatAdapter::bar(u32 index, Bar& out) const noexcept {
+    const Fighter& fighter = fighters_[index];
+    const auto* const look = std::ranges::find(looks_, fighter.spec.side, &SideLook::side);
+    if (!fighter.alive() || look == looks_.end()) {
+        return false;
+    }
+    out.left = static_cast<f32>(fighter.state.health) / static_cast<f32>(fighter.spec.health);
+    out.height = fighter.spec.height;
+    out.width = fighter.spec.structure ? fighter.spec.half_x : fighter.radius;
+    out.width *= 2.0F;
+    out.position = fighter.position;
+    out.colour = look->colour;
+    return true;
 }
 
 void CombatAdapter::fall(Fighter& fighter) noexcept {
@@ -506,11 +688,16 @@ Status CombatAdapter::update(u64 tick, f32 dt) noexcept {
     if (Status sorted = sort_sides(); !sorted) {
         return sorted;
     }
+    if (Status flown = fly(dt); !flown) {
+        return flown;
+    }
     if (Status thought = think(tick); !thought) {
         return thought;
     }
-    land();
-    return ok();
+    if (Status landed = land(); !landed) {
+        return landed;
+    }
+    return fight_on();
 }
 
 void bind(cy::abi::Host& host, CombatAdapter* adapter) noexcept {

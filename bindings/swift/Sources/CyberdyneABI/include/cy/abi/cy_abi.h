@@ -78,7 +78,7 @@ extern "C" {
 /* The version this header declares. A module records it at compile time and the loader compares it
  * with what the engine exports; see `cy_module_entry` for which direction each check runs in. */
 #define CY_ABI_MAJOR 1u
-#define CY_ABI_MINOR 25u
+#define CY_ABI_MINOR 26u
 #define CY_ABI_PATCH 0u
 
 /* One comparable number, so a `#if` in a module can ask "is this at least 1.3?" without arithmetic
@@ -915,6 +915,16 @@ typedef struct CyCombatSpec {
     float sight;     /* metres from which it sees an enemy for itself, the same way */
     float half_extents[2]; /* a structure's, along x and z */
     uint32_t reserved;     /* zero */
+    /* 1.26 */
+    float height;           /* metres to its top, from the ground under a unit and from the place of
+                               a structure's entity; zero: a person's */
+    float projectile_speed; /* metres a second over the ground of what it shoots, which strikes when
+                               it gets there; zero: at once, and nothing is seen */
+    float projectile_arc;   /* how high it flies above a straight line, of how far: 0.5 is five
+                               metres above it half way to somebody ten away */
+    float projectile_rise;  /* metres that it leaves from, measured as `height` is */
+    CyEntity projectile;    /* what it looks like: a node with a model, which need not be shown.
+                               Its -Z goes ahead. Zero: nothing is seen */
 } CyCombatSpec;
 
 /* Those that a lockstep order has too have its values. */
@@ -922,7 +932,7 @@ typedef enum CyCombatOrderKind {
     CY_COMBAT_ORDER_MOVE = 0,        /* to `point`, whoever is met */
     CY_COMBAT_ORDER_STOP = 1,        /* stand, and fight what comes in sight */
     CY_COMBAT_ORDER_ATTACK_MOVE = 2, /* to `point`, fighting what is met, and on */
-    CY_COMBAT_ORDER_ATTACK = 3,      /* at `target` until it falls */
+    CY_COMBAT_ORDER_ATTACK = 3,      /* at `target` until it falls, then ATTACK_MOVE there */
     CY_COMBAT_ORDER_HOLD = 4         /* stand whatever happens, and fight what comes in range */
 } CyCombatOrderKind;
 
@@ -3596,6 +3606,21 @@ typedef struct CyInterface {
                              const CyCombatOrder* order);
     /* [N F U] What `entity` is at. NOT_FOUND when it was never armed. */
     CyResult (*combat_state)(CyEngine engine, CyEntity entity, CyCombatState* out_state);
+
+    /* --- 1.26: combat to look at, and the fog of a picture --- */
+
+    /* [N F] `entity` has `health` now, or all it can have when that is less: what a building gains
+     * as it is built, and a healer gives. The dead stay dead. INVALID_ARGUMENT for zero, which only
+     * a blow brings; NOT_FOUND when it was never armed. */
+    CyResult (*combat_set_health)(CyEngine engine, CyEntity entity, uint32_t health);
+    /* [N F U] Draw a bar of `colour`, 0xRRGGBB, over everybody of `side` who is hurt, or marked
+     * with a selection highlight, for as long as this plays. Again: in another colour. A host
+     * without an interface draws none. */
+    CyResult (*combat_show_side)(CyEngine engine, uint32_t side, uint32_t colour);
+    /* [N F U] The picture is what `team` sees: the ground under its fog, and nobody of other teams
+     * that it does not see. Zero, as it begins: everything. It changes nothing that is simulated.
+     * INVALID_ARGUMENT for a team past 32. A host that draws its own fog may not heed it. */
+    CyResult (*fog_show)(CyEngine engine, uint32_t team);
 } CyInterface;
 
 /* THE ONE EXPORTED SYMBOL.
@@ -3783,7 +3808,7 @@ CY_ABI_STATIC_ASSERT(sizeof(CyCollisionEvent) == 64, "CyCollisionEvent is 64 byt
 /* 1.22 */
 CY_ABI_STATIC_ASSERT(sizeof(CyExportDesc) == 40, "CyExportDesc is 40 bytes");
 /* 1.25 */
-CY_ABI_STATIC_ASSERT(sizeof(CyCombatSpec) == 48, "CyCombatSpec is 48 bytes");
+CY_ABI_STATIC_ASSERT(sizeof(CyCombatSpec) == 72, "CyCombatSpec is 72 bytes");
 CY_ABI_STATIC_ASSERT(sizeof(CyCombatOrder) == 32, "CyCombatOrder is 32 bytes");
 CY_ABI_STATIC_ASSERT(sizeof(CyCombatState) == 40, "CyCombatState is 40 bytes");
 

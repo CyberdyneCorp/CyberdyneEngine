@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
-// ABI 1.25's `combat_*` thunks against a fake backend: the phases, UNAVAILABLE with nobody bound,
-// the null, size and number checks, and what reaches the backend. Who fights whom is the adapter's,
-// and integration.game_backend_combat tests that.
+// The `combat_*` thunks of ABI 1.25 and 1.26 against a fake backend: the phases, UNAVAILABLE with
+// nobody bound, the null, size and number checks, and what reaches the backend. Who fights whom is
+// the adapter's, and integration.game_backend_combat tests that.
 
 #include <cy/abi/cy_abi.h>
 #include <cy/abi/errors.h>
@@ -34,6 +34,9 @@ public:
     u32 ordered = 0;
     CyCombatSpec last_spec{};
     CyCombatOrder last_order{};
+    u32 last_health = 0;
+    u32 shown_side = 0;
+    u32 shown_colour = 0;
 
     CyResult arm(CyEntity entity, const CyCombatSpec& spec) noexcept override {
         ++calls;
@@ -52,6 +55,17 @@ public:
         out_state.health = 35;
         out_state.target = 9;
         return known(entity);
+    }
+    CyResult set_health(CyEntity entity, u32 health) noexcept override {
+        ++calls;
+        last_health = health;
+        return known(entity);
+    }
+    CyResult show_side(u32 side, u32 colour) noexcept override {
+        ++calls;
+        shown_side = side;
+        shown_colour = colour;
+        return CY_RESULT_OK;
     }
 
 private:
@@ -138,6 +152,11 @@ CY_TEST_CASE("combat: a spec without sense reaches nobody") {
     refused([](CyCombatSpec& spec) { spec.sight = std::numeric_limits<float>::infinity(); });
     refused([](CyCombatSpec& spec) { spec.cooldown = std::numeric_limits<float>::quiet_NaN(); });
     refused([](CyCombatSpec& spec) { spec.flags = CY_COMBAT_STRUCTURE; });
+    refused([](CyCombatSpec& spec) { spec.height = -1.0F; });
+    refused([](CyCombatSpec& spec) { spec.projectile_speed = -1.0F; });
+    refused([](CyCombatSpec& spec) { spec.projectile_arc = -0.1F; });
+    refused(
+        [](CyCombatSpec& spec) { spec.projectile_rise = std::numeric_limits<float>::infinity(); });
     CY_CHECK_EQ(fixture.combat.calls, 0U);
 
     CyCombatSpec tower = archer();
@@ -178,5 +197,41 @@ CY_TEST_CASE("combat: an order without sense reaches nobody, and one for nobody 
     CY_CHECK_EQ(table().combat_state(engine, kArcher, &state), CY_RESULT_OK);
     CY_CHECK_EQ(state.health, 35U);
     CY_CHECK_EQ(state.target, CY_ENTITY_NULL);
+    cy::abi::clear_last_error();
+}
+
+CY_TEST_CASE("combat: a module of 1.25 arms with the shorter spec, and shoots nothing that flies") {
+    CombatHost fixture;
+    CyCombatSpec spec = archer();
+    spec.struct_size = offsetof(CyCombatSpec, height);
+    spec.height = 3.0F;
+    spec.projectile_speed = 20.0F;
+    spec.projectile = 11U;
+    CY_CHECK_EQ(table().combat_arm(&fixture.host, kArcher, &spec), CY_RESULT_OK);
+    CY_CHECK_EQ(fixture.combat.last_spec.health, 40U);
+    CY_CHECK_EQ(fixture.combat.last_spec.height, 0.0F);
+    CY_CHECK_EQ(fixture.combat.last_spec.projectile_speed, 0.0F);
+    CY_CHECK_EQ(fixture.combat.last_spec.projectile, CY_ENTITY_NULL);
+}
+
+CY_TEST_CASE("combat: health is the simulation's to give, and never none; a bar is any phase's") {
+    CombatHost fixture;
+    CyEngine engine = &fixture.host;
+    CY_CHECK_EQ(table().combat_set_health(engine, kArcher, 12U), CY_RESULT_OK);
+    CY_CHECK_EQ(fixture.combat.last_health, 12U);
+    CY_CHECK_EQ(table().combat_set_health(engine, 8U, 12U), CY_RESULT_NOT_FOUND);
+    CY_CHECK_EQ(table().combat_set_health(engine, kArcher, 0U), CY_RESULT_INVALID_ARGUMENT);
+    {
+        const PhaseScope frame(fixture.host.game.clock, CY_PHASE_FRAME_UPDATE);
+        CY_CHECK_EQ(table().combat_set_health(engine, kArcher, 12U), CY_RESULT_PERMISSION_DENIED);
+        CY_CHECK_EQ(table().combat_show_side(engine, 1U, 0xD0402CU), CY_RESULT_OK);
+    }
+    CY_CHECK_EQ(fixture.combat.shown_side, 1U);
+    CY_CHECK_EQ(fixture.combat.shown_colour, 0xD0402CU);
+    CY_CHECK_EQ(table().combat_show_side(engine, 0xFFFFFFFFU, 0U), CY_RESULT_INVALID_ARGUMENT);
+    CY_CHECK_EQ(table().combat_show_side(engine, 1U, 0x1000000U), CY_RESULT_INVALID_ARGUMENT);
+    fixture.host.game.combat = nullptr;
+    CY_CHECK_EQ(table().combat_set_health(engine, kArcher, 1U), CY_RESULT_UNAVAILABLE);
+    CY_CHECK_EQ(table().combat_show_side(engine, 1U, 0U), CY_RESULT_UNAVAILABLE);
     cy::abi::clear_last_error();
 }

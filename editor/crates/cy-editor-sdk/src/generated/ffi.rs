@@ -655,7 +655,7 @@ pub struct CyNavAgentState {
     pub remaining_distance: f32,
 }
 
-/// `CyCombatSpec` — 48 bytes, 4-byte aligned.
+/// `CyCombatSpec` — 72 bytes, 8-byte aligned.
 #[derive(Clone, Copy, Debug)]
 #[repr(C)]
 pub struct CyCombatSpec {
@@ -681,6 +681,16 @@ pub struct CyCombatSpec {
     pub half_extents: [f32; 2],
     /// `uint32_t` at byte 44.
     pub reserved: u32,
+    /// `float` at byte 48.
+    pub height: f32,
+    /// `float` at byte 52.
+    pub projectile_speed: f32,
+    /// `float` at byte 56.
+    pub projectile_arc: f32,
+    /// `float` at byte 60.
+    pub projectile_rise: f32,
+    /// `CyEntity` at byte 64.
+    pub projectile: CyEntity,
 }
 
 /// `CyCombatOrder` — 32 bytes, 8-byte aligned.
@@ -2247,7 +2257,7 @@ pub struct CyInterfaceHeader {
     pub table_size: u32,
 }
 
-/// `CyInterface` — 1992 bytes, 8-byte aligned.
+/// `CyInterface` — 2016 bytes, 8-byte aligned.
 #[derive(Clone, Copy, Debug)]
 #[repr(C)]
 pub struct CyInterface {
@@ -3004,6 +3014,12 @@ pub struct CyInterface {
         Option<unsafe extern "C" fn(CyEngine, *const CyEntity, u32, *const CyCombatOrder) -> i32>,
     /// `CyResult(*)(CyEngine, CyEntity, CyCombatState*)` at byte 1984.
     pub combat_state: Option<unsafe extern "C" fn(CyEngine, CyEntity, *mut CyCombatState) -> i32>,
+    /// `CyResult(*)(CyEngine, CyEntity, uint32_t)` at byte 1992.
+    pub combat_set_health: Option<unsafe extern "C" fn(CyEngine, CyEntity, u32) -> i32>,
+    /// `CyResult(*)(CyEngine, uint32_t, uint32_t)` at byte 2000.
+    pub combat_show_side: Option<unsafe extern "C" fn(CyEngine, u32, u32) -> i32>,
+    /// `CyResult(*)(CyEngine, uint32_t)` at byte 2008.
+    pub fog_show: Option<unsafe extern "C" fn(CyEngine, u32) -> i32>,
 }
 
 /// `CyModuleInit` — 40 bytes, 8-byte aligned.
@@ -3293,5 +3309,8 @@ impl CyInterface {
         combat_arm: None,
         combat_order: None,
         combat_state: None,
+        combat_set_health: None,
+        combat_show_side: None,
+        fog_show: None,
     };
 }

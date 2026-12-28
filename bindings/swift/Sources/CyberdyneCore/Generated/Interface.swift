@@ -1293,4 +1293,19 @@ public struct Interface: @unchecked Sendable {
     public func combatState(engine: CyEngine, entity: CyEntity, into: UnsafeMutablePointer<CyCombatState>?) throws {
         try check(table.pointee.combat_state(engine, entity, into))
     }
+
+    @inlinable
+    public func combatSetHealth(engine: CyEngine, entity: CyEntity, health: UInt32) throws {
+        try check(table.pointee.combat_set_health(engine, entity, health))
+    }
+
+    @inlinable
+    public func combatShowSide(engine: CyEngine, side: UInt32, colour: UInt32) throws {
+        try check(table.pointee.combat_show_side(engine, side, colour))
+    }
+
+    @inlinable
+    public func fogShow(engine: CyEngine, team: UInt32) throws {
+        try check(table.pointee.fog_show(engine, team))
+    }
 }

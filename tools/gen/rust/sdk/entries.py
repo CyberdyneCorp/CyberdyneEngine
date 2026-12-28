@@ -559,6 +559,12 @@ ENTRIES: dict[str, Entry] = {
                           doc="Order units to move, fight, stop or hold."),
     "combat_state": Entry(("engine", "entity", "into"), result="fallible",
                           doc="What an armed entity is at."),
+    "combat_set_health": Entry(("engine", "entity", "health"), result="fallible",
+                            doc="Give an armed entity more health, or less."),
+    "combat_show_side": Entry(("engine", "side", "colour"), result="fallible",
+                           doc="Draw health bars over a side."),
+    "fog_show": Entry(("engine", "team"), result="fallible",
+                   doc="Draw the picture as a team sees it."),
 }
 
 RESULT_KINDS = frozenset({"value", "fallible"})

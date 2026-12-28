@@ -346,6 +346,10 @@ ENTRIES: dict[str, Entry] = {
     "combat_arm": Entry(("engine", "entity", "spec"), result="throwing"),
     "combat_order": Entry(("engine", "entities", "count", "order"), result="throwing"),
     "combat_state": Entry(("engine", "entity", "into"), result="throwing"),
+    # 1.26: combat to look at, and the fog of a picture
+    "combat_set_health": Entry(("engine", "entity", "health"), result="throwing"),
+    "combat_show_side": Entry(("engine", "side", "colour"), result="throwing"),
+    "fog_show": Entry(("engine", "team"), result="throwing"),
 }
 
 RESULT_KINDS = frozenset({"value", "throwing"})

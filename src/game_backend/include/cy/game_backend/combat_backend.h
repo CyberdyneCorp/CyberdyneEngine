@@ -16,6 +16,14 @@
 // that falls leaves the crowd there and then. It is asked about until its entity is gone, which is
 // the game's to see to.
 //
+// A blow of one whose spec has a projectile speed flies first: a shot follows its target and is a
+// blow of the tick that it gets there in, before those that are struck in it. Nothing between the
+// two stops it, and if its target falls first it comes down where that fell. Where a shot is drawn,
+// `flight` says.
+//
+// Who was told to attack one that falls is sent to fight on where it fell, in the same tick, with
+// all who were told the same.
+//
 // TWO THINGS ARE AN AUTHORED GAME'S OWN, over the rules. Whom a unit picks for itself is the
 // nearest of those who can strike back, if there is any, then of those who walk, then of the
 // structures: a soldier under fire does not hack at a storehouse. One that has picked somebody
@@ -62,6 +70,8 @@ public:
     CyResult arm(CyEntity entity, const CyCombatSpec& spec) noexcept override;
     CyResult order(Span<const CyEntity> entities, const CyCombatOrder& order) noexcept override;
     CyResult state(CyEntity entity, CyCombatState& out_state) const noexcept override;
+    CyResult set_health(CyEntity entity, u32 health) noexcept override;
+    CyResult show_side(u32 side, u32 colour) noexcept override;
 
     /// How many are armed, the dead among them until their entities are gone.
     [[nodiscard]] u32 count() const noexcept { return static_cast<u32>(fighters_.size()); }
@@ -69,6 +79,36 @@ public:
     [[nodiscard]] CyEntity entity(u32 index) const noexcept { return fighters_[index].entity; }
     /// Everything that decides what it does next, for a comparison of two runs.
     [[nodiscard]] u64 digest(u32 index) const noexcept;
+
+    /// One shot that is on its way, for a picture.
+    struct Flight {
+        /// How many were shot before it.
+        u64 number = 0;
+        /// The entity that it looks like, or zero.
+        CyEntity look = 0;
+        Vec3 position;
+        /// Which way it goes, of length one.
+        Vec3 along;
+    };
+    [[nodiscard]] u32 shot_count() const noexcept { return static_cast<u32>(shots_.size()); }
+    [[nodiscard]] Flight flight(u32 index) const noexcept;
+    /// Every shot's way, for a comparison of two runs.
+    [[nodiscard]] u64 shots_digest() const noexcept;
+
+    /// What a health bar needs of the `index`th of those who are armed.
+    struct Bar {
+        /// Of its health, what is left.
+        f32 left = 0.0F;
+        /// Metres from `position` to its top, and across it.
+        f32 height = 0.0F;
+        f32 width = 0.0F;
+        /// Where it stands.
+        Vec3 position;
+        /// 0xRRGGBB.
+        u32 colour = 0;
+    };
+    /// False for the dead, and for those of a side that nobody asked to show.
+    [[nodiscard]] bool bar(u32 index, Bar& out) const noexcept;
 
 private:
     using Stance = gameplay::combat::Stance;
@@ -104,7 +144,13 @@ private:
         f32 sight = 0.0F;
         f32 half_x = 0.0F;
         f32 half_z = 0.0F;
+        f32 height = 0.0F;
         bool structure = false;
+        // What it shoots, if that takes its time.
+        f32 shot_speed = 0.0F;
+        f32 shot_arc = 0.0F;
+        f32 shot_rise = 0.0F;
+        CyEntity shot_look = 0;
     };
     struct Fighter {
         u64 entity = 0;
@@ -125,14 +171,39 @@ private:
         bool under_way = false;
         /// It was ordered in this tick, which the navigation has not heard of yet.
         bool ordered = false;
+        /// Metres between it and the next where its last order sent it.
+        f32 spacing = 0.0F;
 
         [[nodiscard]] bool alive() const noexcept { return state.health > 0; }
     };
 
-    /// One struck in this tick that has yet to land: indices of `fighters_`.
+    /// One of this tick that has yet to land: who struck, and whom, by entity.
     struct Blow {
-        u32 from = 0;
-        u32 at = 0;
+        u64 from = 0;
+        u64 at = 0;
+        u32 damage = 0;
+    };
+    /// One that is on its way.
+    struct Shot {
+        u64 number = 0;
+        u64 from = 0;
+        u64 at = 0;
+        u32 damage = 0;
+        /// Metres a second over the ground, and how high its way is, of how long.
+        f32 speed = 0.0F;
+        f32 arc = 0.0F;
+        CyEntity look = 0;
+        /// Where it was shot from, and where it is above, both at their own height.
+        Vec3 from_place;
+        Vec3 place;
+        /// Where it goes.
+        Vec3 aim;
+        /// Metres over the ground behind it.
+        f32 flown = 0.0F;
+    };
+    struct SideLook {
+        u32 side = 0;
+        u32 colour = 0;
     };
 
     /// The battle as one fighter sees it, for the rules.
@@ -150,8 +221,15 @@ private:
     /// One that fights somebody harmless looks for somebody who is not.
     void look_round(Fighter& fighter, u64 tick) const noexcept;
     [[nodiscard]] Status strike(Fighter& fighter, Target target) noexcept;
+    [[nodiscard]] Status shoot(const Fighter& fighter, const Fighter& target) noexcept;
+    /// The shots a step on, those that get there as blows of this tick.
+    [[nodiscard]] Status fly(f32 dt) noexcept;
+    /// Where on `target` a shot from `from` goes.
+    [[nodiscard]] static Vec3 mark_on(const Fighter& target, Vec3 from) noexcept;
     /// The tick's blows, once everybody has thought.
-    void land() noexcept;
+    [[nodiscard]] Status land() noexcept;
+    /// Whoever was told to attack one of those that fell in this tick fights on where it fell.
+    [[nodiscard]] Status fight_on() noexcept;
     /// Which of them an entity is, from one; zero for nobody.
     [[nodiscard]] u64 place_of(Target target) const noexcept;
     void fall(Fighter& fighter) noexcept;
@@ -177,8 +255,17 @@ private:
     SideGrid units_;
     /// The structures that stand, as indices of `fighters_`: few, and too large for the grid.
     Array<u32> structures_;
-    /// What was struck in this tick, by entity order of who did.
+    /// This tick's: the shots that got there, as they were shot, and then what was struck, by
+    /// entity order of who did.
     Array<Blow> blows_;
+    /// Who fell in this tick.
+    Array<u64> fallen_;
+    /// As they were shot.
+    Array<Shot> shots_;
+    /// How many ever were.
+    u64 shot_ = 0;
+    /// The sides whose bars are shown.
+    Array<SideLook> looks_;
     /// How many were ever armed.
     u64 armed_ = 0;
     /// The widest unit's radius.

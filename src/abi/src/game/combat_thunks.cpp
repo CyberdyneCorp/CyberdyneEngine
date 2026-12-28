@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
-// The `combat_*` thunks of ABI 1.25: phases, null pointers, sizes and numbers. Openspec change
-// `fight-in-an-authored-game`. Who fights is the backend's: cy/abi/game/combat.h.
+// The `combat_*` thunks of ABI 1.25 and 1.26: phases, null pointers, sizes and numbers. Openspec
+// change `fight-in-an-authored-game`. Who fights is the backend's: cy/abi/game/combat.h.
 
 #include <cy/abi/errors.h>
 #include <cy/abi/game/combat.h>
@@ -41,7 +41,8 @@ CyResult done(CyResult answered) noexcept {
 CyResult check_spec(const CyCombatSpec& spec) noexcept {
     const auto measure = [](float value) { return std::isfinite(value) && value >= 0.0F; };
     if (spec.health == 0U || !measure(spec.cooldown) || !measure(spec.range) ||
-        !measure(spec.sight)) {
+        !measure(spec.sight) || !measure(spec.height) || !measure(spec.projectile_speed) ||
+        !measure(spec.projectile_arc) || !measure(spec.projectile_rise)) {
         return report(CY_RESULT_INVALID_ARGUMENT,
                       "combat_arm: a spec has health, and numbers of zero or more");
     }
@@ -126,6 +127,32 @@ CyResult combat_state(CyEngine engine, CyEntity entity, CyCombatState* out_state
     }
     (void)write_sized(*out_state, state);
     return done(CY_RESULT_OK);
+}
+
+CyResult combat_set_health(CyEngine engine, CyEntity entity, uint32_t health) {
+    CombatBackend* backend = nullptr;
+    if (const CyResult entered =
+            enter(engine, kPhaseNone | kPhaseFixed, "combat_set_health", backend);
+        backend == nullptr) {
+        return entered;
+    }
+    if (health == 0U) {
+        return report(CY_RESULT_INVALID_ARGUMENT, "combat_set_health: only a blow brings one down");
+    }
+    return done(backend->set_health(entity, health));
+}
+
+CyResult combat_show_side(CyEngine engine, uint32_t side, uint32_t colour) {
+    CombatBackend* backend = nullptr;
+    if (const CyResult entered = enter(engine, kPhaseAny, "combat_show_side", backend);
+        backend == nullptr) {
+        return entered;
+    }
+    if (side == 0xFFFFFFFFU || colour > 0xFFFFFFU) {
+        return report(CY_RESULT_INVALID_ARGUMENT,
+                      "combat_show_side: 0xFFFFFFFF is nobody's side, and a colour is 0xRRGGBB");
+    }
+    return done(backend->show_side(side, colour));
 }
 
 }  // namespace cy::abi::game

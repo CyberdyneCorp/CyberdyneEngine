@@ -1038,6 +1038,21 @@ public struct Engine: @unchecked Sendable {
     public func combatState(entity: CyEntity, into: UnsafeMutablePointer<CyCombatState>?) throws {
         try interface.combatState(engine: raw, entity: entity, into: into)
     }
+
+    @inlinable
+    public func combatSetHealth(entity: CyEntity, health: UInt32) throws {
+        try interface.combatSetHealth(engine: raw, entity: entity, health: health)
+    }
+
+    @inlinable
+    public func combatShowSide(side: UInt32, colour: UInt32) throws {
+        try interface.combatShowSide(engine: raw, side: side, colour: colour)
+    }
+
+    @inlinable
+    public func fogShow(team: UInt32) throws {
+        try interface.fogShow(engine: raw, team: team)
+    }
 }
 
 public struct World: @unchecked Sendable {

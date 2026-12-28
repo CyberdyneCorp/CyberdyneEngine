@@ -219,7 +219,8 @@ try Combatant.order(squad.map(Combatant.init), .attackMove(to: ridge))      // f
 if try !Combatant(soldier).state.isAlive { try Spawn.destroy(soldier) }
 ```
 
-`Combatant` is ABI 1.25's combat of a game made in the editor, for units that are `NavAgent`s and for buildings. A
+`Combatant` is the combat of a game made in the editor (ABI 1.25 and 1.26), for units that are `NavAgent`s and for
+buildings, with arrows that fly (`Projectile`) and health bars (`showHealth`). A
 lockstep session has its own (`Lockstep.arm`), under the same rules. See
 [the guide](../../docs/guides/rts-combat.md#11-combat-in-a-game-made-in-the-editor).
 

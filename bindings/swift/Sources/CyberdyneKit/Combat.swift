@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
-// Combat.swift — ABI 1.25's combat of a game made in the editor: who fights, with what, and the orders
-// they are given.
+// Combat.swift — combat of a game made in the editor, ABI 1.25 and 1.26: who fights, with what, and the
+// orders they are given.
 //
 // Give an entity its numbers with `arm`, and the engine does the rest in every fixed step: whom it
 // sees, whether it goes after them, when it strikes and what a hit takes. A unit must be a `NavAgent`
@@ -21,6 +21,29 @@ public struct Combatant: Hashable, Sendable {
         self.entity = entity
     }
 
+    /// What it shoots, which flies to its target and strikes when it gets there. Nothing between the two
+    /// stops it.
+    public struct Projectile: Equatable, Sendable {
+        /// Metres a second over the ground.
+        public var speed: Float
+        /// How high it flies above a straight line, of how far it goes: with 0.5, five metres on its way to
+        /// somebody ten metres off.
+        public var arc: Float
+        /// Metres that it leaves from: above the ground under a unit, or above a structure's own place.
+        public var rise: Float
+        /// The entity whose model it has, drawn with its -Z ahead. It need not be visible itself. Nil for one
+        /// that is not seen.
+        public var look: Entity?
+
+        /// One that flies `speed` metres a second.
+        public init(speed: Float, arc: Float = 0, rise: Float = 0, look: Entity? = nil) {
+            self.speed = speed
+            self.arc = arc
+            self.rise = rise
+            self.look = look
+        }
+    }
+
     /// What it fights with, and what it takes to bring it down.
     public struct Arms: Equatable, Sendable {
         /// Whose it is. Those of other sides are its enemies, and cannot walk through it.
@@ -39,11 +62,17 @@ public struct Combatant: Hashable, Sendable {
         public var sight: Float
         /// For a structure, half its width along x and half its depth along z. Nil for a unit.
         public var structure: Vec2?
+        /// Metres to its top: from the ground under a unit, or from a structure's own place. Nil for a
+        /// person's.
+        public var height: Float?
+        /// What it shoots. Nil for one whose hits land at once.
+        public var projectile: Projectile?
 
         /// One that does not fight, unless given `damage`.
         public init(
             side: UInt32, health: UInt32, armour: UInt32 = 0, damage: UInt32 = 0,
-            cooldown: Float = 0, range: Float = 0, sight: Float = 0, structure: Vec2? = nil
+            cooldown: Float = 0, range: Float = 0, sight: Float = 0, structure: Vec2? = nil,
+            height: Float? = nil, projectile: Projectile? = nil
         ) {
             self.side = side
             self.health = health
@@ -53,6 +82,8 @@ public struct Combatant: Hashable, Sendable {
             self.range = range
             self.sight = sight
             self.structure = structure
+            self.height = height
+            self.projectile = projectile
         }
 
         var raw: CyCombatSpec {
@@ -69,6 +100,13 @@ public struct Combatant: Hashable, Sendable {
                 raw.flags = CY_COMBAT_STRUCTURE
                 raw.half_extents = (structure.x, structure.y)
             }
+            raw.height = height ?? 0
+            if let projectile {
+                raw.projectile_speed = projectile.speed
+                raw.projectile_arc = projectile.arc
+                raw.projectile_rise = projectile.rise
+                raw.projectile = projectile.look?.bits ?? 0
+            }
             return raw
         }
     }
@@ -79,7 +117,7 @@ public struct Combatant: Hashable, Sendable {
         case move(to: Vec3)
         /// Go there, fight whoever is met, and go on.
         case attackMove(to: Vec3)
-        /// Fight that one until it falls, wherever it goes.
+        /// Fight that one until it falls, wherever it goes, and then attack-move to where it fell.
         case attack(Entity)
         /// Stand, and fight whoever comes in sight.
         case stop
@@ -161,6 +199,18 @@ public struct Combatant: Hashable, Sendable {
             try GameServices.engine().combatState(entity: entity.bits, into: &raw)
             return State(raw)
         }
+    }
+
+    /// Give it `health` points, or as many as it can have. Not zero, which only a hit brings, and nothing to
+    /// one that is dead. At load or in a fixed update.
+    public func setHealth(_ health: UInt32) throws {
+        try GameServices.engine().combatSetHealth(entity: entity.bits, health: health)
+    }
+
+    /// Draw a health bar of `colour`, 0xRRGGBB, over everybody of `side` who is hurt or highlighted, from now
+    /// on. In any phase.
+    public static func showHealth(ofSide side: UInt32, colour: UInt32) throws {
+        try GameServices.engine().combatShowSide(side: side, colour: colour)
     }
 
     /// Tell `units` to do `order`, as one group where it sends them somewhere: each gets a place of its

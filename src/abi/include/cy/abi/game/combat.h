@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
-// cy/abi/game/combat.h — the backend behind ABI 1.25's `combat_*` entries. Openspec change
-// `fight-in-an-authored-game`.
+// cy/abi/game/combat.h — the backend behind the `combat_*` entries of ABI 1.25 and 1.26. Openspec
+// change `fight-in-an-authored-game`.
 //
 // The thunks check what can be checked without knowing who fights: phases, null pointers, sizes,
 // and that every number is a number. The adapter (cy/game_backend/combat_backend.h) knows the rest.
@@ -30,6 +30,12 @@ public:
     /// `combat_state`: `out_state` arrives zeroed with `struct_size == sizeof`.
     [[nodiscard]] virtual CyResult state(CyEntity entity,
                                          CyCombatState& out_state) const noexcept = 0;
+
+    /// `combat_set_health`: `health` is not zero.
+    [[nodiscard]] virtual CyResult set_health(CyEntity entity, u32 health) noexcept = 0;
+
+    /// `combat_show_side`: `colour` is 0xRRGGBB.
+    [[nodiscard]] virtual CyResult show_side(u32 side, u32 colour) noexcept = 0;
 };
 
 }  // namespace cy::abi::game

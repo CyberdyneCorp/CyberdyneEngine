@@ -441,13 +441,23 @@ CY_TEST_CASE("the 1.24 table appends the prefab of an authored node") {
                 offsetof(CyInterface, combat_arm));
 }
 
-CY_TEST_CASE("the 1.25 table appends combat, and ends") {
+CY_TEST_CASE("the 1.25 table appends combat") {
     const CyInterface& iface = table();
     CY_CHECK_GE(iface.header.abi_minor, 25U);
     CY_CHECK(iface.combat_arm != nullptr);
     CY_CHECK(iface.combat_order != nullptr);
     CY_CHECK(iface.combat_state != nullptr);
-    CY_CHECK_EQ(offsetof(CyInterface, combat_state) + sizeof(void*), sizeof(CyInterface));
+    CY_CHECK_EQ(offsetof(CyInterface, combat_state) + sizeof(void*),
+                offsetof(CyInterface, combat_set_health));
+}
+
+CY_TEST_CASE("the 1.26 table appends health, bars and the picture's fog, and ends") {
+    const CyInterface& iface = table();
+    CY_CHECK_GE(iface.header.abi_minor, 26U);
+    CY_CHECK(iface.combat_set_health != nullptr);
+    CY_CHECK(iface.combat_show_side != nullptr);
+    CY_CHECK(iface.fog_show != nullptr);
+    CY_CHECK_EQ(offsetof(CyInterface, fog_show) + sizeof(void*), sizeof(CyInterface));
 }
 
 CY_TEST_CASE("each scheduler stage runs in the phase cy_abi.h states") {

@@ -6253,4 +6253,77 @@ impl Interface {
             None => Err(CallError::UnknownStatus(raw)),
         }
     }
+
+    /// Give an armed entity more health, or less.
+    ///
+    /// # Safety
+    ///
+    /// The handles and pointers are the ABI's, and the ABI's rules apply unchanged: a handle must be
+    /// live, a pointer must point at what its type says for the duration of the call, and a
+    /// `CyBorrow` must be re-validated against the world's epoch before it is read. The safe API in
+    /// the crate root is what discharges these; nothing outside the SDK calls this directly.
+    pub unsafe fn combat_set_health(
+        &self,
+        engine: ffi::CyEngine,
+        entity: ffi::CyEntity,
+        health: u32,
+    ) -> Result<(), CallError> {
+        let entry = self
+            .table()
+            .combat_set_health
+            .ok_or(CallError::Missing("combat_set_health"))?;
+        let raw = unsafe { entry(engine, entity, health) };
+        match Status::from_raw(raw) {
+            Some(Status::Ok) => Ok(()),
+            Some(status) => Err(CallError::Failed(status)),
+            None => Err(CallError::UnknownStatus(raw)),
+        }
+    }
+
+    /// Draw health bars over a side.
+    ///
+    /// # Safety
+    ///
+    /// The handles and pointers are the ABI's, and the ABI's rules apply unchanged: a handle must be
+    /// live, a pointer must point at what its type says for the duration of the call, and a
+    /// `CyBorrow` must be re-validated against the world's epoch before it is read. The safe API in
+    /// the crate root is what discharges these; nothing outside the SDK calls this directly.
+    pub unsafe fn combat_show_side(
+        &self,
+        engine: ffi::CyEngine,
+        side: u32,
+        colour: u32,
+    ) -> Result<(), CallError> {
+        let entry = self
+            .table()
+            .combat_show_side
+            .ok_or(CallError::Missing("combat_show_side"))?;
+        let raw = unsafe { entry(engine, side, colour) };
+        match Status::from_raw(raw) {
+            Some(Status::Ok) => Ok(()),
+            Some(status) => Err(CallError::Failed(status)),
+            None => Err(CallError::UnknownStatus(raw)),
+        }
+    }
+
+    /// Draw the picture as a team sees it.
+    ///
+    /// # Safety
+    ///
+    /// The handles and pointers are the ABI's, and the ABI's rules apply unchanged: a handle must be
+    /// live, a pointer must point at what its type says for the duration of the call, and a
+    /// `CyBorrow` must be re-validated against the world's epoch before it is read. The safe API in
+    /// the crate root is what discharges these; nothing outside the SDK calls this directly.
+    pub unsafe fn fog_show(&self, engine: ffi::CyEngine, team: u32) -> Result<(), CallError> {
+        let entry = self
+            .table()
+            .fog_show
+            .ok_or(CallError::Missing("fog_show"))?;
+        let raw = unsafe { entry(engine, team) };
+        match Status::from_raw(raw) {
+            Some(Status::Ok) => Ok(()),
+            Some(status) => Err(CallError::Failed(status)),
+            None => Err(CallError::UnknownStatus(raw)),
+        }
+    }
 }
