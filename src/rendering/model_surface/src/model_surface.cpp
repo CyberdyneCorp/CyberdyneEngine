@@ -23,7 +23,8 @@ constexpr u32 kRowSet = kSetCount - 1U;
 struct SurfaceRow {
     f32 cutoff = 0.0F;
     u32 wrap = 0;
-    u32 unused[2] = {};
+    u32 two_sided = 0;
+    u32 unused = 0;
     u32 texels[kMapCount] = {};
 };
 static_assert(sizeof(SurfaceRow) == 32 && offsetof(SurfaceRow, texels) == 16);
@@ -64,6 +65,7 @@ template <class Handle>
 [[nodiscard]] SurfaceRow row_of(const SurfaceTraits& traits) noexcept {
     SurfaceRow row;
     row.cutoff = traits.cutoff;
+    row.two_sided = traits.two_sided ? 1U : 0U;
     for (u32 map = 0; map < kMapCount; ++map) {
         const MapTraits& from = traits.maps[map];
         const u32 modes = static_cast<u32>(from.u) | (static_cast<u32>(from.v) << 2U);

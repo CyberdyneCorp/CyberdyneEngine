@@ -21,7 +21,9 @@ a frame, and `select` for each draw. A row is 32 bytes.
 
 * **Cut-out.** The depth prepass and the shadow pass discard; the opaque pass tests depth EQUAL and
   shades what is left.
-* **Two sides.** The shading normal, map included, is turned round for a back face.
+* **Two sides.** The shading normal, map included, is turned round for a back face. The frame's shadow
+  pass writes the faces the light does not meet, so that nothing shades itself; a sheet is both, and is
+  written three shadow texels of its slope further away.
 * **Wrap.** The frame has one sampler, which repeats. A coordinate that does not is folded and held half
   a texel of the mip being read off the edge. The gradients are those of the coordinate before.
 

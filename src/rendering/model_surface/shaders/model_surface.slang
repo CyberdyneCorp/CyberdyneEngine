@@ -31,8 +31,8 @@ struct ModelSurfaceRow
     float cutoff;
     /// Two bits a map and axis, base colour's u lowest: 0 repeats, 1 clamps, 2 mirrors.
     uint wrap;
-    uint unused0;
-    uint unused1;
+    uint twoSided;
+    uint unused;
     /// Each map's texels, the width in the low half.
     uint4 texels;
 };
@@ -299,12 +299,23 @@ CyForwardVertex cyModelSkinnedForwardVertex(float3 modelPosition : POSITION, flo
 
 // --- Fragments -----------------------------------------------------------------------------------
 
+/// How many shadow texels further from the light a surface with two sides is written. The frame
+/// culls the faces the light meets, so what it lights is never what it wrote; a sheet has no other
+/// face to write, and unmoved it would shade itself. Wider than the frame's 3x3 filter reaches.
+static const float kSheetTexels = 3.0;
+
 [shader("fragment")]
 float cyModelShadowFragment(ModelShadowVertex input) : SV_Target
 {
+    let slope = abs(ddx(input.position.z)) + abs(ddy(input.position.z));
     if (cutOut(input.material, input.uv))
     {
         discard;
+    }
+    if (modelSurface.rows[input.material].twoSided != 0u)
+    {
+        // Nearer the light is greater.
+        return input.position.z - slope * kSheetTexels;
     }
     return input.position.z;
 }
