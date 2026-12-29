@@ -106,6 +106,7 @@ import cy.light;
 import cy.material;
 import cy.packing;
 import cy.shadow;
+import cy.spot_shadow_bias;
 import cy.volumetric_fog;
 
 /// The atlas' tiles, their side in texels and how many stand in a row. `pipeline::kMaxSpotShadows`,
@@ -841,7 +842,7 @@ float directionalShadowVisibility(float3 relativePosition, float3 normal, float2
 // `2 w / (focal * side)` metres wide. A flat receiver reaches `kCySpotShadowReach` texels under the
 // filter, over which its depth changes by that times the tangent of its slope; moving the lookup
 // off the surface by that times the SINE covers it exactly. Facing the lamp it is nothing, so a
-// shadow stays attached to what casts it.
+// shadow stays attached to what casts it. `cy/spot_shadow_bias.slang` says off which surface.
 
 /// Half the filter's width, texels: the tent reaches two on each side and weighs its rim near zero.
 static const float kCySpotShadowReach = 2.0;
@@ -849,7 +850,8 @@ static const float kCySpotShadowReach = 2.0;
 static const float kCySpotShadowLift = 0.5;
 
 /// The surface a pixel lies in, from how the position changes across the screen: a normal map or a
-/// smoothed normal is not the plane the map drew. `fallback` where a pixel gives no plane.
+/// smoothed normal is not the plane the map drew. Not to be trusted alone, either:
+/// `cy/spot_shadow_bias.slang`. `fallback` where a pixel gives no plane.
 float3 receiverPlane(float3 relativePosition, float3 fallback)
 {
     let across = cross(ddx(relativePosition), ddy(relativePosition));
@@ -866,10 +868,19 @@ float spotShadowDepth(uint map, int2 texel)
     return cyMaterialLoadTexture(cyFrame.spotShadowControl.x, uint2(corner + inside)).r;
 }
 
+/// What the spot shadow maps need of a surface; not active where there are none to read or the draw
+/// receives no shadow.
+struct CySpotReceiver
+{
+    bool active;
+    float3 plane;
+    float3 normal;
+};
+
 /// How much of map `map`'s lamp reaches a surface: 1 for all of it, and for a lamp without a map.
-/// A tent of four by four comparisons. `plane` is the receiver's own, `towards` the lamp's
-/// direction.
-float spotShadowVisibility(uint map, float3 relativePosition, float3 plane, float3 towards)
+/// A tent of four by four comparisons. `towards` is the lamp's direction.
+float spotShadowVisibility(uint map, float3 relativePosition, CySpotReceiver receiver,
+                           float3 towards)
 {
     if (map >= min(cyFrame.spotShadowControl.y, kCyMaxSpotShadows) ||
         cyFrame.spotShadowControl.x == kCyNoMaterialTexture)
@@ -889,9 +900,7 @@ float spotShadowVisibility(uint map, float3 relativePosition, float3 plane, floa
     let side = float(kCySpotShadowTile);
     // The first row is the focal length times a unit axis.
     let texel = 2.0 * along * rsqrt(max(dot(row0.xyz, row0.xyz), 1e-12)) / side;
-    let cosine = dot(plane, towards);
-    let sine = sqrt(saturate(1.0 - cosine * cosine));
-    let off = plane * (cosine < 0.0 ? -sine : sine) * kCySpotShadowReach;
+    let off = cySpotShadowOffset(receiver.plane, receiver.normal, towards, kCySpotShadowReach);
     let from = float4(relativePosition + (off + towards * kCySpotShadowLift) * texel, 1.0);
     let clip = float4(dot(row0, from), dot(row1, from), dot(row2, from), dot(row3, from));
     if (clip.w <= 0.0)
@@ -946,15 +955,6 @@ float bakedLightFactor(uint index, float4 mask)
     }
     return 1.0;
 }
-
-/// What the spot shadow maps need of a surface; not active where there are none to read or the draw
-/// receives no shadow.
-struct CySpotReceiver
-{
-    bool active;
-    float3 plane;
-    float3 normal;
-};
 
 CySpotReceiver spotReceiverOf(uint instanceFlags, float3 relativePosition, float3 normal)
 {
@@ -1051,7 +1051,7 @@ LightSample shadowedLightSample(uint index, float3 relativePosition, CySpotRecei
         dot(receiver.normal, sample.direction) > 0.0)
     {
         visibility = min(visibility, spotShadowVisibility(cyLights[index].shapeWord,
-                                                          relativePosition, receiver.plane,
+                                                          relativePosition, receiver,
                                                           sample.direction));
     }
     if (visibility != 1.0)

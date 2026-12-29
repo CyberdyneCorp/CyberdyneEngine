@@ -6,6 +6,7 @@
 ## 2. The surfaces
 
 - [x] `spotShadowVisibility` in `cy/frame.slang`: bounded, checked, filtered and biased in the map's own texels
+- [x] `cy/spot_shadow_bias.slang`: an offset that clears the derivatives' plane and the shading normal's both
 - [x] Every embedded header that reads the block regenerated, SPIR-V and MSL
 - [x] The block's fields, the lights and the cluster elements where the CPU writes them in every Metal module
 
@@ -18,11 +19,12 @@
 
 - [x] `smoke.editor_spot_shadows`; cases in `smoke.editor_foliage`, `smoke.editor_surface_materials`,
   `smoke.editor_authored_frame_vulkan`, `integration.render_pipeline`, `unit.particle_modules`
+- [x] `render.spot_shadow_bias`, told of surfaces by wrong planes and wrong normals
 - [x] Mutations in `evidence/falsification.txt`, measurements in `evidence/measurements.txt`
 - [x] READMEs, the shipping guide and the coverage map's notes
 
 ## 5. Not done here
 
-- [ ] The ball's corrected case on Metal, where the rest of `smoke.editor_spot_shadows` passed; anything on D3D12
+- [ ] The ball's case and `integration.rhi_metal_shader`'s report on Metal, after the offset changed; anything on D3D12
 - [ ] Shadows of point lights; tiles of several sizes; maps kept from frame to frame
 - [ ] Hardware comparison, a rotated disc and contact hardening for a spot's map
