@@ -34,6 +34,20 @@ level being read away from the edge, with the derivatives of the coordinate befo
 
 SPIR-V only, as `foliage_surface` is. The authored frame draws this family of pipelines on Vulkan alone.
 
+A sheet with two sides is both what casts and what is lit. The frame's shadow pass culls the lit faces and has
+hardly a bias, so those pipelines write a sheet three texels of its slope further from the light.
+
+## One texture for the same bytes
+
+Each model cooks its own textures, so thirteen models that hold the same four images make forty-six. The frame
+keeps one texture for each distinct content, and the package gets one file, named by the first, and the materials
+that name it. The identities in the project stay each model's own.
+
+## Taking up an import
+
+The viewport asks twice a second whether a cooked file it read has another time or size, then waits for the device
+and reads those again. A material keeps its slot. A game never asks.
+
 ## Paths
 
 The importer decodes the percent escapes of a URI, then resolves it as a virtual path from the model's folder.

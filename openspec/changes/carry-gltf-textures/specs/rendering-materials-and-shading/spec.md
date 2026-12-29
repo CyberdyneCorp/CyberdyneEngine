@@ -21,6 +21,14 @@ own pipelines. On a device these pipelines are not built for, the material SHALL
 - **WHEN** a world names more textures than the frame has slots for
 - **THEN** the materials beyond SHALL be reported by object, and the rest of the world SHALL be drawn
 
+#### Scenario: Two models hold the same image
+- **WHEN** textures of the same bytes are named by different models
+- **THEN** the device SHALL hold one of them, and so SHALL the package
+
+#### Scenario: A sheet in the sun
+- **WHEN** a two-sided surface with no thickness is lit
+- **THEN** it SHALL NOT shade itself, and it SHALL cast a shadow
+
 ### Requirement: Taking up an import made again
 The viewport SHALL draw a cooked material or texture that was written again since it was read, without being
 restarted.

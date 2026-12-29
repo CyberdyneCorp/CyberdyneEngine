@@ -38,4 +38,5 @@ frame's own skinned pipelines, motion vectors included.
 * Drawn with Vulkan only; `ModelSurface::supported` says so. The Metal compile is checked and nothing has
   drawn with it.
 * An anisotropic filter reads along a line, which a held coordinate does not keep inside the image.
+* A cut-out with one side casts no shadow from the side the light is on, as nothing with one side does here.
 * A cut-out is in or out. There is no blend, and no dither.

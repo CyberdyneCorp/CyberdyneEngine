@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 //! The files a glTF names beside itself: its buffers and its images.
 //!
 //! An external `.gltf` is copied into the project before it is imported, and these are copied with

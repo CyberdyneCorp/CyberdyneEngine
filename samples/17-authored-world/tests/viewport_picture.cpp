@@ -68,6 +68,8 @@ struct Shot {
     if (!drawn) {
         return drawn;
     }
+    std::printf("opaque pass %.3f ms, %zu material textures\n", frame.opaque_device_ms(),
+                frame.resident_textures());
     cy::render_test::Image image(cy::system_allocator(cy::MemoryDomain::Gpu));
     image.width = shot.width;
     image.height = shot.height;

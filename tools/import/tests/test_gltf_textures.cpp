@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // The textures of a glTF: where an image is read from, what each map is cooked to, what is refused,
 // and what a second import does. The documents and their images are made here, as test_gltf.cpp's
 // are, so that every colour a check expects is written beside it.
