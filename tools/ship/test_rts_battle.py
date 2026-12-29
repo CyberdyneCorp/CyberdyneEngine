@@ -33,10 +33,13 @@ from authored_level import act_package, packageable, whole  # noqa: E402
 from test_rts_game import ARMY, LEVEL, SAMPLE, Game, in_play_mode, place, together  # noqa: E402
 
 HAND = SAMPLE / "play" / "storm-the-keep.input"
-#: The frames looked at: in the middle of the fight, before and after the keep falls, with it won, on the way
-#: over the ruin, and twice after everybody was told to hold.
-START, FIGHT, SENT, FELLED, WON, THROUGH, STOPPED, END = 60, 1500, 2800, 3100, 3310, 3440, 3520, 3580
-FRAMES = (START, FIGHT, FIGHT + 1, SENT, FELLED, WON, THROUGH, STOPPED, END)
+#: The frames looked at: in the middle of the fight, before the keep falls, with it won, and twice after everybody was
+#: told to hold.
+START, FIGHT, SENT, WON, STOPPED, END = 60, 1500, 2800, 3510, 3720, 3780
+#: And every twenty while buildings fall, and while the army is on its way over the ruin. When that is differs from one
+#: kind of processor to the next: the first tower falls some 100 frames after the keep, at 3040 to 3310.
+FALLING, WALKING = range(SENT, WON, 20), range(3560, 3700, 20)
+FRAMES = (START, FIGHT, FIGHT + 1, *FALLING, WON, WON + 1, *WALKING, STOPPED, END - 1, END)
 #: Who guards the red base, and what stands in it.
 GARRISON = {"Red Soldier": 48, "Red Archer": 24}
 RED_BUILDINGS = {"RedKeep": "RedRoof", "RedTowerA": "RedCapA", "RedTowerB": "RedCapB"}
@@ -98,8 +101,8 @@ def act_fought(seen: dict[int, Battle], report: Report) -> None:
     expect((won.one("lost"), won.one("soldiers")) == (lost, ARMY - lost),
            f"the screen says {won.one('lost')} fell of whom {lost} did")
     # Whoever falls in a step buries themselves in the next.
-    expect(not fight.dead() & seen[FIGHT + 1].dead(), "somebody dead is still in the world")
-    expect(not won.dead() and not seen[END].dead(), "somebody dead is in the world after the fight")
+    for frame in (FIGHT, WON, END - 1):
+        expect(not seen[frame].dead() & seen[frame + 1].dead(), f"somebody dead is still in the world at {frame + 1}")
     report.did("the army fights its way to the red base, and the garrison and its towers fight back",
                f"{sum(GARRISON.values())} of theirs and {lost} of ours fell")
 
@@ -109,9 +112,12 @@ def act_razed(seen: dict[int, Battle], report: Report) -> None:
     expect(seen[START].standing() == everything, f"at first there are {seen[START].standing()}")
     expect("RedKeep" in seen[SENT].standing(), "the keep fell before anybody was sent at it")
     towers = {name for name in everything if "Tower" in name or "Cap" in name}
-    expect(seen[FELLED].standing() == towers, f"with the keep down there stand {seen[FELLED].standing()}")
+    felled = next((frame for frame in FALLING if "RedKeep" not in seen[frame].standing()), WON)
+    expect(seen[felled].standing() == towers,
+           f"with the keep just down, at frame {felled}, there stand {seen[felled].standing()}")
     expect(not seen[WON].standing(), f"still standing: {seen[WON].standing()}")
-    report.did("the keep falls, and who felled it goes on to the towers, with what is built on them")
+    report.did("the keep falls, and who felled it goes on to the towers, with what is built on them",
+               f"the keep by frame {felled}")
 
 
 def act_opened(seen: dict[int, Battle], report: Report) -> None:
@@ -120,11 +126,11 @@ def act_opened(seen: dict[int, Battle], report: Report) -> None:
                    for x, z in battle.army().values())
 
     expect(in_the_ruin(seen[FIGHT]) == 0, "somebody was in the keep while it stood")
-    through = in_the_ruin(seen[THROUGH])
+    through = max(in_the_ruin(seen[frame]) for frame in WALKING)
     expect(through > 5, f"{through} of the army were where the keep stood, and the way led there")
     report.did("the army walks through where the keep stood", f"{through} at once")
     expect(seen[STOPPED].army() == seen[END].army(), "somebody walked on after they were told to hold")
-    expect(seen[THROUGH].army() != seen[STOPPED].army(), "nobody was walking")
+    expect(seen[WALKING[-1]].army() != seen[STOPPED].army(), "nobody was walking")
     report.did("told to hold, everybody stands")
 
 
