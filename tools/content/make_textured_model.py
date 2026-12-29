@@ -254,7 +254,7 @@ def textured() -> Model:
     swatch(6, model.material("Leaf", pbr={"baseColorTexture": holes}, alphaMode="MASK", alphaCutoff=0.4))
     swatch(7, model.material("Banner", pbr={"baseColorTexture": colour}, doubleSided=True),
            normal=(0.0, 0.0, -1.0), away=True)
-    edges = model.sampled(colour, wrapS=33648, wrapT=33071)
+    edges = model.sampled(model.texture("edges", opaque(COLOURS)), wrapS=33648, wrapT=33071)
     swatch(8, model.material("Edges", pbr={"baseColorTexture": edges}), uv=(0.0, 2.0, 0.0, 2.0))
     # Two turns of the image across, one down, and half of it along.
     moved = {**colour, "extensions": {"KHR_texture_transform": {"offset": [0.5, 0.0], "scale": [2.0, 1.0]}}}

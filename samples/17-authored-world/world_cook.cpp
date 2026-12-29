@@ -3,6 +3,7 @@
 
 #include <cy/core/assets/cooked.h>
 #include <cy/core/assets/file.h>
+#include <cy/core/assets/hash.h>
 #include <cy/core/memory/system_allocator.h>
 #include <cy/core/serialize/record.h>
 #include <cy/editor/foliage_service.h>
@@ -15,6 +16,7 @@
 #include <chrono>
 #include <filesystem>
 #include <fstream>
+#include <map>
 #include <memory>
 #include <set>
 #include <system_error>
@@ -123,36 +125,47 @@ public:
 
     /// A cooked asset of the project, by its reference.
     [[nodiscard]] Status carry_cooked(const std::string& reference) {
-        const std::string path = ".cy/cooked/" + reference + ".cyasset";
+        const std::string path = cooked_path(reference);
         return carry(files::path(request_->project) / path, std::string(kProjectName) + "/" + path);
     }
 
+    /// A cooked material and its textures. Two models that hold the same image have a texture of
+    /// their own each; the game gets the first, and the materials that name it.
     [[nodiscard]] Status carry_material(const std::string& reference) {
-        if (Status carried = carry_cooked(reference); !carried) {
-            return carried;
-        }
-        const std::string path = request_->project + "/.cy/cooked/" + reference + ".cyasset";
+        const std::string path = cooked_path(reference);
         Array<u8> cooked(scratch());
-        if (Status read = assets::fs::read_whole(path.c_str(), cooked); !read) {
+        if (Status read = read_cooked(path, cooked); !read) {
             return read;
         }
+        const auto header = assets::read_cooked_header(cooked.data(), cooked.size());
         const auto payload = assets::read_cooked_payload(cooked.data(), cooked.size(), true);
         cy::import::StandardMaterial material;
-        if (!payload || !cy::import::read_cooked_material(*payload, material)) {
+        if (!header || !payload || !cy::import::read_cooked_material(*payload, material)) {
             *detail_ = path;
             return cy::fail(ErrorCode::InvalidArgument, "not a cooked material");
         }
-        for (const cy::import::StandardMapLink& map : material.maps) {
+        bool renamed = false;
+        for (cy::import::StandardMapLink& map : material.maps) {
             if (map.texture.is_nil()) {
                 continue;
             }
-            char texture[cy::AssetId::kTextLength + 1] = {};
-            (void)map.texture.format(texture);
-            if (Status carried = carry_cooked(texture); !carried) {
-                return carried;
+            const auto held = carry_texture(map.texture);
+            if (!held) {
+                return cy::make_unexpected(held.error());
             }
+            renamed = renamed || *held != map.texture;
+            map.texture = *held;
         }
-        return cy::ok();
+        if (!renamed) {
+            return carry_cooked(reference);
+        }
+        Array<u8> record(scratch());
+        Array<u8> written(scratch());
+        Status made = cy::import::write_cooked_material(material, record);
+        made =
+            made ? assets::write_cooked_asset(header->kind, header->variant, record.span(), written)
+                 : made;
+        return made ? store(std::string(kProjectName) + "/" + path, written.span()) : made;
     }
 
     /// A file the cook made, below the output.
@@ -173,9 +186,45 @@ public:
     }
 
 private:
+    [[nodiscard]] static std::string cooked_path(const std::string& reference) {
+        return ".cy/cooked/" + reference + ".cyasset";
+    }
+
+    [[nodiscard]] Status read_cooked(const std::string& path, Array<u8>& out) {
+        if (!stays_inside(path)) {
+            *detail_ = path;
+            return cy::fail(ErrorCode::InvalidArgument, "a file outside the project");
+        }
+        const Status read = assets::fs::read_whole((request_->project + "/" + path).c_str(), out);
+        if (!read) {
+            *detail_ = path;
+        }
+        return read;
+    }
+
+    /// The texture the package has for `identity`: itself, or one of the same bytes before it.
+    [[nodiscard]] cy::Expected<cy::AssetId, cy::Error> carry_texture(cy::AssetId identity) {
+        char reference[cy::AssetId::kTextLength + 1] = {};
+        (void)identity.format(reference);
+        Array<u8> cooked(scratch());
+        if (Status read = read_cooked(cooked_path(reference), cooked); !read) {
+            return cy::make_unexpected(read.error());
+        }
+        const auto [held, first] =
+            textures_.emplace(assets::content_hash(cooked.data(), cooked.size()), identity);
+        if (first) {
+            if (Status carried = carry_cooked(reference); !carried) {
+                return cy::make_unexpected(carried.error());
+            }
+        }
+        return held->second;
+    }
+
     const CookRequest* request_;
     std::string* detail_;
     std::set<std::string> carried_;
+    /// The materials' textures, by their bytes.
+    std::map<assets::ContentHash, cy::AssetId> textures_;
     /// Compresses the ground's images. Asked for by the first.
     std::shared_ptr<cy::jobs::JobSystem> workers_;
 };

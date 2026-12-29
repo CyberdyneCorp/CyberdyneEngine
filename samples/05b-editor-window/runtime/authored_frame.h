@@ -6,6 +6,7 @@
 #include "surface_programs.h"
 
 #include <cy/backends/rhi/device.h>
+#include <cy/core/assets/hash.h>
 #include <cy/core/base/expected.h>
 #include <cy/core/memory/array.h>
 #include <cy/core/values/asset_id.h>
@@ -198,6 +199,8 @@ public:
     [[nodiscard]] Span<const MaterialProblem> material_problems() const noexcept {
         return {material_problems_.data(), material_problems_.size()};
     }
+    /// How many textures the materials hold on the device.
+    [[nodiscard]] usize resident_textures() const noexcept { return texture_contents_.size(); }
     [[nodiscard]] Status preview(std::string_view reference,
                                  std::string_view canonical_graph) noexcept;
     /// Draw `preview` from the next frame on, posed by its matrices; null draws none. Refused on a
@@ -593,6 +596,9 @@ private:
     rhi::DescriptorSetLayoutHandle material_set_layout_;
     rhi::PipelineLayoutHandle material_pipeline_layout_;
     std::vector<std::pair<AssetId, render::TextureHandle>> texture_handles_;
+    using TextureContent = std::pair<assets::ContentHash, render::TextureHandle>;
+    /// Each resident texture once, by its cooked bytes.
+    std::vector<TextureContent> texture_contents_;
     rhi::BufferHandle positions_;
     rhi::BufferHandle normals_;
     rhi::BufferHandle uvs_;

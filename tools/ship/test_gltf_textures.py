@@ -4,7 +4,7 @@
 
   1. IMPORTED   the wall tools/content/make_textured_model.py writes cooks to the same textures from files,
                 data URIs and a .glb, with nothing left out.
-  2. PACKAGED   the game's folder holds each of its textures, once.
+  2. PACKAGED   the game's folder holds each of its textures once, though two images are the same.
   3. THE SAME   the game's picture is, to the bit, that of the viewport's frame.
   4. EXPECTED   and every cell of every swatch is what the wall made without a map there shows.
   5. TAKEN UP   an image changed and imported again keeps its identity, and the game shows it.
@@ -66,7 +66,7 @@ def act_imported(build: package.Build, project: Path, report: Report) -> dict[st
     cooked = {name: {texture: (project / ".cy/cooked" / f"{identity}.cyasset").read_bytes()
                      for texture, identity in assets(sources[f"models/{name}"], "texture/").items()}
               for name in ("wall.gltf", "embedded.gltf", "packed.glb")}
-    expect(len(cooked["wall.gltf"]) == 7, f"the wall has {sorted(cooked['wall.gltf'])}")
+    expect(len(cooked["wall.gltf"]) == 8, f"the wall has {sorted(cooked['wall.gltf'])}")
     expect(cooked["wall.gltf"] == cooked["embedded.gltf"] == cooked["packed.glb"],
            "files, data URIs and a .glb cooked to different textures")
     report.did("files, data URIs and a .glb cook to the same textures", f"{len(cooked['wall.gltf'])} each")
@@ -112,15 +112,15 @@ def cook(build: package.Build, project: Path, models: list[dict], scratch: Path,
     return cooked
 
 
-def act_packaged(cooked: Path, source: dict, report: Report) -> None:
-    files = [path for path in cooked.rglob("*") if path.is_file()]
-    for name, identity in assets(source, "texture/").items():
-        held = [path for path in files if identity in path.name]
-        expect(len(held) == 1, f"{name} is in the package {len(held)} times: {held}")
-        content = held[0].read_bytes()
-        same = [path for path in files if path.read_bytes() == content]
-        expect(len(same) == 1, f"{name}'s bytes are in the package more than once: {same}")
-    report.did("the package holds every texture once", f"{len(assets(source, 'texture'))}")
+def act_packaged(project: Path, cooked: Path, source: dict, report: Report) -> None:
+    held = [path.read_bytes() for path in cooked.rglob("*") if path.is_file()]
+    made = [(project / ".cy/cooked" / f"{identity}.cyasset").read_bytes()
+            for identity in assets(source, "texture/").values()]
+    # Two of the wall's images are the same picture under two names.
+    expect(len(set(made)) == len(made) - 1, f"{len(set(made))} of the wall's {len(made)} textures are distinct")
+    for texture in set(made):
+        expect(held.count(texture) == 1, f"a texture is in the package {held.count(texture)} times")
+    report.did("the package holds every texture once", f"{len(set(made))}, of {len(made)} imported")
 
 
 def game_picture(build: package.Build, cooked: Path, out: Path):
@@ -208,7 +208,7 @@ def main(argv: list[str] | None = None) -> int:
             sources = act_imported(build, project, report)
             source = sources["models/wall.gltf"]
             cooked = cook(build, project, [source], scratch, "textured")
-            act_packaged(cooked, source, report)
+            act_packaged(project, cooked, source, report)
             try:
                 act_drawn(build, project, sources, cooked, scratch, report)
             finally:

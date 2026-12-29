@@ -275,25 +275,33 @@ public:
     }
 
     /// `halves_id()` again, in one colour.
-    void repaint_halves(u32 colour) const {
-        std::vector<u8> image = half_and_half();
-        for (usize texel = 20; texel < image.size(); ++texel) {
-            image[texel] = static_cast<u8>(colour >> (8U * (texel % 4U)));
-        }
-        cook(text_of(halves_), assets::AssetKind::Texture, image);
+    void repaint_halves(u32 colour) const { cook_halves(halves_, colour); }
+    /// Another texture of `halves_id()`'s bytes, or in one colour.
+    [[nodiscard]] AssetId halves_again(u32 colour = 0) const {
+        const AssetId again{halves_.high(), halves_.low() + 1};
+        cook_halves(again, colour);
+        return again;
     }
-    /// The first of `count` images of one texel, which follow each other.
+    /// The first of `count` images of one texel, no two alike, which follow each other.
     [[nodiscard]] AssetId specks(u64 count) const {
         for (u64 speck = 0; speck < count; ++speck) {
             std::vector<u8> texel(20 + 4, 0xFFU);
             const u8 header[20] = {1, 0, 0, 0, 3, 0, 0, 1, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0};
             std::ranges::copy(header, texel.begin());
+            texel[22] = static_cast<u8>(255U - speck);
             cook(text_of(AssetId{kSpecks, speck}), assets::AssetKind::Texture, texel);
         }
         return AssetId{kSpecks, 0};
     }
 
 private:
+    void cook_halves(AssetId id, u32 colour) const {
+        std::vector<u8> image = half_and_half();
+        for (usize texel = 20; colour != 0 && texel < image.size(); ++texel) {
+            image[texel] = static_cast<u8>(colour >> (8U * (texel % 4U)));
+        }
+        cook(text_of(id), assets::AssetKind::Texture, image);
+    }
     static constexpr u64 kSpecks = 0x737065636b000001ULL;
 
     static std::string text_of(AssetId id) {
@@ -414,16 +422,21 @@ f64 milliseconds(Work&& work) {
 }
 
 /// Pixels with a channel further apart than rounding puts it.
+bool apart(u32 lhs, u32 rhs, u32 tolerance) {
+    for (u32 shift = 0; shift < 24; shift += 8) {
+        const u32 a = (lhs >> shift) & 0xFFU;
+        const u32 b = (rhs >> shift) & 0xFFU;
+        if (std::max(a, b) - std::min(a, b) > tolerance) {
+            return true;
+        }
+    }
+    return false;
+}
+
 usize differing(const std::vector<u32>& lhs, const std::vector<u32>& rhs, u32 tolerance = 2) {
     usize count = 0;
     for (usize pixel = 0; pixel < lhs.size(); ++pixel) {
-        bool apart = false;
-        for (u32 shift = 0; shift < 24; shift += 8) {
-            const u32 a = (lhs[pixel] >> shift) & 0xFFU;
-            const u32 b = (rhs[pixel] >> shift) & 0xFFU;
-            apart |= std::max(a, b) - std::min(a, b) > tolerance;
-        }
-        count += static_cast<usize>(apart);
+        count += apart(lhs[pixel], rhs[pixel], tolerance) ? 1U : 0U;
     }
     return count;
 }
@@ -711,6 +724,36 @@ CY_TEST_CASE("an import made again is taken up, its material and its texture") {
     const auto plainly = stage.draw({{.material = name}});
     CY_CHECK_GT(differing(plainly, repainted, 20), 500U);
     CY_CHECK_LE(differing(plainly, again()), 8U);
+}
+
+CY_TEST_CASE("textures of the same bytes are one, until one of them changes") {
+    const Project project;
+    import::StandardMaterial first = plain(1.0F, 1.0F, 1.0F);
+    import::StandardMaterial second = first;
+    first.map(import::StandardMap::BaseColor).texture = project.halves_id();
+    second.map(import::StandardMap::BaseColor).texture = project.halves_again();
+    const std::vector<Object> pair = {{.material = project.imported("first", first), .x = -1.2F},
+                                      {.material = project.imported("second", second), .x = 1.2F}};
+    Stage stage(project);
+    if (!stage.ready()) {
+        return;
+    }
+    const auto before = stage.draw(pair);
+    CY_CHECK_EQ(stage.frame().resident_textures(), 1U);
+    (void)project.halves_again(0xFFC020C0U);
+    std::this_thread::sleep_for(std::chrono::milliseconds(600));
+    CY_REQUIRE(stage.frame().take_up_imports().has_value());
+    const auto after = stage.draw(pair);
+    CY_CHECK_EQ(stage.frame().resident_textures(), 2U);
+    // The left half is the first object's, but for the bounce between them.
+    usize left = 0;
+    usize right = 0;
+    for (usize pixel = 0; pixel < after.size(); ++pixel) {
+        const bool changed = apart(before[pixel], after[pixel], 20);
+        (pixel % kWidth < (kWidth / 2) - 8 ? left : right) += changed ? 1U : 0U;
+    }
+    CY_CHECK_EQ(left, 0U);
+    CY_CHECK_GT(right, 200U);
 }
 
 CY_TEST_CASE("more textures than the frame holds cost the objects beyond, and no other") {

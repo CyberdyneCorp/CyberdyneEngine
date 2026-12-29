@@ -211,12 +211,21 @@ Status AuthoredFrame::take_up_imports() noexcept {
 void AuthoredFrame::drop_texture(AssetId identity) noexcept {
     const auto held = std::ranges::find(texture_handles_, identity,
                                         &std::pair<AssetId, render::TextureHandle>::first);
-    if (held != texture_handles_.end()) {
-        (void)texture_table_.release(texture_server_, held->second);
-        texture_server_.destroy_texture(held->second);
-        texture_handles_.erase(held);
-        textures_full_ = false;
+    if (held == texture_handles_.end()) {
+        return;
     }
+    const render::TextureHandle texture = held->second;
+    texture_handles_.erase(held);
+    if (std::ranges::find(texture_handles_, texture,
+                          &std::pair<AssetId, render::TextureHandle>::second) !=
+        texture_handles_.end()) {
+        return;
+    }
+    std::erase_if(texture_contents_,
+                  [texture](const TextureContent& entry) { return entry.second == texture; });
+    (void)texture_table_.release(texture_server_, texture);
+    texture_server_.destroy_texture(texture);
+    textures_full_ = false;
 }
 
 }  // namespace cy::sample::editor_window

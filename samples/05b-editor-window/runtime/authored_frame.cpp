@@ -1591,6 +1591,14 @@ Expected<rhi::BindlessIndex, Error> AuthoredFrame::texture_slot(AssetId identity
     if (!view) {
         return make_unexpected(view.error());
     }
+    // Several models may hold one image, and each has a texture of its own of the same bytes.
+    const assets::ContentHash content = assets::content_hash(cooked.data(), cooked.size());
+    if (const auto same = std::ranges::find(texture_contents_, content, &TextureContent::first);
+        same != texture_contents_.end()) {
+        texture_handles_.emplace_back(identity, same->second);
+        cooked_files_.note(project_, id_text);
+        return texture_table_.slot_of(same->second);
+    }
     render::TextureRecord record;
     record.name = Name::intern(id_text);
     record.format = view->format;
@@ -1623,6 +1631,7 @@ Expected<rhi::BindlessIndex, Error> AuthoredFrame::texture_slot(AssetId identity
         return fail(ErrorCode::OutOfRange, kTexturesFull);
     }
     texture_handles_.emplace_back(identity, *handle);
+    texture_contents_.emplace_back(content, *handle);
     cooked_files_.note(project_, id_text);
     return texture_table_.slot_of(*handle);
 }
