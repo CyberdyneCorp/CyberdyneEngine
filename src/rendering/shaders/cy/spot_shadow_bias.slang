@@ -2,11 +2,11 @@
 // How far a lookup in a spot's shadow map is moved off the surface that asks.
 //
 // THE SURFACE IS NOT KNOWN FOR CERTAIN. Its plane comes from the position's derivatives, and beside
-// a triangle's edge a device may give a pixel one that is not its own triangle's: some degrees off
-// near a fold, any angle at an outline. The shading normal is no plane at all under a normal map, a smoothed corner or a
-// blade of grass that takes the ground's. So the offset clears BOTH: it stands `reach` times the
-// sine of each one's slope off each, and whichever of the two is the surface is not in its own
-// shadow. Where they agree it is the offset of the one plane.
+// a triangle's edge a device may give a pixel one that is some degrees off its own triangle's. The
+// shading normal is not the surface's either under a normal map, at a smoothed corner or on grass
+// that takes the ground's. So the offset clears BOTH: it stands `reach` times the sine of each
+// one's slope off each, and whichever of the two is the surface is not in its own shadow. Where
+// they agree it is the offset of the one plane.
 //
 // It reads no binding and declares none, so a compute pass can ask it: `render.spot_shadow_bias`.
 module spot_shadow_bias;

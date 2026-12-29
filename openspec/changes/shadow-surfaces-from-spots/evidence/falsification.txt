@@ -1,11 +1,12 @@
 Each change below was made, the shaders regenerated where it touches one, the suites built and run, and the source put
 back. All pass without it.
 
-no offset along the receiver's plane
+no offset off the surface
   smoke.editor_spot_shadows: "a surface with nothing before it does not shadow itself ...", "a ball is not
   shadowed where its faces are turned to the lamp" (14970, 15225 and 6923 dark pixels in its three views)
 the receiver's plane two hundredths out, by a noise of the pixel
-  smoke.editor_spot_shadows: the same two cases (10, 6 and 67 dark pixels on the ball)
+  NOT CAUGHT SINCE 2026-12-29, AND HARMLESS: no pixel is dark, nor with a plane 6 degrees out, for the offset clears the
+  normal's surface too. Before, it was 10, 6 and 67 dark pixels on the ball. render.spot_shadow_bias holds this now.
 the filter shifted by a noise of the pixel, two texels
   smoke.editor_spot_shadows: "a shadow's edge is soft and stands still while the camera moves", "a shadow begins where the
   object that throws it stands", and the two above
@@ -37,7 +38,7 @@ the view block's spot fields moved by 16 bytes in the Metal frame shaders; the c
 left with Metal's own vectors
   tools/shaders/tests/test_msl_frame_layout.py and test_msl_light_layout.py, which `just quality-shader-headers` runs
 
-the offset taken along the derivatives' plane alone, on the side the lamp seems to be on, as before 2026-12-30
+the offset taken along the derivatives' plane alone, on the side the lamp seems to be on, as before 2026-12-29
   render.spot_shadow_bias: with the plane up to 12 degrees off the lookup is 4.0 texels short of clearing the surface
 
 A METAL DEVICE'S DARK PIXELS, smoke.editor_spot_shadows, the ball. Two faults, one of the test and one of the shader.
@@ -63,7 +64,7 @@ A METAL DEVICE'S DARK PIXELS, smoke.editor_spot_shadows, the ball. Two faults, o
 
   With the offset of `cy/spot_shadow_bias.slang` and the same planes put in, no pixel is dark. A model of the lookup on
   the CPU, given every mix of a two by two's triangles for every pixel of the ball, has 212 to 260 dark pixels by the old
-  rule and none by the new one, the least 0.971.
+  rule and none by the new one, the least 0.97.
 
   NOT PROVEN: that a Metal device's derivatives do reach into the next triangle, and when. No rule tried for when
   gives exactly the pixels Metal gave; the nearest adds a few at the ball's outline.
