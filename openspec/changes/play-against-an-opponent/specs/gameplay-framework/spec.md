@@ -4,7 +4,7 @@
 
 ### Requirement: An authored game starts over
 A game made in the editor SHALL be able to ask for its world to start over while it runs. The host SHALL do so between
-two frames, and what begins SHALL be what a new start gives: every node, body, agent, behaviour and export as authored,
+two fixed steps, and what begins SHALL be what a new start gives: every node, body, agent, behaviour and export as authored,
 and the clock at zero. Nothing of the play before SHALL be left. The editor's Play and the packaged game SHALL do the
 same.
 

@@ -7,8 +7,9 @@ second match would then differ from the first in the order of everybody's entiti
 the crowd remembers, and every new kind of thing would be one more to put back. The host already has what is needed. It
 stops a play and starts one whenever an author presses the buttons, and that restores the world to the byte.
 
-So a game only asks. `AuthoredPlay` keeps the request, and each host takes it after the frame it was made in: it stops
-everything, enters the session again and goes on with tick 1. A test holds the second match to the first one's state,
+So a game only asks. `AuthoredPlay` keeps the request, and each host takes it where the next fixed step would begin: it
+stops everything, enters the session again and goes on with tick 1. That is a place in the ticks and not in the frames,
+so a match that starts over does it at the same tick at any frame rate. A test holds the second match to the first one's state,
 line for line. What a module keeps in statics is not the host's: the module stays loaded. The game's own, the sides and
 the sources, are emptied as their behaviours go.
 

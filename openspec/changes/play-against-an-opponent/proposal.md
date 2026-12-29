@@ -11,7 +11,7 @@ loss, both reached from a new game.
 **In the engine, ABI 1.27**
 
 - `play_request` appended, `Play.restart()` and `Play.quit()` in Swift: a game asks its host to start its world over, or
-  to end. The host does it between two frames, by stopping the play and starting it again, so the second match is a new
+  to end. The host does it between two ticks, by stopping the play and starting it again, so the second match is a new
   one and not the first one tidied up. The packaged game and the editor's Play both do it. The editor's Play is ended by
   its author only, so there `quit` is refused and says so.
 
