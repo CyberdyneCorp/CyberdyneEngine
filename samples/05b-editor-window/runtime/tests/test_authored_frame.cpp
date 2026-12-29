@@ -2532,6 +2532,25 @@ std::vector<Mat4> hero_pose(const std::filesystem::path& project, f32 time) {
     return {preview.skinning_matrices().begin(), preview.skinning_matrices().end()};
 }
 
+/// A cooked material of the project's, grey: a solid one, a sheet with two sides, or one whose
+/// alpha cuts all of it away.
+void write_standard(const std::filesystem::path& project, const std::string& name) {
+    import::StandardMaterial material;
+    material.base_colour[0] = material.base_colour[1] = material.base_colour[2] = 0.5F;
+    material.metallic = 0.0F;
+    material.double_sided = name == "sheet";
+    material.alpha_mode = name == "gone" ? 1U : 0U;
+    material.base_colour[3] = 0.2F;
+    Array<u8> record(allocator());
+    Array<u8> cooked(allocator());
+    CY_REQUIRE(import::write_cooked_material(material, record).has_value());
+    CY_REQUIRE(assets::write_cooked_asset(assets::AssetKind::Material, assets::VariantKey{},
+                                          record.span(), cooked)
+                   .has_value());
+    const std::string path = (project / ".cy" / "cooked" / (name + ".cyasset")).string();
+    CY_REQUIRE(assets::fs::write_atomic(path.c_str(), cooked.data(), cooked.size()).has_value());
+}
+
 /// How many pixels of one half of the picture differ.
 usize differing_half(const std::vector<u32>& first, const std::vector<u32>& second, bool right) {
     usize count = 0;
@@ -2614,6 +2633,25 @@ CY_TEST_CASE("authored native frame draws each animated node in its own pose") {
             draw({&other, 1}, again);
             CY_CHECK_EQ(frame.characters(), 0U);
             CY_CHECK_EQ(differing_pixels(seen(cooked), seen(again)), 0U);
+
+            // An imported material may have pipelines of its own, and is posed by them too.
+            const auto pose_in = [&](const char* material) {
+                write_standard(project, material);
+                ser::World clothed(allocator());
+                read_resolved(two_characters(mesh, material), schema, clothed);
+                frame.set_animated_nodes({&left, 1});
+                CY_REQUIRE(frame.render(clothed, view));
+                CY_CHECK(frame.material_problems().empty());
+                frame.set_animated_nodes({});
+                return std::vector<u32>(frame.pixels().begin(), frame.pixels().end());
+            };
+            const std::vector<u32> solid = pose_in("solid");
+            const std::vector<u32> sheet = pose_in("sheet");
+            const std::vector<u32> gone = pose_in("gone");
+            CY_CHECK_GT(differing_half(cooked, solid, false), 500U);
+            CY_CHECK_LT(differing_pixels(seen(solid), seen(sheet)), 100U);
+            CY_CHECK_GT(differing_half(solid, gone, false), 500U);
+            CY_CHECK_GT(differing_half(solid, gone, true), 500U);
 
 #    if defined(CY_SHADER_SLANG) && CY_SHADER_SLANG
             ser::World shaded(allocator());

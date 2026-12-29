@@ -162,6 +162,10 @@ def off_by(first: list[float], second: list[float]) -> float:
     return max(abs(one - other) for one, other in zip(first, second))
 
 
+def told(colour: list[float]) -> str:
+    return " ".join(f"{lane:.0f}" for lane in colour)
+
+
 def act_expected(ours, theirs, report: Report) -> None:
     for swatch, name in enumerate(wall.SWATCHES):
         cells = [(row, column) for row in range(4) for column in range(4)]
@@ -169,7 +173,8 @@ def act_expected(ours, theirs, report: Report) -> None:
         wanted = [cell_colour(theirs, swatch, *cell) for cell in cells]
         worst = max(range(len(cells)), key=lambda at: off_by(drawn[at], wanted[at]))
         apart = off_by(drawn[worst], wanted[worst])
-        expect(apart <= NEAR, f"{name}: cell {cells[worst]} is {drawn[worst]}, and {wanted[worst]} was expected")
+        expect(apart <= NEAR, f"{name}: cell {cells[worst]} is {told(drawn[worst])}, "
+               f"and {told(wanted[worst])} was expected")
         # A swatch of one colour would say nothing of where its texture lies.
         spread = max(off_by(one, other) for one in wanted for other in wanted)
         expect(spread > 4 * NEAR,

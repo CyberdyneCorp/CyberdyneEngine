@@ -142,20 +142,20 @@ Status AuthoredFrame::write_cooked_material(u32 slot,
 
 Status AuthoredFrame::write_cooked_map(u32 slot, usize map, const import::StandardMapLink& link,
                                        model::MapTraits& traits) noexcept {
-    rhi::BindlessIndex index = rendering::pipeline::kNoMaterialTexture;
+    rhi::BindlessIndex texture = rendering::pipeline::kNoMaterialTexture;
     if (!link.texture.is_nil()) {
         const Expected<rhi::BindlessIndex, Error> found = texture_slot(link.texture);
         if (!found) {
             return make_unexpected(found.error());
         }
-        index = *found;
+        texture = *found;
         maps_used_[map] = true;
         const auto held = std::ranges::find(texture_handles_, link.texture,
                                             &std::pair<AssetId, render::TextureHandle>::first);
         const render::TextureRecord* record = texture_server_.texture(held->second);
         traits = {wrap_of(link.wrap[0]), wrap_of(link.wrap[1]), record->width, record->height};
     }
-    return assembly_.materials().set_texture(material_program_, slot, map_ids_[map], index);
+    return assembly_.materials().set_texture(material_program_, slot, map_ids_[map], texture);
 }
 
 Status AuthoredFrame::place_models(u32 frame_slot) noexcept {

@@ -260,9 +260,7 @@ Status FileImportResolver::read_inside(const char* native, Array<u8>& out) const
     const auto holds = [&](const std::filesystem::path& folder) noexcept {
         std::error_code unknown;
         const std::filesystem::path whole = std::filesystem::canonical(folder, unknown);
-        return !unknown &&
-               std::mismatch(whole.begin(), whole.end(), real.begin(), real.end()).first ==
-                   whole.end();
+        return !unknown && std::ranges::mismatch(whole, real).in1 == whole.end();
     };
     if (!holds(root) && !holds(root / utf8_path(directory_.view()))) {
         return fail(ErrorCode::PermissionDenied, "a link that leaves the project");

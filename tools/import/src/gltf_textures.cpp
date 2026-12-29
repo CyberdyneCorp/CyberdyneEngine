@@ -306,7 +306,8 @@ Status GltfTextures::agree_on_transform(std::string_view material,
                                         GltfMaterialMaps& maps) noexcept {
     const GltfMap* const all[] = {&maps.base_color, &maps.normal, &maps.metallic_roughness,
                                   &maps.occlusion, &maps.emissive};
-    const auto first = std::ranges::find_if(all, [](const GltfMap* map) { return map->present(); });
+    const auto* const first =
+        std::ranges::find_if(all, [](const GltfMap* map) { return map->present(); });
     if (first == std::end(all)) {
         return ok();
     }

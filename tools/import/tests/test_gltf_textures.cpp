@@ -121,15 +121,13 @@ struct Model {
     /// Bytes behind the geometry, each with a buffer view, for images kept in the buffer.
     std::vector<Bytes> kept;
 
-    static constexpr usize kGeometryViews = 3;
-
     [[nodiscard]] Bytes buffer() const {
         Bytes out;
         const f32 floats[] = {0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 1, 0,  // positions
                               0, 0, 1, 0, 0, 1, 1, 1};             // coordinates
         out.resize(sizeof(floats));
         std::memcpy(out.data(), floats, sizeof(floats));
-        for (const u8 index : {0, 1, 2, 2, 1, 3}) {
+        for (const u8 index : std::initializer_list<u8>{0, 1, 2, 2, 1, 3}) {
             out.push_back(index);
             out.push_back(0);
         }
@@ -277,6 +275,16 @@ const ImportDiagnostic* said(const ImportResult& result, std::string_view code) 
         }
     }
     return nullptr;
+}
+
+/// What the report with `code` is about, and what it says. Empty when there is none.
+std::string subject_of(const ImportResult& result, std::string_view code) {
+    const ImportDiagnostic* diagnostic = said(result, code);
+    return diagnostic != nullptr ? diagnostic->subject : "";
+}
+std::string detail_of(const ImportResult& result, std::string_view code) {
+    const ImportDiagnostic* diagnostic = said(result, code);
+    return diagnostic != nullptr ? diagnostic->detail : "";
 }
 
 StandardMaterial material_of(const ImportResult& result, std::string_view name) {
@@ -460,10 +468,9 @@ CY_TEST_CASE("gltf textures: occlusion is packed with its strength, from an imag
 }
 
 CY_TEST_CASE("gltf textures: a normal's scale is in its texels, and a scale is a texture") {
-    // A slope of 45 degrees towards +X, flattened to a half and left as it is.
-    const u8 leaning = 218;
+    // (1, -1, 1) of length one, left as it is, and its slopes halved.
     Model model;
-    model.images = {embedded(solid(leaning, 128, leaning), "bump")};
+    model.images = {embedded(solid(201, 54, 201), "bump")};
     model.materials = {R"({"name":"Half","normalTexture":{"index":0,"scale":0.5}})",
                        R"({"name":"Whole","normalTexture":{"index":0}})"};
     const ImportResult result = imported(model.gltf());
@@ -471,9 +478,8 @@ CY_TEST_CASE("gltf textures: a normal's scale is in its texels, and a scale is a
     const auto normal = [&](std::string_view name) {
         return texture_of(result, material_of(result, name).map(StandardMap::Normal)).at(4, 4);
     };
-    CY_CHECK(near(normal("material/Whole"), leaning, 128, leaning));
-    // atan(0.5): (0.447, 0, 0.894).
-    CY_CHECK(near(normal("material/Half"), 185, 128, 242));
+    CY_CHECK(near(normal("material/Whole"), 201, 54, 201));
+    CY_CHECK(near(normal("material/Half"), 180, 75, 232));
 }
 
 CY_TEST_CASE("gltf textures: cut-out, two sides and wrap are carried") {
@@ -575,12 +581,10 @@ CY_TEST_CASE("gltf textures: what is not carried is said, and the rest is") {
     CY_CHECK_FALSE(result.has_errors());
     for (const char* code : {"blend-not-carried", "uv-set-not-carried", "texture-without-image",
                              "extension-not-carried"}) {
-        const ImportDiagnostic* diagnostic = said(result, code);
-        CY_REQUIRE(diagnostic != nullptr);
-        CY_CHECK(std::string_view(diagnostic->subject) == "Glass");
+        CY_CHECK(subject_of(result, code) == "Glass");
     }
-    CY_CHECK(std::string_view(said(result, "extension-not-carried")->detail)
-                 .find("KHR_materials_clearcoat") != std::string_view::npos);
+    CY_CHECK(detail_of(result, "extension-not-carried").find("KHR_materials_clearcoat") !=
+             std::string::npos);
     const StandardMaterial glass = material_of(result, "material/Glass");
     CY_CHECK(glass.map(StandardMap::BaseColor).name == "texture/red");
     CY_CHECK(glass.map(StandardMap::Normal).name.empty());
@@ -590,7 +594,7 @@ CY_TEST_CASE("gltf textures: what is not carried is said, and the rest is") {
 CY_TEST_CASE("gltf textures: a path that leaves the project is refused and never read") {
     for (const char* uri : {"../../secret.png", "%2e%2e/%2E%2E/secret.png", "/etc/passwd",
                             "file:///etc/passwd", "http://example.com/a.png", "C:/secret.png",
-                            "a/../../../secret.png", "..\\\\..\\\\secret.png"}) {
+                            "a/../../../secret.png", R"(..\\..\\secret.png)"}) {
         Model model;
         model.images = {std::string(R"({"uri":")") + uri + R"("})"};
         model.materials = {kBaseOnly};
@@ -627,7 +631,7 @@ CY_TEST_CASE("gltf textures: a missing base colour is a checker, other missing m
     const ImportResult result = imported(model.gltf(), &files);
     CY_CHECK_FALSE(result.has_errors());
     CY_CHECK(result.warning_count() == 2);
-    CY_CHECK(std::string_view(said(result, "missing-texture")->subject) == "wood.png");
+    CY_CHECK(subject_of(result, "missing-texture") == "wood.png");
     // Recorded as they would be called if they were there, so the cache notices when they are.
     CY_CHECK(files.absent == std::vector<std::string>{"models/wood.png", "models/bump.png"});
     const StandardMaterial oak = material_of(result, "material/Oak");
@@ -653,9 +657,7 @@ CY_TEST_CASE("gltf textures: a damaged, truncated or absurd image is refused by 
         model.materials = {kBaseOnly};
         const ImportResult result = imported(model.gltf());
         CY_CHECK_FALSE(result.has_errors());
-        const ImportDiagnostic* diagnostic = said(result, "unreadable-texture");
-        CY_REQUIRE(diagnostic != nullptr);
-        CY_CHECK(std::string_view(diagnostic->subject) == "broken");
+        CY_CHECK(subject_of(result, "unreadable-texture") == "broken");
         CY_CHECK(mesh_of(result).triangle_count() == 2);
     }
     Model model;
@@ -848,7 +850,7 @@ CY_TEST_CASE("gltf textures: a changed image is noticed, and keeps its identity"
     project.write("project/models/wood.png", solid(0, 200, 0));
     const AssetImportOutcome again = project.import();
     CY_CHECK(again.cache != cy::assets::CacheOutcome::Hit);
-    CY_CHECK(std::string_view(again.cache_reason).find("wood.png") != std::string_view::npos);
+    CY_CHECK(std::string_view(again.cache_reason).find("wood.png") != std::string::npos);
     CY_CHECK(project.id_of("texture/wood") == id);
     CY_CHECK(project.cooked(id) != before);
 }

@@ -52,7 +52,6 @@ constexpr f32 kHalf = 0.8F;
 constexpr Vec3 kCard{0.0F, 0.0F, -4.0F};
 constexpr f32 kHoleRadius = 0.3F;
 constexpr u32 kShadowExtent = 256;
-constexpr u32 kShadowSlot = 63;
 /// How far the skinned card's last pose stood to one side.
 constexpr f32 kMoved = 0.1F;
 

@@ -642,7 +642,7 @@ private:
     u32 material_offsets_[4]{};
     /// The standard material's four textures: their parameters, where in a material's block each
     /// is, and which any imported material has. A frame reads no other.
-    rendering::ParameterId map_ids_[import::kStandardMapCount];
+    rendering::ParameterId map_ids_[import::kStandardMapCount]{};
     u32 map_offsets_[import::kStandardMapCount]{};
     bool maps_used_[import::kStandardMapCount]{};
     /// Every slot for a material's texture is taken, so another is refused without reading it.
