@@ -11,7 +11,8 @@ it.
 **You play a match against the computer.** Each side begins with a keep, two towers, eight workers and four soldiers.
 You have workers dig gold and fell timber, build barracks and storehouses, train soldiers, archers and more workers, and
 send them through the pass. Red does the same, by the same rules, and comes for you. **Whoever has no keep and no
-finished barracks left has lost.** You see what your own side sees: the rest of the map is under the fog of war.
+finished barracks left has lost**, and when neither side has anybody who fights nor the means to get one, it is a draw.
+You see what your own side sees: the rest of the map is under the fog of war.
 
 The project has two worlds. `worlds/match.cyworld` is the match. `worlds/ridge.cyworld` is the same map with two hundred
 soldiers and forty workers of yours before a garrison of seventy-two, and nobody plays red: what the recorded hands and
@@ -91,12 +92,13 @@ How good it is, is a node of the map with a `Temper` on it. Change the numbers i
 | Scouts every | 70 s | 40 s | 25 s |
 
 What it does follows from the state, the tick and its `seed`: the same match every time you do the same. Normal beat
-easy in eight matches of eight and hard beat normal in eight of eight, from either side
+easy in 16 matches of 16 and hard beat normal in 15 of 16, from either side
 (`openspec/changes/play-against-an-opponent/evidence/fairness.txt`).
 
-**The map favours neither side** that a measurement shows: of 32 matches between equals, with the seeds exchanged, blue
-won 16 and red 16. Keeps, towers, gold and timber are mirrored through the middle; the ridge's noise, the old walls and
-the trees are not. A match between equals takes 4 to 10 minutes.
+**Whether the map favours a side** is not settled: of 64 matches between equals, with the seeds exchanged, blue won 35, red
+26, and 3 were drawn, which a fair map gives often enough. Keeps, towers, gold and timber are mirrored through the middle;
+the ridge's noise, the old walls and the trees are not. A match between equals takes 4 to 11 minutes, and up to 20 when
+all the gold goes first.
 
 ## What is where
 
@@ -177,8 +179,8 @@ where the keep stood, and C holds it.
 who does nothing, and everything it has was dug and paid for; the defeat is on the screen, Play again gives the same
 match again, tick for tick, and Quit ends the package; the same in Play; and neither a building nor an attack gives away
 what is under the fog.
-`smoke.rts_duel`: opponents of several seeds and levels against each other, each match to an end in a set number of ticks,
-and the victory on the screen where blue is the better one.
+`smoke.rts_duel`: opponents of several seeds and levels against each other, each match to an end in a set number of
+ticks, a draw on a map with nothing in the ground, and the victory on the screen where blue is the better one.
 `smoke.rts_fair_play`: until the opponent sees somebody it gives the same orders in the same ticks, wherever your units
 stand and however many they are.
 

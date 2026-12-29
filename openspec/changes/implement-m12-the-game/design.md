@@ -83,6 +83,7 @@ Declared, not fixed. The step that meets each first is named.
 | A posed model takes no material graph: two sides wear two colours through an imported material each | none yet |
 | A button's text begins at its very edge, whatever padding its layout has | Step 4, with a space or two before the text |
 | All who walk share a tick's budget for finding ways, so what one side does can hold up another's units by a tick or two | Step 4; none yet |
+| The tick in which a whole army is sent off takes twice the others: 11.5 to 12.2 ms instead of about 6 with 200 a side, and its frame 17.2 to 18.4 ms | Step 4 (`evidence/cost.txt`); none yet |
 | A crowd fills from its near side as well as its far one, so the last arrive slowly: of 200 sent through the pass, 162 stand after 22 s and the last after 35 s, or 42 s in the worst of 2,000 marches | Step 3 |
 | The ABI has no strategy camera; the game drives the camera's pose itself | none yet |
 | The picture keeps the size the window started with, and is letterboxed after | M13 |
