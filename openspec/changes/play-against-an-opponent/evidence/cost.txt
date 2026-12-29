@@ -2,7 +2,8 @@ What a match against the opponent costs, 2026-12-29. Both sides are played by it
 
 i9-12900K, GeForce RTX 5060 (580.95.05), Linux; dev profile (-O1, asserts on), packaged; 1920x1080 full screen, no vsync,
 fixed clock, one tick a frame; measured before the rule of the draw was added, which looks no further than one soldier
-while there is one, and not measured again since. Frames from 151 on. Budget 16.7 ms. Milliseconds. One run at a time on the device, but two
+while there is one, and before a unit on its way to somebody harmless looked for others in its way, which is one distance
+more in a search that was there; not measured again since. Frames from 151 on. Budget 16.7 ms. Milliseconds. One run at a time on the device, but two
 other pieces of work used the processor: the load average after each run is given, of 24 threads.
 
 A whole match from the committed start, both at normal, seeds 4 and 5: blue wins at tick 17,496.

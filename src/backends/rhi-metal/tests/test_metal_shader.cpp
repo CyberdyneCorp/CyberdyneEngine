@@ -24,6 +24,14 @@ public:
         description.enable_validation = true;
         device_ = cy::rhi::create_device(allocator_, cy::rhi::metal::kMetalBackendName, description,
                                          selection_);
+        if (device_) {
+            // What Metal said of a shader or a pipeline that it refused.
+            (*device_)->set_validation_callback(
+                [](cy::rhi::ValidationSeverity, const char* message, void*) {
+                    std::fprintf(stderr, "metal: %s\n", message != nullptr ? message : "");
+                },
+                nullptr);
+        }
     }
 
     ~Fixture() {
@@ -309,8 +317,12 @@ std::vector<cy::u8> drawn(cy::rhi::Device& device, cy::Span<const cy::u8> source
     };
     const auto vertex = shader(cy::rhi::ShaderStage::Vertex, vertex_entry);
     const auto fragment = shader(cy::rhi::ShaderStage::Fragment, fragment_entry);
-    CY_REQUIRE(vertex);
-    CY_REQUIRE(fragment);
+    CY_CHECK(vertex);
+    CY_CHECK(fragment);
+    std::vector<cy::u8> pixels(cy::usize{width} * height * 4U);
+    if (!vertex || !fragment) {
+        return pixels;
+    }
     const auto layout = device.create_pipeline_layout({});
     CY_REQUIRE(layout);
     const cy::rhi::ColorAttachmentState color{.format = cy::rhi::Format::Rgba8Unorm};
@@ -337,7 +349,6 @@ std::vector<cy::u8> drawn(cy::rhi::Device& device, cy::Span<const cy::u8> source
     view_description.texture = *texture;
     const auto view = device.create_texture_view(view_description);
     CY_REQUIRE(view);
-    std::vector<cy::u8> pixels(cy::usize{width} * height * 4U);
     cy::rhi::BufferDescription readback_description;
     readback_description.name = vertex_entry;
     readback_description.size = pixels.size();
@@ -398,7 +409,7 @@ CY_TEST_CASE("Metal gives each function constant its value as the type it was de
 #include <metal_stdlib>
 using namespace metal;
 constant int curve [[function_constant(0)]];
-constant uint level [[function_constant(1)]];
+constant uint amount [[function_constant(1)]];
 constant float share [[function_constant(2)]];
 constant bool shown [[function_constant(3)]];
 constant short narrow [[function_constant(4)]];
@@ -407,13 +418,14 @@ vertex float4 typed_vertex(uint vertex_id [[vertex_id]]) {
     return float4(positions[vertex_id], 0.0, 1.0);
 }
 fragment float4 typed_fragment() {
-    return float4(curve == -3 ? 1.0 : 0.0, float(level) / 255.0, share, shown ? 1.0 : 0.0);
+    return float4(curve == -3 ? 1.0 : 0.0, float(amount) / 255.0, share, shown ? 1.0 : 0.0);
 }
-kernel void typed_compute(uint index [[thread_position_in_grid]]) {
-    if (int(index) == curve) { return; }
+// They write what they read: Metal does not list a constant that a function has no use for.
+kernel void typed_compute(device int* output [[buffer(0)]]) {
+    output[0] = curve;
 }
-kernel void narrow_compute(uint index [[thread_position_in_grid]]) {
-    if (int(index) == int(narrow)) { return; }
+kernel void narrow_compute(device int* output [[buffer(0)]]) {
+    output[0] = int(narrow);
 }
 )msl";
     const cy::Span<const cy::u8> bytes(reinterpret_cast<const cy::u8*>(source), sizeof(source) - 1);
@@ -454,8 +466,12 @@ kernel void narrow_compute(uint index [[thread_position_in_grid]]) {
 
     const cy::u64 errors_before = device.statistics().validation_errors;
     const auto refused = compute("narrow_compute");
-    CY_REQUIRE_FALSE(refused);
-    CY_CHECK_EQ(refused.error().code, cy::ErrorCode::Unsupported);
+    CY_CHECK_FALSE(refused);
+    if (refused) {
+        device.destroy_compute_pipeline(*refused);
+    } else {
+        CY_CHECK_EQ(refused.error().code, cy::ErrorCode::Unsupported);
+    }
     CY_CHECK_EQ(device.statistics().validation_errors, errors_before + 1);
     device.destroy_pipeline_layout(*layout);
 }
@@ -707,6 +723,138 @@ kernel void read_argument_buffer(constant ArgumentTable& table [[buffer(0)]],
     device.destroy_compute_pipeline(*pipeline);
     device.destroy_pipeline_layout(*pipeline_layout);
     device.destroy_descriptor_set_layout(*output_set_layout);
+    device.destroy_shader_module(*shader);
+}
+
+CY_TEST_CASE("Metal reads a 3D texture through a descriptor set that declares one") {
+    Fixture fixture;
+    CY_REQUIRE(fixture.ok());
+    if (fixture.compatibility_path()) {
+        fixture.report_skip("a 3D texture in an argument buffer");
+        return;
+    }
+    cy::rhi::Device& device = fixture.device();
+    constexpr char source[] = R"msl(
+#include <metal_stdlib>
+using namespace metal;
+struct Volume {
+    texture3d<float> table [[id(0)]];
+    device float4* output [[id(1)]];
+};
+kernel void read_volume(constant Volume& volume [[buffer(0)]]) {
+    volume.output[0] = volume.table.read(uint3(1, 0, 1));
+}
+)msl";
+    cy::rhi::ShaderModuleDescription shader_description;
+    shader_description.name = "volume reader";
+    shader_description.stage = cy::rhi::ShaderStage::Compute;
+    shader_description.native = {reinterpret_cast<const cy::u8*>(source), sizeof(source) - 1};
+    shader_description.native_format = cy::rhi::ShaderFormat::Msl;
+    shader_description.entry_point = "read_volume";
+    const auto shader = device.create_shader_module(shader_description);
+    CY_REQUIRE(shader);
+
+    cy::rhi::DescriptorBinding bindings[2];
+    bindings[0].binding = 0;
+    bindings[0].kind = cy::rhi::DescriptorKind::SampledTexture;
+    bindings[0].stages = cy::rhi::ShaderStage::Compute;
+    bindings[1] = bindings[0];
+    bindings[1].binding = 1;
+    bindings[1].kind = cy::rhi::DescriptorKind::StorageBuffer;
+    cy::rhi::DescriptorSetLayoutDescription layout_description;
+    layout_description.bindings = {bindings, 2};
+    const auto flat_layout = device.create_descriptor_set_layout(layout_description);
+    CY_REQUIRE(flat_layout);
+    bindings[0].dimension = cy::rhi::TextureDimension::Texture3D;
+    const auto layout = device.create_descriptor_set_layout(layout_description);
+    CY_REQUIRE(layout);
+    cy::rhi::PipelineLayoutDescription pipeline_layout_description;
+    pipeline_layout_description.set_layouts = {&*layout, 1};
+    const auto pipeline_layout = device.create_pipeline_layout(pipeline_layout_description);
+    CY_REQUIRE(pipeline_layout);
+    cy::rhi::ComputePipelineDescription pipeline_description;
+    pipeline_description.name = "volume reader";
+    pipeline_description.layout = *pipeline_layout;
+    pipeline_description.shader = *shader;
+    const auto pipeline = device.create_compute_pipeline(pipeline_description);
+    CY_REQUIRE(pipeline);
+
+    cy::rhi::TextureDescription texture_description;
+    texture_description.name = "volume";
+    texture_description.dimension = cy::rhi::TextureDimension::Texture3D;
+    texture_description.format = cy::rhi::Format::Rgba8Unorm;
+    texture_description.extent = {2, 2, 2};
+    texture_description.usage =
+        cy::rhi::TextureUsage::Sampled | cy::rhi::TextureUsage::TransferDestination;
+    const auto texture = device.create_texture(texture_description);
+    CY_REQUIRE(texture);
+    cy::rhi::TextureViewDescription view_description;
+    view_description.texture = *texture;
+    view_description.dimension = cy::rhi::TextureDimension::Texture3D;
+    const auto view = device.create_texture_view(view_description);
+    CY_REQUIRE(view);
+    cy::rhi::BufferDescription buffer_description;
+    buffer_description.name = "volume texels";
+    buffer_description.size = 8U * 4U;
+    buffer_description.usage = cy::rhi::BufferUsage::TransferSource;
+    buffer_description.memory = cy::rhi::MemoryUse::Upload;
+    const auto upload = device.create_buffer(buffer_description);
+    CY_REQUIRE(upload);
+    auto* texels = static_cast<cy::u8*>(device.buffer_mapped_pointer(*upload));
+    CY_REQUIRE(texels != nullptr);
+    std::memset(texels, 0, 8U * 4U);
+    // x 1, y 0, z 1.
+    texels[(5U * 4U) + 1U] = 0xFF;
+    buffer_description.name = "volume result";
+    buffer_description.size = 4U * sizeof(cy::f32);
+    buffer_description.usage = cy::rhi::BufferUsage::Storage;
+    buffer_description.memory = cy::rhi::MemoryUse::HostVisibleDeviceLocal;
+    const auto output = device.create_buffer(buffer_description);
+    CY_REQUIRE(output);
+
+    cy::rhi::DescriptorWrite writes[2];
+    writes[0].binding = 0;
+    writes[0].kind = cy::rhi::DescriptorKind::SampledTexture;
+    writes[0].texture_view = *view;
+    writes[1].binding = 1;
+    writes[1].kind = cy::rhi::DescriptorKind::StorageBuffer;
+    writes[1].buffer = *output;
+    const auto flat = device.allocate_descriptor_set(*flat_layout, false);
+    CY_REQUIRE(flat);
+    CY_CHECK_FALSE(device.update_descriptor_set(*flat, {writes, 2}));
+    const auto set = device.allocate_descriptor_set(*layout, false);
+    CY_REQUIRE(set);
+    CY_REQUIRE(device.update_descriptor_set(*set, {writes, 2}));
+
+    const auto command = device.acquire_command_buffer(cy::rhi::QueueKind::Graphics, false);
+    CY_REQUIRE(command);
+    CY_REQUIRE(device.begin_command_buffer(*command));
+    cy::rhi::CommandBuffer* commands = device.command_buffer(*command);
+    CY_REQUIRE(commands != nullptr);
+    cy::rhi::BufferTextureCopy copy;
+    copy.texture_extent = {2, 2, 2};
+    commands->copy_buffer_to_texture(*upload, *texture, {&copy, 1});
+    commands->bind_compute_pipeline(*pipeline);
+    commands->bind_descriptor_sets(*pipeline_layout, 0, {&*set, 1});
+    commands->dispatch(1, 1, 1);
+    CY_REQUIRE(device.end_command_buffer(*command));
+    cy::rhi::SubmitInfo submit;
+    submit.command_buffers = {&*command, 1};
+    const auto signal = device.submit(submit);
+    CY_REQUIRE(signal);
+    CY_REQUIRE(device.wait_timeline(cy::rhi::QueueKind::Graphics, *signal, 5'000'000'000ULL));
+    const auto* read = static_cast<const cy::f32*>(device.buffer_mapped_pointer(*output));
+    CY_CHECK_EQ(read[0], 0.0F);
+    CY_CHECK_EQ(read[1], 1.0F);
+
+    device.destroy_buffer(*output);
+    device.destroy_buffer(*upload);
+    device.destroy_texture_view(*view);
+    device.destroy_texture(*texture);
+    device.destroy_compute_pipeline(*pipeline);
+    device.destroy_pipeline_layout(*pipeline_layout);
+    device.destroy_descriptor_set_layout(*layout);
+    device.destroy_descriptor_set_layout(*flat_layout);
     device.destroy_shader_module(*shader);
 }
 

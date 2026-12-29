@@ -78,7 +78,8 @@ own workers fill, and has the same limit of units. **It knows what its side sees
 (`Sightings.swift` is the only file of it that asks about you, and it asks the fog first). It keeps its workers busy and
 replaces them, builds a barracks, then storehouses where the way is long and more barracks when it is rich, trains
 soldiers and archers, sends a scout now and then, and musters its army before the keep. The army sees off who comes near,
-goes out when it is large enough, turns back from an enemy it cannot take, and goes with more the next time.
+goes out when it is large enough, turns back from an enemy it cannot take, and goes with more the next time. When it has
+waited long, it goes with half of that, and after twice as long with whom it has.
 
 How good it is, is a node of the map with a `Temper` on it. Change the numbers in the inspector:
 
@@ -88,6 +89,7 @@ How good it is, is a node of the map with a `Temper` on it. Change the numbers i
 | Workers, barracks it wants | 12, 1 | 20, 2 | 24, 4 |
 | Trains in a row, in each building | 1 | 2 | 3 |
 | Goes out with | 14 | 22 | 28 |
+| Goes with half of that after | 150 s | 100 s | 70 s |
 | Turns back from an enemy so many times as strong | 3.5 | 2 | 1.5 |
 | Scouts every | 70 s | 40 s | 25 s |
 
@@ -95,8 +97,8 @@ What it does follows from the state, the tick and its `seed`: the same match eve
 easy in 16 matches of 16 and hard beat normal in 15 of 16, from either side
 (`openspec/changes/play-against-an-opponent/evidence/fairness.txt`).
 
-**Whether the map favours a side** is not settled: of 64 matches between equals, with the seeds exchanged, blue won 35, red
-26, and 3 were drawn, which a fair map gives often enough. Keeps, towers, gold and timber are mirrored through the middle;
+**Whether the map favours a side** is not settled: of 64 matches between equals, with the seeds exchanged, blue won 37, red
+25, and 2 were drawn, which a fair map gives often enough. Keeps, towers, gold and timber are mirrored through the middle;
 the ridge's noise, the old walls and the trees are not. A match between equals takes 4 to 11 minutes, and up to 20 when
 all the gold goes first.
 
@@ -179,8 +181,9 @@ where the keep stood, and C holds it.
 who does nothing, and everything it has was dug and paid for; the defeat is on the screen, Play again gives the same
 match again, tick for tick, and Quit ends the package; the same in Play; and neither a building nor an attack gives away
 what is under the fog.
-`smoke.rts_duel`: opponents of several seeds and levels against each other, each match to an end in a set number of
-ticks, a draw on a map with nothing in the ground, and the victory on the screen where blue is the better one.
+`smoke.rts_duel`: a side with a storehouse and towers alone has lost, and one with a barracks has not; a few soldiers go
+out in the end though their side wants more; and opponents of several seeds and levels against each other, each match to
+an end in a set number of ticks, the stronger side winning, and a draw on a map with nothing in the ground.
 `smoke.rts_fair_play`: until the opponent sees somebody it gives the same orders in the same ticks, wherever your units
 stand and however many they are.
 

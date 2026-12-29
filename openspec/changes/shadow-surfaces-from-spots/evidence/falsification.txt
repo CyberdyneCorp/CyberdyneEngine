@@ -69,6 +69,8 @@ A METAL DEVICE'S DARK PIXELS, smoke.editor_spot_shadows, the ball. Two faults, o
   NOT PROVEN: that a Metal device's derivatives do reach into the next triangle, and when. No rule tried for when
   gives exactly the pixels Metal gave; the nearest adds a few at the ball's outline.
   `integration.rhi_metal_shader` draws the same ball on Metal and prints the pixels whose plane leaves their triangle's.
+  IT SAYS NO, since: on a hosted Mac none of the 46184 pixels is a degree off, the five dark ones included, with the triangles
+  in order and scattered. The ball passes there with the new offset, and why it was dark with the old one is not known.
 
 NOT HELD BY A TEST: the clamp that keeps a texel inside its tile (a map is a margin wider than its cone, so no lit surface
 reaches a tile's edge), and the slot limit handed to the terrain's and the plants' textures, which no world here comes near.

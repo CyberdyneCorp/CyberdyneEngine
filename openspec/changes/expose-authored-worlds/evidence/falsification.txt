@@ -91,4 +91,19 @@ Metal refused it: `Constant fc_kGradedTonemapOperator_0 (0) is of type MTLDataTy
 MTLDataTypeUInt`. The backend set every constant as unsigned; it reads the type from the function now.
   a signed constant left without its value     unit.rhi_metal_seed: the word is 0 and not the one given
   the backend's old two calls                  tools/shaders/tests/test_msl_function_constants.py finds both
-  On Metal, not run here: integration.rhi_metal_shader gives an int, a uint, a float and a bool, and refuses a short.
+  On a hosted Mac (Apple Paravirtual device, macOS 15), integration.rhi_metal_shader gives an int, a uint, a float and a bool,
+  and refuses a short. Its first version was wrong twice, as that Mac says: a constant named `level` is "reference to 'level'
+  is ambiguous" with metal::level, and Metal lists no constant that a function has no use for, so an empty kernel's short was
+  never refused. A function that requires constants is found without them; the entry-point check stands.
+
+METAL'S 3D TABLE. With the constant fixed, automatic exposure was black on a Mac: levels 0.0 by day and by night. The resolve
+binds a 3D table, Metal refused every view that is not 2D, and the renderer returned without drawing or saying so. The metering
+was right all along: every bin and the adapted EV are the host's. The same Mac, with the declaration and without it:
+                                              with it                        without it
+  smoke.editor_exposure, day and night        52.7 and 52.7, 9 cases pass    0.0 and 0.0, 5 of 9 cases fail
+  render.grading_metal, the resolve           3 then 8 of 255, within 0.44   0 then 0, 2 passes refused
+  the metering beside it                      0 of 256 bins differ           the same
+On Linux, without the declaration:
+  render.grading                              red, "binding 2 is declared 2D and the view is 3D"
+unit.rhi's "a texture is written only to a binding declared of its dimension" holds the null device to it (red
+without the check), and integration.rhi_metal_shader reads a 3D texture through a set on a Mac, and is refused by a layout that does not say so.
