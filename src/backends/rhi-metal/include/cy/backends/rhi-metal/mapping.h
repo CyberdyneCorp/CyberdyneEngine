@@ -170,6 +170,27 @@ enum class MetalRenderStage : u32 {
 [[nodiscard]] MetalEnum metal_load_action(LoadOp op) noexcept;
 [[nodiscard]] MetalEnum metal_store_action(StoreOp op) noexcept;
 
+/// `MTLDataType` values, transcribed; `src/device.mm` asserts them.
+inline constexpr MetalEnum kMetalDataTypeFloat = 3;
+inline constexpr MetalEnum kMetalDataTypeInt = 29;
+inline constexpr MetalEnum kMetalDataTypeUInt = 33;
+inline constexpr MetalEnum kMetalDataTypeBool = 53;
+
+/// A specialization constant's value as `MTLFunctionConstantValues` reads it for a declared type.
+struct MetalConstantValue {
+    /// False for a type a `SpecializationConstant` cannot fill; `bytes` is then nothing.
+    bool supported = false;
+    alignas(u32) u8 bytes[4] = {};
+};
+
+/// `value` for a function constant declared `declared_type`, an `MTLDataType`.
+///
+/// Metal refuses to specialize a function when a value's type is not the declared one, signed and
+/// unsigned apart, so the type is read from the function and never assumed. As in Vulkan, whose
+/// backend gives every constant four bytes: an int, a uint and a float take the word's bits, and a
+/// bool is whether the word is not zero. Any other type is unsupported.
+[[nodiscard]] MetalConstantValue metal_constant_value(MetalEnum declared_type, u32 value) noexcept;
+
 /// Every place the abstraction says something Metal cannot be asked. The enumerator order is the
 /// order of the header comment above and of `README.md`.
 enum class MetalGap : u8 {

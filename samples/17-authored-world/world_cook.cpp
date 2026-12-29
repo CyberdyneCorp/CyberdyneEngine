@@ -431,6 +431,16 @@ Status read_export(const std::string& path, ExportedWorld& out) noexcept {
                : cy::fail(ErrorCode::InvalidArgument, "the exported world is cut short");
 }
 
+namespace {
+
+[[nodiscard]] Status open_export(const std::string& path, ExportedWorld& source,
+                                 ser::World& world) {
+    const Status read = read_export(path, source);
+    return read ? read_authored_world({source.path, source.world}, world) : read;
+}
+
+}  // namespace
+
 Status evaluate_ground(const ExportedWorld& source, editor::TerrainPreview& out) noexcept {
     Array<u8> reply(scratch());
     const Status put =
@@ -438,14 +448,30 @@ Status evaluate_ground(const ExportedWorld& source, editor::TerrainPreview& out)
     return put ? out.evaluate(bytes_of(source.ground), reply) : put;
 }
 
+Status bake_world_navigation(const std::string& export_file, const std::string& project,
+                             std::vector<NavigationBake>& out, std::string& detail) {
+    detail = export_file;
+    ExportedWorld source(scratch());
+    ser::World world(scratch());
+    if (Status read = open_export(export_file, source, world); !read) {
+        return read;
+    }
+    Array<u8> reply(scratch());
+    editor::TerrainPreview terrain(scratch());
+    editor::FoliagePreview foliage(scratch());
+    Status placed = evaluate_ground(source, terrain);
+    placed = placed ? foliage.evaluate(bytes_of(source.foliage), terrain, reply) : placed;
+    return placed ? bake_navigation(project, world, terrain, foliage,
+                                    sample::plants::trunks_of(foliage.painted(), foliage.keys()),
+                                    out, detail)
+                  : placed;
+}
+
 Status cook_world(const CookRequest& request, CookReport& report, std::string& detail) {
     detail = request.source;
     ExportedWorld source(scratch());
-    if (Status read = read_export(request.source, source); !read) {
-        return read;
-    }
     ser::World world(scratch());
-    if (Status read = read_authored_world({source.path, source.world}, world); !read) {
+    if (Status read = open_export(request.source, source, world); !read) {
         return read;
     }
 

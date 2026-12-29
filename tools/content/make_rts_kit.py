@@ -115,11 +115,19 @@ MATERIALS: dict[str, tuple[tuple[float, float, float], float, float, str | None]
     "sack": ((0.5, 0.4, 0.24), 0.95, 0.0, None),
     "straw": ((0.82, 0.6, 0.22), 0.9, 0.0, "planks"),
     "tunic": ((0.42, 0.22, 0.09), 0.9, 0.0, None),
+    "roof-red": ((0.55, 0.07, 0.04), 0.7, 0.0, "shingles"),
+    "cloth-red": ((0.55, 0.03, 0.02), 0.9, 0.0, None),
+    "soldier-blue": ((0.03, 0.15, 0.62), 0.55, 0.2, None),
+    "soldier-red": ((0.6, 0.035, 0.02), 0.55, 0.2, None),
+    "hood-blue": ((0.05, 0.24, 0.8), 0.9, 0.0, None),
+    "hood-red": ((0.78, 0.06, 0.03), 0.9, 0.0, None),
+    "linen": ((0.62, 0.57, 0.44), 0.95, 0.0, None),
+    "feather": ((0.9, 0.88, 0.8), 0.9, 0.0, None),
     "allowed": ((0.08, 0.75, 0.16), 0.8, 0.0, None),
     "refused": ((0.85, 0.05, 0.03), 0.8, 0.0, None),
 }
 #: What shines by itself, so that it reads the same in shadow, and how brightly.
-SHINES = {"allowed": 0.35, "refused": 0.35}
+SHINES = {"allowed": 0.35, "refused": 0.35, "feather": 0.3}
 #: Metres an image covers.
 REPEAT = {"planks": 1.6, "shingles": 2.4, "stones": 2.4, "crags": 1.5}
 
@@ -375,6 +383,50 @@ def worker() -> Kit:
     return kit
 
 
+def archer(side: str) -> Kit:
+    """What an archer wears over the soldier's model: a pointed hood and its collar, a bow and a quiver."""
+    kit = Kit()
+    hood = f"hood-{side}"
+    kit.rod(hood, hood, (0, 0.4, 0.03), (0, 0.62, 0.02), 0.4, 0.22, sides=12)
+    kit.rod(hood, hood, (0, 0.6, 0.0), (0, 0.96, 0.03), 0.25, 0.14, sides=12)
+    kit.rod(hood, hood, (0, 0.93, 0.0), (0, 0.98, 0.42), 0.15, 0.03, sides=8)
+    kit.rod("bark", "dark", (0.02, -0.12, 0.3), (0.3, 0.5, 0.3), 0.085, sides=8)
+    for x, y in ((0.27, 0.52), (0.33, 0.5), (0.3, 0.57)):
+        kit.rod("feather", "feather", (x, y, 0.3), (x + 0.05, y + 0.14, 0.3), 0.03, sides=5)
+    # The bow is slung across the back, from the left hip over the right shoulder and beyond.
+    bend = np.linspace(-1, 1, 7)
+    points = [(-0.55 * t - 0.22 * (1 - t * t), 0.15 + 0.75 * t + 0.16 * (1 - t * t), 0.42) for t in bend]
+    for start, stop in zip(points, points[1:]):
+        kit.rod("cut", "cut", start, stop, 0.035, sides=6)
+    kit.rod("feather", "feather", points[0], points[-1], 0.012, sides=4)
+    return kit
+
+
+def arrow() -> Kit:
+    """An arrow that flies toward -Z: three times as thick as one is, to be seen from as high as the game is."""
+    kit = Kit()
+    kit.rod("straw", "straw", (0, 0, 0.8), (0, 0, -0.7), 0.045, sides=5)
+    kit.rod("dark", "dark", (0, 0, -0.7), (0, 0, -1.0), 0.1, 0.004, sides=5)
+    kit.box("feather", (-0.15, -0.02, 0.4), (0.15, 0.02, 0.85))
+    kit.box("feather", (-0.02, -0.15, 0.4), (0.02, 0.15, 0.85))
+    return kit
+
+
+def in_red(of: Kit) -> Kit:
+    """`of` as the red side has it."""
+    kit = Kit()
+    kit.parts = {f"{name}-red" if name in ("roof", "cloth") else name: faces for name, faces in of.parts.items()}
+    return kit
+
+
+def dyes() -> Kit:
+    """Nothing to look at: the materials that the soldier's model has for each side, and for an archer."""
+    kit = Kit()
+    for k, name in enumerate(("soldier-blue", "soldier-red", "linen")):
+        kit.box(name, (k, 0, 0), (k + 0.9, 0.9, 0.9))
+    return kit
+
+
 def load_of_gold() -> Kit:
     """A sack on the back, open, with what is in it."""
     kit = Kit()
@@ -412,6 +464,8 @@ MODELS: dict[str, Callable[[], Kit]] = {
     "refused": refusal,
     "barracks": barracks, "storehouse": storehouse, "gold": gold, "timber": timber, "worker": worker,
     "load-gold": load_of_gold, "load-wood": load_of_wood,
+    "archer-blue": lambda: archer("blue"), "archer-red": lambda: archer("red"), "arrow": arrow, "dyes": dyes,
+    "barracks-red": lambda: in_red(barracks()), "storehouse-red": lambda: in_red(storehouse()),
     "scaffold-barracks": lambda: scaffold(8.4, 6.4, 5.2), "scaffold-storehouse": lambda: scaffold(6.4, 5.4, 3.9),
 }
 

@@ -392,6 +392,21 @@ run = [
 ]
 
 [[group]]
+name = "pipeline_test_spot_bias_probe"
+headers = ["src/rendering/pipeline/tests/shaders/spot_bias_probe_spirv.h"]
+cwd = "src/rendering/pipeline/tests/shaders"
+source = "spot_bias_probe.slang"
+include = ["../../../shaders"]
+compile = [["spirv", "compute", "spotShadowOffsets", "spot_bias_probe.spv"]]
+spirv_args = ["-fvk-use-entrypoint-name"]
+run = [
+    ["{python}", "tests/render/shaders/embed_spirv.py",
+     "--source", "../../../src/rendering/pipeline/tests/shaders/spot_bias_probe.slang",
+     "src/rendering/pipeline/tests/shaders/spot_bias_probe_spirv.h",
+     "kSpotBiasProbeSpirv={scratch}/spot_bias_probe.spv"],
+]
+
+[[group]]
 name = "render_test_field_probe"
 headers = ["tests/render/shaders/field_probe_spirv.h"]
 cwd = "tests/render/shaders"

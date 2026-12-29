@@ -173,6 +173,24 @@ bool group_waypoint(const FlowField& field, Vec3 position, Vec3 slot, Vec3& out)
     return true;
 }
 
+bool group_waits_for(const FlowField& field, Vec3 position, Vec3& where) noexcept {
+    if (field.passable_at(position)) {
+        where = position;
+        return !field.covers(position);
+    }
+    // Off the field it would go to the nearest cell of it, so all of those near have to be known.
+    const f32 size = field.params().cell_size;
+    for (i32 z = -kStrayCells; z <= kStrayCells; ++z) {
+        for (i32 x = -kStrayCells; x <= kStrayCells; ++x) {
+            where = position + Vec3{static_cast<f32>(x) * size, 0.0F, static_cast<f32>(z) * size};
+            if (field.passable_at(where) && !field.covers(where)) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
 Vec3 group_step(const FlowField& field, Vec3 position, Vec3 step) noexcept {
     if (!field.reachable_at(position) || field.clear_line(position, position + step)) {
         return step;

@@ -124,7 +124,10 @@ that is recorded rather than quietly claimed.
 Worth as much to the M11 reader as the gaps, because each is a place not to spend an afternoon:
 
 * **Timeline semaphores.** `timeline_value` / `wait_timeline` is `MTLSharedEvent` almost exactly.
-* **Specialization constants.** `SpecializationConstant` is `MTLFunctionConstantValues`.
+* **Specialization constants.** `SpecializationConstant` is `MTLFunctionConstantValues`, except that
+  Metal checks the type of each value. The backend reads it from the function
+  (`functionConstantsDictionary`) and gives an `int`, `uint`, `float` or `bool` its value; any other
+  type is refused with its name. A constant that a stage does not declare is left out.
 * **Reversed-Z.** `Viewport::min_depth`/`max_depth` stay [0, 1] and the *projection* inverts, so
   Metal's [0, 1] clip depth needs no adjustment. A design that had inverted the viewport instead
   would have needed one here.

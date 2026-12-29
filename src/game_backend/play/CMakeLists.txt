@@ -16,7 +16,9 @@ cy_add_module(
         src/authored_navigation.cpp
         src/authored_play.cpp
         src/gameplay_input.cpp
+        src/play_battle.cpp
         src/play_camera.cpp
+        src/play_fog.cpp
         src/play_ground.cpp
         src/play_marks.cpp
         src/play_navigation.cpp
@@ -31,6 +33,7 @@ cy_add_module(
         cy::abi
         cy::core-assets
         cy::game-backend
+        cy::game-backend-fog
         cy::gameplay-play
         cy::navigation
         cy::physics-bridge

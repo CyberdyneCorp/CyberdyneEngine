@@ -1023,6 +1023,41 @@ public struct Engine: @unchecked Sendable {
     public func spawnPrefabOf(entity: CyEntity, into: UnsafeMutablePointer<CyPrefab>?) throws {
         try interface.spawnPrefabOf(engine: raw, entity: entity, into: into)
     }
+
+    @inlinable
+    public func combatArm(entity: CyEntity, spec: UnsafePointer<CyCombatSpec>?) throws {
+        try interface.combatArm(engine: raw, entity: entity, spec: spec)
+    }
+
+    @inlinable
+    public func combatOrder(entities: UnsafePointer<CyEntity>?, count: UInt32, order: UnsafePointer<CyCombatOrder>?) throws {
+        try interface.combatOrder(engine: raw, entities: entities, count: count, order: order)
+    }
+
+    @inlinable
+    public func combatState(entity: CyEntity, into: UnsafeMutablePointer<CyCombatState>?) throws {
+        try interface.combatState(engine: raw, entity: entity, into: into)
+    }
+
+    @inlinable
+    public func combatSetHealth(entity: CyEntity, health: UInt32) throws {
+        try interface.combatSetHealth(engine: raw, entity: entity, health: health)
+    }
+
+    @inlinable
+    public func combatShowSide(side: UInt32, colour: UInt32) throws {
+        try interface.combatShowSide(engine: raw, side: side, colour: colour)
+    }
+
+    @inlinable
+    public func fogShow(team: UInt32) throws {
+        try interface.fogShow(engine: raw, team: team)
+    }
+
+    @inlinable
+    public func playRequest(request: UInt32) throws {
+        try interface.playRequest(engine: raw, request: request)
+    }
 }
 
 public struct World: @unchecked Sendable {

@@ -88,6 +88,11 @@ static_assert(static_cast<u32>(MTLPixelFormatBC6H_RGBUfloat) == 151);
 static_assert(static_cast<u32>(MTLPixelFormatBC7_RGBAUnorm) == 152);
 static_assert(static_cast<u32>(MTLPixelFormatBC7_RGBAUnorm_sRGB) == 153);
 
+static_assert(static_cast<u32>(MTLDataTypeFloat) == kMetalDataTypeFloat);
+static_assert(static_cast<u32>(MTLDataTypeInt) == kMetalDataTypeInt);
+static_assert(static_cast<u32>(MTLDataTypeUInt) == kMetalDataTypeUInt);
+static_assert(static_cast<u32>(MTLDataTypeBool) == kMetalDataTypeBool);
+
 static_assert(static_cast<u32>(MTLStorageModeShared) ==
               static_cast<u32>(MetalStorageMode::Shared));
 #if TARGET_OS_OSX
@@ -2242,35 +2247,15 @@ public:
                         "Metal does not provide point polygon fill for triangle pipelines");
         }
 
-        MTLFunctionConstantValues* constants = [[MTLFunctionConstantValues alloc] init];
-        for (const SpecializationConstant& constant : desc.specialization) {
-            [constants setConstantValue:&constant.value
-                                   type:MTLDataTypeUInt
-                                atIndex:constant.id];
-        }
-        NSError* function_error = nil;
-        id<MTLFunction> vertex_function = [vertex->library
-            newFunctionWithName:[NSString stringWithUTF8String:vertex->entry_point.text]
-                 constantValues:constants
-                          error:&function_error];
-        if (vertex_function == nil) {
-            report_validation(ValidationSeverity::Error,
-                              function_error.localizedDescription.UTF8String);
-            return fail(ErrorCode::InvalidArgument,
-                        "Metal could not specialize the vertex function");
+        id<MTLFunction> vertex_function = nil;
+        if (Status made = specialize(*vertex, desc.specialization, vertex_function); !made) {
+            return make_unexpected(made.error());
         }
         id<MTLFunction> fragment_function = nil;
         if (fragment != nullptr) {
-            function_error = nil;
-            fragment_function = [fragment->library
-                newFunctionWithName:[NSString stringWithUTF8String:fragment->entry_point.text]
-                     constantValues:constants
-                              error:&function_error];
-            if (fragment_function == nil) {
-                report_validation(ValidationSeverity::Error,
-                                  function_error.localizedDescription.UTF8String);
-                return fail(ErrorCode::InvalidArgument,
-                            "Metal could not specialize the fragment function");
+            if (Status made = specialize(*fragment, desc.specialization, fragment_function);
+                !made) {
+                return make_unexpected(made.error());
             }
         }
 
@@ -2415,22 +2400,9 @@ public:
             return fail(ErrorCode::NotFound,
                         "compute pipeline: stale or non-compute shader handle");
         }
-        MTLFunctionConstantValues* constants = [[MTLFunctionConstantValues alloc] init];
-        for (const SpecializationConstant& constant : desc.specialization) {
-            [constants setConstantValue:&constant.value
-                                   type:MTLDataTypeUInt
-                                atIndex:constant.id];
-        }
-        NSError* function_error = nil;
-        id<MTLFunction> function = [module->library
-            newFunctionWithName:[NSString stringWithUTF8String:module->entry_point.text]
-                 constantValues:constants
-                          error:&function_error];
-        if (function == nil) {
-            report_validation(ValidationSeverity::Error,
-                              function_error.localizedDescription.UTF8String);
-            return fail(ErrorCode::InvalidArgument,
-                        "Metal could not specialize the compute function");
+        id<MTLFunction> function = nil;
+        if (Status made = specialize(*module, desc.specialization, function); !made) {
+            return make_unexpected(made.error());
         }
         MTLComputePipelineDescriptor* descriptor = [[MTLComputePipelineDescriptor alloc] init];
         descriptor.label = [NSString stringWithUTF8String:desc.name];
@@ -3179,6 +3151,50 @@ private:
         }
         memory_.device_heap_used = static_cast<u64>(device_.currentAllocatedSize);
         report_device_loss(*allocator_, *this, journal_, fault);
+    }
+
+    /// `module`'s function with `values` for its function constants. Each stage is given the ones it
+    /// declares, as the type it declares them; one that no stage declares is left out, as in Vulkan.
+    [[nodiscard]] Status specialize(const MetalShaderModule& module,
+                                    Span<const SpecializationConstant> values,
+                                    id<MTLFunction> __strong& function) noexcept {
+        NSString* entry = [NSString stringWithUTF8String:module.entry_point.text];
+        // Unspecialized, it can only be asked what it declares.
+        id<MTLFunction> declared = [module.library newFunctionWithName:entry];
+        NSDictionary<NSString*, MTLFunctionConstant*>* wanted =
+            declared.functionConstantsDictionary;
+        MTLFunctionConstantValues* constants = [[MTLFunctionConstantValues alloc] init];
+        for (MTLFunctionConstant* constant in wanted.objectEnumerator) {
+            for (const SpecializationConstant& value : values) {
+                if (constant.index != value.id) {
+                    continue;
+                }
+                const MetalConstantValue given =
+                    metal_constant_value(static_cast<MetalEnum>(constant.type), value.value);
+                if (!given.supported) {
+                    NSString* refusal = [NSString
+                        stringWithFormat:@"%@: function constant %@ (%lu) is of MTLDataType %lu; "
+                                         @"only int, uint, float and bool can be set",
+                                         entry, constant.name,
+                                         static_cast<unsigned long>(constant.index),
+                                         static_cast<unsigned long>(constant.type)];
+                    report_validation(ValidationSeverity::Error, refusal.UTF8String);
+                    return fail(ErrorCode::Unsupported,
+                                "a Metal function constant is of a type that cannot be set");
+                }
+                [constants setConstantValue:given.bytes type:constant.type atIndex:constant.index];
+            }
+        }
+        NSError* error = nil;
+        function = [module.library newFunctionWithName:entry constantValues:constants error:&error];
+        if (function == nil) {
+            const char* diagnostic = error.localizedDescription.UTF8String;
+            report_validation(ValidationSeverity::Error,
+                              diagnostic != nullptr ? diagnostic
+                                                    : "Metal could not specialize a function");
+            return fail(ErrorCode::InvalidArgument, "Metal could not specialize a shader function");
+        }
+        return ok();
     }
 
     [[nodiscard]] Status ensure_binary_archive() noexcept {

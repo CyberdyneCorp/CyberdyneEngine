@@ -19,7 +19,7 @@
   4. FLOWN       the keys and the picture's edges pan the camera, no further than the map; Q and E turn
                  it and the wheel zooms it. An order given through the picture shows where it looks.
 
-`just author-rts` runs the first act and keeps what it made. See tools/ship/authored_level.py.
+`just author-rts` runs the first act for the project's two worlds and keeps what it made. See tools/ship/authored_level.py.
 """
 
 from __future__ import annotations
@@ -44,14 +44,16 @@ from artefact import Failed, Report, expect  # noqa: E402
 from authored_level import (  # noqa: E402
     Level, act_author, act_current, act_package, floats, keep, packageable, play_reference, played, rebake,
     whole)
-from test_packaged_world import GAME, built_editor  # noqa: E402
+from test_packaged_world import GAME, built_editor, run  # noqa: E402
 from test_ship_games import clean_environment, executable_of  # noqa: E402
 
 SAMPLE = ROOT / "samples" / "12-rts"
 LEVEL = Level(SAMPLE / "project", "worlds/ridge.cyworld", "author-rts")
+MATCH = Level(SAMPLE / "project", "worlds/match.cyworld", "author-rts", ("match", "match-navigation"))
 RIDGE = package.carrying(GAME, LEVEL.sample)
 MARCH = SAMPLE / "play" / "take-the-pass.input"
-ARMY = 200
+SOLDIERS = {"Soldier": 140, "Archer": 60}
+ARMY = sum(SOLDIERS.values())
 #: Frames of the march by which everyone is there, and the most it may play on for the last of them, who
 #: depends on how the machine rounds: the worst of 2,000 marches moved by centimetres ends at 2,733.
 THERE, LONGEST = 2800, 3600
@@ -122,9 +124,10 @@ def place(state: str, node: str) -> tuple[float, float]:
 
 
 def soldiers(state: str) -> list[tuple[float, float]]:
-    names = ["Soldier", *(f"Soldier {number}" for number in range(2, ARMY + 1))]
+    names = [name for kind, many in SOLDIERS.items()
+             for name in (kind, *(f"{kind} {number}" for number in range(2, many + 1)))]
     # A name's number is short; the bits of a place are eight digits, and may be digits only too.
-    lines = dict(re.findall(r"^node (Soldier(?: \d{1,3})?) ((?:[0-9a-f]{8} ?)+)$", state, re.MULTILINE))
+    lines = dict(re.findall(r"^node ((?:Soldier|Archer)(?: \d{1,3})?) ((?:[0-9a-f]{8} ?)+)$", state, re.MULTILINE))
     expect(set(lines) == set(names), f"the state has {len(lines)} soldiers, not {ARMY}")
     return [place(f"node Soldier {lines[name]}", "Soldier") for name in names]
 
@@ -233,10 +236,17 @@ def in_play_mode(build: package.Build, world: package.AuthoredWorld, scratch: Pa
                    module], scratch, f"editor-play-{frames}", hand, frames=frames)[0]
 
 
-def update(editor: Path, build_dir: Path, arguments: argparse.Namespace, scratch: Path,
-           report: Report) -> None:
-    rebake(LEVEL, editor, build_dir, arguments.profile, arguments.runtime, scratch, report)
-    keep(LEVEL, act_author(LEVEL, editor, build_dir, scratch, report))
+def update(editor: Path, build_dir: Path, scratch: Path, report: Report) -> None:
+    """Both worlds of the project: the match is made from the map's script."""
+    made = run([sys.executable, ROOT / "tools" / "content" / "make_rts_match.py"], scratch)
+    expect(made.returncode == 0, made.stderr)
+    rebake(editor, build_dir, scratch, report, LEVEL, MATCH)
+    worlds = []
+    for level in (LEVEL, MATCH):
+        apart = scratch / Path(level.world).stem
+        apart.mkdir()
+        worlds.append((level, act_author(level, editor, build_dir, apart, report)))
+    keep(*worlds)
 
 
 def play_through(editor: Path, build: package.Build, controls: bool, scratch: Path, report: Report) -> None:
@@ -256,9 +266,8 @@ def main(argv: list[str] | None = None) -> int:
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--build-dir")
     parser.add_argument("--profile", required=True, help="the profile the editor was built in")
-    parser.add_argument("--runtime", default="", help="the editor's engine, for --update")
     parser.add_argument("--controls", action="store_true", help="the hand's selecting and flying alone")
-    parser.add_argument("--update", action="store_true", help="rewrite the map from its script")
+    parser.add_argument("--update", action="store_true", help="rewrite the map and the match from their scripts")
     arguments = parser.parse_args(argv)
     report = Report()
     try:
@@ -267,7 +276,7 @@ def main(argv: list[str] | None = None) -> int:
             editor = built_editor(arguments.profile)
             build_dir = Path(arguments.build_dir or ROOT / "build" / arguments.profile).resolve()
             if arguments.update:
-                update(editor, build_dir, arguments, scratch, report)
+                update(editor, build_dir, scratch, report)
                 return 0
             play_through(editor, package.Build.of(build_dir), arguments.controls, scratch, report)
     except (Failed, package.PackageError, package.release.ReleaseError,

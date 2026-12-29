@@ -128,6 +128,16 @@ CyResult FogAdapter::status(CyFogStatus& out) const noexcept {
     return CY_RESULT_OK;
 }
 
+CyResult FogAdapter::show(u32 team) noexcept {
+    shown_ = team;
+    return CY_RESULT_OK;
+}
+
+bool FogAdapter::hides(CyEntity entity) const noexcept {
+    return shown_ != gameplay::kNoTeam && find(entity) < visions_.size() &&
+           fog_.sight(shown_, entity) == fog::UnitSight::Hidden;
+}
+
 void bind_fog(cy::abi::Host& host, FogAdapter* adapter) noexcept {
     host.game.fog = adapter;
 }

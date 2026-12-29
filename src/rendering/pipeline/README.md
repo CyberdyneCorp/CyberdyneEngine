@@ -184,8 +184,9 @@ spots a frame had no map for.
 - **The filter is fixed to the map**: a tent of 4 x 4 comparisons, three texels wide, by texel loads held inside the tile.
   An edge is a function of where the surface is, so it is still while the camera moves and has no noise for temporal
   accumulation to resolve. The rotated disc and the blocker search of the sun's map are not used.
-- **The bias is a distance**, from what a texel measures at the surface: two texels along the receiver's own plane's normal
-  times the sine of its slope, and half a texel towards the lamp.
+- **The bias is a distance**, from what a texel measures at the surface: two texels times
+  the sine of the slope off the derivatives' plane and off the shading normal's both, either of which can be wrong
+  (`cy/spot_shadow_bias.slang`), and half a texel towards the lamp.
 - **The maps hold the faces the lamp lights.** The shadow pipelines keep the faces turned away; a map's projection is
   mirrored, which swaps the two. With the far faces, a solid that stands on the ground let a line of light through along its
   foot.

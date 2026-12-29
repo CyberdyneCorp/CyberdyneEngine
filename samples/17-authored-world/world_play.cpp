@@ -81,6 +81,9 @@ Status WorldPlay::read_manifest(const std::string& directory, std::string& detai
 
 Status WorldPlay::start(const std::string& directory, const std::string& library,
                         std::string& detail) {
+    directory_ = directory;
+    library_ = library;
+    game_.requests().allow(true, true);
     detail = "the physics solver";
     if (physics_ == nullptr) {
         const auto made = make_solver(*allocator_);
@@ -144,7 +147,27 @@ Status WorldPlay::start_game(const std::string& directory,
     return sound_.start(detail);
 }
 
+Status WorldPlay::start_over() noexcept {
+    stop();
+    digest_ = 0;
+    // Copies: `start` keeps what it is given.
+    const std::string directory = directory_;
+    const std::string library = library_;
+    std::string detail;
+    const Status started = start(directory, library, detail);
+    if (!started) {
+        std::fprintf(stderr, "the world could not start over: %s\n", detail.c_str());
+    }
+    return started;
+}
+
 Status WorldPlay::tick(cy::Nanoseconds now) noexcept {
+    if (game_.requests().asked(CY_PLAY_REQUEST_RESTART)) {
+        if (Status started = start_over(); !started) {
+            return started;
+        }
+    }
+    ++ticks_;
     game_.resolve_input(now, session_.clock().delta_seconds());
     Status ticked = session_.tick();
     if (ticked && recording_) {
@@ -158,9 +181,8 @@ Status WorldPlay::tick(cy::Nanoseconds now) noexcept {
 Status WorldPlay::frame(const cy::game_backend::PlayFrame& frame) noexcept {
     Status framed = presence_.begin_frame();
     framed = framed ? game_.frame(frame) : framed;
-    const cy::u64 ticks = session_.report().ticks;
-    if (framed && std::ranges::find(moments_, ticks) != moments_.end()) {
-        kept_.insert_or_assign(ticks, state());
+    if (framed && std::ranges::find(moments_, ticks_) != moments_.end()) {
+        kept_.insert_or_assign(ticks_, state());
     }
     return framed;
 }

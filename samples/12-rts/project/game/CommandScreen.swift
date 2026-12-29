@@ -12,6 +12,8 @@ final class CommandScreen {
         var progress: Float
         var isDone: Bool
         var queued: Int
+        /// Whom it trains.
+        var courses: [Course]
     }
 
     struct Contents: Equatable {
@@ -24,6 +26,7 @@ final class CommandScreen {
         var hands = 0
         var sent = 0
         var arrived = 0
+        var lost = 0
         var choosing: Plan?
         var word = ""
         var told = 0
@@ -34,6 +37,7 @@ final class CommandScreen {
         case barracks
         case storehouse
         case train
+        case trainOther
     }
 
     /// Alpha, red, green, blue, with the colour already multiplied by the alpha.
@@ -68,6 +72,9 @@ final class CommandScreen {
             Label("", colour: CommandScreen.text, scale: 2, name: "army-line")
                 .layout(.at(x: 24, y: 64, width: 700, height: 20))
                 .id("line")
+            Label("", colour: CommandScreen.faint, scale: 2, name: "orders-line")
+                .layout(.at(x: 24, y: 88, width: 900, height: 20))
+                .id("orders")
             Panel("word") {
                 Label("", colour: CommandScreen.warning, scale: 2, name: "word-line").id("word")
             }
@@ -125,13 +132,14 @@ final class CommandScreen {
     }
 
     private static func postPanel(_ presses: Presses) -> any UINode {
-        corner("post-panel", height: 132) {
+        corner("post-panel", height: 152) {
             Label("", colour: faint, scale: 2, name: "post").id("post")
             ProgressBar(0, name: "post-progress")
                 .layout(UILayout().sized(height: 10))
                 .style(UIStyle(background: raised, cornerRadius: 3, accent: gold))
                 .id("post-progress")
             button("", id: "train") { presses.last = .train }
+            button("", id: "train-other") { presses.last = .trainOther }
         }
     }
 
@@ -174,6 +182,11 @@ final class CommandScreen {
         guard contents != shown else { return }
         try showStock(contents)
         try tree["line"].setText(line(contents), colour: CommandScreen.text, scale: 2)
+        // Workers have a panel of their own.
+        let fights = contents.selected > contents.hands
+        try tree["orders"].setText(
+            fights ? "Right click: go, or attack. With Ctrl: go and fight. X: stop. C: hold" : "",
+            colour: CommandScreen.faint, scale: 2)
         try showPanels(contents)
         if let box = contents.box {
             try tree["box"].setLayout(
@@ -209,9 +222,11 @@ final class CommandScreen {
         guard let post = contents.post else { return }
         try write("post", state(of: post), CommandScreen.faint)
         try tree["post-progress"].setProgress(post.progress)
-        try tree["train"].setShown(post.isDone && post.plan.trains != nil)
-        if let trade = post.plan.trains {
-            try write("train", "  T   Train a \(trade.name): \(trade.price.words)")
+        for (place, (id, key)) in [("train", "T"), ("train-other", "R")].enumerated() {
+            let course = post.courses.count > place ? post.courses[place] : nil
+            try tree[id].setShown(post.isDone && course != nil)
+            guard let course else { continue }
+            try write(id, "  \(key)   Train \(course.trade.one): \(course.price.words)")
         }
     }
 
@@ -228,13 +243,14 @@ final class CommandScreen {
 
     private func state(of post: Post) -> String {
         guard post.isDone else { return "\(post.plan.name), being built" }
-        guard post.plan.trains != nil else { return "\(post.plan.name): workers bring what they gather" }
+        guard !post.courses.isEmpty else { return "\(post.plan.name): workers bring what they gather" }
         return post.queued == 0 ? post.plan.name : "\(post.plan.name): \(post.queued) in training"
     }
 
     private func line(_ contents: Contents) -> String {
         var line = "\(contents.selected) selected"
         if contents.idle > 0 { line += ", \(contents.idle) workers idle" }
+        if contents.lost > 0 { line += ", \(contents.lost) lost" }
         guard contents.sent > 0 else { return line }
         return line + ", \(contents.arrived) of \(contents.sent) there"
     }

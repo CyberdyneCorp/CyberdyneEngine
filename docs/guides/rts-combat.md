@@ -18,6 +18,9 @@ melee with arrows and catapult shot, the watchtower's fall, the barracks burning
 | [`src/ui/render/`](../../src/ui/render/README.md) | `UiRenderer::stage_atlas`: a page updated inside the frame |
 | [`samples/13-rts-api/`](../../samples/13-rts-api/README.md) | `game/Battle.swift`, `host/battle.h` (the C++ twin), `host/battle_host.*`, `host/battle_effects.*`, `map/map_minimap.*` |
 
+A game made in the editor fights through another door, on its `NavAgent`s and with the same rules:
+[section 11](#11-combat-in-a-game-made-in-the-editor).
+
 ## 1. Arming a session
 
 A lockstep session (ABI 1.8, [deterministic math](deterministic-math.md)) moves units from a command
@@ -196,3 +199,95 @@ frames with `--minimap-upload`, its stills byte-identical to `stage_atlas`'s. Th
 The other modules that upload between frames — material textures, decals, grading, lightmaps, probes, the
 LTC table, the GI's overlay and structures — submit without a device frame too
 (`execute_between_frames`, `cy/rendering/graph/upload.h`); `integration.table_uploads` holds them to it.
+
+## 11. Combat in a game made in the editor
+
+ABI 1.25 and 1.26, `Combatant` in Swift, `CombatAdapter` in
+[`combat_backend.h`](../../src/game_backend/include/cy/game_backend/combat_backend.h);
+[`samples/12-rts`](../../samples/12-rts/README.md) is the game that uses it.
+
+```swift
+override func onReady() throws {
+    try NavAgent(entity).configure(.init(radius: 0.35, maxSpeed: 4))
+    try Combatant(entity).arm(.init(
+        side: 1, health: 60, armour: 2, damage: 10, cooldown: 1, range: 0.8, sight: 10))
+}
+
+override func onFixedUpdate(_ delta: Double) throws {
+    guard try Combatant(entity).state.isAlive else {
+        try Spawn.destroy(entity)
+        return
+    }
+}
+```
+
+A building has `structure:`, half its width and depth, and does not walk. Give it `damage` and it shoots. Its node's
+`NavObstacle` keeps the way closed while it stands: destroy the node, and whoever is on the way round it takes the
+short way.
+
+| Order | They |
+|---|---|
+| `.move(to:)` | go there, whoever is met |
+| `.attackMove(to:)` | go there, fight whoever is met on the way, and go on |
+| `.attack(enemy)` | go after that one until it falls, then attack-move to where it fell |
+| `.stop` | stand, and go after whoever comes in sight |
+| `.hold` | stand whatever happens, and fight whoever comes in range |
+
+**The rules** are [`combat_rules.h`](../../src/gameplay/include/cy/gameplay/combat_rules.h)'s, which the lockstep
+session uses too. A hit takes the damage less the armour, at least one point. Distances are from edge to edge. Whoever
+is not on a plain move picks the nearest enemy in its sight by itself, one that can strike back before one that cannot,
+and lets go of it once it is well out of sight. One that finds no way to an enemy does not go after that one for ten
+seconds.
+
+**Blows land together.** Everybody decides on the battle as the tick began. Two who would kill each other in one tick
+both fall, and both have the kill; when several strike one as it falls, the kill goes to whose blow takes its last point,
+in entity order. In a lockstep session a melee blow still counts at once, so there the first in order wins an even duel.
+
+**Sides block.** No step brings two of different sides nearer than their bodies, so a line of soldiers across a pass
+holds it. Those of one side still pass through each other when they are stuck.
+
+**In a replay**, everybody's side, health, stance, target and cooldown, every arrow in the air and the fog are in the
+state that a run is compared by.
+
+> **Pitfall: the dead stay until you destroy them.** They are in nobody's way and nobody's target from the tick they
+> fall in, but their node stands there. `state.isAlive` is false; read it in the fixed step and destroy the node, and
+> take it out of your own lists at once.
+
+**Arrows** are a `Projectile` in the arms. Without one a hit lands in the tick it is made in.
+
+```swift
+let arrow = SceneTree.find("../Arrow", from: entity)     // a node with a model, hidden: only its look is used
+try Combatant(entity).arm(.init(
+    side: 0, health: 40, damage: 8, cooldown: 1.5, range: 9, sight: 11,
+    projectile: .init(speed: 14, arc: 0.6, rise: 1.4, look: arrow)))
+```
+
+The arrow follows its target and strikes when it gets there, a tick's arrows before its blows. If the target falls
+first it comes down where that fell. It strikes though its archer has died since. **Walls do not stop arrows**: they
+fly in an arc over whatever is between, as in most strategy games. `arc` is how high above a straight line, of how
+far: over nine metres 0.6 is 5.4 m, which clears a barracks. Give it enough to look right over what you build.
+
+**Health bars.** `Combatant.showHealth(ofSide: 1, colour: 0xF03C28)` has the engine draw a bar over everybody of that
+side who is hurt, or marked with a highlight, under your own interface. `height:` in the arms is how high over them.
+`setHealth` gives health back: a building that goes up gains it as it is built, a healer mends.
+
+**Fog of war** covers the terrain of any world that has one, in cells of a metre. Give sight with
+`FogOfWar.setVision` and call `FogOfWar.show(team:)`: the picture is then what that team sees. See
+[the fog's guide](fog-of-war.md#in-a-game-made-in-the-editor).
+
+**What it does not do.** A building's footprint does not turn. The fog does not limit whom a unit fights: give it at
+least as much sight in the fog as in its arms, and whoever it picks by itself is one its side sees. An `.attack` that
+you order is another matter. It follows its target wherever that goes, so ask `FogOfWar.sight(team:of:)` in each fixed
+step, and once it is `.hidden`, order an `.attackMove` to where it was last seen.
+[`Orders.swift`](../../samples/12-rts/project/game/Orders.swift) does.
+
+**A computer opponent** is a behaviour that gives these orders in the fixed step, as a person's hand does. Three things
+keep it honest and the replay exact:
+
+- Let one type hold what it knows of the enemy, and have that ask the fog before it reads a place
+  ([`Sightings.swift`](../../samples/12-rts/project/game/Sightings.swift)).
+- Do a part of a thought in each tick, not all of it in one.
+- Never go through a `Set` or a `Dictionary` in its own order, and take chance from a generator you seed: Swift's own
+  orders and `random` differ from run to run.
+
+`Play.restart()` begins the match again ([the Swift guide](swift.md#starting-over-and-ending-abi-127)).

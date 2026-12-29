@@ -46,6 +46,8 @@
 #include <cy/core/memory/array.h>
 #include <cy/core/values/name.h>
 
+#include <array>
+
 namespace cy::navigation {
 
 // --- Areas ---------------------------------------------------------------------------------------
@@ -192,6 +194,39 @@ private:
     Array<NavPoly> polys_;
     Array<u32> corners_;
 };
+
+namespace detail {
+
+inline constexpr u32 kNobody = 0xFFFFFFFFu;
+
+/// An edge of a tile from one corner to another, of polygon `poly`: `at` is its place in the tile's
+/// corners.
+struct TileEdge {
+    u32 from = 0;
+    u32 to = 0;
+    u32 poly = 0;
+    u32 at = 0;
+};
+
+/// A tile as it was added, and how its polygons were joined then: what obstacles leave alone is
+/// taken from here, so one that comes or goes costs what lies along its sides.
+struct BakedTile {
+    NavTileData data;
+    /// One for each polygon.
+    Array<Aabb> bounds;
+    /// The polygon of this tile across each edge, or `kNobody`.
+    Array<u32> beside;
+    /// The edges with nobody of this tile across them.
+    Array<TileEdge> rim;
+
+    explicit BakedTile(Allocator& allocator) noexcept
+        : data(allocator), bounds(allocator), beside(allocator), rim(allocator) {}
+};
+
+/// A tile as obstacles cut it. navmesh_carve.cpp.
+struct CutTile;
+
+}  // namespace detail
 
 // --- Off-mesh links
 // --------------------------------------------------------------------------------
@@ -357,6 +392,11 @@ public:
     /// a position and an agent is somewhere, not on a polygon reference.
     [[nodiscard]] PolyRef find_nearest(Vec3 point, Vec3 extents, AreaMask areas,
                                        Vec3& nearest) const noexcept;
+    /// The same seen from above: how far beside `point` it is decides, and how high only between
+    /// floors over one another. On a slope the nearest place to one that floats over it is uphill;
+    /// this is the one it is over, whether anything is within `extents`, and where that is.
+    [[nodiscard]] PolyRef find_under(Vec3 point, Vec3 extents, AreaMask areas,
+                                     Vec3& under) const noexcept;
     [[nodiscard]] bool contains_point(PolyRef ref, Vec3 point, f32 vertical_tolerance,
                                       Vec3& on_poly) const noexcept;
 
@@ -403,6 +443,12 @@ public:
     [[nodiscard]] Stats stats() const noexcept;
 
 private:
+    /// What `closest` finds nearest to `point` on any triangle, with `height_counts` of its height
+    /// off it, squared.
+    [[nodiscard]] PolyRef find_by(Vec3 point, Vec3 extents, AreaMask areas,
+                                  Vec3 (*closest)(Vec3, Vec3, Vec3, Vec3) noexcept,
+                                  f32 height_counts, Vec3& nearest) const noexcept;
+
     struct Tile {
         TileCoord coord;
         Aabb bounds;
@@ -417,8 +463,10 @@ private:
         Array<u32> link_starts;
         /// The area an obstacle imposes, one per polygon, or `kAreaCount` for "none".
         Array<u8> obstacle_area;
+        /// The edges with nobody of this tile across them, by place. Somebody of the next may be.
+        Array<detail::TileEdge> rim;
         /// The tile as it was added, when obstacles cut it; and whether they have.
-        NavTileData baked;
+        detail::BakedTile baked;
         bool cut = false;
         u32 salt = 1;
         bool resident = false;
@@ -432,16 +480,8 @@ private:
               links(allocator),
               link_starts(allocator),
               obstacle_area(allocator),
+              rim(allocator),
               baked(allocator) {}
-    };
-
-    /// An edge from one corner of its tile to another, which joins nothing: `at` is its place in
-    /// `Tile::neighbours`.
-    struct OpenEdge {
-        u32 from = 0;
-        u32 to = 0;
-        u32 poly = 0;
-        u32 at = 0;
     };
 
     struct ObstacleEntry {
@@ -464,20 +504,34 @@ private:
     [[nodiscard]] static Status bound_polys(Tile& tile) noexcept;
     /// Put `data` in slot `index` in place of what is there, connected to the tiles beside it.
     [[nodiscard]] Expected<TileChange, Error> publish(u32 index, const NavTileData& data) noexcept;
+    /// End what is in slot `index`: nothing leads there, and no reference to it is good.
+    void retire(u32 index) noexcept;
+    /// What is in slot `index` is joined to the tiles beside it, by `edges` within itself, and
+    /// takes the links and obstacles there.
+    [[nodiscard]] Status settle(u32 index, Array<detail::TileEdge>& edges,
+                                TileChange& change) noexcept;
+    /// Keep the tile in slot `index` as `data`, which it was just made from.
+    [[nodiscard]] Status keep_baked(u32 index, NavTileData&& data) noexcept;
     /// Cut the tiles under `where`, and those beside them, anew. navmesh_carve.cpp.
     [[nodiscard]] Status carve(const Aabb& where) noexcept;
+    /// Put a tile that was cut in place of what is in `slot`.
+    [[nodiscard]] Status lay(u32 slot, detail::CutTile& cut) noexcept;
     /// Have the polygons carry what the obstacles are now, one of which came or went within
     /// `where`.
     [[nodiscard]] Status remark(const Aabb& where) noexcept;
     void disconnect_tile(u32 slot) noexcept;
-    [[nodiscard]] Status connect_tile(u32 slot, u32& internal_edges, u32& border_edges) noexcept;
-    /// The two halves of `connect_tile`: adjacency inside one tile, by welded vertex index, and
+    /// The slots of the tiles that touch `slot` at its own layer, `detail::kNobody` where none
+    /// does. One above or below is a separate surface, and is joined by an off-mesh link.
+    [[nodiscard]] std::array<u32, 4> slots_beside(u32 slot) const noexcept;
+    /// The two halves of joining a tile: adjacency inside one tile, by welded vertex index, and
     /// adjacency across a tile border, by position. Split because together they were the most
     /// complex function in this module by a wide margin, and because the two match on different
     /// things for different reasons.
-    [[nodiscard]] Status connect_within(u32 slot, u32& matched) noexcept;
+    [[nodiscard]] Status connect_within(u32 slot, Array<detail::TileEdge>& edges,
+                                        u32& matched) noexcept;
     [[nodiscard]] Status connect_across(u32 slot, u32 other_slot, u32& matched) noexcept;
-    [[nodiscard]] Status open_edges(u32 slot, Array<OpenEdge>& out) const noexcept;
+    /// Every edge of a tile, by place.
+    [[nodiscard]] Status edges_of(u32 slot, Array<detail::TileEdge>& out) const noexcept;
     [[nodiscard]] Status rebuild_links(u32 slot) noexcept;
     void reapply_obstacles(u32 slot) noexcept;
     [[nodiscard]] Aabb whole_bounds() const noexcept;

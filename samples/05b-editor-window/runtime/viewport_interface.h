@@ -25,6 +25,11 @@ public:
     [[nodiscard]] Status frame(
         f32 seconds, Vec2 window, const CyInputPointer& pointer,
         const std::function<void(const CyUiEvent&)>& deliver) noexcept override;
+    void show_bars(Span<const game_backend::WorldBar> bars) noexcept override {
+        if (ui_ != nullptr) {
+            ui_->show_bars(bars);
+        }
+    }
     [[nodiscard]] bool pointer_over() const noexcept override {
         return ui_ != nullptr && ui_->pointer_over();
     }

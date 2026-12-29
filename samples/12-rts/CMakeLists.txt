@@ -4,7 +4,10 @@
 # smoke.rts_game: the project authored, packaged, played with a recorded hand and compared with the
 # editor's Play mode. smoke.rts_game_controls: what the hand can do. tools/ship/test_rts_game.py.
 # smoke.rts_game_economy: gathering, building and training, by another hand. tools/ship/test_rts_economy.py.
-# Three entries, each inside the smoke tier's time on a hosted runner.
+# smoke.rts_game_battle: a base stormed and razed, by a third hand. tools/ship/test_rts_battle.py.
+# smoke.rts_match, _duel and _fair_play: the match against its opponent, two opponents, and what one knows.
+# tools/ship/test_rts_match.py.
+# Seven entries, each inside the smoke tier's time on a hosted runner.
 get_property(rts_profile GLOBAL PROPERTY CY_PLAYABLE_WORLD_PROFILE)
 if(NOT rts_profile)
     message(STATUS "samples/12-rts: smoke.rts_game needs what smoke.playable_world does; "
@@ -26,7 +29,20 @@ add_test(NAME smoke.rts_game_economy
          COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tools/ship/test_rts_economy.py"
                  --build-dir "${CMAKE_BINARY_DIR}"
          WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}")
-set(rts_smokes smoke.rts_game smoke.rts_game_controls smoke.rts_game_economy)
+add_test(NAME smoke.rts_game_battle
+         COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tools/ship/test_rts_battle.py"
+                 --build-dir "${CMAKE_BINARY_DIR}"
+         WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}")
+set(rts_smokes smoke.rts_game smoke.rts_game_controls smoke.rts_game_economy smoke.rts_game_battle)
+set(rts_mode_duel --duel)
+set(rts_mode_fair_play --fair)
+foreach(rts_play IN ITEMS match duel fair_play)
+    add_test(NAME smoke.rts_${rts_play}
+             COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tools/ship/test_rts_match.py"
+                     --build-dir "${CMAKE_BINARY_DIR}" --profile "${rts_profile}" ${rts_mode_${rts_play}}
+             WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}")
+    list(APPEND rts_smokes smoke.rts_${rts_play})
+endforeach()
 # They compile into the directory the other project's module does, so all take turns.
 set_tests_properties(${rts_smokes} PROPERTIES
                      LABELS "smoke" TIMEOUT "${rts_smoke_timeout}" RESOURCE_LOCK cy_world_module)

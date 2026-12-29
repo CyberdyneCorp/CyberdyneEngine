@@ -282,6 +282,7 @@ set(authored_frame_sources
     "${authored_viewport}/terrain_detail.cpp"
     "${authored_viewport}/ground_images.cpp"
     "${authored_viewport}/terrain_ground.cpp"
+    "${authored_viewport}/war_fog.cpp"
     "${authored_viewport}/wind_field_preview.cpp"
     "${CMAKE_SOURCE_DIR}/tests/render/golden.cpp")
 set(authored_frame_dependencies
@@ -292,6 +293,7 @@ set(authored_frame_dependencies
     cy::import-content
     cy::rendering-fog
     cy::rendering-grading
+    cy::rendering-fog-of-war
     cy::rendering-foliage-surface
     cy::rendering-gi-gpu
     cy::rendering-layered-ground

@@ -16,7 +16,7 @@ inline constexpr char kOutlineMaskVertexMsl[] = R"cy_msl(#include <metal_stdlib>
 #include <metal_texture>
 using namespace metal;
 
-#line 377 "src/rendering/shaders/cy/frame.slang"
+#line 378 "src/rendering/shaders/cy/frame.slang"
 struct CyInstanceTransform_0
 {
     float4 row0_0;
@@ -26,7 +26,7 @@ struct CyInstanceTransform_0
 };
 
 
-#line 468
+#line 469
 float3 transformToRelative_0(const CyInstanceTransform_0 thread* instance_0, float3 modelPosition_0)
 {
     float4 _S1 = float4(modelPosition_0, 1.0);
@@ -46,7 +46,7 @@ struct ClusterGrid_0
 };
 
 
-#line 122 "src/rendering/shaders/cy/frame.slang"
+#line 123 "src/rendering/shaders/cy/frame.slang"
 struct CyFrameData_0
 {
     float4 relativeToClipRow0_0;
@@ -120,7 +120,7 @@ struct Light_0
 };
 
 
-#line 364 "src/rendering/shaders/cy/frame.slang"
+#line 365 "src/rendering/shaders/cy/frame.slang"
 struct CyDrawInstance_0
 {
     uint instanceSlot_0;
@@ -134,7 +134,7 @@ struct CyDrawInstance_0
 };
 
 
-#line 386
+#line 387
 struct CyFrameViewSet_default_0
 {
     CyFrameData_0 constant* frame_0;
@@ -147,7 +147,7 @@ struct CyFrameViewSet_default_0
 };
 
 
-#line 442
+#line 443
 struct CyDrawPush_0
 {
     uint drawIndex_0;
@@ -162,7 +162,7 @@ struct KernelContext_0
 };
 
 
-#line 452 "src/rendering/shaders/cy/frame.slang"
+#line 453 "src/rendering/shaders/cy/frame.slang"
 float4 transformToClip_0(float3 relative_0, KernelContext_0 thread* kernelContext_0)
 {
     float4 _S2 = float4(relative_0, 1.0);
@@ -170,14 +170,14 @@ float4 transformToClip_0(float3 relative_0, KernelContext_0 thread* kernelContex
 }
 
 
-#line 455
+#line 456
 struct cyOutlineMaskVertex_Result_0
 {
     float4 position_0 [[position]];
 };
 
 
-#line 455
+#line 456
 struct vertexInput_0
 {
     float3 modelPosition_1 [[attribute(0)]];
@@ -242,7 +242,7 @@ struct pixelOutput_0
 };
 
 
-#line 442 "src/rendering/shaders/cy/frame.slang"
+#line 443 "src/rendering/shaders/cy/frame.slang"
 struct CyDrawPush_0
 {
     uint drawIndex_0;

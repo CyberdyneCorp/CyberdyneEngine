@@ -12,9 +12,18 @@ This leaves hardware comparison, the rotated disc and contact hardening unmet fo
 
 A perspective map's texel is a size at the surface: `2 w / (focal * side)` metres at `w` metres down the axis. A flat receiver
 at angle `t` to the lamp changes depth by the filter's reach times `tan t` under the filter. Moving the lookup off the surface
-by the reach times `sin t` covers exactly that, and is nothing where the surface faces the lamp. The plane is the triangle's
-own, from the position's derivatives: a normal map or a smoothed normal is not what the map drew. Half a texel towards the
+by the reach times `sin t` covers exactly that, and is nothing where the surface faces the lamp. Half a texel towards the
 lamp is left for rounding.
+
+**Off which surface** has two answers, and neither is safe alone. The position's derivatives give the triangle's own plane,
+which is what the map drew, but beside an edge a Metal device drew as if by one 4 to 10 degrees off: on a surface the lamp
+grazes that plane faces away, and the lookup went into the solid. The shading normal is right on a ball and wrong under a
+normal map, at a smoothed corner and on grass. The offset therefore clears both: the shortest vector that stands the reach
+times the sine of each one's slope off each. Where they agree it is what it was, and it is never more than twice the reach.
+Within 60 degrees of each other the normal says which side is outside; past that, as on a blade of grass, the lamp does.
+
+A face that the mesh turns from the lamp by a degree or so while its normal still faces it is now lit, as its shading says,
+where it was dark: the ball's terminator loses its steps.
 
 ## The maps hold the lit faces
 

@@ -61,6 +61,11 @@ public:
         out.digest = 0xABCDU;
         return CY_RESULT_OK;
     }
+    CyResult show(u32 team) noexcept override {
+        shown = team;
+        return CY_RESULT_OK;
+    }
+    u32 shown = 0;
 };
 
 struct Bound {
@@ -168,4 +173,16 @@ CY_TEST_CASE("fog: a frame update may ask but not give a vision") {
     CY_CHECK_EQ(status.width, 8U);
     CY_CHECK_EQ(status.tick, 0U);
     CY_CHECK_EQ(status.struct_size, static_cast<u32>(offsetof(CyFogStatus, tick)));
+}
+
+CY_TEST_CASE("fog: whose sight a picture is, any phase may say") {
+    Bound bound;
+    const cy::abi::game::PhaseScope frame(bound.host.game.clock, CY_PHASE_FRAME_UPDATE);
+    CY_CHECK_EQ(table().fog_show(bound.engine(), 3U), CY_RESULT_OK);
+    CY_CHECK_EQ(bound.fog.shown, 3U);
+    CY_CHECK_EQ(table().fog_show(bound.engine(), 33U), CY_RESULT_INVALID_ARGUMENT);
+    CY_CHECK_EQ(bound.fog.shown, 3U);
+    bound.host.game.fog = nullptr;
+    CY_CHECK_EQ(table().fog_show(bound.engine(), 1U), CY_RESULT_UNAVAILABLE);
+    cy::abi::clear_last_error();
 }

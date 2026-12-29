@@ -13,6 +13,10 @@
 #include <cy/navigation/group_move.h>
 #include <cy/test/test.h>
 
+#include <cmath>
+#include <random>
+#include <vector>
+
 #include "nav_fixture.h"
 
 using namespace cy;
@@ -329,4 +333,149 @@ CY_TEST_CASE("a group's slots are near the target, apart, and each taken once") 
         seen |= 1U << slot;
     }
     CY_CHECK_EQ(seen, (1U << 20U) - 1U);
+}
+
+// --- A little at a time --------------------------------------------------------------------------
+
+namespace {
+
+[[nodiscard]] FlowFieldParams centred(f32 side) noexcept {
+    FlowFieldParams p;
+    p.region = Aabb{Vec3{0.0F, -1.0F, 0.0F}, Vec3{side, 1.0F, side}};
+    p.cell_size = 0.5F;
+    p.sample_height = 2.0F;
+    p.centres_only = true;
+    return p;
+}
+
+/// Cells of which `field` does not say what `whole` says.
+[[nodiscard]] u32 differing(const FlowField& field, const FlowField& whole) noexcept {
+    u32 differ = 0;
+    for (u32 cell = 0; cell < whole.cell_count(); ++cell) {
+        const Vec3 at = whole.cell_centre(cell);
+        const bool same =
+            field.reachable_at(at) == whole.reachable_at(at) &&
+            (!whole.reachable_at(at) || std::fabs(field.cost_at(at) - whole.cost_at(at)) < 0.01F);
+        differ += same ? 0U : 1U;
+    }
+    return differ;
+}
+
+[[nodiscard]] FlowField built(const NavMesh& mesh, const FlowFieldParams& params,
+                              Vec3 destination) noexcept {
+    FlowField field(allocator(), params);
+    CY_REQUIRE(field.build(mesh, {&destination, 1}).has_value());
+    return field;
+}
+
+[[nodiscard]] FlowGround ground_of(const NavMesh& mesh, const FlowFieldParams& params,
+                                   u32 at_once) noexcept {
+    FlowGround ground(allocator(), params);
+    while (!ground.complete()) {
+        CY_REQUIRE(ground.advance(mesh, at_once).has_value());
+    }
+    return ground;
+}
+
+/// A house of `size` by `size` whose corner is at `x`, `z`.
+[[nodiscard]] NavObstacleShape house_at(f32 x, f32 z, f32 size) noexcept {
+    NavObstacleShape shape;
+    shape.bounds = Aabb{Vec3{x, -1.0F, z}, Vec3{x + size, 2.0F, z + size}};
+    return shape;
+}
+
+}  // namespace
+
+CY_TEST_CASE("a field searched a little at a time is the field searched at once") {
+    NavMesh mesh = square_mesh(2, 8.0F, 16);
+    CY_REQUIRE(mesh.add_obstacle(house_at(6.0F, 0.0F, 7.0F)).has_value());
+    const Vec3 destination{14.25F, 0.0F, 2.25F};
+    const FlowField whole = built(mesh, centred(16.0F), destination);
+
+    const FlowGround ground = ground_of(mesh, centred(16.0F), 1);
+    FlowField field(allocator(), centred(16.0F));
+    CY_REQUIRE(field.begin(ground, {&destination, 1}).has_value());
+    const Vec3 near{12.25F, 0.0F, 14.25F};
+    CY_CHECK_FALSE(field.covers(near));
+    while (!field.covers(near)) {
+        const Expected<u32, Error> searched = field.advance(37, &near);
+        CY_REQUIRE(searched.has_value());
+        CY_REQUIRE(*searched <= 37U);
+    }
+    // As far as it has come it says what it will say at the end, and nothing of the rest.
+    CY_CHECK_FALSE(field.complete());
+    CY_CHECK_EQ(field.cost_at(near), whole.cost_at(near));
+    CY_CHECK_FALSE(field.reachable_at(Vec3{0.25F, 0.0F, 0.25F}));
+    while (!field.complete()) {
+        CY_REQUIRE(field.advance(37).has_value());
+    }
+    for (u32 cell = 0; cell < whole.cell_count(); ++cell) {
+        const Vec3 at = whole.cell_centre(cell);
+        CY_REQUIRE_EQ(field.cost_at(at), whole.cost_at(at));
+        CY_REQUIRE(field.direction_at(at) == whole.direction_at(at));
+    }
+}
+
+CY_TEST_CASE("a field that follows a change blocks it at once and is right when it has searched") {
+    NavMesh mesh = square_mesh(2, 8.0F, 16);
+    const FlowFieldParams params = centred(16.0F);
+    const Vec3 destination{14.25F, 0.0F, 8.25F};
+    FlowGround ground = ground_of(mesh, params, 1000);
+    FlowField field(allocator(), params);
+    CY_REQUIRE(field.begin(ground, {&destination, 1}).has_value());
+    CY_REQUIRE(field.advance(100'000).has_value());
+    const Vec3 beyond{4.25F, 0.0F, 8.25F};
+    const f32 straight = field.cost_at(beyond);
+
+    CY_REQUIRE(mesh.add_obstacle(house_at(7.0F, 5.0F, 6.0F)).has_value());
+    const Aabb dirty = mesh.changed_since(ground.mesh_version());
+    CY_REQUIRE(ground.follow(mesh, dirty).has_value());
+    CY_REQUIRE(field.follow(ground, dirty).has_value());
+    // Nobody walks into it, and those beyond it still have a way while one round it is searched.
+    CY_CHECK_FALSE(field.reachable_at(Vec3{8.25F, 0.0F, 8.25F}));
+    CY_CHECK_FALSE(field.clear_line(destination, beyond));
+    CY_CHECK_EQ(field.cost_at(beyond), straight);
+    CY_CHECK(field.replacing());
+    CY_CHECK_FALSE(field.covers(beyond));
+    while (!field.complete()) {
+        CY_REQUIRE(field.advance(50).has_value());
+        CY_CHECK_EQ(field.cost_at(beyond), straight);
+    }
+    field.take();
+    CY_CHECK_GT(field.cost_at(beyond), straight + 1.0F);
+    CY_CHECK_EQ(differing(field, built(mesh, params, destination)), 0U);
+}
+
+CY_TEST_CASE("a field is right after whatever comes and goes, however far its search was") {
+    NavMesh mesh = square_mesh(2, 8.0F, 16);
+    const FlowFieldParams params = centred(16.0F);
+    const Vec3 destination{3.25F, 0.0F, 8.25F};
+    FlowGround ground = ground_of(mesh, params, 1000);
+    FlowField field(allocator(), params);
+    CY_REQUIRE(field.begin(ground, {&destination, 1}).has_value());
+    std::minstd_rand random(7);  // NOLINT(bugprone-random-generator-seed)
+    const auto pick = [&random](u32 count) { return static_cast<u32>(random() % count); };
+    std::vector<ObstacleId> houses;
+    for (u32 step = 0; step < 40U; ++step) {
+        if (houses.size() > 3U || (!houses.empty() && pick(3) == 0U)) {
+            const u32 gone = pick(static_cast<u32>(houses.size()));
+            CY_REQUIRE(mesh.remove_obstacle(houses[gone]).has_value());
+            houses.erase(houses.begin() + gone);
+        } else {
+            const auto placed =
+                mesh.add_obstacle(house_at(static_cast<f32>(pick(13)), static_cast<f32>(pick(13)),
+                                           1.0F + static_cast<f32>(pick(4))));
+            CY_REQUIRE(placed.has_value());
+            houses.push_back(*placed);
+        }
+        const Aabb dirty = mesh.changed_since(ground.mesh_version());
+        CY_REQUIRE(ground.follow(mesh, dirty).has_value());
+        CY_REQUIRE(field.follow(ground, dirty).has_value());
+        // Now and then to the end, and otherwise the next change finds it on its way.
+        CY_REQUIRE(field.advance(pick(4) == 0U ? 100'000U : pick(700)).has_value());
+        if (field.complete()) {
+            field.take();
+            CY_REQUIRE_EQ(differing(field, built(mesh, params, destination)), 0U);
+        }
+    }
 }

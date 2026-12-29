@@ -134,4 +134,15 @@ CyResult fog_status(CyEngine engine, CyFogStatus* out_status) {
                   [fog](CyFogStatus& whole) { return fog->status(whole); });
 }
 
+CyResult fog_show(CyEngine engine, uint32_t team) {
+    FogBackend* fog = enter(engine, kPhaseAny, "fog_show");
+    if (fog == nullptr) {
+        return last_error_code();
+    }
+    if (team > kMaxTeam) {
+        return report(CY_RESULT_INVALID_ARGUMENT, "fog_show: a team past 32");
+    }
+    return finish(fog->show(team));
+}
+
 }  // namespace cy::abi::game

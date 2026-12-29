@@ -21,6 +21,7 @@
 
 ## 5. Not done here
 
-- [ ] Run on Metal and on D3D12
+- [ ] Metal, again: its first run refused the curve's signed constant; the backend gives each its declared type since
+- [ ] Run on D3D12
 - [ ] Aperture, shutter and ISO; a metering mask; exposure published to materials
 - [ ] Particles' brightness in physical units

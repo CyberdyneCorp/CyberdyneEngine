@@ -109,10 +109,10 @@ function(cy_abi_declare_tests)
     # one file per service group so the change's implementers edit disjoint files. A group's file is
     # compiled when it exists; test_game_services.cpp — the shared rules — always is.
     set(game_sources "${tests_dir}/test_game_services.cpp")
-    foreach(group IN ITEMS time input camera physics navigation audio spawn systems scene bodies
+    foreach(group IN ITEMS time input camera physics navigation combat audio spawn systems scene bodies
                            character ui animation detmath lockstep illumination fog lights toolkit
                            first_person effects decals lockstep_combat menus audio_streams
-                           network net_match collision)
+                           network net_match collision play_request)
         if(EXISTS "${tests_dir}/test_game_${group}.cpp")
             list(APPEND game_sources "${tests_dir}/test_game_${group}.cpp")
         endif()

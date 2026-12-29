@@ -57,10 +57,7 @@ constexpr f32 kMostCells = 262'144.0F;
 [[nodiscard]] Aabb bounds_of(const navigation::NavMesh& mesh) noexcept {
     Aabb bounds = Aabb::empty();
     for (u32 slot = 0; slot < mesh.tile_capacity(); ++slot) {
-        for (const Vec3& vertex : mesh.tile_vertices(slot)) {
-            bounds.min = cwise_min(bounds.min, vertex);
-            bounds.max = cwise_max(bounds.max, vertex);
-        }
+        bounds.grow(mesh.tile_bounds(slot));
     }
     return bounds;
 }
@@ -124,90 +121,267 @@ void NavigationAdapter::leave_group(Agent& agent) noexcept {
     agent.group = 0;
 }
 
-void NavigationAdapter::form_groups(u32 tick) noexcept {
-    for (Group& group : groups_.span()) {
-        if (group.formed) {
-            continue;
-        }
-        group.formed = true;
-        if (form_group(group, tick)) {
-            continue;
-        }
-        for (Agent& agent : agents_.span()) {
-            if (agent.group == group.id) {
-                agent.group = 0;
-                raise_event(component_of(agent), NavPathStatus::Failed);
-            }
-        }
-        group.members = 0;
+void NavigationAdapter::await_group(Agent& agent, NavAgent& component) noexcept {
+    agent.joining = agent.order_group;
+    if (agent.away) {
+        drop_path(agent, component);  // it was after somebody, and that is over
+        leave_group(agent);
+        agent.away = false;
+        component.status = NavPathStatus::Idle;
     }
+    if (component.status == NavPathStatus::Following) {
+        return;  // it walks on until the way is found
+    }
+    if (navigation::PathQueue* queue = worlds_->queue(agent.world);
+        queue != nullptr && component.status == NavPathStatus::Computing) {
+        (void)queue->cancel(component.query);
+    }
+    component.query = navigation::kInvalidQuery;
+    component.status = NavPathStatus::Computing;
+    if (const Group* group = find_group(agent.joining); group != nullptr) {
+        component.target = group->target;
+    }
+}
+
+void NavigationAdapter::let_go(Agent& agent, NavAgent& component) noexcept {
+    component.query = navigation::kInvalidQuery;
+    component.path_cursor = 0;
+    agent.path.clear();
+    leave_group(agent);
+    set_squeezing(agent, component, false);
+    agent.stood_with = 0;
+    agent.joining = 0;
+    agent.away = false;
+}
+
+void NavigationAdapter::finish(const Agent& agent, NavAgent& component,
+                               NavPathStatus how) noexcept {
+    if (agent.joining != 0) {
+        component.query = navigation::kInvalidQuery;
+        component.status = NavPathStatus::Computing;
+        return;
+    }
+    raise_event(component, how);
+}
+
+void NavigationAdapter::search_fields(u32 tick) noexcept {
+    u32 left = config_.cells_per_update;
+    cells_searched_ = 0;
+    auto waited_for = static_cast<u32>(std::ranges::count_if(groups_, &is_waited_for));
+    // In equal shares, so that one sent a few metres does not wait for those sent far.
+    for (Group& group : groups_.span()) {
+        if (!is_waited_for(group)) {
+            continue;
+        }
+        const Expected<u32, Error> took = bring_on(group, tick, left / waited_for);
+        --waited_for;
+        if (!took) {
+            fail_group(group);
+            continue;
+        }
+        left -= std::min(left, *took);
+        cells_searched_ += *took;
+    }
+    // The rest of the fields that are walked by, for whoever is pushed far off the way.
+    for (Group& group : groups_.span()) {
+        if (left > 0 && !is_waited_for(group) && !group.field.complete()) {
+            const u32 took = group.field.advance(left).value_or(left);
+            left -= std::min(left, took);
+            cells_searched_ += took;
+        }
+    }
+}
+
+Expected<u32, Error> NavigationAdapter::bring_on(Group& group, u32 tick, u32 budget) noexcept {
+    u32 took = 0;
+    if (group.stage == Stage::Ordered) {
+        const Agent* leader = leader_of(group);
+        if (leader == nullptr) {
+            return took;  // every one of them was sent elsewhere
+        }
+        group.world = leader->world;
+        const NavAgent& component = component_of(*leader);
+        const Expected<Ground*, Error> ground = ground_for(group.world, component);
+        if (!ground) {
+            return make_unexpected(ground.error());
+        }
+        group.ground = (*ground)->id;
+        Expected<u32, Error> sampled =
+            (*ground)->cells.advance(*worlds_->mesh(group.world), budget);
+        if (!sampled || !(*ground)->cells.complete()) {
+            return sampled;
+        }
+        took = *sampled;
+        if (Status begun = begin_field(group, component, **ground); !begun) {
+            return make_unexpected(begun.error());
+        }
+        group.stage = Stage::Searching;
+    }
+    bool reached = false;
+    Expected<u32, Error> searched = reach_members(group, budget - std::min(budget, took), reached);
+    if (!searched) {
+        return searched;
+    }
+    if (reached) {
+        group.field.take();
+        if (Status off = group.stage == Stage::Searching ? set_off(group, tick) : ok(); !off) {
+            return make_unexpected(off.error());
+        }
+    }
+    return took + *searched;
+}
+
+Expected<u32, Error> NavigationAdapter::reach_members(Group& group, u32 budget,
+                                                      bool& reached) noexcept {
+    u32 took = 0;
+    for (const Agent& agent : agents_.span()) {
+        if (agent.joining != group.id && agent.group != group.id) {
+            continue;
+        }
+        const Vec3 position = component_of(agent).position;
+        Vec3 where;
+        while (navigation::group_waits_for(group.field, position, where)) {
+            if (took >= budget) {
+                return took;
+            }
+            Expected<u32, Error> searched = group.field.advance(budget - took, &where);
+            if (!searched) {
+                return searched;
+            }
+            took += *searched;
+        }
+    }
+    reached = true;
+    return took;
+}
+
+void NavigationAdapter::fail_group(Group& group) noexcept {
+    for (Agent& agent : agents_.span()) {
+        if (agent.joining == group.id) {
+            NavAgent& component = component_of(agent);
+            let_go(agent, component);
+            raise_event(component, NavPathStatus::Failed);
+        }
+    }
+    group.stage = Stage::Walking;
+}
+
+const NavigationAdapter::Agent* NavigationAdapter::leader_of(const Group& group) const noexcept {
+    const auto* const found = std::ranges::find(agents_, group.id, &Agent::joining);
+    return found != agents_.end() ? &*found : nullptr;
 }
 
 void NavigationAdapter::drop_empty_groups() noexcept {
     // Everybody has arrived, been sent elsewhere, or gone.
     for (usize index = groups_.size(); index > 0; --index) {
-        if (groups_[index - 1U].members == 0) {
+        const Group& group = groups_[index - 1U];
+        if (group.members == 0 && leader_of(group) == nullptr) {
             groups_.erase(index - 1U);
         }
     }
 }
 
-Status NavigationAdapter::build_field(Group& group, const NavAgent& leader) noexcept {
-    const navigation::NavMesh* mesh = worlds_->mesh(group.world);
+NavigationAdapter::Ground* NavigationAdapter::find_ground(u32 id) noexcept {
+    auto* const found = std::ranges::find(grounds_, id, &Ground::id);
+    return found != grounds_.end() ? &*found : nullptr;
+}
+
+Expected<NavigationAdapter::Ground*, Error> NavigationAdapter::ground_for(
+    u32 world, const NavAgent& leader) noexcept {
+    const navigation::NavMesh* mesh = worlds_->mesh(world);
     if (mesh == nullptr || mesh->tile_count() == 0) {
         return fail(ErrorCode::NotFound, "no navigation mesh is bound for the group's world");
     }
-    Vec3 nearest;
-    if (!mesh->find_nearest(group.target, config_.group_extents, leader.areas, nearest).valid()) {
-        return fail(ErrorCode::NotFound, "a group was sent where nothing can walk");
+    const navigation::NavAreaCosts costs = product(worlds_->costs(world), leader.costs);
+    for (Ground& ground : grounds_.span()) {
+        const navigation::FlowFieldParams& params = ground.cells.params();
+        if (ground.world == world && params.areas == leader.areas &&
+            same_costs(params.costs, costs)) {
+            return &ground;
+        }
     }
-    group.target = nearest;
+    // Those nobody walks by make room for it: costs that change would leave one each time.
+    for (usize index = grounds_.size(); index > 0; --index) {
+        if (std::ranges::find(groups_, grounds_[index - 1U].id, &Group::ground) == groups_.end()) {
+            grounds_.erase(index - 1U);
+        }
+    }
     navigation::FlowFieldParams params;
     params.region = bounds_of(*mesh);
     params.cell_size = cell_size_for(*mesh, params.region);
     params.sample_height = params.region.size().y + 1.0F;
     params.areas = leader.areas;
-    params.costs = product(worlds_->costs(group.world), leader.costs);
+    params.costs = costs;
     params.centres_only = true;
-    group.field = navigation::FlowField(*allocator_, params);
+    if (Status kept = grounds_.push_back(Ground{
+            next_ground_++, world, navigation::FlowGround(*allocator_, params), Aabb::empty()});
+        !kept) {
+        return make_unexpected(kept.error());
+    }
+    return &grounds_[grounds_.size() - 1U];
+}
+
+void NavigationAdapter::follow_grounds() noexcept {
+    for (usize index = grounds_.size(); index > 0; --index) {
+        Ground& ground = grounds_[index - 1U];
+        ground.changed = Aabb::empty();
+        const navigation::NavMesh* mesh = worlds_->mesh(ground.world);
+        // One that has grown past its cells is sampled anew, on a grid that has room.
+        if (mesh == nullptr || !ground.cells.params().region.contains(bounds_of(*mesh))) {
+            grounds_.erase(index - 1U);
+            continue;
+        }
+        if (mesh->version() == ground.cells.mesh_version()) {
+            continue;
+        }
+        ground.changed = mesh->changed_since(ground.cells.mesh_version());
+        if (!ground.cells.follow(*mesh, ground.changed)) {
+            grounds_.erase(index - 1U);
+        }
+    }
+}
+
+Status NavigationAdapter::begin_field(Group& group, const NavAgent& leader,
+                                      const Ground& ground) noexcept {
+    const navigation::NavMesh& mesh = *worlds_->mesh(group.world);
+    Vec3 nearest;
+    if (!mesh.find_nearest(group.target, config_.group_extents, leader.areas, nearest).valid()) {
+        return fail(ErrorCode::NotFound, "a group was sent where nothing can walk");
+    }
+    group.target = nearest;
+    group.field = navigation::FlowField(*allocator_, ground.cells.params());
     // The place itself may be in a cell whose centre is off the mesh: the cells round it are as
     // good, and whoever comes to one is there.
+    Status begun = group.field.begin(ground.cells, {&group.target, 1});
+    if (!begun || group.field.passable_at(group.target)) {
+        return begun;
+    }
+    const f32 size = group.field.params().cell_size;
     Vec3 around[9];
     usize count = 0;
     for (i32 z = -1; z <= 1; ++z) {
         for (i32 x = -1; x <= 1; ++x) {
-            around[count++] = group.target + Vec3{static_cast<f32>(x) * params.cell_size, 0.0F,
-                                                  static_cast<f32>(z) * params.cell_size};
+            around[count++] =
+                group.target + Vec3{static_cast<f32>(x) * size, 0.0F, static_cast<f32>(z) * size};
         }
     }
-    auto built = group.field.build(*mesh, {&group.target, 1});
-    if (built && !group.field.reachable_at(group.target)) {
-        built = group.field.build(*mesh, {around, count});
-        for (const Vec3& place : around) {
-            if (group.field.reachable_at(place)) {
-                group.target = group.field.centre_at(place);
-                break;
-            }
-        }
+    const auto* const open =
+        std::ranges::find_if(around, [&](Vec3 place) { return group.field.passable_at(place); });
+    if (open != std::end(around)) {
+        group.target = group.field.centre_at(*open);
     }
-    return built ? ok() : Status{make_unexpected(built.error())};
+    return group.field.begin(ground.cells, {around, count});
 }
 
-Status NavigationAdapter::form_group(Group& group, u32 tick) noexcept {
+Status NavigationAdapter::set_off(Group& group, u32 tick) noexcept {
     Array<u32> members(*allocator_);
     Array<Vec3> stand(*allocator_);
-    const NavAgent* leader = nullptr;
     f32 widest = 0.0F;
     for (u32 index = 0; index < agents_.size(); ++index) {
-        const Agent& agent = agents_[index];
-        if (agent.group != group.id) {
+        if (agents_[index].joining != group.id) {
             continue;
         }
-        const NavAgent& component = component_of(agent);
-        if (leader == nullptr) {
-            leader = &component;
-            group.world = agent.world;
-        }
+        const NavAgent& component = component_of(agents_[index]);
         widest = std::max(widest, component.avoidance.radius);
         Status kept = members.push_back(index);
         kept = kept ? stand.push_back(component.position) : kept;
@@ -215,23 +389,20 @@ Status NavigationAdapter::form_group(Group& group, u32 tick) noexcept {
             return kept;
         }
     }
-    if (leader == nullptr) {
-        return ok();  // every one of them was sent elsewhere in the same tick
+    group.stage = Stage::Walking;
+    if (members.empty()) {
+        return ok();
     }
-    group.members = static_cast<u32>(members.size());
+    const auto count = static_cast<u32>(members.size());
     group.spacing = group.spacing > 0.0F ? group.spacing : widest * kDefaultRoom;
-    if (Status built = build_field(group, *leader); !built) {
-        return built;
-    }
     Array<Vec3>& slots = group.slots;
     Array<u32> taken(*allocator_);
     Status placed = navigation::group_slots(
         group.field, group.target, group.spacing,
-        group.members +
-            std::max(kFewestSpare, static_cast<u32>(static_cast<f32>(group.members) * kSpareSlots)),
+        count + std::max(kFewestSpare, static_cast<u32>(static_cast<f32>(count) * kSpareSlots)),
         slots);
     // More members than there is room for share the target, and stand where they get to.
-    group.settle = group.spacing * (std::sqrt(static_cast<f32>(group.members)) + kSettleSlots);
+    group.settle = group.spacing * (std::sqrt(static_cast<f32>(count)) + kSettleSlots);
     while (placed && slots.size() < members.size()) {
         placed = slots.push_back(group.target);
     }
@@ -240,10 +411,21 @@ Status NavigationAdapter::form_group(Group& group, u32 tick) noexcept {
     if (!placed) {
         return placed;
     }
-    const NavAgent rules = *leader;
+    const NavAgent rules = component_of(agents_[members[0]]);
     for (usize index = 0; index < members.size(); ++index) {
         Agent& agent = agents_[members[index]];
         NavAgent& component = component_of(agent);
+        if (agent.away) {
+            leave_group(agent);
+            agent.joining = 0;
+            agent.group = group.id;
+            ++group.members;
+            agent.place = slots[taken[index]];
+            continue;
+        }
+        let_go(agent, component);
+        agent.group = group.id;
+        ++group.members;
         component.target = slots[taken[index]];
         component.status = NavPathStatus::Following;
         agent.nearest = math::kInfinity;
@@ -263,12 +445,30 @@ Status NavigationAdapter::form_group(Group& group, u32 tick) noexcept {
     return ok();
 }
 
-void NavigationAdapter::refresh_group(Group& group, const navigation::NavMesh& mesh) noexcept {
-    const auto updated =
-        group.field.regenerate(mesh, mesh.changed_since(group.field.mesh_version()));
-    if (!updated || !group.field.reachable_at(group.target)) {
-        // Where it was going is covered. Formed again, it goes to the nearest place that is not.
-        group.formed = false;
+void NavigationAdapter::order_again(usize index) noexcept {
+    const u32 old = groups_[index].id;
+    const auto goes_on = [old](const Agent& agent) {
+        return agent.group == old && agent.joining == 0;
+    };
+    if (std::ranges::none_of(agents_, goes_on)) {
+        return;  // they have been already
+    }
+    // Without room for it they walk on to where the field still leads.
+    if (!groups_.push_back(
+            Group(*allocator_, next_group_, groups_[index].target, groups_[index].spacing))) {
+        return;
+    }
+    for (Agent& agent : agents_.span()) {
+        if (goes_on(agent)) {
+            agent.joining = next_group_;
+        }
+    }
+    ++next_group_;
+}
+
+void NavigationAdapter::refresh_group(Group& group, const Ground& ground) noexcept {
+    if (!group.field.follow(ground.cells, ground.changed) || group.stage != Stage::Walking ||
+        !group.field.passable_at(group.target)) {
         return;
     }
     for (usize index = group.slots.size(); index > 0; --index) {
@@ -281,7 +481,11 @@ void NavigationAdapter::refresh_group(Group& group, const navigation::NavMesh& m
             continue;
         }
         NavAgent& component = component_of(agent);
-        if (group.field.clear_line(group.target, component.target)) {
+        if (group.field.clear_line(group.target, agent.away ? agent.place : component.target)) {
+            continue;
+        }
+        if (agent.away) {
+            agent.place = group.target;  // it takes a free one as it comes near
             continue;
         }
         if (!take_nearest_place(agent, component, group)) {
@@ -411,7 +615,7 @@ void NavigationAdapter::steer_in_group(Agent& agent, NavAgent& component, f32 dt
         agent.stood_with = group.id;
         set_squeezing(agent, component, false);
         leave_group(agent);
-        raise_event(component, NavPathStatus::Arrived);
+        finish(agent, component, NavPathStatus::Arrived);
         return;
     }
     // One near its place looks for a free one instead.
