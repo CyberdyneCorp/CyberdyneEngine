@@ -35,7 +35,8 @@ less than half as loud.
 A noise of the player's own side is always heard. One of the other side is heard when the player's side sees the place
 it comes from at that moment. That is asked for the place and not for who made it: whoever dies is gone when the frame
 comes. A notice of the other side's is never heard. The hidden ones are counted, so a test can show that there were some,
-and they take no voice away from those that are heard.
+and they take no voice away from those that are heard: the nearest is looked for until one is found that may be heard,
+however many hidden ones are nearer.
 
 ## The minimap knows what the opponent knows
 
@@ -48,7 +49,23 @@ It is made of the interface's panels. There are about 1,000 for the ground, whic
 instead, but a project cannot give the interface a picture of its own. That is a gap of the engine, written down in M12's
 table and not closed here.
 
-North stays up when the camera turns. What the camera sees is drawn as the four lines that it is on the ground.
+North stays up when the camera turns. What the camera sees is drawn as the four lines that it is on the ground,
+as far as they are on the map. A panel cannot lean, so a slanting one is a stair of 14 pieces.
+
+Where it is on the screen is asked of the interface and not computed. The interface is laid out over the whole window, and
+the picture keeps its shape, with bars beside it in a window of another. In such a window the minimap may lie over a bar,
+so the pointer on it does not pan the camera as it does at the picture's edges.
+
+## A sound for an order that was given
+
+An order is carried out in the fixed step after the click, and only then is it known whether there is gold for it or room
+where it points. So it is confirmed in the frame after that step, and not when it is refused.
+
+## A copy of the game with a crowd in it
+
+A battle does not get every kind of noise to its limit, and seldom has many hidden ones in one step. So the test compiles
+a copy of the game in which a crowd says that it makes them all, and counts the voices of each kind there. The game itself has
+nothing in it for the test.
 
 ## Two meanings for one key
 

@@ -4,28 +4,24 @@ i9-12900K, GeForce RTX 5060, Linux; dev profile (-O1, asserts on), packaged; 192
 one tick a frame, miniaudio's null device. worlds/ridge.cyworld with samples/12-rts/play/storm-the-keep.input as far as
 frame 1650: two hundred march to the red base and fight seventy-two. The game before this change (a87eff53f) and with it,
 on the same engine, one after the other in turn, four times. Frames from 151 on. Budget 16.7 ms. Milliseconds. Others
-used the processor meanwhile, with a load average of 4 to 7 of 24 threads.
+used the processor meanwhile, with a load average of 2 to 4 of 24 threads.
 
                         frame                        step              behaviours' frame
                   median    p99   worst        median   worst          median   worst
-  before    1       9.16  11.64   16.70          3.07    7.85            0.08    0.19
-            2       9.29  10.96   13.40          3.12    5.24            0.09    0.20
-            3       9.46  11.38   13.77          3.15    4.99            0.09    0.18
-            4       9.88  11.45   15.20          3.31    5.12            0.10    0.19
-  with it   1       9.33  11.41   19.38          3.06   11.16            0.14    0.49
-            2       9.36  10.95   12.65          3.11    5.36            0.14    0.38
-            3      10.06  11.77   15.72          3.31    5.26            0.16    0.34
-            4       9.79  11.89   14.27          3.17    5.24            0.16    0.35
+  before    1       9.15  10.58   12.66          3.06    4.50            0.09    0.20
+            2       9.21  10.65   13.75          3.08    4.72            0.09    0.19
+            3       9.13  10.49   11.87          3.08    4.76            0.09    0.17
+            4       8.93  11.92   16.84          3.01    7.93            0.08    0.20
+  with it   1       9.45  11.35   12.87          3.09    4.56            0.14    0.33
+            2       9.37  11.22   12.10          3.08    4.51            0.15    0.38
+            3       9.39  10.90   12.11          3.09    4.85            0.15    0.32
+            4       9.21  11.00   16.15          3.04    5.98            0.13    0.34
 
 A game is the same to the last bit in every run, so of each frame the least of four is the nearest to its own cost:
 
                   median   worst
-  before            8.95   10.59
-  with it           9.09   10.69
+  before            8.82    9.78
+  with it           9.06   10.17
 
-So it is some 0.15 ms of a frame, 0.06 of which are the behaviours' and the rest the interface's thousand panels more. The
-step shows no difference beyond the noise. The one frame of 19.4 ms is a step of 11.2 in one run, and in the other three
-it is an ordinary one.
-
-Two earlier sets are left out here. In the first (load 3 to 11) the medians of the least were 8.76 and 9.10, the worst 9.77
-and 10.51. In the second other builds had the load at up to 51, and both games were over the budget in hundreds of frames.
+So it is some 0.25 ms of a frame, 0.05 of which are the behaviours' and the rest mostly the interface's thousand panels more.
+The step shows no difference beyond the noise. The one frame over the budget is of the game before this change.

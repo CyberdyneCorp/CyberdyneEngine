@@ -208,10 +208,13 @@ an end in a set number of ticks, the stronger side winning, and a draw on a map 
 stand and however many they are.
 
 `smoke.rts_sound` (`tools/ship/test_rts_sound.py`): the storm and the economy are heard, every kind of noise of them, with
-no more voices at once than each may have; the battle is the same in every value with a sound device and with none; at
-the red base, which nobody of blue's has seen, red digs unheard and is not on the minimap; a fight out of the picture is
-a warning only; and the player's two volumes hold.
-`smoke.rts_minimap`: the camera goes where the minimap is pressed and dragged, a right click there is an order, the
+few voices at once; the battle is the same in every value with a sound device and with none; at the red base, which nobody
+of blue's has seen, red digs unheard and is not on the minimap; a fight out of the picture is a warning only; the player's
+two volumes hold; and a button clicks and an order is confirmed, one that is refused not. In a copy of the game a crowd makes
+every noise in every step: each kind has as many voices as it may and no more, and hidden ones who are nearer keep nobody
+quiet. `smoke.rts_game_battle` hears the buildings fall, and `smoke.rts_match` and `smoke.rts_duel` have the tunes of the end.
+`smoke.rts_minimap`: the camera goes where the minimap is pressed and dragged, a right click there is an order, both also
+in a window of another shape than the picture's; the player's own, the sources and the camera's view are on it; the
 groups are made, added to, selected and visited, the dead leave them, and no number changes the opponent.
 
 ## What you will notice
@@ -229,6 +232,7 @@ groups are made, added to, selected and visited, the dead leave them, and no num
   the last one after 35, or 42 at the worst: they go round those who stand.
 - Of many swords at once you hear a few, those nearest to where you look. Loudness goes by that too, and not by how high
   the camera is, but for a little.
+- An order that is refused, for want of gold or of room, has no sound. The words at the top say why.
 - The theme is 32 seconds long and goes round.
 - On the minimap those who stand together are one mark, and it is drawn ten times a second.
 - The ground ends at the edge of the map, with sky behind it. The haze softens the edge and does not hide it. More

@@ -12,6 +12,10 @@ for effects and for music SHALL hold for them.
 - **WHEN** two hundred units fight in the picture
 - **THEN** swords, bows, arrows and deaths SHALL be heard, and no more voices at once than each kind has
 
+#### Scenario: Refused
+- **WHEN** the player asks for something that is refused
+- **THEN** the sound that confirms an order SHALL NOT be heard
+
 #### Scenario: Turned down
 - **WHEN** the player's volumes for effects and music are zero
 - **THEN** the device SHALL be given silence
@@ -32,6 +36,10 @@ show a unit of the other side only while it is seen, and a building of theirs on
 - **WHEN** the camera looks at the enemy's base, where workers dig, and the player's side has never seen it
 - **THEN** no digging SHALL be heard and the minimap SHALL show nobody there
 
+#### Scenario: Hidden and heard at once
+- **WHEN** many whom the fog hides make a noise, and farther off one makes it whom the player's side sees
+- **THEN** the latter SHALL be heard
+
 #### Scenario: The base is reached
 - **WHEN** the player's units come to it
 - **THEN** its units and buildings SHALL be on the minimap
@@ -44,6 +52,10 @@ place where the player's side is attacked SHALL flash.
 #### Scenario: Pressed and dragged
 - **WHEN** the player presses the left button on the minimap and drags
 - **THEN** the camera SHALL look at the place under the pointer, and the selection SHALL stay
+
+#### Scenario: A window of another shape
+- **WHEN** the window has another shape than the picture, and the player presses or clicks a place on the minimap
+- **THEN** the camera or the selected SHALL go to the place that is drawn there
 
 #### Scenario: Sent
 - **WHEN** units are selected and the player clicks the right button on the minimap

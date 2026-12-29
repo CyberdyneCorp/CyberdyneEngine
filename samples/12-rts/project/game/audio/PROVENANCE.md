@@ -8,6 +8,11 @@ The recordings were taken from OpenGameArt on 2026-12-29, after the licence on e
 other. The files are not kept in the repository. `originals.json` has the page, the author, the address and the sha256 of
 each, and the script refuses one that is another.
 
+One page contradicts itself in its comments. That of the grunts gives CC0 as its only licence, and its author writes there
+"You have my blessing to do whatever you want with this sound file". On 2023-02-28 another user, asked whether it was CC0
+or GPL, answered that it was GPL. The author replied the same day that they "really do not mind what you do with the sound
+clip". It is used by the licence that the page states and by the author's own words.
+
 | recording | author | what was made of it | sha256 |
 |---|---|---|---|
 | [20-sword-sound-effects-attacks-and-clashes](https://opengameart.org/content/20-sword-sound-effects-attacks-and-clashes) | StarNinjas | `sword-1` to `-4`: its clashes 1, 2, 5 and 8 | `f363c80ea1627548d336370750651b0d2d092978148ecfb3642717c2efb54b6b` |
