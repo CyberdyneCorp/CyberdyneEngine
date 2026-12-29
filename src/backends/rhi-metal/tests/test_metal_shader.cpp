@@ -450,28 +450,31 @@ fragment float4 derivative_fragment(Corner corner [[stage_in]]) {
 )msl";
     constexpr cy::u32 kWidth = 640;
     constexpr cy::u32 kHeight = 360;
+    // Where the smoke's ball was dark on faces turned to the lamp, or lit on faces turned from it.
+    constexpr cy::u32 kDrawnWrong[5][2] = {
+        {354, 289}, {345, 73}, {345, 286}, {350, 86}, {350, 273}};
     const cy::Span<const cy::u8> bytes(reinterpret_cast<const cy::u8*>(source), sizeof(source) - 1);
     for (const cy::u32 scattered : {0U, 1U}) {
         const cy::rhi::SpecializationConstant order{.id = 0, .value = scattered};
         const std::vector<cy::u8> pixels =
             drawn(fixture.device(), bytes, "derivative_vertex", "derivative_fragment", 2112U * 3U,
                   kWidth, kHeight, {&order, 1});
+        // A tenth of a degree a level.
         cy::u32 covered = 0;
         cy::u32 off = 0;
         for (cy::u32 at = 0; at < kWidth * kHeight; ++at) {
             const cy::u8* const pixel = &pixels[cy::usize{at} * 4U];
             covered += pixel[3] != 0U ? 1U : 0U;
-            // A tenth of a degree a level.
-            if (pixel[3] == 0U || pixel[0] < 10U) {
-                continue;
-            }
-            if (off++ < 12U) {
-                std::printf("  %u,%u: %.1f degrees off face %u\n", at % kWidth, at / kWidth,
-                            static_cast<double>(pixel[0]) / 10.0, pixel[1] + (pixel[2] * 256U));
-            }
+            off += pixel[3] != 0U && pixel[0] >= 10U ? 1U : 0U;
         }
-        std::printf("triangles %s: %u of %u pixels have a plane over a degree off their own\n",
-                    scattered != 0U ? "out of order" : "in order", off, covered);
+        // Short: CTest keeps the first 1024 bytes of what a passing test prints.
+        std::printf("planes, triangles %s: %u of %u pixels over 1 degree off;",
+                    scattered != 0U ? "scattered" : "in order", off, covered);
+        for (const auto& [x, y] : kDrawnWrong) {
+            const cy::u8* const pixel = &pixels[((cy::usize{y} * kWidth) + x) * 4U];
+            std::printf(" %u,%u %.1f", x, y, static_cast<double>(pixel[0]) / 10.0);
+        }
+        std::printf("\n");
         CY_CHECK_GT(covered, 40000U);
     }
 }
