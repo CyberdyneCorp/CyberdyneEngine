@@ -1,0 +1,84 @@
+cymatcanvas 1
+material stone
+node 1 material.uv0
+node 2 material.parameter
+prop 2 symbol tiling
+prop 2 type float2
+prop 2 default 1 1 0 0
+node 3 material.multiply
+node 4 material.texture_sample
+prop 4 symbol stone
+prop 4 texture f64a4e09801deb625a45ffd9a3d61aab
+prop 4 type float4
+prop 4 average 0.45 0.45 0.45 1
+node 5 material.swizzle
+prop 5 swizzle xyz
+node 6 material.parameter
+prop 6 symbol tint
+prop 6 type float3
+prop 6 default 0.62 0.6 0.55 0
+node 7 material.multiply
+node 8 material.world_position
+node 9 material.constant
+prop 9 type float3
+prop 9 value 0.9 0.9 0.9 0
+node 10 material.multiply
+node 11 material.noise
+node 12 material.normal
+node 13 material.swizzle
+prop 13 swizzle y
+node 14 material.multiply
+node 15 material.parameter
+prop 15 symbol moss
+prop 15 type float
+prop 15 default 1.9 0 0 0
+node 16 material.constant
+prop 16 type float
+prop 16 value 0.55 0 0 0
+node 17 material.subtract
+node 18 material.saturate
+node 19 material.constant
+prop 19 type float3
+prop 19 value 0.2 0.26 0.09 0
+node 20 material.multiply
+node 21 material.lerp
+node 22 material.diffuse
+node 23 material.constant
+prop 23 type float
+prop 23 value 0.88 0 0 0
+node 24 material.constant
+prop 24 type float3
+prop 24 value 0.03 0.03 0.03 0
+node 25 material.specular
+node 26 material.add_closures
+node 27 material.constant
+prop 27 type float
+prop 27 value 1 0 0 0
+node 28 material.output
+link 1 out 3 a
+link 2 out 3 b
+link 3 out 4 uv
+link 4 out 5 value
+link 5 out 7 a
+link 6 out 7 b
+link 8 out 10 a
+link 9 out 10 b
+link 10 out 11 position
+link 12 out 13 value
+link 13 out 14 a
+link 11 out 14 b
+link 14 out 17 a
+link 16 out 17 b
+link 17 out 20 a
+link 15 out 20 b
+link 20 out 18 value
+link 7 out 21 a
+link 19 out 21 b
+link 18 out 21 t
+link 21 out 22 colour
+link 24 out 25 colour
+link 23 out 25 roughness
+link 22 out 26 a
+link 25 out 26 b
+link 26 out 28 surface
+link 27 out 28 opacity

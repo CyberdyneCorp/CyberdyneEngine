@@ -1,0 +1,188 @@
+# worlds/abbey.cyworld, authored from nothing: a ruined abbey in a wood at night, in a mist. The moon shines through its
+# door and its windows, and two lanterns burn on the path. `just author-sample-world` runs it and exports the result.
+# The hills, the path, and the stone that the abbey's graph reads.
+terrain.create extent=64 tiles=2 ground=engine:ground/meadow
+terrain.layer.add terrain=744c9c852a8d1e2bf40e0e89bce899a5 name=Path material=engine:ground/dirt
+terrain.brush.apply terrain=744c9c852a8d1e2bf40e0e89bce899a5 tool=raise points="0.0938 0.1562; 0.125 0.375; 0.0938 0.625; 0.9062 0.1875; 0.8906 0.4375; 0.9062 0.6562" radius=11 strength=1 falloff=0.9
+terrain.brush.apply terrain=744c9c852a8d1e2bf40e0e89bce899a5 tool=raise points="0.3125 0.7188; 0.625 0.7344; 0.7188 0.625; 0.2656 0.5938" radius=4 strength=0.35 falloff=0.95
+terrain.road.add terrain=744c9c852a8d1e2bf40e0e89bce899a5 points="0.4531 1; 0.4781 0.8125; 0.4969 0.6562; 0.5 0.5156; 0.5 0.2812" layer=b7c5caf1c28d1e31354f620a806c8d86 width=2.4 falloff=2.5
+asset.import path=textures/stone.png place=false options="usage=colour"
+# The moon behind the abbey, some hundred times as bright as a real one, and the mist.
+scene.create-light kind=directional at="0 30 0"
+scene.rename-entity entity=a9e1113f628d1e1c304a1407725cbe02 name=Moon
+scene.set-field entity=a9e1113f628d1e1c304a1407725cbe02 component=LightSource field=intensity value=170
+scene.set-field entity=a9e1113f628d1e1c304a1407725cbe02 component=LightSource field=color.r value=0.55
+scene.set-field entity=a9e1113f628d1e1c304a1407725cbe02 component=LightSource field=color.g value=0.76
+scene.set-field entity=a9e1113f628d1e1c304a1407725cbe02 component=LightSource field=color.b value=1
+scene.set-field entity=a9e1113f628d1e1c304a1407725cbe02 component=Transform field=rotation value="-0.911849 -0.331581 0.000000 0.242044"
+scene.create-fog
+scene.set-field entity=ed5a3fabfa8d1e21718b678835e0b1e3 component=VolumetricFog field=visibility_metres value=120
+scene.set-field entity=ed5a3fabfa8d1e21718b678835e0b1e3 component=VolumetricFog field=base_height_metres value=0
+scene.set-field entity=ed5a3fabfa8d1e21718b678835e0b1e3 component=VolumetricFog field=falloff_height_metres value=9
+scene.set-field entity=ed5a3fabfa8d1e21718b678835e0b1e3 component=VolumetricFog field=max_distance_metres value=70
+scene.set-field entity=ed5a3fabfa8d1e21718b678835e0b1e3 component=VolumetricFog field=anisotropy value=0.75
+scene.set-field entity=ed5a3fabfa8d1e21718b678835e0b1e3 component=VolumetricFog field=quality value=ultra
+scene.set-field entity=ed5a3fabfa8d1e21718b678835e0b1e3 component=VolumetricFog field=noise_strength value=0.9
+scene.set-field entity=ed5a3fabfa8d1e21718b678835e0b1e3 component=VolumetricFog field=noise_scale_metres value=7
+# The abbey, in three tints of one stone.
+asset.import path=models/abbey.glb place=true at="32 0 30"
+scene.set-field entity=4c9ce17d528d1e50bcd7570f158444cc component=MeshRenderer field=material value=materials/stone.cygraph
+scene.remove-component entity=4c9ce17d528d1e50bcd7570f158444cc component=ImportedMaterialSlots
+scene.add-component entity=4c9ce17d528d1e50bcd7570f158444cc component="Material: stone"
+scene.set-field entity=4c9ce17d528d1e50bcd7570f158444cc component="Material: stone" field=tint value="0.62 0.58 0.50"
+scene.set-field entity=4c9ce17d528d1e50bcd7570f158444cc component="Material: stone" field=tiling value="1 1"
+scene.set-field entity=4c9ce17d528d1e50bcd7570f158444cc component="Material: stone" field=moss value="1.9"
+asset.import path=models/abbey-pale.glb place=true at="32 0 30"
+scene.set-field entity=90160fe9ea8d1e55fe18aa8fd90838ad component=MeshRenderer field=material value=materials/stone.cygraph
+scene.remove-component entity=90160fe9ea8d1e55fe18aa8fd90838ad component=ImportedMaterialSlots
+scene.add-component entity=90160fe9ea8d1e55fe18aa8fd90838ad component="Material: stone"
+scene.set-field entity=90160fe9ea8d1e55fe18aa8fd90838ad component="Material: stone" field=tint value="0.80 0.74 0.62"
+scene.set-field entity=90160fe9ea8d1e55fe18aa8fd90838ad component="Material: stone" field=tiling value="1 1"
+scene.set-field entity=90160fe9ea8d1e55fe18aa8fd90838ad component="Material: stone" field=moss value="1.9"
+asset.import path=models/abbey-dark.glb place=true at="32 0 30"
+scene.set-field entity=d38f3e56828d1e5b3f59fe109c8c2c8e component=MeshRenderer field=material value=materials/stone.cygraph
+scene.remove-component entity=d38f3e56828d1e5b3f59fe109c8c2c8e component=ImportedMaterialSlots
+scene.add-component entity=d38f3e56828d1e5b3f59fe109c8c2c8e component="Material: stone"
+scene.set-field entity=d38f3e56828d1e5b3f59fe109c8c2c8e component="Material: stone" field=tint value="0.42 0.40 0.37"
+scene.set-field entity=d38f3e56828d1e5b3f59fe109c8c2c8e component="Material: stone" field=tiling value="1 1"
+scene.set-field entity=d38f3e56828d1e5b3f59fe109c8c2c8e component="Material: stone" field=moss value="1.9"
+asset.import path=models/flags.glb place=true at="32 0.0 32.3"
+scene.set-field entity=17086cc31a8d1e60809b51916010206f component=MeshRenderer field=material value=materials/stone.cygraph
+scene.remove-component entity=17086cc31a8d1e60809b51916010206f component=ImportedMaterialSlots
+scene.add-component entity=17086cc31a8d1e60809b51916010206f component="Material: stone"
+scene.set-field entity=17086cc31a8d1e60809b51916010206f component="Material: stone" field=tint value="0.5 0.47 0.42"
+scene.set-field entity=17086cc31a8d1e60809b51916010206f component="Material: stone" field=tiling value="1 1"
+scene.set-field entity=17086cc31a8d1e60809b51916010206f component="Material: stone" field=moss value="1.2"
+asset.import path=models/boulder.glb place=true at="26.6 -0.1 41.6"
+scene.set-field entity=3eb827caf28d1e3bb7d2090c07747548 component=Transform field=rotation value="0 0.173648 0 0.984808"
+scene.set-field entity=3eb827caf28d1e3bb7d2090c07747548 component=Transform field=scale value="0.5 0.5 0.5"
+scene.set-field entity=3eb827caf28d1e3bb7d2090c07747548 component=MeshRenderer field=material value=materials/stone.cygraph
+scene.remove-component entity=3eb827caf28d1e3bb7d2090c07747548 component=ImportedMaterialSlots
+scene.add-component entity=3eb827caf28d1e3bb7d2090c07747548 component="Material: stone"
+scene.set-field entity=3eb827caf28d1e3bb7d2090c07747548 component="Material: stone" field=tint value="0.5 0.48 0.44"
+scene.set-field entity=3eb827caf28d1e3bb7d2090c07747548 component="Material: stone" field=tiling value="1 1"
+scene.set-field entity=3eb827caf28d1e3bb7d2090c07747548 component="Material: stone" field=moss value="2.4"
+asset.import path=models/boulder.glb place=true at="24.4 -0.15 38.6"
+scene.set-field entity=823156378a8d1e40f9135c8ccaf86929 component=Transform field=rotation value="0 0.939693 0 0.342020"
+scene.set-field entity=823156378a8d1e40f9135c8ccaf86929 component=Transform field=scale value="0.8 0.8 0.8"
+scene.set-field entity=823156378a8d1e40f9135c8ccaf86929 component=MeshRenderer field=material value=materials/stone.cygraph
+scene.remove-component entity=823156378a8d1e40f9135c8ccaf86929 component=ImportedMaterialSlots
+scene.add-component entity=823156378a8d1e40f9135c8ccaf86929 component="Material: stone"
+scene.set-field entity=823156378a8d1e40f9135c8ccaf86929 component="Material: stone" field=tint value="0.5 0.48 0.44"
+scene.set-field entity=823156378a8d1e40f9135c8ccaf86929 component="Material: stone" field=tiling value="1 1"
+scene.set-field entity=823156378a8d1e40f9135c8ccaf86929 component="Material: stone" field=moss value="2.4"
+asset.import path=models/boulder.glb place=true at="37.4 -0.1 41.0"
+scene.set-field entity=c5aa84a4228d1e463a54b00d8e7c5d0a component=Transform field=rotation value="0 0.819152 0 -0.573576"
+scene.set-field entity=c5aa84a4228d1e463a54b00d8e7c5d0a component=Transform field=scale value="0.45 0.45 0.45"
+scene.set-field entity=c5aa84a4228d1e463a54b00d8e7c5d0a component=MeshRenderer field=material value=materials/stone.cygraph
+scene.remove-component entity=c5aa84a4228d1e463a54b00d8e7c5d0a component=ImportedMaterialSlots
+scene.add-component entity=c5aa84a4228d1e463a54b00d8e7c5d0a component="Material: stone"
+scene.set-field entity=c5aa84a4228d1e463a54b00d8e7c5d0a component="Material: stone" field=tint value="0.5 0.48 0.44"
+scene.set-field entity=c5aa84a4228d1e463a54b00d8e7c5d0a component="Material: stone" field=tiling value="1 1"
+scene.set-field entity=c5aa84a4228d1e463a54b00d8e7c5d0a component="Material: stone" field=moss value="2.4"
+asset.import path=models/boulder.glb place=true at="39.6 -0.2 37.2"
+scene.set-field entity=0923b310ba8d1e4b7b96038e520050eb component=Transform field=rotation value="0 0.608761 0 0.793353"
+scene.set-field entity=0923b310ba8d1e4b7b96038e520050eb component=Transform field=scale value="0.8 0.8 0.8"
+scene.set-field entity=0923b310ba8d1e4b7b96038e520050eb component=MeshRenderer field=material value=materials/stone.cygraph
+scene.remove-component entity=0923b310ba8d1e4b7b96038e520050eb component=ImportedMaterialSlots
+scene.add-component entity=0923b310ba8d1e4b7b96038e520050eb component="Material: stone"
+scene.set-field entity=0923b310ba8d1e4b7b96038e520050eb component="Material: stone" field=tint value="0.5 0.48 0.44"
+scene.set-field entity=0923b310ba8d1e4b7b96038e520050eb component="Material: stone" field=tiling value="1 1"
+scene.set-field entity=0923b310ba8d1e4b7b96038e520050eb component="Material: stone" field=moss value="2.4"
+asset.import path=models/boulder.glb place=true at="36.2 -0.05 43.2"
+scene.set-field entity=686654e2128d1e7ac6e1f31531a3e3d4 component=Transform field=rotation value="0 0.087156 0 0.996195"
+scene.set-field entity=686654e2128d1e7ac6e1f31531a3e3d4 component=Transform field=scale value="0.25 0.25 0.25"
+scene.set-field entity=686654e2128d1e7ac6e1f31531a3e3d4 component=MeshRenderer field=material value=materials/stone.cygraph
+scene.remove-component entity=686654e2128d1e7ac6e1f31531a3e3d4 component=ImportedMaterialSlots
+scene.add-component entity=686654e2128d1e7ac6e1f31531a3e3d4 component="Material: stone"
+scene.set-field entity=686654e2128d1e7ac6e1f31531a3e3d4 component="Material: stone" field=tint value="0.5 0.48 0.44"
+scene.set-field entity=686654e2128d1e7ac6e1f31531a3e3d4 component="Material: stone" field=tiling value="1 1"
+scene.set-field entity=686654e2128d1e7ac6e1f31531a3e3d4 component="Material: stone" field=moss value="2.4"
+asset.import path=models/boulder.glb place=true at="27.3 -0.05 43.4"
+scene.set-field entity=abdf834eaa8d1e8008234695f527d7b5 component=Transform field=rotation value="0 0.500000 0 -0.866025"
+scene.set-field entity=abdf834eaa8d1e8008234695f527d7b5 component=Transform field=scale value="0.22 0.22 0.22"
+scene.set-field entity=abdf834eaa8d1e8008234695f527d7b5 component=MeshRenderer field=material value=materials/stone.cygraph
+scene.remove-component entity=abdf834eaa8d1e8008234695f527d7b5 component=ImportedMaterialSlots
+scene.add-component entity=abdf834eaa8d1e8008234695f527d7b5 component="Material: stone"
+scene.set-field entity=abdf834eaa8d1e8008234695f527d7b5 component="Material: stone" field=tint value="0.5 0.48 0.44"
+scene.set-field entity=abdf834eaa8d1e8008234695f527d7b5 component="Material: stone" field=tiling value="1 1"
+scene.set-field entity=abdf834eaa8d1e8008234695f527d7b5 component="Material: stone" field=moss value="2.4"
+# Where the picture of docs/design/images/volumetric-fog-abbey.png is taken from.
+scene.create-camera at="29.6 1.55 48.5"
+scene.set-field entity=ef58b1bb428d1e8549649a16b8abcb96 component=Transform field=rotation value="0.064355 -0.049504 0.000000 0.996698"
+# Somebody on the way in.
+asset.import path=models/wanderer.glb place=true at="31.12 0.1 36.2"
+# A lantern on either side of the path: its light down through its floor, and its glow about it.
+asset.import path=models/post.glb place=true at="29.3 0 40.2"
+asset.import path=models/lantern.glb place=true at="29.3 0 40.2"
+asset.import path=models/flame.glb place=true at="29.3 0 40.2"
+scene.set-field entity=5a819b2fb28d1e65c1dca51223941450 component=MeshRenderer field=material value=materials/stone.cygraph
+scene.remove-component entity=5a819b2fb28d1e65c1dca51223941450 component=ImportedMaterialSlots
+scene.add-component entity=5a819b2fb28d1e65c1dca51223941450 component="Material: stone"
+scene.set-field entity=5a819b2fb28d1e65c1dca51223941450 component="Material: stone" field=tint value="0.17 0.105 0.06"
+scene.set-field entity=5a819b2fb28d1e65c1dca51223941450 component="Material: stone" field=tiling value="3 0.5"
+scene.set-field entity=5a819b2fb28d1e65c1dca51223941450 component="Material: stone" field=moss value="0.6"
+scene.set-field entity=e173f808e28d1e70445f4c13aa9bfc12 component=MeshRenderer field=material value=materials/flame.cygraph
+scene.remove-component entity=e173f808e28d1e70445f4c13aa9bfc12 component=ImportedMaterialSlots
+scene.create-light kind=spot at="29.92 1.9 40.2"
+scene.rename-entity entity=24ed26757a8d1e7585a09f946e1feff3 name=Lamp
+scene.set-field entity=24ed26757a8d1e7585a09f946e1feff3 component=LightSource field=intensity value=2500
+scene.set-field entity=24ed26757a8d1e7585a09f946e1feff3 component=LightSource field=range value=9
+scene.set-field entity=24ed26757a8d1e7585a09f946e1feff3 component=LightSource field=color.r value=1
+scene.set-field entity=24ed26757a8d1e7585a09f946e1feff3 component=LightSource field=color.g value=0.55
+scene.set-field entity=24ed26757a8d1e7585a09f946e1feff3 component=LightSource field=color.b value=0.22
+scene.set-field entity=24ed26757a8d1e7585a09f946e1feff3 component=LightSource field=inner_cone value=0.55
+scene.set-field entity=24ed26757a8d1e7585a09f946e1feff3 component=LightSource field=outer_cone value=1.0
+scene.set-field entity=24ed26757a8d1e7585a09f946e1feff3 component=Transform field=rotation value="-0.707460 -0.000000 0.000000 0.706753"
+scene.create-light kind=point at="29.92 2.1 40.2"
+scene.rename-entity entity=842fc846d28d1ea4d0ec8f1b4dc382dc name=Glow
+scene.set-field entity=842fc846d28d1ea4d0ec8f1b4dc382dc component=LightSource field=intensity value=2600
+scene.set-field entity=842fc846d28d1ea4d0ec8f1b4dc382dc component=LightSource field=range value=16
+scene.set-field entity=842fc846d28d1ea4d0ec8f1b4dc382dc component=LightSource field=color.r value=1
+scene.set-field entity=842fc846d28d1ea4d0ec8f1b4dc382dc component=LightSource field=color.g value=0.55
+scene.set-field entity=842fc846d28d1ea4d0ec8f1b4dc382dc component=LightSource field=color.b value=0.22
+scene.set-field entity=842fc846d28d1ea4d0ec8f1b4dc382dc component=LightSource field=casts_shadow value=false
+asset.import path=models/post.glb place=true at="34.6 0 35.0"
+scene.set-field entity=c7a8f6b36a8d1eaa122de29c114776bd component=Transform field=rotation value="0 1.000000 0 0.000000"
+asset.import path=models/lantern.glb place=true at="34.6 0 35.0"
+scene.set-field entity=0b222520028d1eaf536f361cd4cb6a9e component=Transform field=rotation value="0 1.000000 0 0.000000"
+asset.import path=models/flame.glb place=true at="34.6 0 35.0"
+scene.set-field entity=4e9b538c9a8d1eb494b0899d984f5e7f component=Transform field=rotation value="0 1.000000 0 0.000000"
+scene.set-field entity=c7a8f6b36a8d1eaa122de29c114776bd component=MeshRenderer field=material value=materials/stone.cygraph
+scene.remove-component entity=c7a8f6b36a8d1eaa122de29c114776bd component=ImportedMaterialSlots
+scene.add-component entity=c7a8f6b36a8d1eaa122de29c114776bd component="Material: stone"
+scene.set-field entity=c7a8f6b36a8d1eaa122de29c114776bd component="Material: stone" field=tint value="0.17 0.105 0.06"
+scene.set-field entity=c7a8f6b36a8d1eaa122de29c114776bd component="Material: stone" field=tiling value="3 0.5"
+scene.set-field entity=c7a8f6b36a8d1eaa122de29c114776bd component="Material: stone" field=moss value="0.6"
+scene.set-field entity=4e9b538c9a8d1eb494b0899d984f5e7f component=MeshRenderer field=material value=materials/flame.cygraph
+scene.remove-component entity=4e9b538c9a8d1eb494b0899d984f5e7f component=ImportedMaterialSlots
+scene.create-light kind=spot at="33.98 1.9 35.0"
+scene.rename-entity entity=764b0e94728d1e8fcbe741183fb3b358 name=Lamp
+scene.set-field entity=764b0e94728d1e8fcbe741183fb3b358 component=LightSource field=intensity value=2500
+scene.set-field entity=764b0e94728d1e8fcbe741183fb3b358 component=LightSource field=range value=9
+scene.set-field entity=764b0e94728d1e8fcbe741183fb3b358 component=LightSource field=color.r value=1
+scene.set-field entity=764b0e94728d1e8fcbe741183fb3b358 component=LightSource field=color.g value=0.55
+scene.set-field entity=764b0e94728d1e8fcbe741183fb3b358 component=LightSource field=color.b value=0.22
+scene.set-field entity=764b0e94728d1e8fcbe741183fb3b358 component=LightSource field=inner_cone value=0.55
+scene.set-field entity=764b0e94728d1e8fcbe741183fb3b358 component=LightSource field=outer_cone value=1.0
+scene.set-field entity=764b0e94728d1e8fcbe741183fb3b358 component=Transform field=rotation value="-0.707460 -0.000000 0.000000 0.706753"
+scene.create-light kind=point at="33.98 2.1 35.0"
+scene.rename-entity entity=b9c43d010a8d1e950d2894990337a739 name=Glow
+scene.set-field entity=b9c43d010a8d1e950d2894990337a739 component=LightSource field=intensity value=2600
+scene.set-field entity=b9c43d010a8d1e950d2894990337a739 component=LightSource field=range value=16
+scene.set-field entity=b9c43d010a8d1e950d2894990337a739 component=LightSource field=color.r value=1
+scene.set-field entity=b9c43d010a8d1e950d2894990337a739 component=LightSource field=color.g value=0.55
+scene.set-field entity=b9c43d010a8d1e950d2894990337a739 component=LightSource field=color.b value=0.22
+scene.set-field entity=b9c43d010a8d1e950d2894990337a739 component=LightSource field=casts_shadow value=false
+# The wood: fir trees stand on both sides of the abbey and leave the moon its way through the middle.
+foliage.brush.apply terrain=744c9c852a8d1e2bf40e0e89bce899a5 plant=grass points="0.375 0.8125; 0.6094 0.8125; 0.3438 0.6875; 0.6562 0.6875; 0.3125 0.5312; 0.6875 0.5312; 0.3125 0.3125; 0.6875 0.3125" radius=8 density=1 falloff=0.15
+foliage.brush.apply terrain=744c9c852a8d1e2bf40e0e89bce899a5 plant=fir points="0.3125 0.4062; 0.25 0.2812; 0.3125 0.1875; 0.1875 0.4688; 0.25 0.5938; 0.6875 0.4062; 0.7188 0.2812; 0.6562 0.1875; 0.7812 0.5; 0.75 0.625; 0.8125 0.375" radius=5 density=1 falloff=0.4
+foliage.brush.apply terrain=744c9c852a8d1e2bf40e0e89bce899a5 plant=fir points="0.1562 0.8125; 0.8438 0.7812" radius=6 density=0.9 falloff=0.4
+foliage.brush.apply terrain=744c9c852a8d1e2bf40e0e89bce899a5 plant=broadleaf points="0.3281 0.6562; 0.6875 0.5625" radius=2.5 density=1 falloff=0.4
+foliage.brush.apply terrain=744c9c852a8d1e2bf40e0e89bce899a5 plant=fern points="0.4141 0.5781; 0.5859 0.5469; 0.4219 0.6875; 0.3969 0.5156; 0.6062 0.5156; 0.575 0.6641; 0.3906 0.6406" radius=1.8 density=1 falloff=0.5
+foliage.brush.apply terrain=744c9c852a8d1e2bf40e0e89bce899a5 plant=shrub points="0.3688 0.5625; 0.6406 0.6094; 0.375 0.75" radius=1.8 density=1 falloff=0.5
+foliage.brush.apply terrain=744c9c852a8d1e2bf40e0e89bce899a5 plant=* tool=erase points="0.4625 0.9375; 0.4781 0.8125; 0.4938 0.6875; 0.5 0.5938; 0.5 0.5; 0.5 0.375" radius=1.6 density=1 falloff=0.2
+# The eye used to the night, and next to no light from the sky.
+scene.create-exposure
+scene.set-field entity=d58db065ca8d1ebf1733309f1f574641 component=Exposure field=ev100 value=5.3
+scene.set-field entity=d58db065ca8d1ebf1733309f1f574641 component=Exposure field=sky_stops value=-15.5

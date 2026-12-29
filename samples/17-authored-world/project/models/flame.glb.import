@@ -1,0 +1,9 @@
+# CyberdyneEngine import record. Committed beside its source.
+# The ids below survive re-import: a sub-asset keeps the id its name already had.
+import_version = 1
+importer = "gltf"
+importer_version = 3
+source_hash = "81c76885815503cc829c2fa98f22342e902b0dfe8dc903d241c7a1ddf0b98731"
+sub_asset."material/flame" = "65e3eec41ad3e839be303daf7dc3b2b6"
+sub_asset."mesh/flame" = "0d3f863829def187379c3e50dcb1cc4d"
+sub_asset."prefab" = "e7c60a167a81541be8be77a670223f92"
