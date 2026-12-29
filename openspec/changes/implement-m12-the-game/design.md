@@ -36,6 +36,9 @@ a fix.
 | D22 | An obstacle marked the polygons whose centre it covered, whole. A bake by Recast has them larger than a house on open ground, which so stood in nobody's way, or took ground that it was not on. The engine's own bake, which the sample uses, has one for each cell | `navigation` | working | regression tests "a house on open ground is walked round, along its own walls", `integration.navigation_carve`, and "a house on open ground is gone round, wherever on it", `integration.play_navigation` |
 | D23 | `navigation.obstacle.add` given `shape.half_extents` kept the radius that a new obstacle has, and with a radius the engine takes it for a cylinder: a barracks of nine metres was a post of one, and workers walked through it | `navigation` | working | regression test `an_obstacle_given_half_extents_is_a_box`, `cy-editor-services` |
 | D24 | A group's field had cells of its own size, laid across those of the mesh, and what each may be off by added up: at the end of a wall a soldier was pressed 4 cm into it | `navigation` | working | regression test "nobody of a group cuts the end of a wall", `integration.game_backend_navigation` |
+| D25 | The whole way of a group was searched in the update of the order: a frame of 16 to 22 ms on the strategy game's map, and another whenever a building came or went under it | `navigation` | working | regression test "an order across a large map holds no update up", `integration.game_backend_navigation` |
+| D26 | A building that came or went had the tiles it touches, and those beside them, taken apart and joined anew, whole: up to 8 ms of a tick for a barracks on the strategy game's map | `navigation` | working | regression test "a house that comes or goes costs what lies along its walls, not its tiles", `integration.navigation_carve` |
+| D27 | An agent on a path of its own went wherever the others pushed it, off the mesh too, and stayed there | `navigation` | working | regression test "one that is pressed at the edge of the mesh stays on it", `integration.game_backend_navigation` |
 
 ### Capability gaps: closed by step 1
 
@@ -50,17 +53,37 @@ recorded hand.
 project's game while it runs, with their behaviours, bodies, agents and models; nodes shown, hidden, enabled and
 disabled; obstacles that come and go, with agents sent round them; and an agent that passes through others.
 
+### Capability gaps: closed by step 3, its first part
+
+`fight-in-an-authored-game` adds each with its test: health, damage, range, cooldown and orders to attack, stop and hold
+for a project's game, under the lockstep session's rules; sides that block each other; and a tick in which a hundred
+die or a dozen buildings fall within the frame's time.
+
+### Capability gaps: closed by step 3, its second part
+
+`fight-in-an-authored-game` adds each with its test: shots that fly and hit when they arrive; health that a game gives
+back; an attack that goes on when its target has fallen; the fog of war for a project's game, over its terrain, in the
+editor's Play and in the package; and bars over whoever is hurt. Two sides wear two colours through imported materials.
+
+### Capability gaps: closed by step 4
+
+`play-against-an-opponent` adds each with its test: a game that asks its host to start over or to end (ABI 1.27,
+`play_request`), and an authored level's navigation baked without the editor's window. Whether units should fight by the
+fog is decided there: they fight by their own sight, which never reaches past the fog they open themselves, and the two
+rules that did give something away, a building's site and an attack on somebody who hides, are the game's and closed.
+
 ### Capability gaps: open
 
 Declared, not fixed. The step that meets each first is named.
 
 | Gap | Met by |
 |---|---|
-| One shadow map is fitted to the whole world, so more ground means coarser shadows. A map of 96 m in 288 m of terrain hid the terrain's edge, and the soldiers lost their shadows | Step 4, with the look of the whole map: fit the shadow to the view, then carry the ground on past the map |
+| One shadow map is fitted to the whole world, so more ground means coarser shadows. A map of 96 m in 288 m of terrain hid the terrain's edge, and the soldiers lost their shadows | Not step 4, which did without: fit the shadow to the view, then carry the ground on past the map |
 | The system may move the game's thread to one of a processor's slow cores: 25 to 41 of 1,250 frames over 16.7 ms, 0 and 2 when kept to the fast ones | M13 |
-| A posed model takes no material graph, so two factions cannot wear two colours | Step 3 |
-| The fog of war is not reachable from a project | Step 3 |
-| An agent sent alone, not in a group, can still be pushed off the mesh by the others; avoidance is soft for all | Step 3: fights are crowded |
+| A posed model takes no material graph: two sides wear two colours through an imported material each | none yet |
+| A button's text begins at its very edge, whatever padding its layout has | Step 4, with a space or two before the text |
+| All who walk share a tick's budget for finding ways, so what one side does can hold up another's units by a tick or two | Step 4; none yet |
+| The tick in which a whole army is sent off takes twice the others: 11.5 to 12.2 ms instead of about 6 with 200 a side, and its frame 17.2 to 18.4 ms | Step 4 (`evidence/cost.txt`); none yet |
 | A crowd fills from its near side as well as its far one, so the last arrive slowly: of 200 sent through the pass, 162 stand after 22 s and the last after 35 s, or 42 s in the worst of 2,000 marches | Step 3 |
 | The ABI has no strategy camera; the game drives the camera's pose itself | none yet |
 | The picture keeps the size the window started with, and is letterboxed after | M13 |
@@ -71,8 +94,9 @@ Declared, not fixed. The step that meets each first is named.
 | Nodes are looked up one after another when they are drawn: fine at 200, not at 2,000 | M13 |
 | A prefab's instance cannot be duplicated | none yet |
 | A script of editor commands names an entity by its identity only | none yet |
-| A crowd that stands is no obstacle to a path or a field: whoever comes up to it waits a second and passes through, and would through an enemy's too | Step 3, when two armies meet |
-| A node with a material graph takes one of 128 places and never gives it back, so what a game copies has imported materials | Step 3: two factions' colours |
+| A crowd that stands is no obstacle to a path or a field: whoever comes up to one of their own side waits a second and passes through, and nobody plans a way round a line of enemies | none yet |
+| In a lockstep session a melee blow counts at once, so of two equal units the first in order wins; landing them together changes the committed digest of its battle. An authored game does not have this | none yet |
+| A node with a material graph takes one of 128 places and never gives it back, so what a game copies has imported materials | none yet |
 | The colour of a `MeshRenderer` is not in the editor's schema, so a plan in green and red is two models | none yet |
 | `@System`s do not run in a project's game, and it has no prefab assets: what it copies stands hidden in its world | none yet |
 | The host has no word for a string in a game's state, so an export that is text is not compared | none yet |

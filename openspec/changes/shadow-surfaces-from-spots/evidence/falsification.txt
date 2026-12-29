@@ -1,10 +1,15 @@
 Each change below was made, the shaders regenerated where it touches one, the suites built and run, and the source put
 back. All pass without it.
 
-no offset along the receiver's plane
-  smoke.editor_spot_shadows: "a surface with nothing before it does not shadow itself ...", "a ball is shadowed ..."
+no offset off the surface
+  smoke.editor_spot_shadows: "a surface with nothing before it does not shadow itself ...", "a ball is not
+  shadowed where its faces are turned to the lamp" (14970, 15225 and 6923 dark pixels in its three views)
+the receiver's plane two hundredths out, by a noise of the pixel
+  NOT CAUGHT SINCE 2026-12-29, AND HARMLESS: no pixel is dark, nor with a plane 6 degrees out, for the offset clears the
+  normal's surface too. Before, it was 10, 6 and 67 dark pixels on the ball. render.spot_shadow_bias holds this now.
 the filter shifted by a noise of the pixel, two texels
-  smoke.editor_spot_shadows: "a shadow's edge is soft and stands still while the camera moves", and the two above
+  smoke.editor_spot_shadows: "a shadow's edge is soft and stands still while the camera moves", "a shadow begins where the
+  object that throws it stands", and the two above
 one comparison in place of the filter
   smoke.editor_spot_shadows: "a shadow's edge is soft and stands still while the camera moves"
 lifted sixteen texels towards the lamp in place of half of one
@@ -32,6 +37,38 @@ the texture slot kept once a spot has cast; and not compared with the materials'
 the view block's spot fields moved by 16 bytes in the Metal frame shaders; the cluster grid, a light or a cluster element
 left with Metal's own vectors
   tools/shaders/tests/test_msl_frame_layout.py and test_msl_light_layout.py, which `just quality-shader-headers` runs
+
+the offset taken along the derivatives' plane alone, on the side the lamp seems to be on, as before 2026-12-29
+  render.spot_shadow_bias: with the plane up to 12 degrees off the lookup is 4.0 texels short of clearing the surface
+
+A METAL DEVICE'S DARK PIXELS, smoke.editor_spot_shadows, the ball. Two faults, one of the test and one of the shader.
+
+  The test counted every pixel past an angle round the ball as lit. It failed on Linux too once the lamp moved 3 cm or
+  shone 8 times as bright, on faces that the mesh turns from the lamp. It judges by the mesh's own faces since.
+
+  The shader left 354,289 dark in the three views and 345,73 and 345,286 in the third, on faces turned to the lamp by
+  0.0586 to 0.1458, 0.21 and 0.35 pixels inside an edge. No sliver is near: the triangles there are 10 to 20 pixels long.
+  Metal also LIT 350,86 and 350,273 in the second view, on faces turned from the lamp, where Linux has them dark.
+
+  What fits: the horizontal neighbour in the pixel's two by two takes its position from the triangle beside, which is the
+  one before or after in the index buffer (1685 and 1686, 435 and 436, 1683 and 1684, 531 and 532, 1587 and 1588). The
+  plane is then 4.0 to 10.2 degrees off, faces from the lamp, and the old rule moved the lookup into the ball.
+  Those five planes, and nothing else, put into the shader on Linux (Intel UHD 770) print Metal's own lines:
+
+                                          Metal, CI            Linux, planes put in
+    first view, 354,289                   0.000 of 32.1        0.000 of 32.1
+    second view, 354,289                  0.000 of 33.1        0.000 of 33.1
+    third view, 345,73 and 345,286        0.000 of 49.5        0.000 of 49.5
+    third view, 354,289                   0.029 of 109.0       0.029 of 109.0
+    second view, 350,86, turned from it   1.000 of 20.8        1.000 of 20.8
+
+  With the offset of `cy/spot_shadow_bias.slang` and the same planes put in, no pixel is dark. A model of the lookup on
+  the CPU, given every mix of a two by two's triangles for every pixel of the ball, has 212 to 260 dark pixels by the old
+  rule and none by the new one, the least 0.97.
+
+  NOT PROVEN: that a Metal device's derivatives do reach into the next triangle, and when. No rule tried for when
+  gives exactly the pixels Metal gave; the nearest adds a few at the ball's outline.
+  `integration.rhi_metal_shader` draws the same ball on Metal and prints the pixels whose plane leaves their triangle's.
 
 NOT HELD BY A TEST: the clamp that keeps a texel inside its tile (a map is a margin wider than its cone, so no lit surface
 reaches a tile's edge), and the slot limit handed to the terrain's and the plants' textures, which no world here comes near.

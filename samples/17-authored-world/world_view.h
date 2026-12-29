@@ -11,6 +11,7 @@
 
 #include "authored_frame.h"
 #include "authored_gi_world.h"
+#include "played_picture.h"
 #include "selection_overlay.h"
 #include "world_package.h"
 #include "world_presence.h"
@@ -39,7 +40,10 @@ struct Eye {
 class WorldView {
 public:
     WorldView(cy::Allocator& allocator, cy::rhi::Device& device) noexcept
-        : allocator_(&allocator), selection_(allocator), frame_(allocator, device) {}
+        : allocator_(&allocator),
+          selection_(allocator),
+          played_(allocator),
+          frame_(allocator, device) {}
 
     /// `world` is read for as long as the view is. `directory` holds the files beside its package.
     [[nodiscard]] cy::Status start(const AuthoredWorld& world, const std::string& directory,
@@ -52,6 +56,8 @@ public:
     /// Whether `frame().pixels()` holds each picture drawn, as it does by default.
     void keep_pixels(bool kept) noexcept { frame_.keep_pixels(kept); }
 
+    /// The next `draw` shows what `game` does beyond the world's nodes.
+    void show(cy::game_backend::AuthoredPlay& game) { played_.show(game, frame_, true); }
     /// What the next `draw` outlines, by node.
     [[nodiscard]] cy::rendering::selection::HighlightSet& marks() noexcept {
         return selection_.marks();
@@ -71,6 +77,7 @@ private:
 
     cy::Allocator* allocator_;
     cy::sample::editor_window::SelectionOverlay selection_;
+    cy::sample::editor_window::PlayedPicture played_;
     /// Null in a world without the "Global Illumination" node, which pays nothing for it. Before
     /// the frame, which reads it to its end.
     std::unique_ptr<cy::sample::editor_window::AuthoredGiWorld> gi_;

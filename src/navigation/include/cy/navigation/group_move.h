@@ -31,6 +31,10 @@ namespace cy::navigation {
 [[nodiscard]] bool group_waypoint(const FlowField& field, Vec3 position, Vec3 slot,
                                   Vec3& out) noexcept;
 
+/// Whether the search of `field` has yet to come to somewhere that a member at `position` could set
+/// off along; `where` is then the first such place.
+[[nodiscard]] bool group_waits_for(const FlowField& field, Vec3 position, Vec3& where) noexcept;
+
 /// As much of `step` from `position` as stays on the field: all of it, or the part along whatever
 /// it runs into. Others push a member aside, and nothing else keeps it out of a wall. A member
 /// already off the field is not held.

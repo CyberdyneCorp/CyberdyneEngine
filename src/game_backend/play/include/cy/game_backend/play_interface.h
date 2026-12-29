@@ -7,6 +7,8 @@
 #include <cy/abi/host.h>
 #include <cy/core/base/expected.h>
 #include <cy/core/math/vec.h>
+#include <cy/core/memory/array.h>
+#include <cy/game_backend/world_bar.h>
 
 #include <functional>
 
@@ -25,6 +27,8 @@ public:
     [[nodiscard]] virtual Status frame(
         f32 seconds, Vec2 window, const CyInputPointer& pointer,
         const std::function<void(const CyUiEvent&)>& deliver) noexcept = 0;
+    /// The bars of the frame being made, drawn under every widget. One without a way to draws none.
+    virtual void show_bars(Span<const WorldBar> /*bars*/) noexcept {}
     /// Whether the pointer is over a widget, and so not over the world.
     [[nodiscard]] virtual bool pointer_over() const noexcept = 0;
 };

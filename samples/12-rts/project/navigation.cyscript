@@ -1,5 +1,5 @@
-# What the editor's bake of world 1 recorded. Written by `just author-rts`.
-scene.set-field entity=3111f051f34d5f7b4267f8668a3ea5c4 component=NavigationWorld field=bake_identity value=7971597023418089808
-scene.set-field entity=3111f051f34d5f7b4267f8668a3ea5c4 component=NavigationWorld field=source_fingerprint value=7523167305453821101
-scene.set-field entity=3111f051f34d5f7b4267f8668a3ea5c4 component=NavigationWorld field=tile_count value=36
-scene.set-field entity=3111f051f34d5f7b4267f8668a3ea5c4 component=NavigationWorld field=sidecar value=navigation/6ea0cd41e9658150.cynavmesh
+# What the bake of worlds/ridge.cyworld left to record. Written by `just author-rts`.
+scene.set-field entity=97b42da2524d60b691fcd3fccc519c13 component=NavigationWorld field=bake_identity value=7658048429306982849
+scene.set-field entity=97b42da2524d60b691fcd3fccc519c13 component=NavigationWorld field=source_fingerprint value=-995683177471546014
+scene.set-field entity=97b42da2524d60b691fcd3fccc519c13 component=NavigationWorld field=tile_count value=36
+scene.set-field entity=97b42da2524d60b691fcd3fccc519c13 component=NavigationWorld field=sidecar value=navigation/6a46da78ed94b1c1.cynavmesh

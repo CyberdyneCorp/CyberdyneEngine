@@ -140,6 +140,18 @@ function(cy_pipeline_declare_tests)
     target_compile_definitions(cy_test_render_forward_material_texture
                                PRIVATE CY_TEST_BINARY_DIR="${CMAKE_CURRENT_BINARY_DIR}")
 
+    # A SPOT SHADOW'S BIAS, ASKED DIRECTLY: `cy/spot_shadow_bias.slang` in a compute pass, told of
+    # surfaces by planes and normals that are wrong, which no device can be made to draw on demand.
+    cy_add_test(
+        NAME spot_shadow_bias
+        KIND render
+        SOURCES "${tests_dir}/test_spot_shadow_bias_device.cpp"
+        DEPENDENCIES cy::core-math cy::rhi cy::rhi-null cy::rhi-vulkan)
+    target_include_directories(cy_test_render_spot_shadow_bias
+                               PRIVATE "${tests_dir}" "${CMAKE_SOURCE_DIR}/tests/render")
+    set_tests_properties(render.spot_shadow_bias PROPERTIES
+                         SKIP_REGULAR_EXPRESSION "no Vulkan device on this machine")
+
     # BLOOM, MEASURED ON THE LINEAR HDR IT WRITES. KIND render, Vulkan only, for the reason the
     # `pipeline` suite gives. The chain is declared by `declare_bloom_chain` — the function
     # `ForwardFrame` calls — and recorded by `BloomRenderer`, over images uploaded as half floats and

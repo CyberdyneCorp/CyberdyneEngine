@@ -27,12 +27,14 @@
 // move where their behaviours moved them. The camera is presentation and nothing simulated reads
 // it.
 
+#include <cy/abi/game/play_request.h>
 #include <cy/abi/host.h>
 #include <cy/abi/module.h>
 #include <cy/core/base/expected.h>
 #include <cy/core/memory/ownership.h>
 #include <cy/game_backend/input_backend.h>
 #include <cy/game_backend/play_interface.h>
+#include <cy/game_backend/play_picture.h>
 #include <cy/gameplay/play/session.h>
 #include <cy/rendering/selection/highlight.h>
 #include <cy/scene/serialization/worldfile.h>
@@ -41,6 +43,7 @@
 #include <cy/terrain/region.h>
 
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -69,6 +72,25 @@ struct AuthoredPlayStart {
     const TrunkStand* trunks = nullptr;
     /// The directory the world's baked navigation is below: the project, or a package's copy of it.
     std::string navigation;
+};
+
+/// What a game asks of whoever runs it (`play_request`), until they take it.
+class PlayRequests final : public abi::game::PlayRequestBackend {
+public:
+    /// Which of them the host does; neither until it says so.
+    void allow(bool restart, bool quit) noexcept {
+        restart_ = restart;
+        quit_ = quit;
+    }
+    [[nodiscard]] CyResult request(CyPlayRequest what) noexcept override;
+    /// What has been asked since the last time, ending before starting over.
+    [[nodiscard]] std::optional<CyPlayRequest> take() noexcept;
+    [[nodiscard]] bool asked(CyPlayRequest what) const noexcept { return asked_ == what; }
+
+private:
+    bool restart_ = false;
+    bool quit_ = false;
+    std::optional<CyPlayRequest> asked_;
 };
 
 struct PlayFrame {
@@ -116,6 +138,8 @@ public:
     /// What the behaviours have marked now (`World.highlight`), by the node each draw is of, for
     /// the picture's outlines. Empty while nothing plays.
     [[nodiscard]] Status gather_marks(rendering::selection::HighlightSet& out) noexcept;
+    /// What the picture shows beyond the world's nodes, and which of those it leaves out.
+    void gather_picture(PlayPicture& out);
     /// How many bodies hold the trunks of the terrain's trees.
     [[nodiscard]] u32 trunk_bodies() const noexcept;
     /// Contacts a behaviour received since `start`.
@@ -124,6 +148,10 @@ public:
     [[nodiscard]] const std::string& problem() const noexcept { return problem_; }
     /// The `ScriptBehaviour` field the last refused `start` could not apply, or empty.
     [[nodiscard]] const std::string& refused_override() const noexcept { return refused_override_; }
+
+    /// What the game asks of its host. A host that starts worlds over allows it before `start`,
+    /// and before each tick takes what was asked: `stop`, then `start` again.
+    [[nodiscard]] PlayRequests& requests() noexcept { return requests_; }
 
     [[nodiscard]] abi::Host& host() noexcept { return host_; }
     /// Null while no module is loaded.
@@ -163,10 +191,12 @@ private:
     [[nodiscard]] std::string name_of(u32 row) const;
     [[nodiscard]] Status place_characters() noexcept;
     [[nodiscard]] Status route_pointer(f32 seconds) noexcept;
+    [[nodiscard]] Status show_bars() noexcept;
 
     Allocator* allocator_;
     input::InputServer* input_;
     InputAdapter input_adapter_;
+    PlayRequests requests_;
     abi::Host host_;
     abi::ModuleManifest manifest_;
     std::unique_ptr<Running> running_;

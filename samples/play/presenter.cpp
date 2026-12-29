@@ -343,10 +343,7 @@ struct Presenter::State {
             return settled;
         }
         const Vec2 viewport = ui->viewport();
-        ui::FlattenReport flattened{};
-        if (Status flat = ui::flatten(ui->store(), ui::Rect{0.0F, 0.0F, viewport.x, viewport.y},
-                                      buffer, flattened, &ui->text());
-            !flat) {
+        if (Status flat = ui->flatten(buffer); !flat) {
             return flat;
         }
         const f32 scale =

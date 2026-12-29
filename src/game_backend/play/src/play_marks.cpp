@@ -16,13 +16,17 @@ Status PlayMarks::start(ecs::World& world) noexcept {
     return ok();
 }
 
+Status PlayMarks::read(ecs::World& world, rendering::selection::HighlightSet& out) const noexcept {
+    const auto found = rendering::selection::gather_highlights(world, component_, out);
+    return found ? ok() : Status{make_unexpected(found.error())};
+}
+
 Status PlayMarks::gather(const gameplay::PlaySession& session, ecs::World& world,
                          const scene::serialization::World& authored,
                          rendering::selection::HighlightSet& out) noexcept {
     out.clear();
-    if (const auto found = rendering::selection::gather_highlights(world, component_, by_entity_);
-        !found) {
-        return make_unexpected(found.error());
+    if (Status found = read(world, by_entity_); !found) {
+        return found;
     }
     if (by_entity_.empty()) {
         return ok();

@@ -15,7 +15,8 @@ and on the minimap, and driven from a Swift game through ABI 1.10. The worked ex
 | `cy::rendering::fog_of_war::VisibilityField` | `src/rendering/fog_of_war/` | one team's grid faded on the frame's clock and packed for upload |
 | `FogOfWarPass` | `src/rendering/fog_of_war/` | the frame's `FogOfWar` stage: the visibility texture uploaded and every surface fogged |
 | `compose_minimap_fog` | `src/rendering/fog_of_war/` | the same field as the minimap's overlay page |
-| `FogOfWar` (Swift) | `bindings/swift/Sources/CyberdyneKit/FogOfWar.swift` | `setVision`, `vision(of:)`, `revealRadius(of:)`, `cell(team:at:)`, `sight(team:of:)`, `status` |
+| `PlayFog` | `src/game_backend/play/` | the grid over the terrain of a world made in the editor |
+| `FogOfWar` (Swift) | `bindings/swift/Sources/CyberdyneKit/FogOfWar.swift` | `setVision`, `vision(of:)`, `revealRadius(of:)`, `cell(team:at:)`, `sight(team:of:)`, `status`, `show(team:)` |
 
 The dependency runs one way: the renderer READS the grid (`write_states`) and links no gameplay
 code. The fade, the soft edges and the colours are presentation, so two lockstep peers that draw
@@ -97,6 +98,29 @@ the page with `UiRenderer::upload_atlas(page, Rgba8Unorm, …)`, change it after
 and its dots.
 
 ![The HUD's minimap under the fog](../design/images/rts-api-hud-fog.png)
+
+### In a game made in the editor
+
+There is no host to write. Play, and the packaged game, keep a grid over the world's terrain, a cell a metre and at
+most 512 along its longer edge. The behaviours give sight, and one of them says whose sight the picture is:
+
+```swift
+try FogOfWar.setVision(.init(team: 1, revealRadius: Fixed(12)), of: entity)   // onReady, of everybody who sees
+try FogOfWar.show(team: 1)                                                    // any phase, ABI 1.26
+```
+
+The ground is then drawn under that team's fog, and whoever of another team it does not see is not drawn, with
+everything below their node; nor are their health bars, or arrows over ground it does not see. A node nobody gave a
+vision to is always drawn. The grid is in the state a replay is compared by; whom the picture shows is not. A world
+without a terrain has no fog, and `setVision` is refused there with `.unavailable`.
+[`play_fog.h`](../../src/game_backend/play/src/play_fog.h) keeps the grid,
+[`war_fog.h`](../../samples/05b-editor-window/runtime/war_fog.h) draws it, and
+[`samples/12-rts`](../../samples/12-rts/README.md) uses it.
+
+**Two leaks to close in your rules.** If a building is refused where somebody stands, trying tells the player who is
+under the fog: refuse it first where its ground is not visible. And an attack ordered on a unit leads those sent to
+wherever it hides: end it when the target is `.hidden`. A computer opponent asks `sight(team:of:)` of its own team
+before it uses anything about an enemy.
 
 ## 4. Style and timing
 

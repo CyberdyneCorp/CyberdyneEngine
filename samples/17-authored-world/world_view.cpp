@@ -71,6 +71,9 @@ Status WorldView::start(const AuthoredWorld& world, const std::string& directory
     if (Status ready = frame_.add_overlay(selection_); !ready) {
         return ready;
     }
+    if (Status ready = played_.add_to(frame_); !ready) {
+        return ready;
+    }
     if (Status ready = frame_.prepare_world(world.world); !ready) {
         return ready;
     }

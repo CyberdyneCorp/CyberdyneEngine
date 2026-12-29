@@ -131,10 +131,10 @@ def act_dusk(editor: Path, build: package.Build, scratch: Path, report: Report) 
 def abbey_level(editor: Path, build_dir: Path, scratch: Path, report: Report) -> tuple:
     """The abbey as a level, and as the editor makes it."""
     import authored_level  # It imports this module.
-    level = authored_level.Level(SAMPLE, ABBEY, "author-sample-world")
+    level = authored_level.Level(SAMPLE, ABBEY, "author-sample-world", ("abbey",))
     work = scratch / "abbey"
     work.mkdir()
-    return level, authored_level.act_author(level, editor, build_dir, work, report, ("abbey",))
+    return level, authored_level.act_author(level, editor, build_dir, work, report)
 
 
 def act_abbey(editor: Path, build: package.Build, scratch: Path, report: Report) -> None:

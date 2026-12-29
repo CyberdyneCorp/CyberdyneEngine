@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Ridge.swift — the behaviours of worlds/ridge.cyworld, and what they share.
+// Ridge.swift — the behaviours of worlds/ridge.cyworld and worlds/match.cyworld, and what they share.
 
 import CyberdyneKit
 
@@ -46,6 +46,21 @@ struct Placement {
     }
 }
 
+extension Vec3 {
+    /// Its place on the fog's grid.
+    var onMap: FixedVec2 { FixedVec2(x: Fixed(cooking: x), y: Fixed(cooking: z)) }
+
+    /// Metres from here to `point`, over the ground.
+    func away(from point: Vec3) -> Float {
+        ((x - point.x) * (x - point.x) + (z - point.z) * (z - point.z)).squareRoot()
+    }
+    /// `far` metres from here toward `point`.
+    func toward(_ point: Vec3, _ far: Float) -> Vec3 {
+        let whole = max(away(from: point), 0.001)
+        return Vec3(x: x + (point.x - x) * far / whole, y: y, z: z + (point.z - z) * far / whole)
+    }
+}
+
 /// The ground, which is whatever stands still.
 enum Ground {
     private static let still = Physics.Filter(options: [.skipDynamic, .skipKinematic])
@@ -71,11 +86,12 @@ enum Ground {
     }
 }
 
-/// Places round a point, each a little further out than the one before and none near another.
+/// Places round a point, each a little further out than the one before and none near another. Mirrored, each is
+/// across the point from where it would be, as the two sides' bases are across the map from each other.
 enum Spread {
-    static func place(_ index: Int, round point: Vec3, spacing: Float) -> Vec3 {
+    static func place(_ index: Int, round point: Vec3, spacing: Float, mirrored: Bool = false) -> Vec3 {
         let turn = Float(index) * 2.399963
-        let out = spacing * Float(index).squareRoot()
+        let out = (mirrored ? -spacing : spacing) * Float(index).squareRoot()
         return Vec3(x: point.x + cosf(turn) * out, y: point.y, z: point.z + sinf(turn) * out)
     }
 }
@@ -83,6 +99,7 @@ enum Spread {
 @GameModule
 enum RidgeGame: GameModule {
     static let behaviours: [any BehaviourClass.Type] = [
-        Commander.self, Soldier.self, Worker.self, Source.self, Building.self,
+        Commander.self, Soldier.self, Worker.self, Source.self, Building.self, Match.self, Opponent.self,
+        Temper.self,
     ]
 }

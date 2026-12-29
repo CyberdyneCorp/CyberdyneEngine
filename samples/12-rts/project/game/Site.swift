@@ -24,13 +24,16 @@ struct Site {
         ground = Footprint(centre: floor, half: plan.half)
     }
 
-    /// Why it may not stand there, or nil where it may.
-    func refusal(on extent: Float) throws -> String? {
+    /// Why `side` may not build it there, or nil where it may. Out of its sight it may not, whatever is there:
+    /// another answer would tell who hides under the fog.
+    func refusal(on extent: Float, for side: Int) throws -> String? {
         let centre = ground.centre
         let reach = max(ground.half.x, ground.half.y) + Site.margin
         guard min(centre.x, centre.z) >= reach, max(centre.x, centre.z) <= extent - reach else {
             return "Too near the edge of the map"
         }
+        guard try ground.samples.allSatisfy({ try FogOfWar.isVisible(team: Realm.team(side), at: $0.onMap) })
+        else { return "Out of sight" }
         if Source.all.contains(where: { $0.ground.crowds(ground, gap: Site.lane) }) {
             return "Too near \(Goods.allCases.map(\.rawValue).joined(separator: " or ")) to gather"
         }

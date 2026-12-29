@@ -157,4 +157,15 @@ final class FogOfWarTests: XCTestCase {
         XCTAssertEqual(status.ghosts, 2)
         XCTAssertEqual(status.digest, 0xDEAD_BEEF)
     }
+
+    func testAPictureIsATeams() throws {
+        FakeEngine.install { table in
+            table.fog_show = { _, team in
+                Seen.sight = (team, 0)
+                return CY_RESULT_OK
+            }
+        }
+        try FogOfWar.show(team: 3)
+        XCTAssertEqual(Seen.sight.0, 3)
+    }
 }
