@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
-// The metering dispatches against their host twin, on a Vulkan device. `render.grading`.
+// The metering dispatches against their host twin, and the resolve that reads what they wrote.
+// `render.grading` on Vulkan, `render.grading_metal` on Metal.
 //
 // A synthetic image whose pixels sit at known histogram bin centres — a room, a darker band and a
 // small bright window — is metered by the three dispatches alone. The device's 256 bins must equal
@@ -235,6 +236,195 @@ CY_TEST_CASE(
     CY_CHECK_LT(target, settings.min_ev + (width * 180.0F));
     CY_CHECK_EQ(fixture.validation_errors(), 0U);
 }
+
+namespace {
+
+constexpr usize kTexels = static_cast<usize>(kSyntheticWidth) * kSyntheticHeight;
+
+struct Drawing {
+    SyntheticImage scene;
+    rhi::TextureHandle output;
+    rhi::BufferHandle readback;
+};
+
+void record_drawing_upload(const rendering::PassContext& context, void* user) noexcept {
+    record_synthetic_upload(context, &static_cast<Drawing*>(user)->scene);
+}
+
+void record_drawing_readback(const rendering::PassContext& context, void* user) noexcept {
+    const auto* drawing = static_cast<const Drawing*>(user);
+    rhi::BufferTextureCopy region;
+    region.texture_extent = rhi::Extent3D{kSyntheticWidth, kSyntheticHeight, 1};
+    context.commands->copy_texture_to_buffer(drawing->output, drawing->readback,
+                                             Span<const rhi::BufferTextureCopy>(&region, 1));
+}
+
+/// A frame as the engine declares it: the resolve over the last frame's state, then the metering.
+void declare_drawing(rendering::RenderGraph& graph, GradingRenderer& grading, Drawing& drawing) {
+    rendering::TextureRequest request;
+    request.name = "synthetic scene";
+    request.format = rhi::Format::Rgba16Sfloat;
+    request.width = kSyntheticWidth;
+    request.height = kSyntheticHeight;
+    rendering::FrameResources resources;
+    resources.color =
+        graph.import_texture(request, drawing.scene.texture, rhi::ImageUse::Undefined);
+    resources.post_source = resources.color;
+    request.name = "resolved picture";
+    request.format = rhi::Format::Rgba8Unorm;
+    resources.output = graph.import_texture(request, drawing.output, rhi::ImageUse::Undefined);
+    rendering::BufferRequest copied;
+    copied.name = "resolved picture readback";
+    copied.size = kTexels * 4U;
+    copied.memory = rhi::MemoryUse::Readback;
+    const rendering::ResourceId readback = graph.import_buffer(copied, drawing.readback);
+
+    graph.add_pass("scene upload", rhi::QueueKind::Graphics)
+        .write(resources.color, rhi::Access::TransferWrite)
+        .record(&record_drawing_upload, &drawing);
+    const rendering::ResourceId state = grading.import_state(graph);
+    const rendering::FramePassCallback resolve = grading.post_process();
+    graph.add_pass("graded resolve", rhi::QueueKind::Graphics)
+        .read(resources.post_source, rhi::Access::FragmentSampledRead)
+        .read(state, rhi::Access::FragmentStorageRead)
+        .write(resources.output, rhi::Access::ColorAttachmentWrite)
+        .record(resolve.record, resolve.user);
+    CY_REQUIRE(
+        grading.declare_metering(graph, resources, kSyntheticWidth, kSyntheticHeight).has_value());
+    graph.add_pass("picture readback", rhi::QueueKind::Graphics)
+        .read(resources.output, rhi::Access::TransferRead)
+        .write(readback, rhi::Access::TransferWrite)
+        .record(&record_drawing_readback, &drawing);
+    graph.add_pass("picture host", rhi::QueueKind::Graphics)
+        .read(readback, rhi::Access::HostRead)
+        .side_effect();
+}
+
+[[nodiscard]] std::vector<u8> draw(rhi::Device& device, GradingRenderer& grading,
+                                   Drawing& drawing) {
+    CY_REQUIRE(device.begin_frame().has_value());
+    {
+        rendering::RenderGraph graph(allocator());
+        declare_drawing(graph, grading, drawing);
+        rendering::GraphExecutor executor(allocator(), device);
+        CY_REQUIRE(executor.execute(graph, rendering::CompileOptions{}, rendering::ExecuteOptions{})
+                       .has_value());
+        CY_REQUIRE(device.wait_idle().has_value());
+        executor.release();
+    }
+    CY_REQUIRE(device.end_frame().has_value());
+    const auto* mapped = static_cast<const u8*>(device.buffer_mapped_pointer(drawing.readback));
+    CY_REQUIRE(mapped != nullptr);
+    return {mapped, mapped + (kTexels * 4U)};
+}
+
+/// The furthest a channel is from its scene value under `ev100`, in steps of 255.
+[[nodiscard]] f32 furthest(const std::vector<u8>& picture, const std::vector<f32>& scene,
+                           f32 ev100) {
+    const f32 scale = std::exp2(rendering::exposure_stops_for_ev100(ev100));
+    f32 worst = 0.0F;
+    for (usize texel = 0; texel < kTexels; ++texel) {
+        const f32 expected = std::fmin(scene[texel] * scale, 1.0F) * 255.0F;
+        for (usize channel = 0; channel < 3U; ++channel) {
+            const auto drawn = static_cast<f32>(picture[(texel * 4U) + channel]);
+            worst = std::fmax(worst, std::fabs(drawn - expected));
+        }
+    }
+    return worst;
+}
+
+}  // namespace
+
+CY_TEST_CASE(
+    "the resolve draws at the starting exposure, then at the one the frame before metered") {
+    DeviceFixture fixture;
+    if (!fixture.has_gpu()) {
+        fixture.report_skip();
+        return;
+    }
+    rhi::Device& device = fixture.device();
+    GradingRenderer grading;
+    GradingRendererDescription description;
+    description.curve = rendering::grading::ResolveCurve::None;
+    description.readback = true;
+    CY_REQUIRE(grading.initialize(device, allocator(), description).has_value());
+
+    // Three greys a stop apart, whose mean is mid-scale once metered.
+    std::vector<f32> scene(kTexels);
+    std::vector<u16> halves(kTexels * 4U);
+    for (usize texel = 0; texel < kTexels; ++texel) {
+        const u16 grey = to_half(64.0F * std::exp2(static_cast<f32>(texel % 3U)));
+        scene[texel] = from_half(grey);
+        for (usize channel = 0; channel < 4U; ++channel) {
+            halves[(texel * 4U) + channel] = grey;
+        }
+    }
+    rhi::TextureDescription texture;
+    texture.name = "synthetic scene";
+    texture.format = rhi::Format::Rgba16Sfloat;
+    texture.extent = rhi::Extent3D{kSyntheticWidth, kSyntheticHeight, 1};
+    texture.usage = rhi::TextureUsage::Sampled | rhi::TextureUsage::TransferDestination;
+    const Expected<rhi::TextureHandle, Error> image = device.create_texture(texture);
+    CY_REQUIRE(image.has_value());
+    texture.name = "resolved picture";
+    texture.format = description.output_format;
+    texture.usage = rhi::TextureUsage::ColorAttachment | rhi::TextureUsage::TransferSource;
+    const Expected<rhi::TextureHandle, Error> output = device.create_texture(texture);
+    CY_REQUIRE(output.has_value());
+    rhi::BufferDescription buffer;
+    buffer.name = "synthetic scene staging";
+    buffer.size = halves.size() * sizeof(u16);
+    buffer.usage = rhi::BufferUsage::TransferSource;
+    buffer.memory = rhi::MemoryUse::Upload;
+    const Expected<rhi::BufferHandle, Error> staging = device.create_buffer(buffer);
+    CY_REQUIRE(staging.has_value());
+    std::memcpy(device.buffer_mapped_pointer(*staging), halves.data(), buffer.size);
+    buffer.name = "resolved picture readback";
+    buffer.size = kTexels * 4U;
+    buffer.usage = rhi::BufferUsage::TransferDestination;
+    buffer.memory = rhi::MemoryUse::Readback;
+    const Expected<rhi::BufferHandle, Error> readback = device.create_buffer(buffer);
+    CY_REQUIRE(readback.has_value());
+    Drawing drawing{{*image, *staging}, *output, *readback};
+
+    // Long enough to arrive in a frame, from two stops too dark.
+    constexpr f32 kStart = 12.0F;
+    grading.set_automatic(AutoExposureSettings{}, kStart);
+    grading.set_delta_seconds(100.0F);
+    const std::vector<u8> first = draw(device, grading, drawing);
+    ExposureReadback metered;
+    CY_REQUIRE(grading.read_exposure(metered).has_value());
+    const std::vector<u8> second = draw(device, grading, drawing);
+
+    const f32 at_start = furthest(first, scene, kStart);
+    const f32 at_metered = furthest(second, scene, metered.current_ev100);
+    // Each stage by itself, so that a device that draws neither says which one it lost.
+    u32 counted = 0;
+    for (const u32 bin : metered.histogram) {
+        counted += bin;
+    }
+    std::fprintf(stderr,
+                 "metered %u of %zu pixels, EV %.3f from %.1f; drawn %u then %u of 255, off by "
+                 "%.2f then %.2f; %u passes refused\n",
+                 counted, kTexels, static_cast<double>(metered.current_ev100),
+                 static_cast<double>(kStart), static_cast<unsigned>(first[0]),
+                 static_cast<unsigned>(second[0]), static_cast<double>(at_start),
+                 static_cast<double>(at_metered), grading.report().refused);
+    CY_CHECK_EQ(counted, static_cast<u32>(kTexels));
+    CY_CHECK_LT(metered.current_ev100, kStart - 1.0F);
+    CY_CHECK_LE(at_start, 1.0F);
+    CY_CHECK_LE(at_metered, 1.0F);
+    CY_CHECK_GT(second[0], 2 * first[0]);
+    CY_CHECK_EQ(grading.report().refused, 0U);
+    CY_CHECK_EQ(fixture.validation_errors(), 0U);
+
+    (void)device.wait_idle();
+    device.destroy_buffer(*readback);
+    device.destroy_buffer(*staging);
+    device.destroy_texture(*output);
+    device.destroy_texture(*image);
+}
+
 CY_TEST_CASE("the post chain's exposure and the lighting module's link together and agree") {
     // A REGRESSION CASE, and the binary it is in is half of it. `post/exposure.h` and
     // `lighting/units.h` both declared `cy::rendering::CameraExposure` and both defined

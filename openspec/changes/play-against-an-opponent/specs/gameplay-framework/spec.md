@@ -20,7 +20,7 @@ same.
 The strategy game SHALL have a side that plays by itself, with the orders, prices, times and limit of units that the
 player has. It SHALL keep its workers at work and replace them, build a storehouse and a barracks when it can pay for
 them, train more than one kind of unit, scout, defend its base, attack with an army and turn back from a fight that it
-is losing. What it does SHALL be decided by the state, the tick and an authored seed, and SHALL be in the state that a
+is losing. It SHALL NOT wait for an army without end: after a stated time it SHALL attack with whom it has. What it does SHALL be decided by the state, the tick and an authored seed, and SHALL be in the state that a
 run is compared by. Its difficulty SHALL be authored numbers.
 
 #### Scenario: Against nobody
@@ -30,6 +30,10 @@ run is compared by. Its difficulty SHALL be authored numbers.
 #### Scenario: Against itself
 - **WHEN** an opponent plays each side, with several seeds
 - **THEN** every match SHALL end within a stated number of ticks
+
+#### Scenario: Fewer than it wants
+- **WHEN** an opponent has a few soldiers and will never have the army that it wants
+- **THEN** they SHALL attack after the stated time, and when all of them fall it SHALL gather the next
 
 #### Scenario: Nothing for free
 - **WHEN** a match is looked at at any moment
@@ -41,6 +45,14 @@ The opponent SHALL know of its enemy only what its own side sees, or has seen.
 #### Scenario: Hidden units elsewhere
 - **WHEN** a match is played again with the player's units in other places that the opponent does not see
 - **THEN** every decision of the opponent SHALL be the same until it first sees one of them
+
+### Requirement: Nobody walks at one enemy for ever
+A unit that chose somebody for itself who cannot strike back, and has not reached them, SHALL fight another enemy that is
+in its range already. One that was ordered to attack somebody SHALL stay at that one.
+
+#### Scenario: A worker in the way
+- **WHEN** a soldier goes after a worker, and another worker stands before it within its range
+- **THEN** it SHALL fight the one before it, and go on to the first after that
 
 ### Requirement: A match ends
 A match SHALL end when a side has neither a keep nor a finished barracks, and as a draw when neither side has anybody

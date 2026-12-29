@@ -256,6 +256,59 @@ Status validate_pipeline_layout(const PipelineLayoutDescription& desc,
     return ok();
 }
 
+namespace {
+
+[[nodiscard]] const char* dimension_name(TextureDimension dimension) noexcept {
+    switch (dimension) {
+        case TextureDimension::Texture1D:
+            return "1D";
+        case TextureDimension::Texture2D:
+            return "2D";
+        case TextureDimension::Texture3D:
+            return "3D";
+        case TextureDimension::Cube:
+            return "cube";
+    }
+    return "unknown";
+}
+
+}  // namespace
+
+Status DescriptorDimensions::declare(const DescriptorSetLayoutDescription& desc,
+                                     ValidationMessage& message) noexcept {
+    count_ = 0;
+    for (const DescriptorBinding& binding : desc.bindings) {
+        if (binding.dimension == TextureDimension::Texture2D) {
+            continue;
+        }
+        if (count_ == kCapacity) {
+            return fail(ErrorCode::OutOfRange,
+                        message.format("descriptor set layout '%s': more than %u bindings are of "
+                                       "textures that are not 2D",
+                                       desc.name, kCapacity));
+        }
+        entries_[count_++] = Entry{binding.binding, binding.dimension};
+    }
+    return ok();
+}
+
+Status DescriptorDimensions::check(u32 binding, TextureDimension view,
+                                   ValidationMessage& message) const noexcept {
+    TextureDimension declared = TextureDimension::Texture2D;
+    for (u32 index = 0; index < count_; ++index) {
+        if (entries_[index].binding == binding) {
+            declared = entries_[index].dimension;
+        }
+    }
+    if (declared == view) {
+        return ok();
+    }
+    return fail(ErrorCode::InvalidArgument,
+                message.format("descriptor write: binding %u is declared %s and the view is %s; "
+                               "say so in DescriptorBinding::dimension",
+                               binding, dimension_name(declared), dimension_name(view)));
+}
+
 Status validate_graphics_pipeline(const GraphicsPipelineDescription& desc,
                                   ValidationMessage& message) noexcept {
     if (desc.vertex_attributes.size() > kMaxVertexAttributes) {

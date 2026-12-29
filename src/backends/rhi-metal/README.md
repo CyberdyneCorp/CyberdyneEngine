@@ -128,6 +128,9 @@ Worth as much to the M11 reader as the gaps, because each is a place not to spen
   Metal checks the type of each value. The backend reads it from the function
   (`functionConstantsDictionary`) and gives an `int`, `uint`, `float` or `bool` its value; any other
   type is refused with its name. A constant that a stage does not declare is left out.
+* **Texture dimensions.** An argument buffer encodes each texture as 1D, 2D, 3D or a cube, which
+  `DescriptorBinding::dimension` says. Vulkan and the null device check it too, so a layout that
+  forgets it fails on every machine.
 * **Reversed-Z.** `Viewport::min_depth`/`max_depth` stay [0, 1] and the *projection* inverts, so
   Metal's [0, 1] clip depth needs no adjustment. A design that had inverted the viewport instead
   would have needed one here.

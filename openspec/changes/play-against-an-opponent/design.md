@@ -24,8 +24,14 @@ build, or a building that is not finished, which a side about to lose could put 
 the match is drawn. `samples/13-rts-api` judges in one function from the state alone, and so does this.
 
 It is drawn as well when **nobody fights any more and nobody ever can**: neither side has a soldier or an archer, in
-training or on the map, nor the price of one if it gathered all that is left. The gold runs out, and of 64 matches
-between equals three come to that: two bases that stood, workers with nothing to do, and no end.
+training or on the map, nor the price of one if it gathered all that is left. The gold runs out, and a few matches
+between equals come to that: two bases that stood, workers with nothing to do, and no end.
+
+While somebody does fight, the match goes on, so an opponent may not wait for ever either. It goes out with half of the
+army it wants once its patience is over, and with whomever it has after twice that time: with the gold gone, two that
+each kept three soldiers at home waited for the other. An attack that nobody comes back from is one that failed, after
+which it musters again. And in the engine, a unit that walks after somebody harmless and cannot get there fights whoever
+harmless is in its way: an archer stood before one worker for the rest of a match, on its way to another.
 
 ## The same orders and the same purse
 

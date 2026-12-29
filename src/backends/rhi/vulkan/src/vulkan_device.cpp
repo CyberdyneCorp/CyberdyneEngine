@@ -439,6 +439,7 @@ Expected<TextureViewHandle, Error> VulkanDevice::create_texture_view(
     VulkanTextureView view;
     view.texture = desc.texture;
     view.range = range;
+    view.dimension = desc.dimension;
     CY_VK_TRY(vkCreateImageView(device_, &info, nullptr, &view.view), "vkCreateImageView");
 
     Expected<TextureViewHandle, Error> handle = views_.create(view);
@@ -823,6 +824,12 @@ void VulkanDevice::destroy_shader_module(ShaderModuleHandle handle) noexcept {
 
 Expected<DescriptorSetLayoutHandle, Error> VulkanDevice::create_descriptor_set_layout(
     const DescriptorSetLayoutDescription& desc) {
+    VulkanDescriptorSetLayout layout;
+    ValidationMessage message;
+    if (Status valid = layout.dimensions.declare(desc, message); !valid) {
+        report_validation(ValidationSeverity::Error, message.text);
+        return make_unexpected(valid.error());
+    }
     Array<VkDescriptorSetLayoutBinding> bindings(*allocator_);
     Array<VkDescriptorBindingFlags> flags(*allocator_);
     bool any_flags = false;
@@ -863,7 +870,6 @@ Expected<DescriptorSetLayoutHandle, Error> VulkanDevice::create_descriptor_set_l
         info.pNext = &flag_info;
     }
 
-    VulkanDescriptorSetLayout layout;
     layout.binding_count = static_cast<u32>(bindings.size());
     CY_VK_TRY(vkCreateDescriptorSetLayout(device_, &info, nullptr, &layout.layout),
               "vkCreateDescriptorSetLayout");
@@ -977,6 +983,7 @@ Expected<DescriptorSetHandle, Error> VulkanDevice::allocate_descriptor_set(
     VulkanDescriptorSet set;
     set.per_frame = per_frame;
     set.frame_slot = frame_slot_;
+    set.dimensions = stored->dimensions;
     CY_VK_TRY(vkAllocateDescriptorSets(device_, &info, &set.set), "vkAllocateDescriptorSets");
     return descriptor_sets_.create(set);
 }
@@ -1053,6 +1060,13 @@ Status VulkanDevice::update_descriptor_set(DescriptorSetHandle set,
                 if (view == nullptr) {
                     return fail(ErrorCode::NotFound,
                                 "descriptor write names a stale texture view handle");
+                }
+                ValidationMessage message;
+                if (Status valid =
+                        stored->dimensions.check(write.binding, view->dimension, message);
+                    !valid) {
+                    report_validation(ValidationSeverity::Error, message.text);
+                    return valid;
                 }
                 info.imageView = view->view;
             }

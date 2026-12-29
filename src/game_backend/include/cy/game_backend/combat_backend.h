@@ -218,7 +218,8 @@ private:
     [[nodiscard]] Status think(u64 tick) noexcept;
     /// Whom `fighter` picks within `reach`, by who is worth it most and then by who is nearest.
     [[nodiscard]] Target acquire(const Fighter& fighter, f32 reach) const noexcept;
-    /// One that fights somebody harmless looks for somebody who is not.
+    /// One that fights somebody harmless looks for somebody who is not, or who is and in reach
+    /// already.
     void look_round(Fighter& fighter, u64 tick) const noexcept;
     [[nodiscard]] Status strike(Fighter& fighter, Target target) noexcept;
     [[nodiscard]] Status shoot(const Fighter& fighter, const Fighter& target) noexcept;

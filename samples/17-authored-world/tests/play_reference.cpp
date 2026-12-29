@@ -11,6 +11,8 @@
 //   host's own flags
 //   --state-at <n,...>  the state after each of those ticks too, in <file>.<n>. They count on when
 //   the game has its world start over.
+//   --until <Class.export>  ends a little after a script says anything but 0 there, and at the last
+//   of the frames at the latest.
 
 #include <cy/backends/physics/jolt/server.h>
 #include <cy/core/memory/hash.h>
@@ -56,6 +58,7 @@ struct Arguments {
     std::string module;
     std::string state;
     std::string moments;
+    std::string until;
     cy::play::PlayArguments play;
 };
 
@@ -67,6 +70,13 @@ struct Arguments {
         numbers.push_back(std::strtoull(list.c_str() + at, nullptr, 10));
     }
     return numbers;
+}
+
+/// Whether a script says something other than 0 in `export`.
+[[nodiscard]] bool says(const std::string& state, const std::string& name) {
+    const std::string line = "export " + name + " ";
+    const std::size_t at = state.find(line);
+    return at != std::string::npos && state.compare(at + line.size(), 2, "0\n") != 0;
 }
 
 [[nodiscard]] std::string* value_of(const char* flag, Arguments& out) noexcept {
@@ -81,6 +91,9 @@ struct Arguments {
     }
     if (std::strcmp(flag, "--state-at") == 0) {
         return &out.moments;
+    }
+    if (std::strcmp(flag, "--until") == 0) {
+        return &out.until;
     }
     return std::strcmp(flag, "--state") == 0 ? &out.state : nullptr;
 }
@@ -107,6 +120,7 @@ public:
         : project_(arguments.project),
           state_(arguments.state),
           moments_(numbers_in(arguments.moments)),
+          until_(arguments.until),
           sound_(allocator()),
           interface_(allocator()),
           scripts_(allocator(), arguments.project.c_str(), arguments.module.c_str()),
@@ -179,12 +193,16 @@ public:
         const std::string text = scripts_.game().describe();
         digest_ = cy::hash_bytes(text.data(), text.size(), digest_);
         ++ticks_;
+        if (!until_.empty() && (said_ > 0 || says(text, until_))) {
+            ++said_;
+        }
         if (std::ranges::find(moments_, ticks_) != moments_.end() &&
             !(std::ofstream(state_ + "." + std::to_string(ticks_), std::ios::binary) << state())) {
             return cy::fail(cy::ErrorCode::Io, "a state could not be written");
         }
         return ticked;
     }
+    [[nodiscard]] bool finished() noexcept override { return said_ >= kSettled; }
     [[nodiscard]] Status drain(cy::Nanoseconds /*now*/) noexcept override { return cy::ok(); }
     [[nodiscard]] Status frame(const cy::play::FrameClock& clock) noexcept override {
         sound_.pump(static_cast<f32>(clock.seconds));
@@ -217,6 +235,10 @@ private:
     std::string project_;
     std::string state_;
     std::vector<cy::u64> moments_;
+    std::string until_;
+    /// Ticks since it was said, and how many of them a script has to do what follows from it.
+    cy::u32 said_ = 0;
+    static constexpr cy::u32 kSettled = 10;
     /// Of all the worlds since the first start.
     cy::u64 ticks_ = 0;
     cy::game_backend::ProjectSound sound_;

@@ -699,6 +699,11 @@ Expected<DescriptorSetLayoutHandle, Error> NullDevice::create_descriptor_set_lay
     NullDescriptorSetLayout layout;
     layout.name.assign(desc.name);
     layout.binding_count = static_cast<u32>(desc.bindings.size());
+    ValidationMessage message;
+    if (Status valid = layout.dimensions.declare(desc, message); !valid) {
+        report_validation(ValidationSeverity::Error, message.text);
+        return make_unexpected(valid.error());
+    }
     for (const DescriptorBinding& binding : desc.bindings) {
         if (binding.count == 0) {
             layout.has_runtime_array = true;
@@ -758,6 +763,21 @@ Expected<DescriptorSetHandle, Error> NullDevice::allocate_descriptor_set(
     return descriptor_sets_.create(set);
 }
 
+Status NullDevice::check_dimension(const NullDescriptorSet& set,
+                                   const DescriptorWrite& write) noexcept {
+    const NullTextureView* view = views_.resolve(write.texture_view);
+    const NullDescriptorSetLayout* layout = set_layouts_.resolve(set.layout);
+    if (view == nullptr || layout == nullptr) {
+        return ok();
+    }
+    ValidationMessage message;
+    Status valid = layout->dimensions.check(write.binding, view->desc.dimension, message);
+    if (!valid) {
+        report_validation(ValidationSeverity::Error, message.text);
+    }
+    return valid;
+}
+
 Status NullDevice::update_descriptor_set(DescriptorSetHandle set,
                                          Span<const DescriptorWrite> writes) {
     NullDescriptorSet* stored = descriptor_sets_.resolve(set);
@@ -782,6 +802,9 @@ Status NullDevice::update_descriptor_set(DescriptorSetHandle set,
         }
         if (!write.texture_view.is_null() && !is_valid(write.texture_view)) {
             return fail(ErrorCode::NotFound, "descriptor write names a stale texture view handle");
+        }
+        if (Status valid = check_dimension(*stored, write); !valid) {
+            return valid;
         }
         if (!write.sampler.is_null() && samplers_.resolve(write.sampler) == nullptr) {
             return fail(ErrorCode::NotFound, "descriptor write names a stale sampler handle");
