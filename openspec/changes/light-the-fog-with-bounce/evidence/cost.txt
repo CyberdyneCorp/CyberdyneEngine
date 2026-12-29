@@ -1,0 +1,46 @@
+What a grid of bounced light costs the fog. i9-12900K, GeForce RTX 5060 (580.95.05), Linux, dev profile (-O1, asserts
+on), 2026-12-29.
+
+The dusk world of samples/17-authored-world with a "Global Illumination" node in mode `dynamic` added to it, cooked, played by
+cy_sample_authored-world in a window of 1920 x 1080, no vsync, fixed clock, from the scene's camera. Three casting spots, a
+point light, 88 plants, mist. The first 100 frames left out, 320 measured; two runs of each, in turn. Nothing else
+drew on the card during a run; builds shared the processor at times (load average 2 to 4).
+
+"Without" has the GI on its surfaces and the ambient light in its fog, by a switch that was made for the measurement and
+taken out again. "Turning" swings the camera over 40 degrees at one degree a frame, with the lamps in view. The fog's history
+was kept in all of the frames of every run.
+
+The march on the device, p50 / p99, ms:
+
+                        still                               turning
+                        without          with               without          with
+  low        run 1      0.372 / 0.769    0.395 / 0.782      0.446 / 0.766    0.493 / 0.818
+             run 2      0.373 / 0.717    0.395 / 0.811      0.446 / 0.835    0.490 / 0.901
+  medium     run 1      0.468 / 0.832    0.511 / 0.906      0.847 / 1.400    0.962 / 1.543
+  (default)  run 2      0.469 / 0.856    0.511 / 0.902      0.845 / 1.483    0.980 / 1.669
+  high       run 1      1.272 / 1.810    1.397 / 1.929      1.839 / 2.666    2.076 / 2.926
+             run 2      1.272 / 1.800    1.397 / 1.962      1.838 / 2.638    2.083 / 3.030
+  ultra      run 1      1.580 / 2.297    1.724 / 2.420      2.582 / 4.166    2.909 / 4.174
+             run 2      1.587 / 2.299    1.733 / 2.493      2.602 / 3.772    2.935 / 4.177
+
+At medium 0.04 ms more still and 0.12 to 0.14 turning, of the 0.15 aimed for.
+
+The whole frame, from one to the next on the processor's clock, p50, ms. It varies by more between runs than the grid adds:
+
+                        still                 turning
+                        without    with       without    with
+  low        run 1      8.99       9.15       8.60       9.39
+             run 2      9.33       9.28       9.12       9.48
+  medium     run 1      9.38       9.61       9.93       10.28
+             run 2      9.03       9.33       9.61       10.06
+  high       run 1      10.24      10.79      11.61      11.45
+             run 2      9.97       9.74       12.29      12.82
+  ultra      run 1      10.66      10.95      11.68      13.51
+             run 2      9.98       11.64      13.98      14.69
+
+The grid on the processor, one core, a frame: 0.21 to 0.47 ms p50, 1.1 at p99 in the worst run. The GI itself takes 2.6 to 2.7 ms on the
+device in each of these frames, with the grid or without.
+
+Memory: at most 4096 points, under half a megabyte. The device's buffer is the one it was.
+
+Not measured: a world as large as its 4096 points are coarse, a release build, another device, a world with many emissive surfaces.

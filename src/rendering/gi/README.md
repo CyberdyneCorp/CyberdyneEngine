@@ -31,6 +31,7 @@ same infrastructure, the reflection probes, the offline path tracer, and the GI 
 | `bake.h` | the offline path tracer, ground truth, the reference comparison, and the seeds it leaves in the caches |
 | `signals.h` | `StochasticSignals` — the FIVE stochastic signals `denoising` declares, produced from this system's own tracer and caches and each routed through `denoise::Denoiser`. M11.c task 2.5 |
 | `classification.h` | `IlluminationClass` — Static, SlowDynamic, FastDynamic, TransientIgnored — derived from mobility and size with a per-object override, `GiObject`, the proxy fidelity of a skinned object, and `sphere_occlusion` |
+| `media_volume.h` | `MediaVolume` — the light a frame's fog takes from the caches: a grid that stands in the world, asked a few points a frame |
 | `media.h` | the transparency staging table, the reserved `RefractionSolver` and `CausticsSource`, thin transmission's back-face offset, and `MediaIndirectGrid` — the radiance cache's mean radiance a participating medium reads |
 | `diagnostics.h` | `IlluminationQuery` (what lit a point, its probes and their leak suspicion, and a `DarknessCause`), `IlluminationRegionReport`, and `GiProfile` — the per-frame stage costs, rays per tier, hit rates and cost attribution |
 | `debug_views.h` | the nineteen GI debug views, named as `render::DebugViewMode`'s, drawn into an `Rgba8Unorm` image the forward frame composites |
@@ -178,7 +179,19 @@ irradiance about the reversed normal. Volumetric media: `media_indirect` builds 
 `MediaIndirectGrid` of the cache's mean radiance over the sphere (the six-direction average, exact
 for SH L1) that `fog::FogIndirect` hands to the volumetric fog's march, on the host and the device;
 over 32 points of the room with probes a metre apart the grid is within 0.125 (mean relative) of the
-path tracer's six-hemisphere mean — the cache's spatial resolution is the error. True refraction and
+path tracer's six-hemisphere mean — the cache's spatial resolution is the error.
+
+`MediaVolume` keeps such a grid for a frame that is drawn again and again. It stands over the box of
+what the GI holds, 4096 points at most, and is outside of that box what the frame's ambient light is.
+128 points a frame are asked again, 0.2 to 0.5 ms of one core, and each holds the mean of its last
+sixteen answers, for a probe's light is noise; answers that agree on another value replace the mean.
+A point no probe reaches sends 32 rays of its own. A probe is asked only when nothing stands between
+it and the point, so a wall keeps light in to about the grid's spacing. `integration.render_gi_media`
+holds it to E / (1 - a) in a closed room that glows (E thrown out by every wall, a of what arrives
+thrown back: 2.0000, 0.8000, 0.8000 of the same), to the sky's own light in the open, and to a closed
+lamp-lit room that has none of the sky however bright that is.
+
+True refraction and
 caustics are DEFERRED: `RefractionSolver` and `CausticsSource` are declared, and
 `set_refraction_solver` / `set_caustics_source` refuse with `ErrorCode::NotImplemented` naming it.
 

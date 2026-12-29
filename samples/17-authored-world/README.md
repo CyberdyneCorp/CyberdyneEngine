@@ -53,6 +53,7 @@ the same code.
 |---|---|
 | `ScriptBehaviour` | An instance of its Swift class, with the exports its author set, ticked at 60 Hz |
 | `Collider`, `RigidBody`, `StaticBody`, `KinematicBody`, joints | Bodies in the solver. A behaviour moves one with `RigidBody`: the solver writes its node, so writing the node does nothing |
+| "Global Illumination" | Lights the surfaces and the fog as it does in the viewport, in a mode that lights a frame. The bodies that move, move in it. A world without the node pays nothing for it |
 | The terrain | Solid where it is drawn, open where a hole is cut |
 | A character a behaviour creates | Walks the ground; its node is the capsule's centre |
 | A rig a behaviour attaches with `Animator` | Animated after the behaviours in each tick, and drawn as it is posed. Its events come with the next `onUpdate`, each once |
@@ -164,6 +165,8 @@ it with the same code.
 - The simulation is drawn as its last tick left it, with no smoothing above 60 frames a second.
 - The navigation mesh stays as it was baked, but for its obstacles, which come, go and move with their objects.
 - Cut-out and see-through graphs cannot be packaged; the viewport does not draw them either.
+- A behaviour cannot ask or change the Global Illumination, as it can in the editor's Play mode.
+- Terrain, plants and characters throw back no light, and a material graph throws it back grey, as in the viewport.
 - Linux with Vulkan only.
 - One icon size, which desktops scale, and one name for every language.
 - One terrain, unrotated and unscaled, as in the viewport.

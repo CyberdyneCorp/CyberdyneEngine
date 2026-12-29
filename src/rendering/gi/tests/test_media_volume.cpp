@@ -73,6 +73,36 @@ constexpr Vec3 kNight{0.0F, 0.0F, 0.0F};
     return out;
 }
 
+/// Something stands between any two points, or nothing does.
+class Between final : public Occluder {
+public:
+    explicit Between(bool there) noexcept : there_(there) {}
+    [[nodiscard]] bool occluded(Vec3 /*from*/, Vec3 /*to*/) const noexcept override {
+        return there_;
+    }
+
+private:
+    bool there_;
+};
+
+/// The points from `nearest` to `farthest` outside of the room's box, along one axis or more.
+[[nodiscard]] std::vector<usize> outside(const MediaVolume& volume, f32 nearest, f32 farthest) {
+    const usize count =
+        static_cast<usize>(volume.dimension(0)) * volume.dimension(1) * volume.dimension(2);
+    std::vector<usize> out;
+    for (usize index = 0; index < count; ++index) {
+        const Vec3 at = position_of(volume, index);
+        const f32 beyond =
+            std::max({std::fabs(at.x) - gi_support::kRoomX, std::fabs(at.y) - gi_support::kRoomY,
+                      std::fabs(at.z) - gi_support::kRoomZ});
+        if (beyond > nearest && beyond < farthest) {
+            out.push_back(index);
+        }
+    }
+    CY_REQUIRE(out.size() > 50U);
+    return out;
+}
+
 [[nodiscard]] Vec3 mean_over(cy::Span<const Vec3> light, const std::vector<usize>& points) {
     Vec3 sum{};
     for (const usize index : points) {
@@ -120,7 +150,7 @@ CY_TEST_CASE("a closed room that glows holds the light of all its bounces, once"
     const Vec3 albedo{0.5F, 0.25F, 0.75F};
     const Vec3 emission{1.0F, 0.6F, 0.2F};
     make_furnace(room, albedo, emission);
-    (void)room.converge(1, 40);
+    (void)room.converge(1, 30);
     MediaVolume volume;
     CY_REQUIRE(volume.build(room.system, gi_rooms::LitRoom::bounds(), {}).has_value());
     const Vec3 wanted{emission.x / (1.0F - albedo.x), emission.y / (1.0F - albedo.y),
@@ -135,6 +165,24 @@ CY_TEST_CASE("a closed room that glows holds the light of all its bounces, once"
                 static_cast<double>(wanted.y), static_cast<double>(wanted.z),
                 static_cast<double>(worst));
     CY_CHECK_LT(worst, 0.05F);
+
+    // A probe is asked only when nothing stands before it.
+    Vec3 answer{};
+    CY_CHECK(room.system.radiance().sample_medium(Vec3{}, Between(false), answer));
+    CY_CHECK_NEAR(answer.x, wanted.x, 0.05F);
+    CY_CHECK(!room.system.radiance().sample_medium(Vec3{}, Between(true), answer));
+
+    // Behind the walls, which are over a metre thick, it is night.
+    const Aabb room_box = gi_rooms::LitRoom::bounds();
+    const Vec3 margin{1.5F, 1.5F, 1.5F};
+    const Aabb around = Aabb::from_min_max(room_box.min - margin, room_box.max + margin);
+    MediaVolume wide;
+    CY_REQUIRE(wide.build(room.system, around, {}).has_value());
+    const std::vector<usize> without = outside(wide, 1.4F, 2.5F);
+    const f32 leaked = mean_over(wide.light(kNight), without).x;
+    std::printf("behind the walls: %zu points, %.4f of %.4f\n", without.size(),
+                static_cast<double>(leaked), static_cast<double>(wanted.x));
+    CY_CHECK_LT(leaked, 0.05F * wanted.x);
 }
 
 CY_TEST_CASE("under an open sky the grid is the frame's ambient light, whatever the caches' sky") {

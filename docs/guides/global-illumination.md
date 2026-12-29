@@ -355,6 +355,8 @@ the back face's indirect light. Zero is the opaque resolve, bit for bit.
 **Fog reads the radiance cache.** `system.media_indirect(bounds, spacing, fallback, grid)` samples the
 cache's mean radiance on a grid; wrap it in a `fog::FogIndirect` and set `FogLight::indirect`, and the
 march (host and device) scatters it in place of the ambient term. No grid is the fog as it was.
+An authored world needs no call: where its "Global Illumination" node lights the surfaces, a
+`gi::MediaVolume` lights its fog, in the viewport, in Play and in a packaged game.
 
 True refraction and caustics are deferred: `set_refraction_solver` and `set_caustics_source` refuse.
 
@@ -456,8 +458,9 @@ undoable `gi.*` command with an MCP tool of the same name ([editor/README.md](..
 | `gi.report`, `gi.status` | — | `illumination.report`: settings, tier, convergence, cost per stage, rays, hit rates, every emitter's class and every object's, and `explain()` at a clicked pixel |
 | `viewport.view-mode.gi-*` | — | the nineteen GI debug views, drawn by the runtime over its own frame |
 
-The runtime (`samples/05b-editor-window/runtime/gi_runtime.h`) reads the document into the engine's
-`cy::editor::IlluminationPreview` (`src/editor_backend`), which rebuilds the GI only when geometry,
+The runtime (`samples/05b-editor-window/runtime/authored_gi_world.h`) reads the document into the engine's
+`gi_world::IlluminationWorld` (`src/rendering/gi_world`; the editor's is `cy::editor::IlluminationPreview`,
+which adds the views and the report), which rebuilds the GI only when geometry,
 materials or lights changed and applies everything else in place through the calls of section 6d
 — the sky too: it is the frame's own flat ambient (the studio fill in the Editor view), so the GI
 that replaces the ambient lights an open surface as the ambient did.
