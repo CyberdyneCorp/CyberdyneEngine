@@ -27,6 +27,7 @@
 // move where their behaviours moved them. The camera is presentation and nothing simulated reads
 // it.
 
+#include <cy/abi/game/play_request.h>
 #include <cy/abi/host.h>
 #include <cy/abi/module.h>
 #include <cy/core/base/expected.h>
@@ -42,6 +43,7 @@
 #include <cy/terrain/region.h>
 
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -70,6 +72,25 @@ struct AuthoredPlayStart {
     const TrunkStand* trunks = nullptr;
     /// The directory the world's baked navigation is below: the project, or a package's copy of it.
     std::string navigation;
+};
+
+/// What a game asks of whoever runs it (`play_request`), until they take it.
+class PlayRequests final : public abi::game::PlayRequestBackend {
+public:
+    /// Which of them the host does; neither until it says so.
+    void allow(bool restart, bool quit) noexcept {
+        restart_ = restart;
+        quit_ = quit;
+    }
+    [[nodiscard]] CyResult request(CyPlayRequest what) noexcept override;
+    /// What has been asked since the last time, ending before starting over.
+    [[nodiscard]] std::optional<CyPlayRequest> take() noexcept;
+    [[nodiscard]] bool asked(CyPlayRequest what) const noexcept { return asked_ == what; }
+
+private:
+    bool restart_ = false;
+    bool quit_ = false;
+    std::optional<CyPlayRequest> asked_;
 };
 
 struct PlayFrame {
@@ -128,6 +149,10 @@ public:
     /// The `ScriptBehaviour` field the last refused `start` could not apply, or empty.
     [[nodiscard]] const std::string& refused_override() const noexcept { return refused_override_; }
 
+    /// What the game asks of its host. A host that starts worlds over allows it before `start`,
+    /// and before each tick takes what was asked: `stop`, then `start` again.
+    [[nodiscard]] PlayRequests& requests() noexcept { return requests_; }
+
     [[nodiscard]] abi::Host& host() noexcept { return host_; }
     /// Null while no module is loaded.
     [[nodiscard]] abi::BehaviourRuntime* runtime() noexcept { return runtime_.get(); }
@@ -171,6 +196,7 @@ private:
     Allocator* allocator_;
     input::InputServer* input_;
     InputAdapter input_adapter_;
+    PlayRequests requests_;
     abi::Host host_;
     abi::ModuleManifest manifest_;
     std::unique_ptr<Running> running_;

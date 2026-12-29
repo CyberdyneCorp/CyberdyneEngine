@@ -330,6 +330,10 @@ pub enum Message {
     /// Sent in answer to [`Message::Play`] and never unprompted, so a runtime cannot decide on its
     /// own that a session has ended — a designer who pressed play and found the editor back in
     /// authoring mode with no action of their own would have no way to tell that from a crash.
+    ///
+    /// The one exception names itself: a game that asked for its world to start over, and could not
+    /// be, is no longer playing. The runtime says so with request 0, `editing`, and a detail that
+    /// begins with `unavailable`, which the editor shows as a warning.
     Playing {
         /// Which request this answers.
         request: RequestId,

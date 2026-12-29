@@ -44,7 +44,8 @@ public:
     [[nodiscard]] cy::Status start(const std::string& directory, const std::string& library,
                                    std::string& detail);
 
-    /// One fixed step, with the input that arrived up to `now`.
+    /// One fixed step, with the input that arrived up to `now`. The world starts over first if the
+    /// game asked for that.
     [[nodiscard]] cy::Status tick(cy::Nanoseconds now) noexcept;
     /// One rendered frame, after any number of steps.
     [[nodiscard]] cy::Status frame(const cy::game_backend::PlayFrame& frame) noexcept;
@@ -55,10 +56,16 @@ public:
     [[nodiscard]] WorldPresence& presence() noexcept { return presence_; }
     [[nodiscard]] const cy::gameplay::PlaySession& session() const noexcept { return session_; }
 
-    /// Folds the state after every tick from here on, for `state`.
+    /// The game asked to end.
+    [[nodiscard]] bool finished() noexcept {
+        return game_.requests().asked(CY_PLAY_REQUEST_QUIT);
+    }
+
+    /// Folds the state after every tick from here on, for `state`; again from nothing when the
+    /// world starts over.
     void record() noexcept { recording_ = true; }
     /// Keep the state too as it is after the frame of each of the ticks `at`, which `kept` then
-    /// has.
+    /// has. They count on when the world starts over.
     void record_at(std::vector<cy::u64> at) noexcept {
         record();
         moments_ = std::move(at);
@@ -72,6 +79,7 @@ private:
                                         const cy::game_backend::AuthoredPlayStart& what,
                                         std::string& detail);
     [[nodiscard]] cy::Status gameplay_tick(cy::f32 dt) noexcept;
+    [[nodiscard]] cy::Status start_over() noexcept;
     void stop() noexcept;
     [[nodiscard]] cy::Status read_manifest(const std::string& directory, std::string& detail);
 
@@ -85,6 +93,11 @@ private:
     /// What the manifest's strings point into.
     std::vector<char> manifest_text_;
     cy::abi::ModuleManifest manifest_;
+    /// What it was started from, to start it over.
+    std::string directory_;
+    std::string library_;
+    /// Of all the worlds since the first start.
+    cy::u64 ticks_ = 0;
     bool recording_ = false;
     cy::u64 digest_ = 0;
     std::vector<cy::u64> moments_;

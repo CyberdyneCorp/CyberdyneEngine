@@ -9,6 +9,8 @@
 //
 //   --source <world.cyground> --project <dir> --module <library> --state <file>, and the play
 //   host's own flags
+//   --state-at <n,...>  the state after each of those ticks too, in <file>.<n>. They count on when
+//   the game has its world start over.
 
 #include <cy/backends/physics/jolt/server.h>
 #include <cy/core/memory/hash.h>
@@ -18,10 +20,13 @@
 #include <cy/game_backend/project_sound.h>
 #include <cy/gameplay/play/session.h>
 
+#include <algorithm>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <fstream>
 #include <string>
+#include <vector>
 
 #include "plant_trunks.h"
 #include "play_arguments.h"
@@ -50,8 +55,19 @@ struct Arguments {
     std::string project;
     std::string module;
     std::string state;
+    std::string moments;
     cy::play::PlayArguments play;
 };
+
+/// The numbers in a list with a comma between each two.
+[[nodiscard]] std::vector<cy::u64> numbers_in(const std::string& list) {
+    std::vector<cy::u64> numbers;
+    for (std::size_t at = 0; at < list.size(); at = list.find(',', at)) {
+        at += list[at] == ',' ? 1U : 0U;
+        numbers.push_back(std::strtoull(list.c_str() + at, nullptr, 10));
+    }
+    return numbers;
+}
 
 [[nodiscard]] std::string* value_of(const char* flag, Arguments& out) noexcept {
     if (std::strcmp(flag, "--source") == 0) {
@@ -62,6 +78,9 @@ struct Arguments {
     }
     if (std::strcmp(flag, "--module") == 0) {
         return &out.module;
+    }
+    if (std::strcmp(flag, "--state-at") == 0) {
+        return &out.moments;
     }
     return std::strcmp(flag, "--state") == 0 ? &out.state : nullptr;
 }
@@ -86,6 +105,8 @@ class EditorPlay final : public cy::play::PlayGame {
 public:
     EditorPlay(cy::scene::serialization::World& world, const Arguments& arguments) noexcept
         : project_(arguments.project),
+          state_(arguments.state),
+          moments_(numbers_in(arguments.moments)),
           sound_(allocator()),
           interface_(allocator()),
           scripts_(allocator(), arguments.project.c_str(), arguments.module.c_str()),
@@ -103,13 +124,23 @@ public:
     [[nodiscard]] Status start(cy::physics::PhysicsServer& solver,
                                const cy::terrain::RegionSnapshot* ground,
                                const cy::game_backend::TrunkStand& trunks) noexcept {
+        if (Status ready = sound_.initialize(); !ready) {
+            return ready;
+        }
+        solver_ = &solver;
+        ground_ = ground;
+        trunks_ = &trunks;
+        // As the editor: its author ends Play.
+        scripts_.game().requests().allow(true, false);
+        return enter();
+    }
+    [[nodiscard]] Status enter() noexcept {
         cy::gameplay::PlayConfiguration configuration;
-        configuration.physics = &solver;
-        configuration.body_capacity = cy::game_backend::play_body_capacity(*world_, trunks);
+        configuration.physics = solver_;
+        configuration.body_capacity = cy::game_backend::play_body_capacity(*world_, *trunks_);
         configuration.gameplay_tick = &tick_gameplay;
         configuration.gameplay_user = this;
-        Status ready = sound_.initialize();
-        ready = ready ? session_.enter(configuration) : ready;
+        Status ready = session_.enter(configuration);
         if (!ready) {
             return ready;
         }
@@ -122,7 +153,7 @@ public:
         ready = ready ? animation_.start(session_) : ready;
         scripts_.bind_animation(animation_.backend());
 #endif
-        ready = ready ? scripts_.start(session_, *world_, ground, &trunks) : ready;
+        ready = ready ? scripts_.start(session_, *world_, ground_, trunks_) : ready;
         return ready ? sound_.start_play(*world_, refused) : ready;
     }
     void stop() noexcept {
@@ -137,9 +168,21 @@ public:
     [[nodiscard]] const std::string& problem() const noexcept { return scripts_.problem(); }
     [[nodiscard]] cy::input::InputServer& input() noexcept override { return scripts_.input(); }
     [[nodiscard]] Status tick(cy::Nanoseconds /*now*/) noexcept override {
+        if (scripts_.game().requests().asked(CY_PLAY_REQUEST_RESTART)) {
+            stop();
+            digest_ = 0;
+            if (Status entered = enter(); !entered) {
+                return entered;
+            }
+        }
         const Status ticked = session_.tick();
         const std::string text = scripts_.game().describe();
         digest_ = cy::hash_bytes(text.data(), text.size(), digest_);
+        ++ticks_;
+        if (std::ranges::find(moments_, ticks_) != moments_.end() &&
+            !(std::ofstream(state_ + "." + std::to_string(ticks_), std::ios::binary) << state())) {
+            return cy::fail(cy::ErrorCode::Io, "a state could not be written");
+        }
         return ticked;
     }
     [[nodiscard]] Status drain(cy::Nanoseconds /*now*/) noexcept override { return cy::ok(); }
@@ -172,6 +215,10 @@ private:
     }
 
     std::string project_;
+    std::string state_;
+    std::vector<cy::u64> moments_;
+    /// Of all the worlds since the first start.
+    cy::u64 ticks_ = 0;
     cy::game_backend::ProjectSound sound_;
     cy::sample::editor_window::ViewportInterface interface_;
     cy::sample::editor_window::ScriptRuntime scripts_;
@@ -180,6 +227,9 @@ private:
 #endif
     cy::gameplay::PlaySession session_;
     cy::scene::serialization::World* world_;
+    cy::physics::PhysicsServer* solver_ = nullptr;
+    const cy::terrain::RegionSnapshot* ground_ = nullptr;
+    const cy::game_backend::TrunkStand* trunks_ = nullptr;
     cy::u64 digest_ = 0;
 };
 
