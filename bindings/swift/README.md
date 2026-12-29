@@ -224,6 +224,9 @@ buildings, with arrows that fly (`Projectile`) and health bars (`showHealth`). A
 lockstep session has its own (`Lockstep.arm`), under the same rules. See
 [the guide](../../docs/guides/rts-combat.md#11-combat-in-a-game-made-in-the-editor).
 
+`Play.restart()` and `Play.quit()` (ABI 1.27) ask the host to start the world over as it was authored, and to end the
+game. See [the guide](../../docs/guides/swift.md#starting-over-and-ending-abi-127).
+
 ### Audio, spawning and time
 
 ```swift

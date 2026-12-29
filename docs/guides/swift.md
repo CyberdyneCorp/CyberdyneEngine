@@ -993,6 +993,19 @@ try Combatant.showHealth(ofSide: 0, colour: 0x3C96FF)                       // b
 what a team sees. The engine finds targets, chases, strikes and counts health; the game gives the numbers and the
 orders, and removes who has fallen. [RTS combat](rts-combat.md#11-combat-in-a-game-made-in-the-editor) has the rules.
 
+### Starting over, and ending (ABI 1.27)
+
+```swift
+if try Input.action("again").justPressed { try Play.restart() }   // any phase
+try Play.quit()                                                   // throws .unavailable in the editor
+```
+
+`Play.restart()` has the host stop the world and start it as it was authored. The step and the frame it is asked in go
+on to their end, and the next step is the new world's first: every behaviour is made again, `Time.now` begins at zero,
+and the same input gives the same match. **Statics are yours**: the module stays loaded, so empty them in `onDestroy`,
+where no engine service answers any more. What is to outlast the world, such as the difficulty a player chose, may be
+kept in one on purpose. `Play.quit()` closes a packaged game; the editor's Play is ended with Stop.
+
 ### Audio
 
 ```swift

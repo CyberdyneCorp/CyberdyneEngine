@@ -1,7 +1,7 @@
 {
   "abi": {
     "major": 1,
-    "minor": 26,
+    "minor": 27,
     "patch": 0
   },
   "functions": [
@@ -1277,10 +1277,15 @@
         "index": 250,
         "name": "fog_show",
         "type": "CyResult(*)(CyEngine, uint32_t)"
+      },
+      {
+        "index": 251,
+        "name": "play_request",
+        "type": "CyResult(*)(CyEngine, uint32_t)"
       }
     ],
     "name": "CyInterface",
-    "size": 2016
+    "size": 2024
   },
   "types": [
     {
@@ -3554,6 +3559,20 @@
       ],
       "name": "CyCombatState",
       "size": 40
+    },
+    {
+      "kind": "enum",
+      "name": "CyPlayRequest",
+      "values": [
+        {
+          "name": "CY_PLAY_REQUEST_RESTART",
+          "value": 0
+        },
+        {
+          "name": "CY_PLAY_REQUEST_QUIT",
+          "value": 1
+        }
+      ]
     },
     {
       "kind": "alias",
@@ -10777,10 +10796,17 @@
           "offset": 2008,
           "size": 8,
           "type": "CyResult(*)(CyEngine, uint32_t)"
+        },
+        {
+          "alignment": 8,
+          "name": "play_request",
+          "offset": 2016,
+          "size": 8,
+          "type": "CyResult(*)(CyEngine, uint32_t)"
         }
       ],
       "name": "CyInterface",
-      "size": 2016
+      "size": 2024
     },
     {
       "kind": "enum",

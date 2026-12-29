@@ -110,6 +110,8 @@ ENUM_SPECS = {
     # ADDED AT ABI 1.25 (`fight-in-an-authored-game`).
     "CyCombatOrderKind": ("CombatOrderKind", "CY_COMBAT_ORDER_", "UInt32"),
     "CyCombatStance": ("CombatStance", "CY_COMBAT_STANCE_", "UInt32"),
+    # ADDED AT ABI 1.27 (`play-against-an-opponent`).
+    "CyPlayRequest": ("PlayRequest", "CY_PLAY_REQUEST_", "UInt32"),
     "CyLockstepEventKind": ("LockstepEventKind", "CY_LOCKSTEP_EVENT_", "UInt32"),
     # ADDED AT ABI 1.17 with what a game's menus need.
     "CyInputScheme": ("InputScheme", "CY_INPUT_SCHEME_", "UInt32"),
@@ -259,6 +261,7 @@ def enums(description: dict) -> str:
         ("CyLockstepStance", "/// `CyLockstepStance`: what an armed lockstep unit is doing."),
         ("CyCombatOrderKind", "/// `CyCombatOrderKind`: what an order tells armed units."),
         ("CyCombatStance", "/// `CyCombatStance`: what an armed unit is doing."),
+        ("CyPlayRequest", "/// `CyPlayRequest`: what a game asks of its host."),
         ("CyLockstepEventKind", "/// `CyLockstepEventKind`: what a lockstep tick's combat did."),
         # ABI 1.17.
         ("CyInputScheme", "/// `CyInputScheme`: the devices a binding belongs to."),

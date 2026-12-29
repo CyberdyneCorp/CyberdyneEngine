@@ -6326,4 +6326,29 @@ impl Interface {
             None => Err(CallError::UnknownStatus(raw)),
         }
     }
+
+    /// Ask the host to start the world over, or to end.
+    ///
+    /// # Safety
+    ///
+    /// The handles and pointers are the ABI's, and the ABI's rules apply unchanged: a handle must be
+    /// live, a pointer must point at what its type says for the duration of the call, and a
+    /// `CyBorrow` must be re-validated against the world's epoch before it is read. The safe API in
+    /// the crate root is what discharges these; nothing outside the SDK calls this directly.
+    pub unsafe fn play_request(
+        &self,
+        engine: ffi::CyEngine,
+        request: u32,
+    ) -> Result<(), CallError> {
+        let entry = self
+            .table()
+            .play_request
+            .ok_or(CallError::Missing("play_request"))?;
+        let raw = unsafe { entry(engine, request) };
+        match Status::from_raw(raw) {
+            Some(Status::Ok) => Ok(()),
+            Some(status) => Err(CallError::Failed(status)),
+            None => Err(CallError::UnknownStatus(raw)),
+        }
+    }
 }

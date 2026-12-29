@@ -67,6 +67,7 @@ class UserDataBackend;
 class NetworkBackend;
 class NetMatchBackend;
 class CombatBackend;
+class PlayRequestBackend;
 
 // --- Phases --------------------------------------------------------------------------------------
 
@@ -141,6 +142,8 @@ struct GameServices {
     NetMatchBackend* net_match = nullptr;
     /// ABI 1.25: `combat_*`. Null in a host whose world has no navigation.
     CombatBackend* combat = nullptr;
+    /// ABI 1.27: `play_request`. Null in a host that plays one world once.
+    PlayRequestBackend* requests = nullptr;
     GameClock clock;
 };
 

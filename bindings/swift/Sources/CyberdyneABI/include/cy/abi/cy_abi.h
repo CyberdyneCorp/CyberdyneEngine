@@ -78,7 +78,7 @@ extern "C" {
 /* The version this header declares. A module records it at compile time and the loader compares it
  * with what the engine exports; see `cy_module_entry` for which direction each check runs in. */
 #define CY_ABI_MAJOR 1u
-#define CY_ABI_MINOR 26u
+#define CY_ABI_MINOR 27u
 #define CY_ABI_PATCH 0u
 
 /* One comparable number, so a `#if` in a module can ask "is this at least 1.3?" without arithmetic
@@ -968,6 +968,17 @@ typedef struct CyCombatState {
     uint32_t kills;
     CyEntity target; /* zero: nobody who lives */
 } CyCombatState;
+
+/* --- 1.27: starting over, and ending ----------------------------------------------------------
+ *
+ * What a game asks of whoever plays it. A match that is over is played again by its host stopping
+ * the world and starting it as it was authored, so nothing of the first is left in the second but
+ * what the module keeps in statics of its own: the module stays loaded. */
+
+typedef enum CyPlayRequest {
+    CY_PLAY_REQUEST_RESTART = 0, /* the world starts over, at tick 1 */
+    CY_PLAY_REQUEST_QUIT = 1     /* the play ends, and the packaged game with it */
+} CyPlayRequest;
 
 /* --- 1.3: audio ------------------------------------------------------------------------------
  *
@@ -3621,6 +3632,15 @@ typedef struct CyInterface {
      * that it does not see. Zero, as it begins: everything. It changes nothing that is simulated.
      * INVALID_ARGUMENT for a team past 32. A host that draws its own fog may not heed it. */
     CyResult (*fog_show)(CyEngine engine, uint32_t team);
+
+    /* --- 1.27: starting over, and ending --- */
+
+    /* [N F U] Ask the host for a CyPlayRequest. This step, and the frame, go on to their end:
+     * RESTART is done where the next fixed step would begin, and QUIT once the frame is drawn.
+     * Asking again changes nothing, and QUIT wins over RESTART. INVALID_ARGUMENT for what is no
+     * request. UNAVAILABLE from a host that does not do it: an editor's Play is ended by its
+     * author, not by the game. */
+    CyResult (*play_request)(CyEngine engine, uint32_t request);
 } CyInterface;
 
 /* THE ONE EXPORTED SYMBOL.

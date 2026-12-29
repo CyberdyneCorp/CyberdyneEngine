@@ -350,6 +350,8 @@ ENTRIES: dict[str, Entry] = {
     "combat_set_health": Entry(("engine", "entity", "health"), result="throwing"),
     "combat_show_side": Entry(("engine", "side", "colour"), result="throwing"),
     "fog_show": Entry(("engine", "team"), result="throwing"),
+    # 1.27: starting over, and ending
+    "play_request": Entry(("engine", "request"), result="throwing"),
 }
 
 RESULT_KINDS = frozenset({"value", "throwing"})

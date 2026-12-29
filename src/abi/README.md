@@ -647,6 +647,20 @@ Tests: `unit.abi` (the phases, the refusals, the shorter struct, the table's ord
 (when an arrow lands), `integration.play_navigation` (who is in the picture), and `CyberdyneKitTests`' `CombatTests` and
 `FogOfWarTests`.
 
+## What ABI 1.27 adds, and why
+
+A match that was over could not be played again: a game could only have put every node, body and agent back itself,
+and the second match would have begun from another state than the first (`play-against-an-opponent`).
+
+| Addition | Notes |
+|---|---|
+| `play_request` | `CY_PLAY_REQUEST_RESTART`: the host starts the world over where the next fixed step would begin. `CY_PLAY_REQUEST_QUIT`: the packaged game ends once the frame is shown. Every phase; asking twice is asking once, and ending wins. UNAVAILABLE where the host does not do it, as ending is in the editor's Play |
+
+What the module keeps in statics is left as it is, since the module stays loaded; every start loads the image again and
+keeps the last one, as a reload does. Tests: `unit.abi` (the phases, the refusals, the table's order),
+`integration.authored_play` (ten worlds in a row, each the first one tick for tick), `CyberdyneKitTests.PlayTests`, and
+`smoke.rts_match` (the packaged game and the editor's Play).
+
 ## Reload while the runtime is live
 
 `include/cy/abi/live_reload.h`, M5's task 1.1. `module.h` has the reload *sequence* and M4 proved

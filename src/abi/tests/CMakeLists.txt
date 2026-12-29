@@ -112,7 +112,7 @@ function(cy_abi_declare_tests)
     foreach(group IN ITEMS time input camera physics navigation combat audio spawn systems scene bodies
                            character ui animation detmath lockstep illumination fog lights toolkit
                            first_person effects decals lockstep_combat menus audio_streams
-                           network net_match collision)
+                           network net_match collision play_request)
         if(EXISTS "${tests_dir}/test_game_${group}.cpp")
             list(APPEND game_sources "${tests_dir}/test_game_${group}.cpp")
         endif()
