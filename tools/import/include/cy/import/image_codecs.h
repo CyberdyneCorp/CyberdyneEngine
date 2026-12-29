@@ -36,11 +36,20 @@
 
 namespace cy::import {
 
+/// The longest side of an image this build decodes. A file that claims more is refused before
+/// anything is allocated for it.
+constexpr u32 kMaxImageEdge = 16384;
+
+constexpr usize kAnyLength = ~usize{0};
+
 /// Inflate a zlib stream (RFC 1950 framing over RFC 1951 DEFLATE) into `out`.
 ///
 /// `out` is appended to, not cleared. The checksum is verified: a stream whose Adler-32 does not
 /// match is a corrupt file, and a decoder that ignored it would hand the importer plausible noise.
-[[nodiscard]] Status inflate_zlib(Span<const u8> bytes, Array<u8>& out) noexcept;
+/// A stream that goes on past `most` bytes is refused where it does, rather than after it has
+/// filled the machine.
+[[nodiscard]] Status inflate_zlib(Span<const u8> bytes, Array<u8>& out,
+                                  usize most = kAnyLength) noexcept;
 
 /// Decode a PNG image into the importer's 8-bit interleaved layout, top row first.
 ///
