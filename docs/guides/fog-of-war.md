@@ -117,6 +117,11 @@ without a terrain has no fog, and `setVision` is refused there with `.unavailabl
 [`war_fog.h`](../../samples/05b-editor-window/runtime/war_fog.h) draws it, and
 [`samples/12-rts`](../../samples/12-rts/README.md) uses it.
 
+**Two leaks to close in your rules.** If a building is refused where somebody stands, trying tells the player who is
+under the fog: refuse it first where its ground is not visible. And an attack ordered on a unit leads those sent to
+wherever it hides: end it when the target is `.hidden`. A computer opponent asks `sight(team:of:)` of its own team
+before it uses anything about an enemy.
+
 ## 4. Style and timing
 
 `FogOfWarStyle`: an explored cell's brightness (0.45) and saturation (0.2), and the never-explored

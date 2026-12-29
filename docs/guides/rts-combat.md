@@ -276,4 +276,18 @@ side who is hurt, or marked with a highlight, under your own interface. `height:
 [the fog's guide](fog-of-war.md#in-a-game-made-in-the-editor).
 
 **What it does not do.** A building's footprint does not turn. The fog does not limit whom a unit fights: give it at
-least as much sight in the fog as in its arms.
+least as much sight in the fog as in its arms, and whoever it picks by itself is one its side sees. An `.attack` that
+you order is another matter. It follows its target wherever that goes, so ask `FogOfWar.sight(team:of:)` in each fixed
+step, and once it is `.hidden`, order an `.attackMove` to where it was last seen.
+[`Orders.swift`](../../samples/12-rts/project/game/Orders.swift) does.
+
+**A computer opponent** is a behaviour that gives these orders in the fixed step, as a person's hand does. Three things
+keep it honest and the replay exact:
+
+- Let one type hold what it knows of the enemy, and have that ask the fog before it reads a place
+  ([`Sightings.swift`](../../samples/12-rts/project/game/Sightings.swift)).
+- Do a part of a thought in each tick, not all of it in one.
+- Never go through a `Set` or a `Dictionary` in its own order, and take chance from a generator you seed: Swift's own
+  orders and `random` differ from run to run.
+
+`Play.restart()` begins the match again ([the Swift guide](swift.md#starting-over-and-ending-abi-127)).

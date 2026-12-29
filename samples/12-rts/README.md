@@ -5,18 +5,22 @@
 ![The army at the red camp: arrows in the air, bars over the hurt, and the fog behind](../../docs/design/images/rts-red-camp.png)
 
 `project/` is a project of the editor and all there is of the game: a map of 96 m with a ridge across it, a base in
-each of two corners, gold and timber beside both, a hundred and forty soldiers, sixty archers and forty workers. It has
-no program of its own. Open it and press Play, or package it.
+each of two corners, and gold and timber beside both. It has no program of its own. Open it and press Play, or package
+it.
 
-**You send soldiers through the pass. You have workers dig gold and fell timber, build a barracks and a storehouse, and
-train more of either. You storm the red base**, where forty-eight soldiers, twenty-four archers and two towers defend a
-keep, a barracks and a storehouse, **and raze it.** You see what your own side sees: the rest of the map is under the
-fog of war. Red has no economy and no player yet, and nobody wins. Those are the next step of milestone M12's game.
+**You play a match against the computer.** Each side begins with a keep, two towers, eight workers and four soldiers.
+You have workers dig gold and fell timber, build barracks and storehouses, train soldiers, archers and more workers, and
+send them through the pass. Red does the same, by the same rules, and comes for you. **Whoever has no keep and no
+finished barracks left has lost.** You see what your own side sees: the rest of the map is under the fog of war.
+
+The project has two worlds. `worlds/match.cyworld` is the match. `worlds/ridge.cyworld` is the same map with two hundred
+soldiers and forty workers of yours before a garrison of seventy-two, and nobody plays red: what the recorded hands and
+the measurements of the earlier steps need.
 
 ```
-just package world linux --project samples/12-rts/project --world worlds/ridge.cyworld     the game, packaged
+just package world linux --project samples/12-rts/project --world worlds/match.cyworld     the game, packaged
 just author-rts                                                                            make project/ again
-just test-named rts_game --profile dev                                                     play it, headless
+just test-named rts_ --profile dev                                                         play it, headless
 python3 tools/content/make_rts_kit.py                                                      the models again
 ```
 
@@ -30,6 +34,8 @@ python3 tools/content/make_rts_kit.py                                           
 | Build | Select workers, press B for a barracks or H for a storehouse, or its button. Its plan follows the pointer, green where it may stand and red where not. Click to place it and pay. The right button or Escape lets go of it |
 | Help build | Select workers and right-click the building. On one that is finished, those who carry something bring it |
 | Train | Click the barracks and press T for a soldier or R for an archer, or click the keep and press T for a worker, or use the buttons. Right-click where they should go |
+| Choose the opponent | 1, 2 and 3, or the buttons at the top right: easy, normal, hard. At any time; it is kept for the next match |
+| Go on after the end | Play again, or Enter, begins the match as it began the first time. Quit closes the packaged game; in the editor, press Stop |
 | Look | WASD, the arrows or the edges of the picture move the camera, the wheel zooms, Q and E turn it |
 
 What cannot be done is said in words at the top: what is lacking and how much, or why a building may not stand there.
@@ -64,11 +70,40 @@ over them, blue or red.
 
 A load is 10, and digging it takes 2.5 seconds. A side has 300 units at most, and a building trains 8 in a row.
 
+## The opponent
+
+It is a player like you: it gives the same orders to the same `Quartermaster`, pays the same prices from a stock that its
+own workers fill, and has the same limit of units. **It knows what its side sees or has seen**, and nothing else
+(`Sightings.swift` is the only file of it that asks about you, and it asks the fog first). It keeps its workers busy and
+replaces them, builds a barracks, then storehouses where the way is long and more barracks when it is rich, trains
+soldiers and archers, sends a scout now and then, and musters its army before the keep. The army sees off who comes near,
+goes out when it is large enough, turns back from an enemy it cannot take, and goes with more the next time.
+
+How good it is, is a node of the map with a `Temper` on it. Change the numbers in the inspector:
+
+| | Easy | Normal | Hard |
+|---|---|---|---|
+| Thinks every | 2.5 s | 1 s | 0.4 s |
+| Workers, barracks it wants | 12, 1 | 20, 2 | 24, 4 |
+| Trains in a row, in each building | 1 | 2 | 3 |
+| Goes out with | 14 | 22 | 28 |
+| Turns back from an enemy so many times as strong | 3.5 | 2 | 1.5 |
+| Scouts every | 70 s | 40 s | 25 s |
+
+What it does follows from the state, the tick and its `seed`: the same match every time you do the same. Normal beat
+easy in eight matches of eight and hard beat normal in eight of eight, from either side
+(`openspec/changes/play-against-an-opponent/evidence/fairness.txt`).
+
+**The map favours neither side** that a measurement shows: of 32 matches between equals, with the seeds exchanged, blue
+won 16 and red 16. Keeps, towers, gold and timber are mirrored through the middle; the ridge's noise, the old walls and
+the trees are not. A match between equals takes 4 to 10 minutes.
+
 ## What is where
 
 | Part | What it is |
 |---|---|
 | `project/author.cyscript` | The whole map as editor commands: ground, ridge, road, paint, bases, walls, plants, soldiers, workers, gold, timber, buildings, light, bake |
+| `project/match.cyscript` | The match, written from it by `tools/content/make_rts_match.py`: the same ground, and other units |
 | `project/worlds/`, `project/navigation/`, `project/export/` | What the editor made of it. Never edited by hand: change the script and run `just author-rts` |
 | `project/models/` | The buildings of both sides, their scaffolds and plans, gold, timber, hats, hoods, loads and the arrow, made by `tools/content/make_rts_kit.py` |
 | `project/game/Commander.swift` | The player: what is selected, the plan in hand, and the orders |
@@ -77,6 +112,11 @@ A load is 10, and digging it takes 2.5 seconds. A side has 300 units at most, an
 | `project/game/Worker.swift`, `Source.swift` | One who gathers and builds, and what there is to gather, with its twelve places to stand |
 | `project/game/Building.swift` | The kinds of building with their prices, the labour that raises one, and training |
 | `project/game/Site.swift`, `Footprint.swift` | Where a building may stand, and its plan in green and red |
+| `project/game/Match.swift`, `MatchScreen.swift` | When it is over and who has won, the screen that says so, and the choice of an opponent |
+| `project/game/Opponent.swift` | The player who is not a person: one small step of a thought in each tick, and what the world shows of it |
+| `project/game/Sightings.swift` | What a side has seen of the other |
+| `project/game/Steward.swift`, `Marshal.swift` | Its economy, and its army and scouts |
+| `project/game/Temper.swift` | How good it is, in numbers, and its dice |
 | `project/game/Selection.swift` | Which units a click or a box takes. Knows nothing of the engine |
 | `project/game/StrategyCamera.swift` | The camera's arithmetic: pan, zoom, turn, and the map's edge |
 | `project/game/CommandScreen.swift` | The stock, the buttons, what the player is told, the box, and the line that counts |
@@ -114,7 +154,8 @@ soldier, it steps aside like one.
 
 `openspec/changes/order-an-army-in-an-authored-game/evidence/cost.txt` has the measurements, at 1080p with the two
 hundred in view, and `openspec/changes/gather-and-build-in-an-authored-game/evidence/cost.txt` with the economy at work.
-`openspec/changes/fight-in-an-authored-game/evidence/cost.txt` has a battle of two hundred a side.
+`openspec/changes/fight-in-an-authored-game/evidence/cost.txt` has a battle of two hundred a side, and
+`openspec/changes/play-against-an-opponent/evidence/cost.txt` a late match and the opponent's own ticks.
 
 ## Tests
 
@@ -132,13 +173,26 @@ digest twice, and in Play.
 garrison falls and some of blue, the keep and then the towers beside it go with their roofs, the army walks through
 where the keep stood, and C holds it.
 
+`smoke.rts_match` (`tools/ship/test_rts_match.py`): the match is what the map's script makes; the opponent beats a player
+who does nothing, and everything it has was dug and paid for; the defeat is on the screen, Play again gives the same
+match again, tick for tick, and Quit ends the package; the same in Play; and neither a building nor an attack gives away
+what is under the fog.
+`smoke.rts_duel`: opponents of several seeds and levels against each other, each match to an end in a set number of ticks,
+and the victory on the screen where blue is the better one.
+`smoke.rts_fair_play`: until the opponent sees somebody it gives the same orders in the same ticks, wherever your units
+stand and however many they are.
+
 ## What you will notice
 
 - A wall does not stop an arrow, and arrows are drawn larger than they would be, to be seen from the camera's height.
 - The fog limits what you see and click, not whom units fight: they go by how far each of them sees.
-- A building may not stand where units are, and is refused there even if they are enemies under the fog.
+- A building may not stand where units are, nor on ground your side does not see just now.
+- Those sent at a unit that gets out of sight go to where it was last seen.
+- The opponent does not hunt your workers, burn storehouses first or use the walls. It goes for the nearest building it
+  knows of, with everybody at once.
+- All who walk share a tick's time for finding ways, so a crowd that sets off can hold up somebody else by a tick or two.
 - When the one they were sent to attack has fallen, everybody goes to that place and fights whoever they meet.
-- The barracks and the storehouse of the red side are only there to be razed.
+- On the ridge, the barracks and the storehouse of the red side are only there to be razed.
 - The last to arrive take a while. Of two hundred sent through the pass, 162 stand 22 seconds after the order and
   the last one after 35, or 42 at the worst: they go round those who stand.
 - The ground ends at the edge of the map, with sky behind it. The haze softens the edge and does not hide it. More

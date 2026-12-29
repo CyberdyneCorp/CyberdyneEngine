@@ -2,7 +2,7 @@
 
 - [ ] 1.1 `play_request` (ABI 1.27), `Play` in Swift, generated Swift and Rust bindings; `unit.abi`, `integration.swift_package`
 - [ ] 1.2 The packaged game and the editor's Play start over; `integration.authored_play`, `smoke.rts_match`
-- [ ] 2.1 `worlds/match.cyworld` from the map's one script; `smoke.rts_match`
+- [ ] 2.1 `worlds/match.cyworld` from the map's one script, its navigation baked without a window; `smoke.rts_match`
 - [ ] 2.2 `Match`, who has lost, and the screens of the end; `smoke.rts_match`
 - [ ] 2.3 A site has to be seen, and an attack ends where its target was last seen; `smoke.rts_match`
 - [ ] 3.1 The opponent: what it has seen, its economy, its army, its tempers

@@ -62,7 +62,7 @@ for no difference that a player could see.
 ## Decisions spread over ticks
 
 A thought is a round of small steps, one a tick: look at a share of the enemy's units, then the workers, the buildings,
-the training, the scouts and the army. Looking takes as many ticks as there are units to ask about, 48 a tick. A site is
+the training, the scouts and the army. Looking takes four ticks, a quarter of the enemy's units in each. A site is
 tried one a tick, as each try casts nine rays. The next thought begins when the temper's pause is over. Two opponents
 begin on different ticks.
 
@@ -83,9 +83,15 @@ for the next match.
 The recorded hands need the two hundred, so `ridge.cyworld` stays. A second copy of 480 lines would drift. An entity's
 identity is a hash of its world's path and how many were made before it, so `tools/content/make_rts_match.py` reads
 `author.cyscript`, leaves out the armies, renumbers the rest, and adds what a match has. The ground, the walls and the
-trees are the same, so both worlds use one baked mesh. The smoke test refuses a `match.cyscript` that is not what the
+trees are the same. The smoke test refuses a `match.cyscript` that is not what the
 tool writes. The tests ask the same tool for the worlds that only they need: another seed, a second opponent, blue's
 units elsewhere.
+
+**A bake without the window.** A baked mesh is refused when its world changed after the bake, and what is compared holds
+the identities of the surfaces, which are others in another world. So the match needs a bake of its own though its ground
+is the ridge's. Baking opened the editor's window, for a script's editor has no engine. `cy_world_cook
+--bake-navigation` now does it with the services the cook links anyway. For the ridge it writes the same mesh, byte for
+byte, as the window did, so `just author-rts` and `just author-playable-world` need no display any more.
 
 ## Is the map fair?
 
