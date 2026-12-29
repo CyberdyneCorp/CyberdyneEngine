@@ -1,0 +1,62 @@
+Each change below was made to the final code, the suites were built and run, and the source was put back. All pass without it.
+The cases that failed:
+
+the sky's share of a point not measured: every point sees all of it
+  integration.render_gi_media:
+    "a closed room that glows holds the light of all its bounces, once"
+    "a closed room with a lamp gets none of the frame's ambient light"
+each answer taken whole, noise and all
+  integration.render_gi_media:
+    "a grid nothing happens to stands still, and a lamp that goes out leaves it"
+a change not told from noise
+  integration.render_gi_media:
+    "a grid nothing happens to stands still, and a lamp that goes out leaves it"
+a point no probe reaches given the sky and no rays
+  integration.render_gi_media:
+    "what no probe reaches is lit by rays of its own, as a probe there would be"
+a volume's diffuse intensity left out
+  integration.render_gi_media:
+    "a volume's share of the light is the fog's at once, and exactly"
+  smoke.editor_fog_bounce:
+    "the fog goes with a GI that dims, and neither trails it nor begins again"
+the ambient light added to the grid's
+  integration.render_gi_media:
+    "under an open sky the grid is the frame's ambient light, whatever the caches' sky"
+  smoke.editor_fog_bounce:
+    "light thrown back by a red wall is in the fog before it, and not behind a wall"
+the grid not handed to the march
+  smoke.editor_fog_bounce:
+    "light thrown back by a red wall is in the fog before it, and not behind a wall"
+    "the grid's own changes keep the fog's history, and its coming and going end it"
+    "the fog goes with a GI that dims, and neither trails it nor begins again"
+the grid kept when the GI goes
+  smoke.editor_fog_bounce:
+    "the grid's own changes keep the fog's history, and its coming and going end it"
+a grid's coming and going no change of the surroundings
+  unit.rendering_fog:
+    "a change of what all of the fog is in says how long it may be averaged over"
+probes asked through walls
+  integration.render_gi_media:
+    "a closed room that glows holds the light of all its bounces, once"
+a packaged game that never makes the GI
+  smoke.packaged_materials:
+    "the game's picture with gi is the viewport's": 202,530 pixels of 230,400 differ
+a `words` array of the march's Metal shader declared as float3
+  tools/shaders/tests/test_msl_light_layout.py
+
+Two were caught only with a second guard taken out as well, and passed with either one in place:
+
+the grid kept when the GI is built again, by its system and its generation both
+  smoke.editor_fog_bounce:
+    "light thrown back by a red wall is in the fog before it, and not behind a wall"
+    "the grid's own changes keep the fog's history, and its coming and going end it"
+a mode that lights no surface taken for one that does, in the GI's world and in the frame
+  smoke.editor_fog_bounce:
+    "light thrown back by a red wall is in the fog before it, and not behind a wall"
+    "a world whose GI lights no surface at run time keeps the ambient, byte for byte"
+
+What survived at first: probes asked through walls. The device's picture hardly shows it (the leak along the dividing wall goes
+from 12 to 15 per cent), because a point inside a wall takes the mean of its neighbours on both sides and that is most of the
+leak. The case above asks the cache itself since.
+
+Not tested: that a body which moves in a packaged game moves in its GI too.

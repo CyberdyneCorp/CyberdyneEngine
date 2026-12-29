@@ -55,9 +55,10 @@ a light of is not in it either but for its bounce, so such a panel lights the wa
 
 ## What leaks
 
-A probe is asked only when a ray finds nothing between it and the point, so the grid's points are right on both sides of a wall. Between
+A probe is asked only when a ray finds nothing between it and the point, so the grid's points are right on both sides of a wall. A point
+inside a wall takes the mean of its open neighbours, of both sides if they are that near, and that is most of the leak. Between
 two points the march mixes them, through a wall that is thinner than they are far apart. In the test, half a metre of wall and
-points SPACING m apart: of the red that the fog has before the lit wall, the other tunnel has 12 per cent along the dividing wall, 5
+points 0.89 m apart: of the red that the fog has before the lit wall, the other tunnel has 12 per cent along the dividing wall, 5
 per cent a third of a metre on and 3 per cent in the middle. A grid over a larger world is coarser: a hundred metres of flat
 country has points three or four metres apart, and a hut's wall there is no wall to the fog.
 

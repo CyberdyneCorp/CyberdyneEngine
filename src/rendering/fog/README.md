@@ -6,7 +6,7 @@ shadow maps, and by its ambient term, integrated front to back, and applied to e
 frame draws.
 
 **Governed by**: `rendering-post-processing` — "Volumetric fog", and `add-volumetric-fog`'s
-"Volumetric fog executes on the device", `author-volumetric-fog`, `light-the-fog-with-lamps` and
+"Volumetric fog executes on the device", `author-volumetric-fog`, `light-the-fog-with-lamps`,
 `steady-drifting-fog` and `light-the-fog-with-bounce`.
 
 **Status: built and run on Vulkan (Linux, RTX 5060); Metal emitted but not run.** `src/fog_spirv.h`
@@ -250,6 +250,11 @@ in Play and in a packaged game: `gi::MediaVolume`, kept from frame to frame. Tha
 is one of the fog's `FogSurroundings`: one that comes or goes ends the history, and what changes in
 one is met by the froxels' probes. What each kind of world gets, the cost and what leaks are in
 `gi/README.md` and in `openspec/changes/light-the-fog-with-bounce/`.
+
+![Two lamp-lit rooms, with the ambient light in their fog and with their GI's](../../../docs/design/images/volumetric-fog-bounce.png)
+
+One camera, one exposure and the same GI on the surfaces. On the left the fog has the frame's ambient light, as it had in every
+world before; on the right it has the grid.
 
 ## What is not here
 
