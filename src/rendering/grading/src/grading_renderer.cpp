@@ -89,6 +89,12 @@ template <usize N>
     return entry;
 }
 
+[[nodiscard]] rhi::DescriptorBinding volume_binding(u32 index, rhi::ShaderStage stages) noexcept {
+    rhi::DescriptorBinding entry = binding(index, rhi::DescriptorKind::SampledTexture, stages);
+    entry.dimension = rhi::TextureDimension::Texture3D;
+    return entry;
+}
+
 [[nodiscard]] rhi::DescriptorWrite sampled(u32 index, rhi::TextureViewHandle view) noexcept {
     rhi::DescriptorWrite write;
     write.binding = index;
@@ -283,7 +289,7 @@ Status GradingRenderer::create_layouts() noexcept {
     const rhi::DescriptorBinding resolve[] = {
         binding(0, rhi::DescriptorKind::SampledTexture, kFragment),
         binding(1, rhi::DescriptorKind::Sampler, kFragment),
-        binding(2, rhi::DescriptorKind::SampledTexture, kFragment),
+        volume_binding(2, kFragment),
         binding(3, rhi::DescriptorKind::StorageBuffer, kFragment),
     };
     const rhi::DescriptorBinding clear[] = {
@@ -786,9 +792,11 @@ Status GradingRenderer::write_set(rhi::DescriptorSetLayoutHandle layout,
     // and the scene colour's view exists only once the graph has realised the frame's transients.
     Expected<rhi::DescriptorSetHandle, Error> set = device_->allocate_descriptor_set(layout, true);
     if (!set.has_value()) {
+        ++report_.refused;
         return make_unexpected(set.error());
     }
     if (Status written = device_->update_descriptor_set(*set, writes); !written) {
+        ++report_.refused;
         return written;
     }
     out = *set;

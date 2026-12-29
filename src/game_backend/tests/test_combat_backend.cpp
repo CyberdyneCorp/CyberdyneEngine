@@ -448,6 +448,30 @@ CY_TEST_CASE("a unit picks who can strike back, then who walks, then what stands
     CY_CHECK_EQ(field.state(other).target, again);
 }
 
+CY_TEST_CASE("one after somebody harmless fights who else is harmless and in its way") {
+    Field field;
+    const CyEntity blue = field.unit(soldier(kBlue), Vec3{10.0F, 0.0F, 10.0F});
+    const CyEntity far = field.unit(harmless(kRed), Vec3{17.0F, 0.0F, 10.0F});
+    field.run(30);
+    CY_CHECK_EQ(field.state(blue).target, far);
+    // Before it, close enough to strike.
+    const Vec3 ahead = field.at(blue) + Vec3{1.0F, 0.0F, 0.0F};
+    const CyEntity near = field.unit(harmless(kRed), ahead);
+    field.run(20);
+    CY_CHECK_EQ(field.state(blue).target, near);
+    field.run(1200);
+    CY_CHECK(!field.alive(near));
+    CY_CHECK(!field.alive(far));
+
+    // An order's target is fought whoever stands in the way.
+    const CyEntity wanted = field.unit(harmless(kRed), Vec3{10.0F, 0.0F, 25.0F});
+    const CyEntity other = field.unit(harmless(kRed), field.at(blue) + Vec3{1.0F, 0.0F, 0.0F});
+    CY_CHECK_EQ(field.order({blue}, CY_COMBAT_ORDER_ATTACK, {}, wanted), CY_RESULT_OK);
+    field.run(20);
+    CY_CHECK_EQ(field.state(blue).target, wanted);
+    CY_CHECK(field.alive(other));
+}
+
 CY_TEST_CASE("of two as near, everybody picks the same one") {
     Field field;
     const CyEntity first = field.unit(harmless(kRed), Vec3{20.0F, 0.0F, 25.0F});
