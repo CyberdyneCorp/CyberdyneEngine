@@ -243,6 +243,10 @@ public:
     /// picture one call a draw, which is what a test and a measurement compare with.
     void set_instancing(bool on) noexcept { instancing_ = on; }
     [[nodiscard]] bool instancing() const noexcept { return instancing_; }
+    /// Whether what nothing draws is black rather than the frame's dark neutral, which is a few
+    /// hundredths of a nit: unseen in daylight, and a grey sky at a night's exposure.
+    void set_black_background(bool black) noexcept { black_background_ = black; }
+    [[nodiscard]] bool black_background() const noexcept { return black_background_; }
     void set_shadow_targets(ResourceId color, ResourceId depth, u32 extent) noexcept {
         shadow_color_ = color;
         shadow_depth_ = depth;
@@ -316,6 +320,7 @@ private:
     ResourceId shadow_color_ = kInvalidResource;
     ResourceId shadow_depth_ = kInvalidResource;
     u32 shadow_extent_ = 0;
+    bool black_background_ = false;
     PassExtension extensions_[kMaxPassExtensions];
     u32 extension_count_ = 0;
     u32 spot_shadow_ = kNoSpotShadow;

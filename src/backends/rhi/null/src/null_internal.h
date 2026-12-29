@@ -80,6 +80,7 @@ struct NullDescriptorSetLayout {
     StoredName name{};
     u32 binding_count = 0;
     bool has_runtime_array = false;
+    DescriptorDimensions dimensions{};
 };
 
 struct NullPipelineLayout {
@@ -346,6 +347,8 @@ public:
                                                                  bool per_frame) override;
     Status update_descriptor_set(DescriptorSetHandle set,
                                  Span<const DescriptorWrite> writes) override;
+    [[nodiscard]] Status check_dimension(const NullDescriptorSet& set,
+                                         const DescriptorWrite& write) noexcept;
     BindlessIndex bind_texture_globally(TextureViewHandle view,
                                         SamplerHandle sampler) noexcept override;
     void release_bindless_index(BindlessIndex index) noexcept override;

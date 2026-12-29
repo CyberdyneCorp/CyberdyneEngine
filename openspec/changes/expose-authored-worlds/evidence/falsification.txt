@@ -1,0 +1,109 @@
+MUTATIONS. Each was put in on its own, the suite built and run, and the change taken out again. Linux, Vulkan, NVIDIA.
+
+the frame keeps the daylight stops
+    smoke.editor_exposure: red
+        a lower exposure value is a brighter picture, and the default is the daylight one
+        a scene twelve stops darker, exposed for it, is the same picture
+        the Editor view shows a world with an exposure as its game does
+
+the atmosphere not darkened
+    smoke.editor_exposure: red
+        a scene twelve stops darker, exposed for it, is the same picture
+        another camera is metered anew, and a step is not
+        automatic exposure finds a dark scene and a bright one, within its range
+        the Editor view shows a world with an exposure as its game does
+
+the drawn sky not darkened
+    smoke.editor_exposure: red
+        a scene twelve stops darker, exposed for it, is the same picture
+
+the sky the fog takes not darkened
+    smoke.editor_exposure: red
+        a scene twelve stops darker, exposed for it, is the same picture
+
+the background left grey
+    smoke.editor_exposure: red
+        a scene twelve stops darker, exposed for it, is the same picture
+        a view of the GI is not metered
+        the Editor view shows a world with an exposure as its game does
+
+the Editor view's fill kept
+    smoke.editor_exposure: red
+        the Editor view shows a world with an exposure as its game does
+
+the preview light not scaled
+    smoke.editor_exposure: red
+        the Editor view shows a world with an exposure as its game does
+
+an exposure that is off is read as on
+    unit.editor_exposure_settings: red
+        a world without an exposure keeps the daylight one, to the bit
+    smoke.editor_exposure: red
+        an exposure that is off is the frame without one, byte for byte
+
+compensation the wrong way round
+    unit.editor_exposure_settings: red
+        the world the editor saved is read as it was set
+    smoke.editor_exposure: red
+        automatic exposure finds a dark scene and a bright one, within its range
+
+the range upside down kept
+    unit.editor_exposure_settings: red
+        numbers that cannot be are held to what can
+
+the range not read
+    unit.editor_exposure_settings: red
+        the world the editor saved is read as it was set
+    smoke.editor_exposure: still green
+
+another camera fades in
+    unit.editor_exposure_settings: red
+        an exposure adapts by the frames' clock, and whole where the view is another
+    smoke.editor_exposure: red
+        another camera is metered anew, and a step is not
+        automatic exposure finds a dark scene and a bright one, within its range
+
+the machine's clock for the frames'
+    smoke.editor_exposure: red
+        an automatic exposure is drawn the same however long a machine takes
+        automatic exposure follows by the second and not by the frame
+
+every frame starts the adaptation again
+    smoke.editor_exposure: red
+        another camera is metered anew, and a step is not
+        automatic exposure finds a dark scene and a bright one, within its range
+        automatic exposure follows by the second and not by the frame
+
+a view of the GI metered
+    smoke.editor_exposure: red
+        a view of the GI is not metered
+
+time set back adapts
+    unit.editor_exposure_settings: red
+        an exposure adapts by the frames' clock, and whole where the view is another
+
+FOUND BY A CASE. "a scene twelve stops darker, exposed for it, is the same picture" was red before anything was put in: the
+frame clears what nothing draws to a dark neutral, 0.02 to 0.035, which at EV 3.7 is a grey sky and in daylight is black. A frame with
+an exposure clears to black; "the background left grey" above is that state.
+
+METAL'S FUNCTION CONSTANTS. Automatic exposure is the first thing that sets a curve in `graded_resolve.slang`, a signed int, and
+Metal refused it: `Constant fc_kGradedTonemapOperator_0 (0) is of type MTLDataTypeInt but value found has type
+MTLDataTypeUInt`. The backend set every constant as unsigned; it reads the type from the function now.
+  a signed constant left without its value     unit.rhi_metal_seed: the word is 0 and not the one given
+  the backend's old two calls                  tools/shaders/tests/test_msl_function_constants.py finds both
+  On a hosted Mac (Apple Paravirtual device, macOS 15), integration.rhi_metal_shader gives an int, a uint, a float and a bool,
+  and refuses a short. Its first version was wrong twice, as that Mac says: a constant named `level` is "reference to 'level'
+  is ambiguous" with metal::level, and Metal lists no constant that a function has no use for, so an empty kernel's short was
+  never refused. A function that requires constants is found without them; the entry-point check stands.
+
+METAL'S 3D TABLE. With the constant fixed, automatic exposure was black on a Mac: levels 0.0 by day and by night. The resolve
+binds a 3D table, Metal refused every view that is not 2D, and the renderer returned without drawing or saying so. The metering
+was right all along: every bin and the adapted EV are the host's. The same Mac, with the declaration and without it:
+                                              with it                        without it
+  smoke.editor_exposure, day and night        52.7 and 52.7, 9 cases pass    0.0 and 0.0, 5 of 9 cases fail
+  render.grading_metal, the resolve           3 then 8 of 255, within 0.44   0 then 0, 2 passes refused
+  the metering beside it                      0 of 256 bins differ           the same
+On Linux, without the declaration:
+  render.grading                              red, "binding 2 is declared 2D and the view is 3D"
+unit.rhi's "a texture is written only to a binding declared of its dimension" holds the null device to it (red
+without the check), and integration.rhi_metal_shader reads a 3D texture through a set on a Mac, and is refused by a layout that does not say so.

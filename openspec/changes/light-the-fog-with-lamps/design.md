@@ -28,7 +28,7 @@ fixed tiles, every frame, nothing cached.
 
 A surface in a spot's light is lit through what stands in the way, as before, so a pool on the ground does not show
 the gaps its cone has. Reading the maps there changes `cy/frame.slang`, every stored material shader, and the picture of
-every world with a casting spot. That is a change to decide on by itself.
+every world with a casting spot. That is a change to decide on by itself. `shadow-surfaces-from-spots` made it.
 
 ## Alternatives
 

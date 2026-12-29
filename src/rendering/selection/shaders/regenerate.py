@@ -14,8 +14,8 @@ in the MSL name repository-relative paths and the committed text is the same on 
 
 The mask imports cy.frame, so its Metal build defines CY_FRAME_METAL and
 CY_MATERIAL_METAL_ARGUMENT_BUFFER as cy/frame.slang's header asks of every module that imports it.
-The MSL is embedded as Slang emits it, as the particle renderer's is; only the SPIR-V is exercised on
-this host.
+The MSL's buffer structures are packed as the particle renderer's are (tools/shaders/msl_layout.py); only
+the SPIR-V is exercised on this host.
 """
 
 import argparse
@@ -24,6 +24,9 @@ import struct
 import subprocess
 import sys
 import tempfile
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[4] / "tools" / "shaders"))
+from msl_layout import pack  # noqa: E402
 
 HERE = pathlib.Path(__file__).resolve().parent
 ROOT = HERE.parents[3]
@@ -73,7 +76,7 @@ def spirv_header(modules: list[tuple[str, pathlib.Path]]) -> str:
 def msl_header(modules: list[tuple[str, pathlib.Path]]) -> str:
     body = [PREAMBLE.format(kind="MSL", namespace=NAMESPACE)]
     for name, path in modules:
-        source = path.read_text(encoding="utf-8")
+        source = pack(path.read_text(encoding="utf-8"))
         if ")cy_msl\"" in source:
             raise ValueError(f"{path}: source contains the raw-string delimiter")
         body.append(f"/// {path.name}, {len(source.encode('utf-8'))} bytes.\n")

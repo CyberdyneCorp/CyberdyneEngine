@@ -478,12 +478,52 @@ Create > Volumetric Fog and Create > Fog Volume, or `scene.create-fog` and `scen
   in metres. The viewport outlines each. A frame takes the sixteen nearest in view.
 - **One picture.** The viewport, Play and a packaged game read the components from the world on every frame. A world
   without them is the frame it was.
-- **Point and spot lights glow in it.** The eight spots that matter most have shadows in the fog; other spots and all
-  point lights shine through walls there. The picture's exposure is set for daylight, so a lamp that shows needs a high
-  intensity: the dusk world of [`samples/17-authored-world`](../17-authored-world/README.md) uses 9 to 36 million candela.
+- **Point and spot lights glow in it.** The eight spots that matter most have shadows in the fog, as they have on
+  surfaces; other spots and all point lights shine through walls there. A lamp as bright as a real one shows only in a
+  world whose [exposure](#exposure) is set for it.
 - **Not in the fog**: the authored ocean and particles.
 
 `smoke.editor_volumetric_fog` draws it, and with `CY_EDITOR_FOG_CAPTURE=<path>` keeps the pictures.
+
+## Exposure
+
+Create > Exposure, or `scene.create-exposure` over MCP, for a world that is not daylit. `runtime/authored_exposure.h` lists
+the fields. Without one the picture is set for daylight, at EV 15.74, as it always was.
+
+- **Manual**: `ev100` is what a light meter says at ISO 100. 15 is a sunny noon, 7 a lit room, 4 a street at night. One less
+  is twice as bright.
+- **Automatic**: metered from the picture, between `min_ev100` and `max_ev100`, and followed at so many stops a second or
+  faster. `compensation_stops` above 0 shows it brighter than metered. It follows the world's clock and not the frames a
+  machine manages, so a capture repeats; it lands at once where the view is of another place. The very first frame is
+  drawn at `ev100`.
+- **`sky_stops`, when it is not noon outside.** The sky's own light is a clear noon's, whatever the lights are. This makes the
+  ambient light, the drawn sky, and what the fog and the sea take from them darker, by so many stops. Leave it at 0 in
+  daylight, also for a lit room with noon in its window: a lower `ev100` is all that needs. Lower it for dusk and night, by about as
+  much as `ev100` is below 15.74. The dusk world of [`samples/17-authored-world`](../17-authored-world/README.md) is at EV 3.7, twelve
+  stops down, with `sky_stops` -12. With 0 its lamps would stand under a white sky.
+- **The Editor view has a flat light of its own**, which would drown a street lamp. In a world with an exposure and a light
+  it is off, and the view is the game's.
+- **Not scaled by it**: particles, whose brightness is authored as it is. The GI's and lightmaps' debug views keep `ev100`.
+
+[`samples/17-authored-world`](../17-authored-world/README.md)'s dusk world has one, with lamps of 600 to 9000 candela.
+`smoke.editor_exposure` draws it, and `CY_EXPOSURE_SHOTS=<directory>` keeps the pictures.
+
+## Spot light shadows
+
+A spot light with `casts_shadow` throws the shadow of what stands in its light: on the ground, the terrain, plants, grass,
+objects, posed characters and compiled materials, with fog or without. It is the same in the viewport, Play and a packaged
+game.
+
+- **Eight in a picture.** The eight casting spots that matter most get a map of 512 texels each. Any other shines through
+  what stands in its way, and is named on the error output once: `light: 'Lamp 4' casts no shadow: a frame has shadow maps
+  for 8 spot lights`.
+- **A map covers the whole cone**, so a narrow cone or a near lamp gives the finer shadow: the edge is about three texels
+  wide, 3 cm under a lamp 5 m up with a half angle of 0.5.
+- **Point lights cast none**, and nothing is kept from one frame to the next.
+- A world with no casting spot draws no map and is the picture it was. With one, a world's materials have 122 texture
+  slots; one that needs more is refused with `spot shadow slot conflicts with a material`.
+
+`smoke.editor_spot_shadows` measures them, and with `CY_SPOT_SHADOW_SHOTS=<directory>` keeps the pictures.
 
 ## Global illumination views and volumes
 

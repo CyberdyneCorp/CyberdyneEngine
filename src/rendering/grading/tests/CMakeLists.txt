@@ -1,6 +1,7 @@
 # src/rendering/grading/tests/ — exposure and colour grading on a device.
 #
-#   grading   KIND render, Vulkan only. The metering dispatches against their host twins bin for bin,
+#   grading_metal   KIND render, on a Mac. The metering and the resolve alone, on synthetic images.
+#   grading   KIND render, on Vulkan. The metering dispatches against their host twins bin for bin,
 #             then `pipeline_test::FrameScene` — the one scene the pipeline suites render — with the
 #             graded resolve as its post-process: auto-exposure's convergence and step response, a
 #             manual EV's factor, identity and neutral grades byte-identical to the ungraded frame, a
@@ -28,6 +29,17 @@ function(cy_grading_declare_tests)
     set(CY_TEST_BUDGET_render "${budget}")
     set(CY_TEST_TIMEOUT_render "${timeout}")
 
+    if(APPLE AND CY_RENDERER_METAL)
+        cy_add_test(
+            NAME grading_metal
+            KIND render
+            SOURCES "${tests_dir}/test_metering_device.cpp"
+            DEPENDENCIES cy::rendering-grading cy::rhi-null cy::rhi-metal)
+        target_include_directories(cy_test_render_grading_metal PRIVATE "${tests_dir}")
+        target_compile_definitions(cy_test_render_grading_metal PRIVATE CY_TEST_GRADING_METAL=1)
+        set_tests_properties(render.grading_metal PROPERTIES
+                             SKIP_REGULAR_EXPRESSION "no requested graphics device on this machine")
+    endif()
     if(NOT CY_RENDERER_VULKAN)
         return()
     endif()

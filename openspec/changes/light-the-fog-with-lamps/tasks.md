@@ -23,5 +23,5 @@
 ## 5. Not done here
 
 - [ ] Run on Metal and on D3D12
-- [ ] Spot shadows on surfaces
+- [x] Spot shadows on surfaces: `shadow-surfaces-from-spots`
 - [ ] Shadows of point lights
