@@ -1,5 +1,5 @@
 # worlds/ridge.cyworld played for its economy, in a window of 1280 by 720: gold and wood gathered, a barracks and a
-# storehouse built, and three soldiers trained and sent. See tools/ship/test_rts_economy.py.
+# storehouse built, and two soldiers and an archer trained and sent. See tools/ship/test_rts_economy.py.
 # The pointer to the middle, off the edges, which pan the camera, and the camera over the base.
 5    mouse to 640 360
 10   key s down
@@ -60,7 +60,8 @@
 1330 mouse to 1072 443
 1331 mouse right down
 1333 mouse right up
-# The barracks selected, its soldiers sent to a place beside the army, and three trained: T twice, and the button.
+# The barracks selected, its soldiers sent to a place beside the army, and three trained: a
+# soldier with T, another, and an archer with the lower button.
 1340 mouse to 680 328
 1341 mouse left down
 1343 mouse left up

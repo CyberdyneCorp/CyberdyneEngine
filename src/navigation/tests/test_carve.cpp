@@ -478,3 +478,59 @@ CY_TEST_CASE("a house that comes or goes costs what lies along its walls, not it
     CY_TEST_MESSAGE("a house there and back ", house, " ms, its four tiles ", tiles, " ms");
     CY_CHECK_LT(house, tiles);
 }
+
+CY_TEST_CASE("a clear line is one that never leaves the mesh, over tiles, holes and areas") {
+    // Two tiles of 8 x 8 quads with holes in them. Whatever the line, it is clear only when every
+    // point of it is on the mesh, and refused only when some point is off it or at a hole's edge.
+    NavMesh mesh(allocator(), Name::intern("test.nav"), 8.0F);
+    const auto holed = [](u32 row, u32 column) noexcept {
+        return ((row * 5U) + (column * 3U)) % 11U != 0U;
+    };
+    for (const i32 x : {0, 1}) {
+        CY_REQUIRE(mesh.add_tile(testing::grid_tile_where(allocator(), {x, 0, 0}, 8.0F, 8, holed)));
+    }
+    constexpr Vec3 kHere{0.001F, 1.0F, 0.001F};
+    const auto point = [](u32 index) noexcept {
+        return Vec3{0.05F + (static_cast<f32>((index * 7919U) % 1590U) * 0.01F), 0.0F,
+                    0.05F + (static_cast<f32>((index * 104729U) % 790U) * 0.01F)};
+    };
+    u32 clear = 0;
+    u32 refused = 0;
+    for (u32 index = 0; index < 400; ++index) {
+        const Vec3 from = point(index);
+        const Vec3 to = point((index * 31U) + 5U);
+        Vec3 end;
+        const bool granted = clear_line(mesh, from, to, kHere, kAllAreas, end);
+        bool on = true;
+        bool well_on = true;
+        for (u32 step = 0; step <= 160; ++step) {
+            const Vec3 at = from + ((to - from) * (static_cast<f32>(step) / 160.0F));
+            Vec3 nearest;
+            on = on && mesh.find_nearest(at, kHere, kAllAreas, nearest).valid();
+            for (const Vec3 beside : {Vec3{0.02F, 0.0F, 0.02F}, Vec3{-0.02F, 0.0F, 0.02F},
+                                      Vec3{0.02F, 0.0F, -0.02F}, Vec3{-0.02F, 0.0F, -0.02F}}) {
+                well_on =
+                    well_on && mesh.find_nearest(at + beside, kHere, kAllAreas, nearest).valid();
+            }
+        }
+        const bool wrongly_granted = granted && !on;
+        const bool wrongly_refused = !granted && well_on;
+        CY_CHECK_FALSE(wrongly_granted);
+        CY_CHECK_FALSE(wrongly_refused);
+        clear += granted ? 1U : 0U;
+        refused += granted ? 0U : 1U;
+    }
+    CY_CHECK(clear > 40);
+    CY_CHECK(refused > 40);
+
+    // An area that the walker may not enter is as good as a hole.
+    NavMesh open(allocator(), Name::intern("test.nav"), 8.0F);
+    for (const i32 x : {0, 1}) {
+        CY_REQUIRE(open.add_tile(testing::grid_tile(allocator(), {x, 0, 0}, 8.0F, 4)));
+    }
+    Vec3 end;
+    const Vec3 from{1.0F, 0.0F, 1.0F};
+    const Vec3 to{15.0F, 0.0F, 6.0F};
+    CY_CHECK(clear_line(open, from, to, kHere, kAllAreas, end));
+    CY_CHECK_FALSE(clear_line(open, from, to, kHere, kAllAreas & ~area_bit(kAreaGround), end));
+}

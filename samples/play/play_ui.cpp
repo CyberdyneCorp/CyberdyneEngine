@@ -24,6 +24,53 @@ constexpr u16 kTextPage = 1;
 /// frames. A game with no menu has nothing to restore them into.
 constexpr u32 kRestoreFrames = 600;
 
+/// What is behind a health bar and round it.
+constexpr u32 kBarBack = 0xD010'1418U;
+constexpr f32 kBarEdge = 1.0F;
+
+/// 0xRRGGBB, solid, as a primitive's colour.
+[[nodiscard]] constexpr u32 solid(u32 colour) noexcept {
+    return 0xFF00'0000U | colour;
+}
+
+/// The interface's text, and under all of it the bars: the content of the screen itself, which is
+/// painted before anything on it.
+class ScreenPainter final : public ui::ContentPainter {
+public:
+    ScreenPainter(ui::TextPainter& text, ui::ElementId screen,
+                  Span<const game_backend::WorldBar> bars) noexcept
+        : text_(&text), screen_(screen), bars_(bars) {}
+
+    [[nodiscard]] Status paint_content(ui::ElementId element, const ui::Rect& rect,
+                                       Array<ui::Primitive>& out) noexcept override {
+        if (element != screen_) {
+            return text_->paint_content(element, rect, out);
+        }
+        for (const game_backend::WorldBar& bar : bars_) {
+            const Vec2 corner = bar.middle - (bar.size * 0.5F);
+            ui::Primitive back;
+            back.bounds = {corner.x - kBarEdge, corner.y - kBarEdge, bar.size.x + (2.0F * kBarEdge),
+                           bar.size.y + (2.0F * kBarEdge)};
+            back.colour = kBarBack;
+            ui::Primitive full;
+            full.bounds = {corner.x, corner.y, bar.size.x * bar.left, bar.size.y};
+            full.colour = solid(bar.colour);
+            if (Status kept = out.push_back(back); !kept) {
+                return kept;
+            }
+            if (Status kept = out.push_back(full); !kept) {
+                return kept;
+            }
+        }
+        return ok();
+    }
+
+private:
+    ui::TextPainter* text_;
+    ui::ElementId screen_;
+    Span<const game_backend::WorldBar> bars_;
+};
+
 }  // namespace
 
 #if defined(CY_TEXT)
@@ -38,6 +85,7 @@ PlayUi::PlayUi(Allocator& allocator) noexcept
     : allocator_(&allocator),
       text_(allocator),
       store_(allocator),
+      bars_(allocator),
       resume_(Name::intern("play-resume")),
       quit_(Name::intern("play-quit")) {
     settings_.mode = ui::ScaleMode::FixedPixel;
@@ -118,6 +166,21 @@ Status PlayUi::frame(f32 seconds, Vec2 viewport, const UiPointer& pointer,
         deliver(event);
     });
     return ok();
+}
+
+void PlayUi::show_bars(Span<const game_backend::WorldBar> bars) noexcept {
+    bars_.clear();
+    for (const game_backend::WorldBar& bar : bars) {
+        // One that finds no room is not drawn.
+        (void)bars_.push_back(bar);
+    }
+}
+
+Status PlayUi::flatten(ui::PrimitiveBuffer& out) noexcept {
+    ScreenPainter painter(text_, root_, bars_.span());
+    ui::FlattenReport report{};
+    return ui::flatten(store_, ui::Rect{0.0F, 0.0F, viewport_.x, viewport_.y}, out, report,
+                       &painter);
 }
 
 void PlayUi::note(const CyUiEvent& event) noexcept {

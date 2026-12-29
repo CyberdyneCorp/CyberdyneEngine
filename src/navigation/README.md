@@ -52,6 +52,9 @@ still runs.
 | Path following written once, for `f32` and `Fixed` arithmetic | `follow.h` |
 | What navigation guarantees, declared from its worlds' arithmetic | `determinism.h` |
 
+**Nearest, and underneath.** `NavMesh::find_nearest` measures in three dimensions: for one that floats over a slope the
+nearest place is uphill. `find_under` measures as seen from above, and is what answers whether somebody is on the mesh.
+
 **Fixed worlds.** Under `CrossPlatform` and `Lockstep` (openspec/changes/add-deterministic-math), a
 navigation world declares `NavArithmetic::Fixed` and its baked mesh is converted once, at load, into
 `cy::movement::FixedNavMesh` ([`src/movement/`](../movement/README.md)), where A*, the funnel, flow

@@ -51,7 +51,8 @@ SAMPLE = ROOT / "samples" / "12-rts"
 LEVEL = Level(SAMPLE / "project", "worlds/ridge.cyworld", "author-rts")
 RIDGE = package.carrying(GAME, LEVEL.sample)
 MARCH = SAMPLE / "play" / "take-the-pass.input"
-ARMY = 200
+SOLDIERS = {"Soldier": 140, "Archer": 60}
+ARMY = sum(SOLDIERS.values())
 #: Frames of the march by which everyone is there, and the most it may play on for the last of them, who
 #: depends on how the machine rounds: the worst of 2,000 marches moved by centimetres ends at 2,733.
 THERE, LONGEST = 2800, 3600
@@ -122,9 +123,10 @@ def place(state: str, node: str) -> tuple[float, float]:
 
 
 def soldiers(state: str) -> list[tuple[float, float]]:
-    names = ["Soldier", *(f"Soldier {number}" for number in range(2, ARMY + 1))]
+    names = [name for kind, many in SOLDIERS.items()
+             for name in (kind, *(f"{kind} {number}" for number in range(2, many + 1)))]
     # A name's number is short; the bits of a place are eight digits, and may be digits only too.
-    lines = dict(re.findall(r"^node (Soldier(?: \d{1,3})?) ((?:[0-9a-f]{8} ?)+)$", state, re.MULTILINE))
+    lines = dict(re.findall(r"^node ((?:Soldier|Archer)(?: \d{1,3})?) ((?:[0-9a-f]{8} ?)+)$", state, re.MULTILINE))
     expect(set(lines) == set(names), f"the state has {len(lines)} soldiers, not {ARMY}")
     return [place(f"node Soldier {lines[name]}", "Soldier") for name in names]
 

@@ -209,6 +209,7 @@ function(cy_editor_window_runtime_declare_tests)
                 "${tests_dir}/../overlay.cpp"
                 "${tests_dir}/../material_runtime.cpp"
                 "${tests_dir}/../scene_program.cpp"
+                "${tests_dir}/../war_fog.cpp"
                 "${tests_dir}/../wind_field_preview.cpp"
                 "${tests_dir}/../world_view.cpp"
             DEPENDENCIES
@@ -217,6 +218,7 @@ function(cy_editor_window_runtime_declare_tests)
                 cy::rendering-pipeline cy::rendering-sky-gpu cy::rendering-skinning cy::import cy::core-assets cy::graph-material
                 cy::sample-first-light cy::scene-serialization cy::scene cy::editor-backend
                 cy::rendering-material-slang cy::shader cy::rendering-lightmaps cy::rendering-fog cy::rendering-gi-gpu
+                cy::rendering-fog-of-war cy::gameplay-fog
                 cy::game-backend-illumination cy::gameplay-play
                 cy::weather cy::physics-reference
                 cy::rhi-vulkan cy::rhi-null
@@ -455,6 +457,7 @@ function(cy_editor_window_runtime_declare_tests)
                 "${tests_dir}/../overlay.cpp"
                 "${tests_dir}/../material_runtime.cpp"
                 "${tests_dir}/../scene_program.cpp"
+                "${tests_dir}/../war_fog.cpp"
                 "${tests_dir}/../wind_field_preview.cpp"
                 "${tests_dir}/../world_view.cpp"
             DEPENDENCIES
@@ -463,6 +466,7 @@ function(cy_editor_window_runtime_declare_tests)
                 cy::rendering-pipeline cy::rendering-sky-gpu cy::rendering-skinning cy::import cy::core-assets cy::graph-material
                 cy::sample-first-light cy::scene-serialization cy::scene cy::editor-backend
                 cy::rendering-material-slang cy::shader cy::shader-slang cy::rendering-lightmaps cy::rendering-fog cy::rendering-gi-gpu
+                cy::rendering-fog-of-war cy::gameplay-fog
                 cy::game-backend-illumination cy::gameplay-play
                 cy::weather cy::physics-reference
                 cy::rhi-metal cy::rhi-null

@@ -1278,4 +1278,34 @@ public struct Interface: @unchecked Sendable {
     public func spawnPrefabOf(engine: CyEngine, entity: CyEntity, into: UnsafeMutablePointer<CyPrefab>?) throws {
         try check(table.pointee.spawn_prefab_of(engine, entity, into))
     }
+
+    @inlinable
+    public func combatArm(engine: CyEngine, entity: CyEntity, spec: UnsafePointer<CyCombatSpec>?) throws {
+        try check(table.pointee.combat_arm(engine, entity, spec))
+    }
+
+    @inlinable
+    public func combatOrder(engine: CyEngine, entities: UnsafePointer<CyEntity>?, count: UInt32, order: UnsafePointer<CyCombatOrder>?) throws {
+        try check(table.pointee.combat_order(engine, entities, count, order))
+    }
+
+    @inlinable
+    public func combatState(engine: CyEngine, entity: CyEntity, into: UnsafeMutablePointer<CyCombatState>?) throws {
+        try check(table.pointee.combat_state(engine, entity, into))
+    }
+
+    @inlinable
+    public func combatSetHealth(engine: CyEngine, entity: CyEntity, health: UInt32) throws {
+        try check(table.pointee.combat_set_health(engine, entity, health))
+    }
+
+    @inlinable
+    public func combatShowSide(engine: CyEngine, side: UInt32, colour: UInt32) throws {
+        try check(table.pointee.combat_show_side(engine, side, colour))
+    }
+
+    @inlinable
+    public func fogShow(engine: CyEngine, team: UInt32) throws {
+        try check(table.pointee.fog_show(engine, team))
+    }
 }

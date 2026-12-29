@@ -33,6 +33,7 @@
 #include <cy/core/memory/ownership.h>
 #include <cy/game_backend/input_backend.h>
 #include <cy/game_backend/play_interface.h>
+#include <cy/game_backend/play_picture.h>
 #include <cy/gameplay/play/session.h>
 #include <cy/rendering/selection/highlight.h>
 #include <cy/scene/serialization/worldfile.h>
@@ -116,6 +117,8 @@ public:
     /// What the behaviours have marked now (`World.highlight`), by the node each draw is of, for
     /// the picture's outlines. Empty while nothing plays.
     [[nodiscard]] Status gather_marks(rendering::selection::HighlightSet& out) noexcept;
+    /// What the picture shows beyond the world's nodes, and which of those it leaves out.
+    void gather_picture(PlayPicture& out);
     /// How many bodies hold the trunks of the terrain's trees.
     [[nodiscard]] u32 trunk_bodies() const noexcept;
     /// Contacts a behaviour received since `start`.
@@ -163,6 +166,7 @@ private:
     [[nodiscard]] std::string name_of(u32 row) const;
     [[nodiscard]] Status place_characters() noexcept;
     [[nodiscard]] Status route_pointer(f32 seconds) noexcept;
+    [[nodiscard]] Status show_bars() noexcept;
 
     Allocator* allocator_;
     input::InputServer* input_;

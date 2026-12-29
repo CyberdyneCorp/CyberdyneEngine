@@ -71,6 +71,14 @@ CyResult nav_group_move_to(CyEngine engine, const CyEntity* entities, uint32_t c
 CyResult nav_agent_stop(CyEngine engine, CyEntity entity);
 CyResult nav_agent_state(CyEngine engine, CyEntity entity, CyNavAgentState* out_state);
 
+// --- combat (1.25) --------------------------------------------------------------------------
+CyResult combat_arm(CyEngine engine, CyEntity entity, const CyCombatSpec* spec);
+CyResult combat_order(CyEngine engine, const CyEntity* entities, uint32_t count,
+                      const CyCombatOrder* order);
+CyResult combat_state(CyEngine engine, CyEntity entity, CyCombatState* out_state);
+CyResult combat_set_health(CyEngine engine, CyEntity entity, uint32_t health);
+CyResult combat_show_side(CyEngine engine, uint32_t side, uint32_t colour);
+
 // --- audio (C) ------------------------------------------------------------------------------
 CyResult audio_find_cue(CyEngine engine, const char* name, CyAudioCue* out_cue);
 CyResult audio_play(CyEngine engine, const CyAudioPlay* play, CyAudioVoice* out_voice);
@@ -215,6 +223,7 @@ CyResult fog_get_vision(CyEngine engine, CyEntity entity, CyFogVision* out_visio
 CyResult fog_cell(CyEngine engine, uint32_t team, const CyFixedVec2* position, uint32_t* out_cell);
 CyResult fog_sight(CyEngine engine, uint32_t team, CyEntity entity, uint32_t* out_sight);
 CyResult fog_status(CyEngine engine, CyFogStatus* out_status);
+CyResult fog_show(CyEngine engine, uint32_t team);
 
 // --- 1.11: lights
 CyResult light_spawn(CyEngine engine, const CyLightDesc* desc, CyLight* out_light);

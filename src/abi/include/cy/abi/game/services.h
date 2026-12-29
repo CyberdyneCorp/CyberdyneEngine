@@ -66,6 +66,7 @@ class VideoBackend;
 class UserDataBackend;
 class NetworkBackend;
 class NetMatchBackend;
+class CombatBackend;
 
 // --- Phases --------------------------------------------------------------------------------------
 
@@ -138,6 +139,8 @@ struct GameServices {
     NetworkBackend* network = nullptr;
     /// ABI 1.20: `net_match_*`. Null in a game played offline.
     NetMatchBackend* net_match = nullptr;
+    /// ABI 1.25: `combat_*`. Null in a host whose world has no navigation.
+    CombatBackend* combat = nullptr;
     GameClock clock;
 };
 

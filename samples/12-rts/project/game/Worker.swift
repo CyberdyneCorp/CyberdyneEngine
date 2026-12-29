@@ -9,6 +9,8 @@ final class Worker: Behaviour {
     @Export(range: 0...12) var speed: Float = 4.5
     /// Whose it is.
     @Export(range: 0...7) var side: Int = 0
+    /// What it can take. It does not fight.
+    @Export(range: 1...10000) var health: Int = 30
     /// What it has on its back, and how much it has brought home of either.
     @Export var gold: Int = 0
     @Export var wood: Int = 0
@@ -35,6 +37,8 @@ final class Worker: Behaviour {
     private static let handing: Float = 2.2
     /// And from its own place there.
     private static let near: Float = 0.6
+    /// Metres it sees over the ground round it.
+    private static let eyes: Int32 = 9
     /// Metres it looks around for the next source when its own is worked out.
     private static let sight: Float = 40
     /// Fixed steps after which one who should be there and is not is sent again.
@@ -56,6 +60,9 @@ final class Worker: Behaviour {
 
     override func onReady() throws {
         gait = try Gait(entity, in: world, speed: speed)
+        try Combatant(entity).arm(.init(side: UInt32(side), health: UInt32(health)))
+        try FogOfWar.setVision(
+            .init(team: Realm.team(side), revealRadius: Fixed(Worker.eyes)), of: entity)
         Realm.of(side).enlist(self)
     }
 
@@ -101,6 +108,11 @@ final class Worker: Behaviour {
     private var carries: Bool { load != Stock() }
 
     override func onFixedUpdate(_ delta: Double) throws {
+        guard try Combatant(entity).state.isAlive else {
+            Realm.of(side).bury(self)
+            try Spawn.destroy(entity)
+            return
+        }
         let facing = try work()
         try gait?.step(delta, facing: facing)
     }

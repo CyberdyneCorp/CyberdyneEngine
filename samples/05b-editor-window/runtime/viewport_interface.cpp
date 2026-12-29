@@ -49,11 +49,7 @@ Status ViewportInterface::declare(const rendering::pipeline::FrameRecorder& /*re
     if (Status settled = ui_->settle(); !settled) {
         return settled;
     }
-    const Vec2 size = ui_->viewport();
-    ui::FlattenReport flattened{};
-    if (Status flat = ui::flatten(ui_->store(), ui::Rect{0.0F, 0.0F, size.x, size.y}, buffer_,
-                                  flattened, &ui_->text());
-        !flat) {
+    if (Status flat = ui_->flatten(buffer_); !flat) {
         return flat;
     }
     // After the text is laid out, which is what puts new glyphs on the pages.

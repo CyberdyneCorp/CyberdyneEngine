@@ -2002,6 +2002,14 @@ u32 AuthoredFrame::characters() const noexcept {
     return characters_->count();
 }
 
+void AuthoredFrame::set_hidden_nodes(Span<const u64> identities) {
+    hidden_.assign(identities.begin(), identities.end());
+}
+
+void AuthoredFrame::set_flown(Span<const FlownNode> flown) {
+    flown_.assign(flown.begin(), flown.end());
+}
+
 const AnimatedNode* AuthoredFrame::animated_node(u64 identity) const noexcept {
     const auto found = std::ranges::find(animated_, identity, &AnimatedNode::identity);
     return found != animated_.end() ? &*found : nullptr;
@@ -2425,6 +2433,9 @@ Status AuthoredFrame::build_instances(const ser::World& world, Vec3 eye,
             prepare_hidden(world, node);
             continue;
         }
+        if (std::ranges::binary_search(hidden_, node.identity)) {
+            continue;
+        }
         const Mat4 matrix = stands[row].to_matrix();
         const u32 parent = ser::parent_row(world, node);
         const Quat above =
@@ -2437,9 +2448,13 @@ Status AuthoredFrame::build_instances(const ser::World& world, Vec3 eye,
         if (Status status = append_lights(world, node, matrix); !status) {
             return status;
         }
-        if (Status status = append_instance(world, node, matrix, eye, animated); !status) {
+        if (Status status = append_instance(world, node, node.identity, matrix, eye, animated);
+            !status) {
             return status;
         }
+    }
+    if (Status status = append_flown(world, eye); !status) {
+        return status;
     }
     if (Status status = characters_->finish(); !status) {
         return status;
@@ -2580,8 +2595,29 @@ void AuthoredFrame::pose_instance(const AnimatedNode* animated, const Mat4& matr
     instance.bounds = transformed_bounds(bounds, matrix);
 }
 
+Status AuthoredFrame::append_flown(const ser::World& world, Vec3 eye) noexcept {
+    // Those of one kind follow each other as a rule.
+    const ser::WorldNode* node = nullptr;
+    for (const FlownNode& flown : flown_) {
+        if (node == nullptr || node->identity != flown.node) {
+            const Span<const ser::WorldNode> nodes = world.nodes().span();
+            const auto found = std::ranges::find(nodes, flown.node, &ser::WorldNode::identity);
+            node = found != nodes.end() ? &*found : nullptr;
+        }
+        if (node == nullptr) {
+            continue;
+        }
+        const u64 identity = hash_combine(flown.node, flown.key + 1U);
+        if (Status status = append_instance(world, *node, identity, flown.placed, eye, nullptr);
+            !status) {
+            return status;
+        }
+    }
+    return ok();
+}
+
 Status AuthoredFrame::append_instance(const ser::World& world, const ser::WorldNode& node,
-                                      const Mat4& matrix, Vec3 eye,
+                                      u64 identity, const Mat4& matrix, Vec3 eye,
                                       const AnimatedNode* animated) noexcept {
     std::string reference = mesh_reference(world, node);
     if (reference.empty() && is_terrain_root(world, node)) {
@@ -2600,7 +2636,7 @@ Status AuthoredFrame::append_instance(const ser::World& world, const ser::WorldN
     }
 
     Instance instance;
-    instance.identity = node.identity;
+    instance.identity = identity;
     instance.mesh = static_cast<u32>(found - meshes_.begin());
     instance.bounds = transformed_bounds((*found)->bounds, matrix);
     pose_instance(animated, matrix, world, node, instance);
@@ -2609,13 +2645,13 @@ Status AuthoredFrame::append_instance(const ser::World& world, const ser::WorldN
     const std::string primary = field_reference(world, node, "MeshRenderer", "material");
     instance.materials = section_materials(world, node, **found, instance.character.has_value());
     if (Status status = update_previous_transform(
-            node.identity, matrix, eye, {instance.materials.data(), instance.materials.size()});
+            identity, matrix, eye, {instance.materials.data(), instance.materials.size()});
         !status) {
         return status;
     }
     SpatialEntry entry;
     entry.bounds = instance.bounds;
-    entry.stable_id = node.identity;
+    entry.stable_id = identity;
     entry.gpu_slot = static_cast<u32>(instances_.size());
     entry.radius = radius_of(instance.bounds);
     if (instance.character) {
@@ -2638,7 +2674,7 @@ Status AuthoredFrame::append_instance(const ser::World& world, const ser::WorldN
                                       instances_.size(), matrix, !primary.empty()};
     }
     instances_.push_back(std::move(instance));
-    current_models_.emplace_back(node.identity, matrix);
+    current_models_.emplace_back(identity, matrix);
     InstanceTransform transformed = relative_transform(matrix, eye);
     const ser::WorldValue* tint = field_value(world, node, "MeshRenderer", "tint");
     if (tint != nullptr && tint->kind == ser::WorldValueKind::Vec3) {
@@ -3527,7 +3563,14 @@ Status AuthoredFrame::capture(u32 slot, const ser::World& world, const first_lig
                 FrameResourceRead{targets.debug_view, rhi::Access::FragmentSampledRead};
         }
     }
+    const OverlayView seen{
+        projection, relative_view, eye,
+        time_seconds.value_or(
+            std::chrono::duration<f32>(std::chrono::steady_clock::now() - time_origin_).count())};
     for (FrameOverlay* overlay : overlays_) {
+        if (Status looked = overlay->look(seen); !looked) {
+            return looked;
+        }
         if (Status declared =
                 overlay->declare(recorder_, {skinned_reads_.data(), skinned_reads_.size()}, sinks);
             !declared) {
@@ -3535,6 +3578,7 @@ Status AuthoredFrame::capture(u32 slot, const ser::World& world, const first_lig
         }
     }
     assembly_.set_selection_outlines(sinks.selection_outlines.declare != nullptr);
+    assembly_.set_fog_of_war(sinks.fog_of_war.declare != nullptr);
     if (opaque_read_count != 0) {
         sinks.passes[static_cast<usize>(FramePassKind::Opaque)].reads =
             Span<const FrameResourceRead>(opaque_reads, opaque_read_count);

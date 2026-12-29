@@ -1,0 +1,8 @@
+# CyberdyneEngine asset sidecar. Committed beside its source; the id is assigned once and
+# never changes, so moving or renaming the source does not break a reference to it.
+meta_version = 1
+id = "06ea667fa2c6579d57badac1a90cf988"
+kind = "prefab"
+source = "models/archer-blue.glb"
+source_hash = "5f4601c06a660bed7213771ea382975da7b6b9d017733bbca3e4f6f5e868036b"
+cooked_hash = "0a7c56aa8bd4d3f946d197c62eece5a14d908865bb96198b351411dfdd7cb2d4"

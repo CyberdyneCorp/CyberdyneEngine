@@ -342,6 +342,51 @@ final class GeneratedLayoutTests: XCTestCase {
         XCTAssertEqual(MemoryLayout<CyNavAgentState>.offset(of: \CyNavAgentState.remaining_distance), 52, "CyNavAgentState.remaining_distance offset")
     }
 
+    func testCombatSpecLayout() {
+        XCTAssertEqual(MemoryLayout<CyCombatSpec>.size, 72, "CyCombatSpec size")
+        XCTAssertEqual(MemoryLayout<CyCombatSpec>.alignment, 8, "CyCombatSpec alignment")
+        XCTAssertEqual(MemoryLayout<CyCombatSpec>.offset(of: \CyCombatSpec.struct_size), 0, "CyCombatSpec.struct_size offset")
+        XCTAssertEqual(MemoryLayout<CyCombatSpec>.offset(of: \CyCombatSpec.flags), 4, "CyCombatSpec.flags offset")
+        XCTAssertEqual(MemoryLayout<CyCombatSpec>.offset(of: \CyCombatSpec.side), 8, "CyCombatSpec.side offset")
+        XCTAssertEqual(MemoryLayout<CyCombatSpec>.offset(of: \CyCombatSpec.health), 12, "CyCombatSpec.health offset")
+        XCTAssertEqual(MemoryLayout<CyCombatSpec>.offset(of: \CyCombatSpec.armour), 16, "CyCombatSpec.armour offset")
+        XCTAssertEqual(MemoryLayout<CyCombatSpec>.offset(of: \CyCombatSpec.damage), 20, "CyCombatSpec.damage offset")
+        XCTAssertEqual(MemoryLayout<CyCombatSpec>.offset(of: \CyCombatSpec.cooldown), 24, "CyCombatSpec.cooldown offset")
+        XCTAssertEqual(MemoryLayout<CyCombatSpec>.offset(of: \CyCombatSpec.range), 28, "CyCombatSpec.range offset")
+        XCTAssertEqual(MemoryLayout<CyCombatSpec>.offset(of: \CyCombatSpec.sight), 32, "CyCombatSpec.sight offset")
+        XCTAssertEqual(MemoryLayout<CyCombatSpec>.offset(of: \CyCombatSpec.half_extents), 36, "CyCombatSpec.half_extents offset")
+        XCTAssertEqual(MemoryLayout<CyCombatSpec>.offset(of: \CyCombatSpec.reserved), 44, "CyCombatSpec.reserved offset")
+        XCTAssertEqual(MemoryLayout<CyCombatSpec>.offset(of: \CyCombatSpec.height), 48, "CyCombatSpec.height offset")
+        XCTAssertEqual(MemoryLayout<CyCombatSpec>.offset(of: \CyCombatSpec.projectile_speed), 52, "CyCombatSpec.projectile_speed offset")
+        XCTAssertEqual(MemoryLayout<CyCombatSpec>.offset(of: \CyCombatSpec.projectile_arc), 56, "CyCombatSpec.projectile_arc offset")
+        XCTAssertEqual(MemoryLayout<CyCombatSpec>.offset(of: \CyCombatSpec.projectile_rise), 60, "CyCombatSpec.projectile_rise offset")
+        XCTAssertEqual(MemoryLayout<CyCombatSpec>.offset(of: \CyCombatSpec.projectile), 64, "CyCombatSpec.projectile offset")
+    }
+
+    func testCombatOrderLayout() {
+        XCTAssertEqual(MemoryLayout<CyCombatOrder>.size, 32, "CyCombatOrder size")
+        XCTAssertEqual(MemoryLayout<CyCombatOrder>.alignment, 8, "CyCombatOrder alignment")
+        XCTAssertEqual(MemoryLayout<CyCombatOrder>.offset(of: \CyCombatOrder.struct_size), 0, "CyCombatOrder.struct_size offset")
+        XCTAssertEqual(MemoryLayout<CyCombatOrder>.offset(of: \CyCombatOrder.kind), 4, "CyCombatOrder.kind offset")
+        XCTAssertEqual(MemoryLayout<CyCombatOrder>.offset(of: \CyCombatOrder.target), 8, "CyCombatOrder.target offset")
+        XCTAssertEqual(MemoryLayout<CyCombatOrder>.offset(of: \CyCombatOrder.point), 16, "CyCombatOrder.point offset")
+        XCTAssertEqual(MemoryLayout<CyCombatOrder>.offset(of: \CyCombatOrder.spacing), 28, "CyCombatOrder.spacing offset")
+    }
+
+    func testCombatStateLayout() {
+        XCTAssertEqual(MemoryLayout<CyCombatState>.size, 40, "CyCombatState size")
+        XCTAssertEqual(MemoryLayout<CyCombatState>.alignment, 8, "CyCombatState alignment")
+        XCTAssertEqual(MemoryLayout<CyCombatState>.offset(of: \CyCombatState.struct_size), 0, "CyCombatState.struct_size offset")
+        XCTAssertEqual(MemoryLayout<CyCombatState>.offset(of: \CyCombatState.flags), 4, "CyCombatState.flags offset")
+        XCTAssertEqual(MemoryLayout<CyCombatState>.offset(of: \CyCombatState.side), 8, "CyCombatState.side offset")
+        XCTAssertEqual(MemoryLayout<CyCombatState>.offset(of: \CyCombatState.stance), 12, "CyCombatState.stance offset")
+        XCTAssertEqual(MemoryLayout<CyCombatState>.offset(of: \CyCombatState.health), 16, "CyCombatState.health offset")
+        XCTAssertEqual(MemoryLayout<CyCombatState>.offset(of: \CyCombatState.max_health), 20, "CyCombatState.max_health offset")
+        XCTAssertEqual(MemoryLayout<CyCombatState>.offset(of: \CyCombatState.cooldown), 24, "CyCombatState.cooldown offset")
+        XCTAssertEqual(MemoryLayout<CyCombatState>.offset(of: \CyCombatState.kills), 28, "CyCombatState.kills offset")
+        XCTAssertEqual(MemoryLayout<CyCombatState>.offset(of: \CyCombatState.target), 32, "CyCombatState.target offset")
+    }
+
     func testAudioPlayLayout() {
         XCTAssertEqual(MemoryLayout<CyAudioPlay>.size, 56, "CyAudioPlay size")
         XCTAssertEqual(MemoryLayout<CyAudioPlay>.alignment, 8, "CyAudioPlay alignment")
@@ -1214,7 +1259,7 @@ final class GeneratedLayoutTests: XCTestCase {
     }
 
     func testInterfaceLayout() {
-        XCTAssertEqual(MemoryLayout<CyInterface>.size, 1968, "CyInterface size")
+        XCTAssertEqual(MemoryLayout<CyInterface>.size, 2016, "CyInterface size")
         XCTAssertEqual(MemoryLayout<CyInterface>.alignment, 8, "CyInterface alignment")
         XCTAssertEqual(MemoryLayout<CyInterface>.offset(of: \CyInterface.header), 0, "CyInterface.header offset")
         XCTAssertEqual(MemoryLayout<CyInterface>.offset(of: \CyInterface.log), 16, "CyInterface.log offset")
@@ -1461,6 +1506,12 @@ final class GeneratedLayoutTests: XCTestCase {
         XCTAssertEqual(MemoryLayout<CyInterface>.offset(of: \CyInterface.behaviour_export), 1944, "CyInterface.behaviour_export offset")
         XCTAssertEqual(MemoryLayout<CyInterface>.offset(of: \CyInterface.nav_group_move_to), 1952, "CyInterface.nav_group_move_to offset")
         XCTAssertEqual(MemoryLayout<CyInterface>.offset(of: \CyInterface.spawn_prefab_of), 1960, "CyInterface.spawn_prefab_of offset")
+        XCTAssertEqual(MemoryLayout<CyInterface>.offset(of: \CyInterface.combat_arm), 1968, "CyInterface.combat_arm offset")
+        XCTAssertEqual(MemoryLayout<CyInterface>.offset(of: \CyInterface.combat_order), 1976, "CyInterface.combat_order offset")
+        XCTAssertEqual(MemoryLayout<CyInterface>.offset(of: \CyInterface.combat_state), 1984, "CyInterface.combat_state offset")
+        XCTAssertEqual(MemoryLayout<CyInterface>.offset(of: \CyInterface.combat_set_health), 1992, "CyInterface.combat_set_health offset")
+        XCTAssertEqual(MemoryLayout<CyInterface>.offset(of: \CyInterface.combat_show_side), 2000, "CyInterface.combat_show_side offset")
+        XCTAssertEqual(MemoryLayout<CyInterface>.offset(of: \CyInterface.fog_show), 2008, "CyInterface.fog_show offset")
     }
 
     func testModuleInitLayout() {
@@ -1478,7 +1529,7 @@ final class GeneratedLayoutTests: XCTestCase {
     /// The table itself. `Interface` reads entries by name through the imported struct, so if Swift
     /// laid `CyInterface` out differently from the engine, every call would go to the wrong entry.
     func testInterfaceTableSize() {
-        XCTAssertEqual(MemoryLayout<CyInterface>.size, 1968,
+        XCTAssertEqual(MemoryLayout<CyInterface>.size, 2016,
                        "CyInterface size")
         XCTAssertEqual(Int(ABI.interfaceTableSize), MemoryLayout<CyInterface>.size,
                        "the generated table size and the imported one")
@@ -1524,8 +1575,8 @@ final class GeneratedLayoutTests: XCTestCase {
     /// this is the same claim from Swift's side, and it is what makes `ABI.entryNames` — which a
     /// diagnostic uses to say *which* entry a short table stops at — worth trusting.
     func testEntryNameCount() {
-        XCTAssertEqual(ABI.entryNames.count, 244)
+        XCTAssertEqual(ABI.entryNames.count, 250)
         XCTAssertEqual(ABI.entryNames.first, "log")
-        XCTAssertEqual(ABI.entryNames.last, "spawn_prefab_of")
+        XCTAssertEqual(ABI.entryNames.last, "fog_show")
     }
 }

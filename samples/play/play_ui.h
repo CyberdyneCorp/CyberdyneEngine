@@ -29,9 +29,11 @@
 #include <cy/core/math/vec.h>
 #include <cy/core/memory/allocator.h>
 #include <cy/game_backend/ui_backend.h>
+#include <cy/game_backend/world_bar.h>
 #include <cy/servers/input/frame.h>
 #include <cy/servers/input/raw.h>
 #include <cy/servers/text/server.h>
+#include <cy/ui/paint.h>
 #include <cy/ui/platform/window_interface.h>
 #include <cy/ui/store.h>
 #include <cy/ui/text/text_painter.h>
@@ -82,6 +84,10 @@ public:
     /// Lay out what the behaviours wrote since `frame` — a menu shown, a counter changed — so the
     /// picture presented this frame is this frame's interface, not the last one's.
     [[nodiscard]] Status settle() noexcept;
+    /// The interface as a renderer draws it, `bars` under every widget.
+    [[nodiscard]] Status flatten(ui::PrimitiveBuffer& out) noexcept;
+    /// The health bars of the frame being made.
+    void show_bars(Span<const game_backend::WorldBar> bars) noexcept;
     /// What the frames since the last call asked for, and cleared.
     [[nodiscard]] UiRequests take_requests() noexcept;
     /// The input server's text stream into the focused text field, in order: a composition shown
@@ -128,6 +134,7 @@ private:
     ui::TextPainter text_;
     ui::ElementStore store_;
     ui::ElementId root_ = ui::kNoElement;
+    Array<game_backend::WorldBar> bars_;
     std::unique_ptr<game_backend::UiAdapter> adapter_;
     std::unique_ptr<ui::Toolkit> toolkit_;
     std::unique_ptr<ui::FileDocumentResolver> resolver_;

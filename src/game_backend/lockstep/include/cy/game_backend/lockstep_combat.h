@@ -34,6 +34,7 @@
 #include <cy/core/base/types.h>
 #include <cy/core/detmath/fixed.h>
 #include <cy/core/detmath/vec.h>
+#include <cy/gameplay/combat_rules.h>
 
 namespace cy::game_backend {
 
@@ -138,17 +139,8 @@ struct LockstepProjectile {
     detmath::Fixed splash;
 };
 
-/// What a unit is doing, as far as fighting goes: `CyLockstepStance`, value for value.
-enum class LockstepStance : u32 {
-    /// Standing: it fights what comes within its sight.
-    Idle = 0,
-    /// Going where it was sent, ignoring enemies until it arrives.
-    Move = 1,
-    /// Going where it was sent, fighting what it meets on the way.
-    AttackMove = 2,
-    /// Attacking the one target it was given, wherever it goes, until it falls.
-    Attack = 3,
-};
+/// What a unit is doing: `CyLockstepStance`, value for value. No order gives `Hold` here.
+using LockstepStance = gameplay::combat::Stance;
 
 /// One unit's combat state, as the last tick left it.
 struct LockstepCombatantState {
@@ -179,8 +171,7 @@ struct LockstepStructureState {
     bool standing = true;
 };
 
-/// Ticks between two paths a chasing unit plans to its moving target.
-inline constexpr u32 kChaseRepathTicks = 15;
+using gameplay::combat::kChaseRepathTicks;
 /// How near the order's point an enemy must stand for an Attack order to name it, beyond its
 /// footprint. Further, the order is an attack-move to the point.
 inline constexpr detmath::Fixed kAttackPickRadius = detmath::Fixed::from_int(3);

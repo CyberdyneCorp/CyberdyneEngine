@@ -59,6 +59,7 @@ cy_add_module(
     SOURCES
         authored_components.cpp
         authored_fog.cpp
+        war_fog.cpp
         authored_frame.cpp
         skinned_characters.cpp
         graph_surface.cpp
@@ -109,6 +110,7 @@ cy_add_module(
         cy::editor-backend
         cy::rendering-lightmaps
         cy::rendering-fog
+        cy::rendering-fog-of-war
         cy::rendering-gi-gpu
         cy::game-backend-illumination
         cy::navigation

@@ -42,6 +42,8 @@ constexpr u32 kMaxPriority = 255;
 /// From how near one that stands is beside an agent and may be what stops it, in both their radii:
 /// more than from one row of a crowd to the next.
 constexpr f32 kBesideBodies = 2.0F;
+/// The cells that those of one side are sorted into for the others, in metres: a few bodies wide.
+constexpr f32 kSideCell = 2.0F;
 
 Vec3 vec3(const f32* value) noexcept {
     return Vec3{value[0], value[1], value[2]};
@@ -219,7 +221,8 @@ NavigationAdapter::NavigationAdapter(Allocator& allocator, ecs::World& world,
       used_worlds_(allocator),
       crowds_(allocator),
       groups_(allocator),
-      grounds_(allocator) {}
+      grounds_(allocator),
+      sides_(allocator, kSideCell) {}
 
 NavigationAdapter::NavigationAdapter(Allocator& allocator, ecs::World& world,
                                      const navigation::NavComponents& components,
@@ -657,8 +660,7 @@ void NavigationAdapter::apply_order(Agent& agent, NavAgent& component, u32 tick)
         return;
     }
     navigation::PathQueue* queue = worlds_->queue(agent.world);
-    const QueryId waiting =
-        component.status == NavPathStatus::Computing ? component.query : navigation::kInvalidQuery;
+    const QueryId waiting = component.query;
     let_go(agent, component);
 
     const bool here =
@@ -730,7 +732,8 @@ void NavigationAdapter::follow_mesh(u32 tick) noexcept {
     }
     for (Agent& agent : agents_.span()) {
         NavAgent& component = component_of(agent);
-        if (agent.group == 0 && component.status == NavPathStatus::Following) {
+        const bool own = agent.group == 0 || agent.away;
+        if (own && component.status == NavPathStatus::Following) {
             refresh_path(agent, component, tick);
         }
     }
@@ -745,7 +748,7 @@ void NavigationAdapter::refresh_path(Agent& agent, NavAgent& component, u32 tick
     component.corridor_version = mesh->version();
     if (agent.partial ||
         crosses(component.position, agent.path.span().subspan(component.path_cursor), changed)) {
-        walk_alone(agent, component, navigation::kInvalidQuery, tick);
+        walk_alone(agent, component, component.query, tick);
     }
 }
 
@@ -771,8 +774,11 @@ void NavigationAdapter::take_paths() noexcept {
     for (Agent& agent : agents_.span()) {
         auto* component =
             world_->get_mut<NavAgent>(ecs::Entity::from_bits(agent.entity), components_.agent);
-        // One that waits for a group's way is Computing too, and has no query.
-        if (component->status != NavPathStatus::Computing) {
+        // One that waits for a group's way is Computing too, and has no query. One that pursues
+        // somebody may walk on by its last path while it has one.
+        if (component->status != NavPathStatus::Computing &&
+            (component->status != NavPathStatus::Following ||
+             component->query == navigation::kInvalidQuery)) {
             continue;
         }
         navigation::PathQueue* queue = worlds_->queue(agent.world);
@@ -812,7 +818,7 @@ void NavigationAdapter::steer(f32 dt) noexcept {
         if (component.status != NavPathStatus::Following) {
             continue;
         }
-        if (agent.group != 0) {
+        if (agent.group != 0 && !agent.away) {
             steer_in_group(agent, component, dt);
         } else {
             steer_along_path(agent, component, dt);
@@ -828,9 +834,7 @@ void NavigationAdapter::steer_along_path(Agent& agent, NavAgent& component, f32 
     const PathPoint& last = agent.path[agent.path.size() - 1U];
     const f32 to_end = horizontal_distance(component.position, last.position);
     if (to_end <= component.arrival_distance) {
-        agent.path.clear();
-        component.path_cursor = 0;
-        set_squeezing(agent, component, false);
+        drop_path(agent, component);
         finish(agent, component, NavPathStatus::Arrived);
         return;
     }
@@ -874,8 +878,9 @@ bool NavigationAdapter::stands_at(const Agent& agent, const NavAgent& component,
                                   f32 bodies) noexcept {
     return std::ranges::any_of(agents_, [&](const Agent& other) {
         const NavAgent& theirs = component_of(other);
+        // Nobody passes through an enemy, so one is no reason to try.
         return other.entity != agent.entity && other.world == agent.world &&
-               theirs.status != NavPathStatus::Following &&
+               !hostile(agent, other) && theirs.status != NavPathStatus::Following &&
                (agent.group == 0 || other.stood_with != agent.group) &&
                horizontal_distance(theirs.position, point) <
                    (component.avoidance.radius + theirs.avoidance.radius) * bodies;
@@ -883,6 +888,7 @@ bool NavigationAdapter::stands_at(const Agent& agent, const NavAgent& component,
 }
 
 void NavigationAdapter::move(f32 dt) noexcept {
+    sort_sides(dt);
     for (Agent& agent : agents_.span()) {
         auto* component =
             world_->get_mut<NavAgent>(ecs::Entity::from_bits(agent.entity), components_.agent);
@@ -896,10 +902,10 @@ void NavigationAdapter::move(f32 dt) noexcept {
             member->velocity = Vec3{};
             continue;
         }
-        if (const Group* group = find_group(agent.group); group != nullptr && dt > 0.0F) {
-            member->velocity =
-                navigation::group_step(group->field, component->position, member->velocity * dt) *
-                (1.0F / dt);
+        if (dt > 0.0F) {
+            const Vec3 step = member->velocity * dt;
+            const Vec3 allowed = allowed_step(agent, *component, step);
+            member->velocity = allowed == step ? member->velocity : allowed * (1.0F / dt);
         }
         const Vec3 velocity = member->velocity;
         const Vec3 moved = motion_ != nullptr
@@ -915,6 +921,7 @@ Status NavigationAdapter::update(f32 dt) noexcept {
     prune_and_refresh();
     follow_mesh(tick);
     apply_orders(tick);
+    apply_errands(tick);
     search_fields(tick);
     advance_queues(tick);
     take_queries();

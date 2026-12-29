@@ -614,6 +614,39 @@ Tests: `unit.abi` (the phases, the refusals, the table's order), `integration.au
 `integration.game_backend_navigation` (one that yields to nobody), and `CyberdyneKitTests`' `SpawnTests` and
 `NavigationTests`.
 
+## What ABI 1.25 adds, and why
+
+Combat was the lockstep session's (1.16): fixed point, everybody enlisted before the first tick. A game made in the
+editor walks on agents, trains units and puts buildings up while it runs, and had none
+(`fight-in-an-authored-game`).
+
+| Addition | Notes |
+|---|---|
+| `combat_arm` | an entity's side, health, armour, damage, cooldown, range and sight; for a structure, half its footprint. With no phase set or in `CY_PHASE_FIXED_UPDATE`. Again for one that is armed: new numbers, and it keeps the harm it has taken. A unit is a `nav_agent` first |
+| `combat_order` | move, attack-move, attack, stop or hold, for a group. `CY_PHASE_FIXED_UPDATE` only. All or none, as `nav_group_move_to`; the dead are passed over |
+| `combat_state` | health, stance, target, cooldown, kills, and flags for alive, engaged, chasing and struck. Every phase |
+
+Tests: `unit.abi` (the phases, the refusals, the layouts, the table's order), `integration.game_backend_combat` (what
+the numbers and orders mean), and `CyberdyneKitTests.CombatTests`.
+
+## What ABI 1.26 adds, and why
+
+A battle was fought and not seen: a shot landed in the tick it was shot in, nobody's health could be read off the
+picture, and the fog of war of 1.10 was a host's to draw (`fight-in-an-authored-game`).
+
+| Addition | Notes |
+|---|---|
+| `CyCombatSpec` | grows by `height` and four fields of what it shoots: speed, arc, where it leaves from, and the entity it looks like. A module of 1.25 passes the shorter struct, and its hits land at once |
+| `combat_set_health` | what a building gains as it goes up, or a healer gives. With no phase set or in `CY_PHASE_FIXED_UPDATE`. Not zero, and nothing to the dead |
+| `combat_show_side` | bars over a side's hurt and highlighted, in a colour. Every phase |
+| `fog_show` | whose sight the picture is. Every phase; it changes nothing simulated |
+
+An `ATTACK` whose target falls is now an `ATTACK_MOVE` to where it fell, for all who were given it.
+
+Tests: `unit.abi` (the phases, the refusals, the shorter struct, the table's order), `integration.game_backend_combat`
+(when an arrow lands), `integration.play_navigation` (who is in the picture), and `CyberdyneKitTests`' `CombatTests` and
+`FogOfWarTests`.
+
 ## Reload while the runtime is live
 
 `include/cy/abi/live_reload.h`, M5's task 1.1. `module.h` has the reload *sequence* and M4 proved

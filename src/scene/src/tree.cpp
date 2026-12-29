@@ -233,24 +233,27 @@ Status SceneTree::renumber_children(Entity parent) noexcept {
     }
     scratch_children_.clear();
     for (const Entity child : world_->children_of(parent)) {
-        if (Status pushed = scratch_children_.push_back(child); !pushed) {
+        const auto* order = world_->get<ChildOrder>(child, ids_.child_order);
+        if (Status pushed =
+                scratch_children_.push_back({order == nullptr ? 0U : order->value, child});
+            !pushed) {
             return pushed;
         }
     }
-    const World& world = *world_;
-    const ComponentTypeId order_id = ids_.child_order;
-    std::ranges::sort(scratch_children_, [&world, order_id](Entity left, Entity right) noexcept {
-        const auto* left_order = world.get<ChildOrder>(left, order_id);
-        const auto* right_order = world.get<ChildOrder>(right, order_id);
-        const u32 left_value = (left_order == nullptr) ? 0U : left_order->value;
-        const u32 right_value = (right_order == nullptr) ? 0U : right_order->value;
+    // Read once and then sorted: a comparison that looks two components up is most of what it costs
+    // to destroy one of hundreds of siblings.
+    std::ranges::sort(scratch_children_, [](const Sibling& left, const Sibling& right) noexcept {
         // The entity index breaks the tie, so the result does not depend on the order the
         // `Children` buffer happens to be in after a swap-removal.
-        return (left_value != right_value) ? (left_value < right_value)
-                                           : (left.index() < right.index());
+        return left.order != right.order ? left.order < right.order
+                                         : left.entity.index() < right.entity.index();
     });
     for (usize index = 0; index < scratch_children_.size(); ++index) {
-        if (auto* order = world_->get_mut<ChildOrder>(scratch_children_[index], order_id);
+        const Sibling& child = scratch_children_[index];
+        if (child.order == index) {
+            continue;
+        }
+        if (auto* order = world_->get_mut<ChildOrder>(child.entity, ids_.child_order);
             order != nullptr) {
             order->value = static_cast<u32>(index);
         }

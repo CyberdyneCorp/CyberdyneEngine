@@ -45,6 +45,11 @@ public:
     void forget(CyEntity entity) noexcept;
 
     [[nodiscard]] const gameplay::fog::FogOfWar& fog() const noexcept { return fog_; }
+    /// Whose sight the game asked the picture to be, or `kNoTeam` for everything. The host's to
+    /// heed.
+    [[nodiscard]] gameplay::TeamId shown() const noexcept { return shown_; }
+    /// Whether the shown team does not see `entity`. Nobody without a vision is hidden.
+    [[nodiscard]] bool hides(CyEntity entity) const noexcept;
     [[nodiscard]] u32 vision_count() const noexcept { return static_cast<u32>(visions_.size()); }
 
     // --- abi::game::FogBackend -------------------------------------------------------------------
@@ -54,6 +59,7 @@ public:
                                 u32& out) const noexcept override;
     [[nodiscard]] CyResult sight(u32 team, CyEntity entity, u32& out) const noexcept override;
     [[nodiscard]] CyResult status(CyFogStatus& out) const noexcept override;
+    [[nodiscard]] CyResult show(u32 team) noexcept override;
 
 private:
     struct Vision {
@@ -69,6 +75,7 @@ private:
     Array<gameplay::fog::FogUnit> units_;
     FogPlacer placer_ = nullptr;
     void* placer_user_ = nullptr;
+    gameplay::TeamId shown_ = gameplay::kNoTeam;
 };
 
 /// Bind `adapter` as `host.game.fog`, or unbind with null.

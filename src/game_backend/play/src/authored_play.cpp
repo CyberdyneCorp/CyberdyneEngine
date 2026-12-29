@@ -18,7 +18,9 @@
 #include <string_view>
 #include <utility>
 
+#include "play_battle.h"
 #include "play_camera.h"
+#include "play_fog.h"
 #include "play_ground.h"
 #include "play_marks.h"
 #include "play_navigation.h"
@@ -105,6 +107,35 @@ void append_animator(std::string& out, const abi::game::AnimationBackend* animat
     out += text.data();
 }
 
+/// Everybody who is armed: the health for a person to read, and the rest folded.
+void append_combat(std::string& out, const CombatAdapter* combat) {
+    for (u32 index = 0; combat != nullptr && index < combat->count(); ++index) {
+        CyCombatState state{};
+        state.struct_size = static_cast<u32>(sizeof(state));
+        (void)combat->state(combat->entity(index), state);
+        std::array<char, 80> text{};
+        (void)std::snprintf(text.data(), text.size(), "combat %u side %u health %u %016llx\n",
+                            index, state.side, state.health,
+                            static_cast<unsigned long long>(combat->digest(index)));
+        out += text.data();
+    }
+    if (combat != nullptr && combat->count() > 0) {
+        std::array<char, 48> text{};
+        (void)std::snprintf(text.data(), text.size(), "shots %u %016llx\n", combat->shot_count(),
+                            static_cast<unsigned long long>(combat->shots_digest()));
+        out += text.data();
+    }
+}
+
+void append_fog(std::string& out, const PlayFog& fog) {
+    if (fog.in_use()) {
+        std::array<char, 32> text{};
+        (void)std::snprintf(text.data(), text.size(), "fog %016llx\n",
+                            static_cast<unsigned long long>(fog.digest()));
+        out += text.data();
+    }
+}
+
 [[nodiscard]] const ser::WorldNode* terrain_node(const ser::World& world) noexcept {
     for (const ser::WorldNode& node : world.nodes()) {
         for (const ser::WorldComponent& component : node.components()) {
@@ -155,8 +186,10 @@ struct AuthoredPlay::Running {
           queries(allocator, *session.physics_server(), session.physics_world(), bodies),
           forces(*session.physics_server(), bodies),
           navigation(allocator, session, characters),
+          fog(allocator, session),
           camera(allocator),
           marks(allocator),
+          bars(allocator),
           spawn(allocator, session, populate, user) {}
 
     gameplay::PlaySession* play;
@@ -169,9 +202,11 @@ struct AuthoredPlay::Running {
     PlayGround ground;
     TrunkColliders trunks;
     PlayNavigation navigation;
+    PlayFog fog;
     PlayCamera camera;
     PlayPresence presence;
     PlayMarks marks;
+    BattleBars bars;
     PlaySpawn spawn;
     /// Made once the module is loaded, and gone before the runtime it calls.
     std::unique_ptr<ScriptSceneBridge> nodes;
@@ -240,6 +275,15 @@ Status AuthoredPlay::start_services(const AuthoredPlayStart& what) noexcept {
         if (Status solid = start_ground(*what.ground); !solid) {
             problem_ = "the terrain could not be made solid";
             return solid;
+        }
+        if (terrain != nullptr) {
+            Transform placed;
+            (void)ser::world_transform_of(*running_->authored, *terrain, placed);
+            if (Status fogged = running_->fog.start(host_, *what.ground, placed.translation);
+                !fogged) {
+                problem_ = "the terrain could not be given a fog of war";
+                return fogged;
+            }
         }
     }
     if (what.trunks != nullptr) {
@@ -524,6 +568,9 @@ Status AuthoredPlay::tick(f32 dt) noexcept {
     if (Status placed = place_characters(); !placed) {
         return placed;
     }
+    if (Status seen = running_->fog.update(session.clock().tick()); !seen) {
+        return seen;
+    }
     prune();
     for (const Script& script : scripts_) {
         const scene::Node node = session.tree()->node(script.entity);
@@ -582,9 +629,28 @@ Status AuthoredPlay::frame(const PlayFrame& frame) noexcept {
     for (u32 index = 0; index < running_->characters.count(); ++index) {
         capsules.push_back(running_->characters.body_of(running_->characters.entity(index)));
     }
-    return running_->camera.frame(frame.paused ? 0.0F : frame.seconds,
-                                  {running_->targets.data(), running_->targets.size()},
-                                  {capsules.data(), capsules.size()});
+    if (Status seen = running_->camera.frame(frame.paused ? 0.0F : frame.seconds,
+                                             {running_->targets.data(), running_->targets.size()},
+                                             {capsules.data(), capsules.size()});
+        !seen) {
+        return seen;
+    }
+    return show_bars();
+}
+
+Status AuthoredPlay::show_bars() noexcept {
+    const CombatAdapter* combat = running_->navigation.combat();
+    if (interface_ == nullptr || combat == nullptr) {
+        return ok();
+    }
+    if (Status gathered =
+            running_->bars.gather(*combat, running_->camera.adapter(), running_->marks,
+                                  *running_->play->world(), running_->fog);
+        !gathered) {
+        return gathered;
+    }
+    interface_->show_bars(running_->bars.bars());
+    return ok();
 }
 
 Status AuthoredPlay::route_pointer(f32 seconds) noexcept {
@@ -627,6 +693,19 @@ Status AuthoredPlay::gather_marks(rendering::selection::HighlightSet& out) noexc
     }
     return running_->marks.gather(*running_->play, *running_->play->world(), *running_->authored,
                                   out);
+}
+
+void AuthoredPlay::gather_picture(PlayPicture& out) {
+    out = PlayPicture{.hidden = std::move(out.hidden), .flown = std::move(out.flown)};
+    out.hidden.clear();
+    out.flown.clear();
+    if (!running_) {
+        return;
+    }
+    running_->fog.gather(*running_->authored, out);
+    if (const CombatAdapter* combat = running_->navigation.combat(); combat != nullptr) {
+        gather_shots(*combat, *running_->play, *running_->authored, running_->fog, out.flown);
+    }
 }
 
 u32 AuthoredPlay::trunk_bodies() const noexcept {
@@ -689,6 +768,8 @@ std::string AuthoredPlay::describe() const {
             out += "\n";
         }
     }
+    append_combat(out, running_->navigation.combat());
+    append_fog(out, running_->fog);
     out += "collisions " + std::to_string(collisions_) + "\n";
     return out;
 }

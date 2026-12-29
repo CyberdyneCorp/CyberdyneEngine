@@ -211,6 +211,19 @@ are implemented). `CyberdyneCore` already has one throwing `Engine` method per e
 tested through the package with `Tests/CyberdyneKitTests/FakeEngine.swift`, an interface table built
 in Swift. The phase and determinism rules are `openspec/changes/add-swift-game-api/design.md`'s.
 
+### Combat
+
+```swift
+try Combatant(soldier).arm(.init(side: 1, health: 60, armour: 2, damage: 10, cooldown: 1, range: 0.8, sight: 10))
+try Combatant.order(squad.map(Combatant.init), .attackMove(to: ridge))      // fixed step only
+if try !Combatant(soldier).state.isAlive { try Spawn.destroy(soldier) }
+```
+
+`Combatant` is the combat of a game made in the editor (ABI 1.25 and 1.26), for units that are `NavAgent`s and for
+buildings, with arrows that fly (`Projectile`) and health bars (`showHealth`). A
+lockstep session has its own (`Lockstep.arm`), under the same rules. See
+[the guide](../../docs/guides/rts-combat.md#11-combat-in-a-game-made-in-the-editor).
+
 ### Audio, spawning and time
 
 ```swift
