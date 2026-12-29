@@ -2,7 +2,7 @@
 
 ![A barracks going up, with workers at the gold and the timber](../../docs/design/images/rts-economy.png)
 
-![The army at the red camp: arrows in the air, bars over the hurt, and the fog behind](../../docs/design/images/rts-red-camp.png)
+![The army at the red camp: arrows in the air, bars over the hurt, two control groups, and the minimap with the attack on it](../../docs/design/images/rts-red-camp.png)
 
 `project/` is a project of the editor and all there is of the game: a map of 96 m with a ridge across it, a base in
 each of two corners, and gold and timber beside both. It has no program of its own. Open it and press Play, or package
