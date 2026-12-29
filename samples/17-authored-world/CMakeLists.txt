@@ -273,6 +273,7 @@ set(authored_frame_sources
     "${authored_viewport}/authored_fog.cpp"
     "${authored_viewport}/authored_frame.cpp"
     "${authored_viewport}/ground_materials.cpp"
+    "${authored_viewport}/model_materials.cpp"
     "${authored_viewport}/ocean_preview.cpp"
     "${authored_viewport}/painted_plants.cpp"
     "${authored_viewport}/selection_overlay.cpp"
@@ -297,6 +298,7 @@ set(authored_frame_dependencies
     cy::rendering-layered-ground
     cy::rendering-layered-surface
     cy::rendering-lightmaps
+    cy::rendering-model-surface
     cy::rendering-pipeline
     cy::rendering-selection
     cy::rendering-skinning

@@ -15,9 +15,12 @@
 #include <cy/import/primitive.h>
 #include <cy/import/texture.h>
 
+#include <algorithm>
 #include <chrono>
 #include <cstring>
-
+#include <filesystem>
+#include <string>
+#include <system_error>
 #include <vector>
 
 namespace cy::import {
@@ -144,6 +147,11 @@ void put_u32(Array<u8>& out, u32 value) noexcept {
     return static_cast<u64>(std::chrono::duration_cast<std::chrono::microseconds>(now).count());
 }
 
+/// The engine's paths are UTF-8 on every platform, and a narrow string is not one on Windows.
+[[nodiscard]] std::filesystem::path utf8_path(std::string_view text) {
+    return {std::u8string(text.begin(), text.end())};
+}
+
 void copy_into(char* out, usize capacity, std::string_view text) noexcept {
     const usize length = text.size() < capacity - 1 ? text.size() : capacity - 1;
     if (length != 0) {
@@ -204,7 +212,10 @@ Expected<Span<const u8>, Error> FileImportResolver::read(std::string_view path) 
 
     Buffer buffer;
     buffer.path = resolved;
-    if (Status read = assets::fs::read_whole(native, buffer.bytes); !read) {
+    if (Status read = read_inside(native, buffer.bytes); !read) {
+        if (read.error().code == ErrorCode::PermissionDenied) {
+            return make_unexpected(read.error());
+        }
         // Fall back to the project root when the file was not beside the source. Two lookups rather
         // than one guess, because a missing file and a file in the other place are different
         // answers and only one of them is a diagnostic.
@@ -218,7 +229,7 @@ Expected<Span<const u8>, Error> FileImportResolver::read(std::string_view path) 
             !joined) {
             return make_unexpected(joined.error());
         }
-        if (Status second = assets::fs::read_whole(fallback, buffer.bytes); !second) {
+        if (Status second = read_inside(fallback, buffer.bytes); !second) {
             return make_unexpected(second.error());
         }
         buffer.path = absolute.value();
@@ -236,12 +247,61 @@ Expected<Span<const u8>, Error> FileImportResolver::read(std::string_view path) 
     return Span<const u8>(stored.bytes.data(), stored.bytes.size());
 }
 
+Status FileImportResolver::read_inside(const char* native, Array<u8>& out) const noexcept {
+    // A path that stays in the project can still be a link that does not, and a source is somebody
+    // else's file. What it names has to be in the project, or in the source's own folder when that
+    // is itself reached through a link.
+    std::error_code failed;
+    const std::filesystem::path real = std::filesystem::canonical(utf8_path(native), failed);
+    if (failed) {
+        return assets::fs::read_whole(native, out);  // Which says what is wrong with it.
+    }
+    const std::filesystem::path root = utf8_path(project_root_.empty() ? "." : project_root_);
+    const auto holds = [&](const std::filesystem::path& folder) noexcept {
+        std::error_code unknown;
+        const std::filesystem::path whole = std::filesystem::canonical(folder, unknown);
+        return !unknown &&
+               std::mismatch(whole.begin(), whole.end(), real.begin(), real.end()).first ==
+                   whole.end();
+    };
+    if (!holds(root) && !holds(root / utf8_path(directory_.view()))) {
+        return fail(ErrorCode::PermissionDenied, "a link that leaves the project");
+    }
+    return assets::fs::read_whole(native, out);
+}
+
 Status FileImportResolver::observe(std::string_view name,
                                    const assets::ContentHash& digest) noexcept {
     return result_->add_dependency(name, digest);
 }
 
 // --- The pipeline --------------------------------------------------------------------------------
+
+namespace {
+
+/// A material's record with the ids of the textures it names, in `out`. Empty when it names none.
+[[nodiscard]] Status link_textures(const ImportRecord& record, Span<const u8> payload,
+                                   Array<u8>& out) noexcept {
+    StandardMaterial material;
+    if (Status read = read_cooked_material(payload, material); !read) {
+        return read;
+    }
+    bool named = false;
+    for (StandardMapLink& map : material.maps) {
+        if (map.name.empty()) {
+            continue;
+        }
+        named = true;
+        map.texture = record.sub_asset(map.name);
+        if (map.texture.is_nil()) {
+            return fail(ErrorCode::NotFound,
+                        "a material names a texture sub-asset this import did not produce");
+        }
+    }
+    return named ? write_cooked_material(material, out) : ok();
+}
+
+}  // namespace
 
 /// Everything one asset's import carries between its phases.
 struct ImportPipeline::Prepared {
@@ -410,20 +470,10 @@ Status ImportPipeline::publish(Prepared& prepared, const ImportResult& result) n
         Array<u8> linked_material;
         Span<const u8> payload = produced[index].payload.span();
         if (produced[index].kind == assets::AssetKind::Material) {
-            StandardMaterial material;
-            if (Status read = read_cooked_material(payload, material); !read) {
-                return read;
+            if (Status linked = link_textures(prepared.record, payload, linked_material); !linked) {
+                return linked;
             }
-            if (!material.base_color_texture_name.empty()) {
-                material.base_color_texture =
-                    prepared.record.sub_asset(material.base_color_texture_name);
-                if (material.base_color_texture.is_nil()) {
-                    return fail(ErrorCode::NotFound,
-                                "a material names a texture sub-asset this import did not produce");
-                }
-                if (Status written = write_cooked_material(material, linked_material); !written) {
-                    return written;
-                }
+            if (!linked_material.empty()) {
                 payload = linked_material.span();
             }
         }

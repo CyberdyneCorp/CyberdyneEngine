@@ -1704,7 +1704,7 @@ Status render_textured_block(const CookedTextureHeader& header, usize pixel_byte
 
     import::StandardMaterial material;
     material.metallic = 0.0F;
-    material.base_color_texture = texture_id;
+    material.map(import::StandardMap::BaseColor).texture = texture_id;
     Array<u8> material_payload(allocator());
     CY_REQUIRE(import::write_cooked_material(material, material_payload).has_value());
     write_cooked("textured.cyasset", assets::AssetKind::Material,

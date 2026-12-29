@@ -5,6 +5,7 @@
 #include <utility>
 
 #include "image_ops.h"
+#include "record_bytes.h"
 
 namespace cy::import {
 namespace {
@@ -81,7 +82,74 @@ constexpr OptionSpec kTextureOptions[] = {
 constexpr std::string_view kExtensions[] = {".tga", ".png", ".jpg", ".jpeg"};
 constexpr assets::AssetKind kProduces[] = {assets::AssetKind::Texture};
 
+/// The payload's own header: sixteen bytes and the mip count, then the levels. Little-endian, like
+/// every other format this engine writes.
+[[nodiscard]] Status write_payload(const CookedTexture& header, Span<const u8> levels,
+                                   Array<u8>& out) noexcept {
+    if (Status reserved = out.reserve(out.size() + 20 + levels.size()); !reserved) {
+        return reserved;
+    }
+    put_u32(out, CookedTexture::kVersion);
+    put_u16(out, static_cast<u16>(header.format));
+    (void)out.push_back(header.encoded ? 1U : 0U);
+    (void)out.push_back(header.srgb ? 1U : 0U);
+    put_u32(out, header.width);
+    put_u32(out, header.height);
+    put_u32(out, header.mip_count);
+    return out.append(levels);
+}
+
 }  // namespace
+
+Status cook_texture(ImageData image, const TextureCook& cook, Array<u8>& out) noexcept {
+    // Halve until the longest edge fits the platform's budget.
+    while (cook.max_edge != 0 && (image.width > cook.max_edge || image.height > cook.max_edge)) {
+        Expected<ImageData, Error> smaller = downsample(image, cook.srgb);
+        if (!smaller) {
+            return make_unexpected(smaller.error());
+        }
+        image = std::move(smaller.value());
+    }
+
+    CookedTexture header;
+    header.format = cook.format;
+    header.width = image.width;
+    header.height = image.height;
+    header.srgb = cook.srgb;
+    // WRITTEN FROM WHAT THE ENCODER CAN ACTUALLY PRODUCE, and from nothing else. M11.c task 6.1b
+    // brought BC7, BC5 and BC4 into the tree; BC6H and ASTC are still named by `select_format` and
+    // produced by nobody, and for those two this stays false and the payload stays uncompressed —
+    // which is the arrangement texture.h has described since M5 and is now true of two formats
+    // rather than of all six.
+    header.encoded = can_encode(cook.format);
+
+    Array<u8> levels;
+    if (cook.mips) {
+        Expected<u32, Error> mips =
+            generate_mips(image, cook.srgb, cook.preserve_alpha_coverage, levels);
+        if (!mips) {
+            return make_unexpected(mips.error());
+        }
+        header.mip_count = mips.value();
+    } else {
+        if (Status appended = levels.append(image.pixels.span()); !appended) {
+            return appended;
+        }
+        header.mip_count = 1;
+    }
+
+    if (header.encoded) {
+        Array<u8> blocks;
+        if (Status encoded =
+                encode_mip_chain(levels.span(), header.width, header.height, header.mip_count,
+                                 image.channels, cook.format, blocks);
+            !encoded) {
+            return encoded;
+        }
+        levels = std::move(blocks);
+    }
+    return write_payload(header, levels.span(), out);
+}
 
 PlatformFamily platform_family_of(std::string_view variant) noexcept {
     return variant.starts_with("mobile") ? PlatformFamily::Mobile : PlatformFamily::Desktop;
@@ -260,86 +328,20 @@ Status TextureImporter::import(const ImportRequest& request, ImportResult& out) 
         }
     }
 
-    // Halve until the longest edge fits the platform's budget. Interface art is exempt: it is drawn
-    // at a fixed size and resizing it is a visible softening rather than a saving.
-    const auto max_edge = static_cast<u32>(max_option.value().as_int());
-    if (usage.value() != TextureUsage::UserInterface) {
-        while (image.width > max_edge || image.height > max_edge) {
-            Expected<ImageData, Error> smaller = downsample(image, srgb_flag);
-            if (!smaller) {
-                return make_unexpected(smaller.error());
-            }
-            image = std::move(smaller.value());
-        }
-    }
-
     Array<u8> payload;
-    CookedTexture header;
-    header.format = format;
-    header.width = image.width;
-    header.height = image.height;
-    header.srgb = srgb_flag;
-    // WRITTEN FROM WHAT THE ENCODER CAN ACTUALLY PRODUCE, and from nothing else. M11.c task 6.1b
-    // brought BC7, BC5 and BC4 into the tree; BC6H and ASTC are still named by `select_format` and
-    // produced by nobody, and for those two this stays false and the payload stays uncompressed —
-    // which is the arrangement texture.h has described since M5 and is now true of two formats
-    // rather than of all six.
-    header.encoded = can_encode(format);
-
-    Array<u8> levels;
-    if (mips_option.value().as_bool()) {
-        Expected<u32, Error> mips =
-            generate_mips(image, srgb_flag, coverage_option.value().as_bool(), levels);
-        if (!mips) {
-            return make_unexpected(mips.error());
-        }
-        header.mip_count = mips.value();
-    } else {
-        if (Status appended =
-                levels.append(Span<const u8>(image.pixels.data(), image.pixels.size()));
-            !appended) {
-            return appended;
-        }
-        header.mip_count = 1;
+    TextureCook cook;
+    cook.format = format;
+    cook.srgb = srgb_flag;
+    cook.mips = mips_option.value().as_bool();
+    cook.preserve_alpha_coverage = coverage_option.value().as_bool();
+    // Interface art is exempt from the platform's budget: it is drawn at a fixed size and resizing
+    // it is a visible softening rather than a saving.
+    cook.max_edge = usage.value() == TextureUsage::UserInterface
+                        ? 0U
+                        : static_cast<u32>(max_option.value().as_int());
+    if (Status cooked = cook_texture(std::move(image), cook, payload); !cooked) {
+        return cooked;
     }
-
-    if (header.encoded) {
-        Array<u8> blocks;
-        if (Status encoded = encode_mip_chain(levels.span(), header.width, header.height,
-                                              header.mip_count, image.channels, format, blocks);
-            !encoded) {
-            return encoded;
-        }
-        levels = std::move(blocks);
-    }
-
-    // The payload's own header: sixteen bytes, then the levels. Little-endian, like every other
-    // format this engine writes.
-    u8 fixed[16] = {};
-    const auto write_u32 = [](u8* destination, u32 value) noexcept {
-        for (u32 index = 0; index < 4; ++index) {
-            destination[index] = static_cast<u8>((value >> (index * 8U)) & 0xFFU);
-        }
-    };
-    write_u32(fixed, CookedTexture::kVersion);
-    fixed[4] = static_cast<u8>(static_cast<u16>(header.format) & 0xFFU);
-    fixed[5] = static_cast<u8>((static_cast<u16>(header.format) >> 8U) & 0xFFU);
-    fixed[6] = header.encoded ? 1U : 0U;
-    fixed[7] = header.srgb ? 1U : 0U;
-    write_u32(fixed + 8, header.width);
-    write_u32(fixed + 12, header.height);
-    if (Status appended = payload.append(Span<const u8>(fixed, sizeof(fixed))); !appended) {
-        return appended;
-    }
-    u8 mip_bytes[4] = {};
-    write_u32(mip_bytes, header.mip_count);
-    if (Status appended = payload.append(Span<const u8>(mip_bytes, sizeof(mip_bytes))); !appended) {
-        return appended;
-    }
-    if (Status appended = payload.append(Span<const u8>(levels.data(), levels.size())); !appended) {
-        return appended;
-    }
-
     return out.add(assets::AssetKind::Texture, "texture", std::move(payload), true);
 }
 

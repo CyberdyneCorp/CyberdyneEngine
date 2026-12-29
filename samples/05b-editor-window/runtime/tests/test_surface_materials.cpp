@@ -274,7 +274,28 @@ public:
         return name;
     }
 
+    /// `halves_id()` again, in one colour.
+    void repaint_halves(u32 colour) const {
+        std::vector<u8> image = half_and_half();
+        for (usize texel = 20; texel < image.size(); ++texel) {
+            image[texel] = static_cast<u8>(colour >> (8U * (texel % 4U)));
+        }
+        cook(text_of(halves_), assets::AssetKind::Texture, image);
+    }
+    /// The first of `count` images of one texel, which follow each other.
+    [[nodiscard]] AssetId specks(u64 count) const {
+        for (u64 speck = 0; speck < count; ++speck) {
+            std::vector<u8> texel(20 + 4, 0xFFU);
+            const u8 header[20] = {1, 0, 0, 0, 3, 0, 0, 1, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0};
+            std::ranges::copy(header, texel.begin());
+            cook(text_of(AssetId{kSpecks, speck}), assets::AssetKind::Texture, texel);
+        }
+        return AssetId{kSpecks, 0};
+    }
+
 private:
+    static constexpr u64 kSpecks = 0x737065636b000001ULL;
+
     static std::string text_of(AssetId id) {
         char text[AssetId::kTextLength + 1] = {};
         (void)id.format(text);
@@ -571,7 +592,7 @@ CY_TEST_CASE("a graph samples its images, at the level the distance asks for") {
     graph.wire(scaled, diffuse, "colour");
     graph.finish(diffuse);
     import::StandardMaterial imported = plain(1.0F, 1.0F, 1.0F);
-    imported.base_color_texture = project.halves_id();
+    imported.map(import::StandardMap::BaseColor).texture = project.halves_id();
     const auto drawn = stage.draw({{.material = project.graph("image", graph.text())}}, "image");
     const auto expected = stage.draw({{.material = project.imported("image", imported)}});
     CY_CHECK_LE(differing(drawn, expected), 8U);
@@ -655,6 +676,76 @@ CY_TEST_CASE("a material that cannot be drawn costs its own object and says why"
     const std::string mended = project.graph("glass", product_graph("0.4, 0.6, 0.8, 0, 0"));
     CY_CHECK_FALSE(magenta(stage.draw({{.name = "Broken", .material = mended, .x = -1.5F}}), 44));
     CY_CHECK(stage.frame().material_problems().empty());
+}
+
+CY_TEST_CASE("an import made again is taken up, its material and its texture") {
+    const Project project;
+    import::StandardMaterial material = plain(1.0F, 1.0F, 1.0F);
+    material.map(import::StandardMap::BaseColor).texture = project.halves_id();
+    const std::string name = project.imported("imported", material);
+    Stage stage(project);
+    if (!stage.ready()) {
+        return;
+    }
+    const auto take_up = [&stage] {
+        std::this_thread::sleep_for(std::chrono::milliseconds(600));
+        CY_REQUIRE(stage.frame().take_up_imports().has_value());
+    };
+    const auto again = [&project, &name] { return Stage(project).draw({{.material = name}}); };
+    const auto first = stage.draw({{.material = name}});
+    take_up();
+    CY_CHECK_EQ(differing(stage.draw({{.material = name}}), first), 0U);
+
+    project.repaint_halves(0xFFC020C0U);
+    CY_CHECK_EQ(differing(stage.draw({{.material = name}}), first), 0U);
+    take_up();
+    const auto repainted = stage.draw({{.material = name}});
+    CY_CHECK_GT(differing(repainted, first, 20), 500U);
+    CY_CHECK_LE(differing(repainted, again()), 8U);
+
+    material.map(import::StandardMap::BaseColor).texture = AssetId{};
+    material.base_colour[2] = 0.0F;
+    material.double_sided = true;
+    (void)project.imported("imported", material);
+    take_up();
+    const auto plainly = stage.draw({{.material = name}});
+    CY_CHECK_GT(differing(plainly, repainted, 20), 500U);
+    CY_CHECK_LE(differing(plainly, again()), 8U);
+}
+
+CY_TEST_CASE("more textures than the frame holds cost the objects beyond, and no other") {
+    const Project project;
+    constexpr u32 kObjects = 66;
+    const AssetId specks = project.specks(2ULL * kObjects);
+    std::vector<Object> objects;
+    std::vector<Object> plainly;
+    for (u32 index = 0; index < kObjects; ++index) {
+        import::StandardMaterial material = plain(1.0F, 0.2F, 0.2F);
+        material.map(import::StandardMap::BaseColor).texture = AssetId{specks.high(), 2ULL * index};
+        material.map(import::StandardMap::Emissive).texture =
+            AssetId{specks.high(), (2ULL * index) + 1U};
+        const std::string name = "Many" + std::to_string(index);
+        objects.push_back({.name = name,
+                           .material = project.imported(name, material),
+                           .x = index == 0 ? 0.0F : 100.0F});
+        plainly.push_back(objects.back());
+        if (index != 0) {
+            plainly.back().material.clear();
+        }
+    }
+    Stage stage(project);
+    if (!stage.ready()) {
+        return;
+    }
+    const auto alone = stage.draw(plainly);
+    const auto crowded = stage.draw(objects);
+    CY_CHECK_EQ(differing(crowded, alone), 0U);
+    const auto& problems = stage.frame().material_problems();
+    CY_REQUIRE(!problems.empty());
+    CY_CHECK_LT(problems.size(), 10U);
+    CY_CHECK(problems.back().object == "Many65");
+    CY_CHECK(std::string(problems.back().reason).find("no room for another texture") !=
+             std::string::npos);
 }
 
 CY_TEST_CASE("an edited graph compiles beside the frame, which keeps the last look until then") {

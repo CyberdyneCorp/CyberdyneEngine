@@ -103,6 +103,7 @@ function(cy_editor_window_runtime_declare_tests)
                 "${tests_dir}/../authored_components.cpp"
                 "${tests_dir}/../authored_fog.cpp"
                 "${tests_dir}/../authored_frame.cpp"
+                "${tests_dir}/../model_materials.cpp"
                 "${tests_dir}/../skinned_characters.cpp"
                 "${tests_dir}/../graph_surface.cpp"
                 "${tests_dir}/../surface_programs.cpp"
@@ -122,6 +123,7 @@ function(cy_editor_window_runtime_declare_tests)
             DEPENDENCIES
                 cy::rendering-layered-ground cy::rendering-layered-surface cy::terrain
                 cy::foliage cy::foliage-grass cy::rendering-foliage-surface cy_sample_plants
+                cy::rendering-model-surface
                 cy::rendering-pipeline cy::rendering-sky-gpu cy::rendering-skinning
                 cy::import cy::core-assets cy::graph-material cy::sample-first-light
                 cy::scene-serialization cy::scene cy::editor-backend cy::rendering-material-slang
@@ -148,6 +150,7 @@ function(cy_editor_window_runtime_declare_tests)
                 "${tests_dir}/../authored_components.cpp"
                 "${tests_dir}/../authored_fog.cpp"
                 "${tests_dir}/../authored_frame.cpp"
+                "${tests_dir}/../model_materials.cpp"
                 "${tests_dir}/../skinned_characters.cpp"
                 "${tests_dir}/../graph_surface.cpp"
                 "${tests_dir}/../surface_programs.cpp"
@@ -167,6 +170,7 @@ function(cy_editor_window_runtime_declare_tests)
             DEPENDENCIES
                 cy::rendering-layered-ground cy::rendering-layered-surface cy::terrain
                 cy::foliage cy::foliage-grass cy::rendering-foliage-surface cy_sample_plants
+                cy::rendering-model-surface
                 cy::rendering-pipeline cy::rendering-sky-gpu cy::rendering-skinning
                 cy::import cy::core-assets cy::graph-material cy::sample-first-light
                 cy::scene-serialization cy::scene cy::editor-backend cy::rendering-material-slang
@@ -196,6 +200,7 @@ function(cy_editor_window_runtime_declare_tests)
                 "${tests_dir}/../authored_components.cpp"
                 "${tests_dir}/../authored_fog.cpp"
                 "${tests_dir}/../authored_frame.cpp"
+                "${tests_dir}/../model_materials.cpp"
                 "${tests_dir}/../skinned_characters.cpp"
                 "${tests_dir}/../graph_surface.cpp"
                 "${tests_dir}/../surface_programs.cpp"
@@ -215,6 +220,7 @@ function(cy_editor_window_runtime_declare_tests)
             DEPENDENCIES
                 cy::rendering-layered-ground cy::rendering-layered-surface cy::terrain
                 cy::foliage cy::foliage-grass cy::rendering-foliage-surface cy_sample_plants
+                cy::rendering-model-surface
                 cy::rendering-pipeline cy::rendering-sky-gpu cy::rendering-skinning cy::import cy::core-assets cy::graph-material
                 cy::sample-first-light cy::scene-serialization cy::scene cy::editor-backend
                 cy::rendering-material-slang cy::shader cy::rendering-lightmaps cy::rendering-fog cy::rendering-gi-gpu
@@ -267,6 +273,7 @@ function(cy_editor_window_runtime_declare_tests)
                 "${tests_dir}/../authored_components.cpp"
                 "${tests_dir}/../authored_fog.cpp"
                 "${tests_dir}/../authored_frame.cpp"
+                "${tests_dir}/../model_materials.cpp"
                 "${tests_dir}/../skinned_characters.cpp"
                 "${tests_dir}/../graph_surface.cpp"
                 "${tests_dir}/../surface_programs.cpp"
@@ -286,6 +293,7 @@ function(cy_editor_window_runtime_declare_tests)
             DEPENDENCIES
                 cy::rendering-layered-ground cy::rendering-layered-surface cy::terrain
                 cy::foliage cy::foliage-grass cy::rendering-foliage-surface cy_sample_plants
+                cy::rendering-model-surface
                 cy::rendering-pipeline cy::rendering-sky-gpu cy::rendering-skinning cy::import
                 cy::core-assets cy::graph-material cy::sample-first-light cy::scene-serialization
                 cy::scene cy::editor-backend cy::rendering-material-slang cy::shader
@@ -308,6 +316,7 @@ function(cy_editor_window_runtime_declare_tests)
                 "${tests_dir}/../authored_components.cpp"
                 "${tests_dir}/../authored_fog.cpp"
                 "${tests_dir}/../authored_frame.cpp"
+                "${tests_dir}/../model_materials.cpp"
                 "${tests_dir}/../skinned_characters.cpp"
                 "${tests_dir}/../graph_surface.cpp"
                 "${tests_dir}/../surface_programs.cpp"
@@ -327,6 +336,7 @@ function(cy_editor_window_runtime_declare_tests)
             DEPENDENCIES
                 cy::rendering-layered-ground cy::rendering-layered-surface cy::terrain
                 cy::foliage cy::foliage-grass cy::rendering-foliage-surface cy_sample_plants
+                cy::rendering-model-surface
                 cy::rendering-pipeline cy::rendering-sky-gpu cy::rendering-skinning cy::import
                 cy::core-assets cy::graph-material cy::sample-first-light cy::scene-serialization
                 cy::scene cy::editor-backend cy::rendering-material-slang cy::shader
@@ -349,6 +359,7 @@ function(cy_editor_window_runtime_declare_tests)
                 "${tests_dir}/../authored_components.cpp"
                 "${tests_dir}/../authored_fog.cpp"
                 "${tests_dir}/../authored_frame.cpp"
+                "${tests_dir}/../model_materials.cpp"
                 "${tests_dir}/../skinned_characters.cpp"
                 "${tests_dir}/../graph_surface.cpp"
                 "${tests_dir}/../surface_programs.cpp"
@@ -368,6 +379,7 @@ function(cy_editor_window_runtime_declare_tests)
             DEPENDENCIES
                 cy::rendering-layered-ground cy::rendering-layered-surface cy::terrain
                 cy::foliage cy::foliage-grass cy::rendering-foliage-surface cy_sample_plants
+                cy::rendering-model-surface
                 cy::rendering-pipeline cy::rendering-sky-gpu cy::rendering-skinning cy::import
                 cy::core-assets cy::graph-material cy::sample-first-light cy::scene-serialization
                 cy::scene cy::editor-backend cy::rendering-material-slang cy::shader
@@ -395,6 +407,7 @@ function(cy_editor_window_runtime_declare_tests)
                 "${tests_dir}/../authored_components.cpp"
                 "${tests_dir}/../authored_fog.cpp"
                 "${tests_dir}/../authored_frame.cpp"
+                "${tests_dir}/../model_materials.cpp"
                 "${tests_dir}/../skinned_characters.cpp"
                 "${tests_dir}/../graph_surface.cpp"
                 "${tests_dir}/../surface_programs.cpp"
@@ -414,6 +427,7 @@ function(cy_editor_window_runtime_declare_tests)
             DEPENDENCIES
                 cy::rendering-layered-ground cy::rendering-layered-surface cy::terrain
                 cy::foliage cy::foliage-grass cy::rendering-foliage-surface cy_sample_plants
+                cy::rendering-model-surface
                 cy::rendering-pipeline cy::rendering-sky-gpu cy::rendering-skinning cy::import
                 cy::core-assets cy::graph-material cy::sample-first-light cy::scene-serialization
                 cy::scene cy::editor-backend cy::rendering-material-slang cy::shader
@@ -444,6 +458,7 @@ function(cy_editor_window_runtime_declare_tests)
                 "${tests_dir}/../authored_components.cpp"
                 "${tests_dir}/../authored_fog.cpp"
                 "${tests_dir}/../authored_frame.cpp"
+                "${tests_dir}/../model_materials.cpp"
                 "${tests_dir}/../skinned_characters.cpp"
                 "${tests_dir}/../graph_surface.cpp"
                 "${tests_dir}/../surface_programs.cpp"
@@ -463,6 +478,7 @@ function(cy_editor_window_runtime_declare_tests)
             DEPENDENCIES
                 cy::rendering-layered-ground cy::rendering-layered-surface cy::terrain
                 cy::foliage cy::foliage-grass cy::rendering-foliage-surface cy_sample_plants
+                cy::rendering-model-surface
                 cy::rendering-pipeline cy::rendering-sky-gpu cy::rendering-skinning cy::import cy::core-assets cy::graph-material
                 cy::sample-first-light cy::scene-serialization cy::scene cy::editor-backend
                 cy::rendering-material-slang cy::shader cy::shader-slang cy::rendering-lightmaps cy::rendering-fog cy::rendering-gi-gpu
@@ -523,6 +539,7 @@ function(cy_editor_window_runtime_declare_tests)
                 "${tests_dir}/../authored_components.cpp"
                 "${tests_dir}/../authored_fog.cpp"
                 "${tests_dir}/../authored_frame.cpp"
+                "${tests_dir}/../model_materials.cpp"
                 "${tests_dir}/../skinned_characters.cpp"
                 "${tests_dir}/../graph_surface.cpp"
                 "${tests_dir}/../surface_programs.cpp"
@@ -542,6 +559,7 @@ function(cy_editor_window_runtime_declare_tests)
             DEPENDENCIES
                 cy::rendering-layered-ground cy::rendering-layered-surface cy::terrain
                 cy::foliage cy::foliage-grass cy::rendering-foliage-surface cy_sample_plants
+                cy::rendering-model-surface
                 cy::rendering-pipeline cy::rendering-skinning cy::import cy::core-assets cy::graph-material
                 cy::sample-first-light cy::scene-serialization cy::scene cy::editor-backend
                 cy::rendering-material-slang cy::shader cy::rendering-lightmaps cy::rendering-fog cy::rendering-gi-gpu

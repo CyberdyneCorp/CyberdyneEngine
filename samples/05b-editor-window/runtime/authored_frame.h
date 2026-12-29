@@ -13,6 +13,7 @@
 #include <cy/rendering/gi/system.h>
 #include <cy/rendering/graph/frame_timestamps.h>
 #include <cy/rendering/lightmaps/gi_debug_overlay.h>
+#include <cy/rendering/model_surface/model_surface.h>
 #include <cy/rendering/pipeline/frame_recorder.h>
 #include <cy/rendering/pipeline/material_textures.h>
 #include <cy/rendering/pipeline/spot_shadows.h>
@@ -30,6 +31,7 @@
 #include "frame_history.h"
 #include "frame_overlay.h"
 #include "ground_materials.h"
+#include "model_materials.h"
 #include "scene.h"
 #include "terrain_detail.h"
 #include "terrain_ground.h"
@@ -146,6 +148,9 @@ public:
     /// Something drawn over every frame from the next, in the order added; borrowed.
     [[nodiscard]] Status add_overlay(FrameOverlay& overlay) noexcept;
     [[nodiscard]] Status prepare_world(const scene::serialization::World& world) noexcept;
+    /// Read again what an import has replaced since it was read: a model's materials, textures and
+    /// geometry. Asked every frame it looks at the files twice a second. A game does not ask.
+    [[nodiscard]] Status take_up_imports() noexcept;
     /// The terrain the editor is authoring, as the engine's terrain module meshed it for
     /// `terrain.evaluate`, `metres` along an edge, drawn at every node carrying `TerrainAuthoring`.
     /// Null draws none; a generation already uploaded costs nothing.
@@ -330,6 +335,17 @@ private:
         const std::string& reference, const std::string& key, u32 slot, bool new_slot) noexcept;
     [[nodiscard]] Expected<u32, Error> cooked_material_slot(const std::string& reference) noexcept;
     [[nodiscard]] Expected<rhi::BindlessIndex, Error> texture_slot(AssetId identity) noexcept;
+    // Imported materials: model_materials.cpp.
+    [[nodiscard]] static u32 material_capacity() noexcept;
+    [[nodiscard]] Status find_map_offsets() noexcept;
+    [[nodiscard]] Status write_cooked_material(u32 slot,
+                                               const import::StandardMaterial& material) noexcept;
+    [[nodiscard]] Status write_cooked_map(u32 slot, usize map, const import::StandardMapLink& link,
+                                          rendering::model::MapTraits& traits) noexcept;
+    [[nodiscard]] Status place_models(u32 frame_slot) noexcept;
+    void drop_texture(AssetId identity) noexcept;
+    /// Whether `reference` names a mesh that was read again.
+    [[nodiscard]] Expected<bool, Error> reload_mesh(const std::string& reference) noexcept;
     [[nodiscard]] Status upload_geometry() noexcept;
     /// Copy the tiles made since the generation on screen over a terrain mesh of the same size.
     [[nodiscard]] Status patch_terrain(Mesh& mesh, const terrain::RegionSnapshot& snapshot,
@@ -618,7 +634,17 @@ private:
     Vec3 drawn_sky_;
     f64 last_frame_ms_ = 0.0;
     u32 material_offsets_[4]{};
-    u32 base_color_texture_offset_ = rendering::pipeline::kNoMaterialTexture;
+    /// The standard material's four textures: their parameters, where in a material's block each
+    /// is, and which any imported material has. A frame reads no other.
+    rendering::ParameterId map_ids_[import::kStandardMapCount];
+    u32 map_offsets_[import::kStandardMapCount]{};
+    bool maps_used_[import::kStandardMapCount]{};
+    /// Every slot for a material's texture is taken, so another is refused without reading it.
+    bool textures_full_ = false;
+    /// Cut-outs, two sides and textures that do not repeat.
+    rendering::model::ModelSurface model_surface_;
+    CookedFiles cooked_files_;
+    std::chrono::steady_clock::time_point ask_imports_at_;
 };
 
 }  // namespace cy::sample::editor_window

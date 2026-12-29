@@ -142,12 +142,17 @@ public:
             *detail_ = path;
             return cy::fail(ErrorCode::InvalidArgument, "not a cooked material");
         }
-        if (material.base_color_texture.is_nil()) {
-            return cy::ok();
+        for (const cy::import::StandardMapLink& map : material.maps) {
+            if (map.texture.is_nil()) {
+                continue;
+            }
+            char texture[cy::AssetId::kTextLength + 1] = {};
+            (void)map.texture.format(texture);
+            if (Status carried = carry_cooked(texture); !carried) {
+                return carried;
+            }
         }
-        char texture[cy::AssetId::kTextLength + 1] = {};
-        (void)material.base_color_texture.format(texture);
-        return carry_cooked(texture);
+        return cy::ok();
     }
 
     /// A file the cook made, below the output.

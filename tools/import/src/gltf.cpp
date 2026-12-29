@@ -24,6 +24,8 @@
 #include <utility>
 #include <vector>
 
+#include "gltf_source.h"
+#include "gltf_textures.h"
 #include "record_bytes.h"
 
 namespace cy::import {
@@ -221,7 +223,8 @@ constexpr std::string_view kExtensions[] = {".gltf", ".glb"};
 // path and the reason `fbx_skeleton.h` gives for it: a sub-asset NAME prefix tells a skeleton from
 // a clip, and an `AssetKind` is persistent in a way a prefix is not.
 constexpr assets::AssetKind kProduces[] = {assets::AssetKind::Mesh, assets::AssetKind::Material,
-                                           assets::AssetKind::Prefab, assets::AssetKind::Animation};
+                                           assets::AssetKind::Prefab, assets::AssetKind::Animation,
+                                           assets::AssetKind::Texture};
 
 // --- glTF component types ------------------------------------------------------------------------
 
@@ -265,63 +268,6 @@ constexpr i64 kComponentFloat = 5126;
         return 16;
     }
     return 0;
-}
-
-/// Base64, for a glTF that embeds its buffer in a data URI. Rejects a wrong length or a stray
-/// character rather than decoding as much as it can: a truncated buffer produces a mesh with a
-/// plausible shape and missing triangles, which is far harder to diagnose than a refusal.
-[[nodiscard]] Expected<std::vector<u8>, Error> decode_base64(std::string_view text) noexcept {
-    const auto value_of = [](char character) noexcept -> i32 {
-        if (character >= 'A' && character <= 'Z') {
-            return character - 'A';
-        }
-        if (character >= 'a' && character <= 'z') {
-            return (character - 'a') + 26;
-        }
-        if (character >= '0' && character <= '9') {
-            return (character - '0') + 52;
-        }
-        if (character == '+') {
-            return 62;
-        }
-        if (character == '/') {
-            return 63;
-        }
-        return -1;
-    };
-
-    std::vector<u8> bytes;
-    if (text.size() % 4 != 0) {
-        return fail(ErrorCode::InvalidArgument,
-                    "a base64 payload whose length is not a multiple of four");
-    }
-    bytes.reserve((text.size() / 4) * 3);
-    for (usize index = 0; index < text.size(); index += 4) {
-        i32 quad[4] = {0, 0, 0, 0};
-        u32 padding = 0;
-        for (u32 slot = 0; slot < 4; ++slot) {
-            const char character = text[index + slot];
-            if (character == '=') {
-                quad[slot] = 0;
-                ++padding;
-                continue;
-            }
-            quad[slot] = value_of(character);
-            if (quad[slot] < 0) {
-                return fail(ErrorCode::InvalidArgument, "a character base64 does not use");
-            }
-        }
-        const u32 packed = (static_cast<u32>(quad[0]) << 18U) | (static_cast<u32>(quad[1]) << 12U) |
-                           (static_cast<u32>(quad[2]) << 6U) | static_cast<u32>(quad[3]);
-        bytes.push_back(static_cast<u8>((packed >> 16U) & 0xFFU));
-        if (padding < 2) {
-            bytes.push_back(static_cast<u8>((packed >> 8U) & 0xFFU));
-        }
-        if (padding < 1) {
-            bytes.push_back(static_cast<u8>(packed & 0xFFU));
-        }
-    }
-    return bytes;
 }
 
 /// The whole of one glTF document, resolved: the JSON, the buffers' bytes, and the parsed options.
@@ -380,7 +326,8 @@ struct Document {
                                                                      JsonRef accessor) noexcept {
     const JsonDocument& json = document.json;
     const i64 component_type = json.integer_or(json.member(accessor, "componentType"), 0);
-    const auto count = static_cast<usize>(json.integer_or(json.member(accessor, "count"), 0));
+    const i64 declared_count = json.integer_or(json.member(accessor, "count"), 0);
+    const auto count = declared_count > 0 ? static_cast<usize>(declared_count) : usize{0};
     const std::string_view type = json.string_or(json.member(accessor, "type"), "");
     const bool normalized = json.bool_or(json.member(accessor, "normalized"), false);
     const u32 lanes = component_count(type);
@@ -401,39 +348,31 @@ struct Document {
         // silently supplying a mesh at the origin.
         return fail(ErrorCode::Unsupported, "an accessor with no buffer view");
     }
-    const JsonRef views = json.member(json.root(), "bufferViews");
-    const JsonRef view = json.at(views, static_cast<usize>(json.integer_or(view_ref, -1)));
-    if (view == JsonDocument::kNone) {
-        return fail(ErrorCode::InvalidArgument,
-                    "an accessor naming a buffer view that is not there");
+    const i64 view_index = json.integer_or(view_ref, -1);
+    Expected<Span<const u8>, Error> viewed = gltf_buffer_view(json, document.buffers, view_index);
+    if (!viewed) {
+        return make_unexpected(viewed.error());
     }
-    const auto buffer_index = static_cast<usize>(json.integer_or(json.member(view, "buffer"), -1));
-    if (buffer_index >= document.buffers.size()) {
-        return fail(ErrorCode::InvalidArgument, "a buffer view naming a buffer that is not there");
+    const Span<const u8> bytes = viewed.value();
+    const JsonRef view =
+        json.at(json.member(json.root(), "bufferViews"), static_cast<usize>(view_index));
+    const i64 declared_stride = json.integer_or(json.member(view, "byteStride"), 0);
+    const i64 declared_offset = json.integer_or(json.member(accessor, "byteOffset"), 0);
+    const usize packed = static_cast<usize>(element) * lanes;
+    // The format allows strides up to 252. One past it is not refused, but one past the view is.
+    if (declared_stride < 0 || declared_offset < 0 ||
+        std::cmp_greater(declared_stride, bytes.size()) ||
+        std::cmp_greater(declared_offset, bytes.size())) {
+        return fail(ErrorCode::OutOfRange, "an accessor past the end of its buffer view");
     }
-    const Span<const u8> buffer = document.buffers[buffer_index];
-    const auto view_offset =
-        static_cast<usize>(json.integer_or(json.member(view, "byteOffset"), 0));
-    const auto view_length =
-        static_cast<usize>(json.integer_or(json.member(view, "byteLength"), 0));
-    const auto declared_stride =
-        static_cast<usize>(json.integer_or(json.member(view, "byteStride"), 0));
-    const auto accessor_offset =
-        static_cast<usize>(json.integer_or(json.member(accessor, "byteOffset"), 0));
-    const usize stride =
-        declared_stride != 0 ? declared_stride : static_cast<usize>(element) * lanes;
-
-    if (view_offset + view_length > buffer.size()) {
-        return fail(ErrorCode::OutOfRange, "a buffer view past the end of its buffer");
-    }
-    const usize needed =
-        accessor_offset + ((count - 1) * stride) + (static_cast<usize>(element) * lanes);
-    if (needed > view_length) {
+    const usize stride = declared_stride != 0 ? static_cast<usize>(declared_stride) : packed;
+    const usize room = bytes.size() - static_cast<usize>(declared_offset);
+    if (packed > room || count - 1 > (room - packed) / stride) {
         return fail(ErrorCode::OutOfRange, "an accessor past the end of its buffer view");
     }
 
     std::vector<f32> values(count * lanes, 0.0f);
-    const u8* base = buffer.data() + view_offset + accessor_offset;
+    const u8* base = bytes.data() + static_cast<usize>(declared_offset);
     for (usize index = 0; index < count; ++index) {
         const u8* element_base = base + (index * stride);
         for (u32 lane = 0; lane < lanes; ++lane) {
@@ -615,13 +554,14 @@ ImporterInfo GltfImporter::info() const noexcept {
     // 3 at M11.b: skins, skeletons and animations import, the cooked mesh carries a skin binding,
     // and the cooked mesh record moved to version 2. Every glTF re-cooks, which is what a version
     // is for.
-    info.version = 3;
+    // 4: the images a material names cook to textures, and their transforms move the coordinates.
+    info.version = 4;
     info.extensions = Span<const std::string_view>(kExtensions);
     info.produces = Span<const assets::AssetKind>(kProduces);
     info.description =
         "Imports a glTF 2.0 file — .gltf or .glb — into cooked meshes with levels of detail, "
-        "materials, collision proxies from a naming convention, and the node hierarchy the cook "
-        "step turns into a prefab.";
+        "materials and their textures, collision proxies from a naming convention, and the node "
+        "hierarchy the cook step turns into a prefab.";
     // NINE OR TEN OF THE TEN, AND THE SET IS A PROPERTY OF THE BUILD. M11.b task 6.1 added steps
     // 7 and 8 to this importer; step 8 needs `cy::animation`'s clip codec, which
     // `-D CY_ANIMATION=OFF` removes, so a build without it reaches nine and says so. `info.steps`
@@ -701,6 +641,14 @@ struct ImportState {
 // every ancestor, and `GltfRig::slot_to_joint` is the map from the file's numbering to the
 // record's. Every influence read from a mesh goes through it. Getting this wrong is not a crash: it
 // is a character whose left arm moves when its right leg does.
+
+/// KHR_materials_emissive_strength: what the emissive factor, at most 1, is multiplied by. The
+/// product is in candela per square metre, as the engine's emissive colour is.
+[[nodiscard]] f64 emissive_strength(const JsonDocument& json, JsonRef material) noexcept {
+    const JsonRef extension =
+        json.member(json.member(material, "extensions"), kEmissiveStrengthExtension);
+    return std::clamp(json.number_or(json.member(extension, "emissiveStrength"), 1.0), 0.0, 1.0e9);
+}
 
 /// The stem of a source path: the file's own name without its directory or its extension.
 ///
@@ -1378,6 +1326,24 @@ struct GltfSampler {
 
 #endif  // CY_IMPORT_ANIMATION
 
+/// Why a buffer is not there. Without its buffers a model is nothing, so each of these is an error.
+[[nodiscard]] Status report_buffer(const Error& error, std::string_view uri,
+                                   const ImportRequest& request, ImportResult& out) noexcept {
+    if (uri.starts_with("data:")) {
+        return out.report(ImportSeverity::Error, "malformed-uri", error.message,
+                          request.source.view());
+    }
+    if (request.resolver == nullptr) {
+        return out.report(ImportSeverity::Error, "unresolvable-buffer", error.message,
+                          request.source.view());
+    }
+    if (error.code == ErrorCode::PermissionDenied) {
+        return out.report(ImportSeverity::Error, "buffer-outside-project", error.message, uri);
+    }
+    return out.report(ImportSeverity::Error, "missing-buffer",
+                      "the buffer this file references could not be read", uri);
+}
+
 }  // namespace
 
 Status GltfImporter::import(const ImportRequest& request, ImportResult& out) noexcept {
@@ -1480,59 +1446,13 @@ Status GltfImporter::import(const ImportRequest& request, ImportResult& out) noe
             document.owned_buffers.emplace_back();
             continue;
         }
-        if (uri.starts_with("data:")) {
-            const usize comma = uri.find(',');
-            if (comma == std::string_view::npos) {
-                return out.report(ImportSeverity::Error, "malformed-uri",
-                                  "a data uri with no comma", request.source.view());
-            }
-            Expected<std::vector<u8>, Error> decoded = decode_base64(uri.substr(comma + 1));
-            if (!decoded) {
-                return out.report(ImportSeverity::Error, "malformed-uri", decoded.error().message,
-                                  request.source.view());
-            }
-            document.owned_buffers.emplace_back(std::move(decoded.value()));
-            document.buffers.emplace_back(document.owned_buffers.back().data(),
-                                          document.owned_buffers.back().size());
-            continue;
-        }
-        if (request.resolver == nullptr) {
-            return out.report(ImportSeverity::Error, "unresolvable-buffer",
-                              "an external buffer and no resolver to read it through",
-                              request.source.view());
-        }
-        Expected<Span<const u8>, Error> bytes = request.resolver->read(uri);
+        Expected<std::vector<u8>, Error> bytes = gltf_uri_bytes(request, uri);
         if (!bytes) {
-            return out.report(ImportSeverity::Error, "missing-buffer",
-                              "the buffer this file references could not be read", uri);
+            return report_buffer(bytes.error(), uri, request, out);
         }
-        document.owned_buffers.emplace_back(bytes.value().begin(), bytes.value().end());
+        document.owned_buffers.emplace_back(std::move(bytes.value()));
         document.buffers.emplace_back(document.owned_buffers.back().data(),
                                       document.owned_buffers.back().size());
-    }
-
-    // --- Textures. They are recorded as dependencies and referenced by path; the texture importer
-    // is what imports them. Two importers for one file would mean two cooked textures and two
-    // asset ids for the same image.
-    const JsonRef images = json.member(root, "images");
-    for (usize index = 0; index < json.size(images); ++index) {
-        const std::string_view uri = json.string_or(json.member(json.at(images, index), "uri"), "");
-        if (uri.empty() || uri.starts_with("data:")) {
-            continue;
-        }
-        if (request.resolver != nullptr) {
-            Expected<Span<const u8>, Error> bytes = request.resolver->read(uri);
-            if (!bytes) {
-                if (Status reported = out.report(
-                        ImportSeverity::Warning, "missing-texture",
-                        "a texture this model references is not beside it; the material will "
-                        "resolve to a placeholder until it is added",
-                        uri);
-                    !reported) {
-                    return reported;
-                }
-            }
-        }
     }
 
     // --- 7. The skeleton. It runs BEFORE the meshes because a mesh's `JOINTS_0` addresses a slot
@@ -1593,9 +1513,12 @@ Status GltfImporter::import(const ImportRequest& request, ImportResult& out) noe
     // The record is `model.h`'s `StandardMaterial`, written by the one function both model
     // importers write it with: glTF's metallic-roughness and FBX's PBR maps are two spellings of
     // one model, and two records would mean the same asset re-exported cooks to different bytes.
-    // Texture references are NOT in it — the pipeline resolves them by `AssetId` through the asset
-    // database, which is what makes "a referenced texture moves and no re-import is needed" true.
+    // The textures are sub-assets of the model, as FBX's are: gltf_textures.h.
     SubAssetNames names;
+    GltfTextures textures(json, document.buffers, request, names, out);
+    if (Status read = textures.read(); !read) {
+        return read;
+    }
     std::vector<std::string> material_names;
     const JsonRef material_array = json.member(root, "materials");
     for (usize index = 0; index < json.size(material_array); ++index) {
@@ -1617,8 +1540,10 @@ Status GltfImporter::import(const ImportRequest& request, ImportResult& out) noe
         record.roughness =
             static_cast<f32>(json.number_or(json.member(pbr, "roughnessFactor"), 1.0));
         const JsonRef emissive = json.member(material, "emissiveFactor");
+        const f64 strength = emissive_strength(json, material);
         for (usize lane = 0; lane < 3; ++lane) {
-            record.emissive[lane] = static_cast<f32>(json.number_or(json.at(emissive, lane), 0.0));
+            record.emissive[lane] =
+                static_cast<f32>(json.number_or(json.at(emissive, lane), 0.0) * strength);
         }
         const std::string_view alpha_mode =
             json.string_or(json.member(material, "alphaMode"), "OPAQUE");
@@ -1630,6 +1555,9 @@ Status GltfImporter::import(const ImportRequest& request, ImportResult& out) noe
         record.alpha_cutoff =
             static_cast<f32>(json.number_or(json.member(material, "alphaCutoff"), 0.5));
         record.double_sided = json.bool_or(json.member(material, "doubleSided"), false);
+        if (Status linked = textures.link(index, record); !linked) {
+            return linked;
+        }
 
         Array<u8> payload;
         if (Status written = write_cooked_material(record, payload); !written) {
@@ -1737,6 +1665,16 @@ Status GltfImporter::import(const ImportRequest& request, ImportResult& out) noe
                     slot_map = &rig.slot_to_joint[static_cast<usize>(skin)];
                 }
             }
+            const i64 material_index = json.integer_or(json.member(primitive, "material"), 0);
+            const GltfTransform placed =
+                textures.transform_of(static_cast<usize>(std::max(material_index, i64{0})));
+            const bool moved = placed != GltfTransform{};
+            // A textured primitive keeps its coordinates though the ones before it had none.
+            if (textures.any() && uvs.size() == vertex_count * 2) {
+                if (Status padded = built.uvs.resize(base); !padded) {
+                    return padded;
+                }
+            }
             // Attribute arrays must stay one-to-one with positions, so a primitive that supplies an
             // attribute for some vertices and not others is padded rather than left ragged — which
             // `MeshData::validate` would otherwise refuse for the whole mesh.
@@ -1754,8 +1692,8 @@ Status GltfImporter::import(const ImportRequest& request, ImportResult& out) noe
                     }
                 }
                 if (uvs.size() == vertex_count * 2) {
-                    if (Status pushed =
-                            built.uvs.push_back(Vec2{uvs[(vertex * 2) + 0], uvs[(vertex * 2) + 1]});
+                    const Vec2 raw{uvs[(vertex * 2) + 0], uvs[(vertex * 2) + 1]};
+                    if (Status pushed = built.uvs.push_back(moved ? placed.place(raw) : raw);
                         !pushed) {
                         return pushed;
                     }

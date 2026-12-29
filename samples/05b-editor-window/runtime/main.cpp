@@ -1797,6 +1797,9 @@ void report_material_problems(Host& host) {
             report("editor foliage", drawn.error());
             return false;
         }
+        if (Status taken = host.authored_frame->take_up_imports(); !taken) {
+            report("imported assets", taken.error());
+        }
         if (Status frame = host.authored_frame->render(
                 host.view_world->world(), host.camera, host.game_camera == ~u64{0},
                 host.material_service->vfx_preview_world(host.material_session), time_seconds

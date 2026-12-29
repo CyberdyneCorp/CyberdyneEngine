@@ -772,7 +772,7 @@ Status FbxImporter::import(const ImportRequest& request, ImportResult& out) noex
         const ufbx_texture* texture = source.pbr.base_color.texture;
         if (source.pbr.base_color.texture_enabled && texture != nullptr &&
             texture->typed_id < texture_names.size()) {
-            material.base_color_texture_name = texture_names[texture->typed_id];
+            material.map(StandardMap::BaseColor).name = texture_names[texture->typed_id];
         }
         Array<u8> payload;
         if (Status written = write_cooked_material(material, payload); !written) {
