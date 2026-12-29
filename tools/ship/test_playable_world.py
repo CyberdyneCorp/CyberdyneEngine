@@ -511,7 +511,6 @@ def main(argv: list[str] | None = None) -> int:
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--build-dir")
     parser.add_argument("--profile", required=True, help="the profile the editor was built in")
-    parser.add_argument("--runtime", default="", help="the editor's engine, for --update")
     parser.add_argument("--update", action="store_true", help="rewrite the level from its script")
     parser.add_argument("--faults", action="store_true", help="run smoke.playable_world_faults")
     arguments = parser.parse_args(argv)
@@ -522,10 +521,10 @@ def main(argv: list[str] | None = None) -> int:
             editor = built_editor(arguments.profile)
             build_dir = Path(arguments.build_dir or ROOT / "build" / arguments.profile).resolve()
             if arguments.update:
-                rebake(LEVEL, editor, build_dir, arguments.profile, arguments.runtime, scratch, report)
+                rebake(editor, build_dir, scratch, report, LEVEL)
             world = act_author(LEVEL, editor, build_dir, scratch, report)
             if arguments.update:
-                keep(LEVEL, world)
+                keep((LEVEL, world))
                 return 0
             build = package.Build.of(build_dir)
             if arguments.faults:

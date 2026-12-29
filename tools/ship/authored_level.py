@@ -19,10 +19,11 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "samples" / "harness"))
 sys.path.insert(0, str(ROOT / "tools" / "ship"))
-sys.path.insert(0, str(ROOT / "samples" / "05b-editor-window"))
+sys.path.insert(0, str(ROOT / "tools" / "content"))
 
 import package  # noqa: E402
 from artefact import Failed, Report, expect  # noqa: E402
+from authored_identity import navigation_worlds  # noqa: E402
 from test_packaged_world import GAME, run  # noqa: E402
 from test_ship_games import unpack  # noqa: E402
 
@@ -39,6 +40,8 @@ class Level:
     sample: Path
     world: str
     recipe: str
+    #: What makes it, one after the other: the project's `.cyscript`s by name.
+    scripts: tuple[str, ...] = ("author", "navigation")
 
     @property
     def export(self) -> Path:
@@ -92,15 +95,17 @@ def packageable(build: package.Build, world: package.AuthoredWorld, scratch: Pat
 
 
 def act_author(level: Level, editor: Path, build_dir: Path, scratch: Path, report: Report,
-               scripts: tuple[str, ...] = ("author", "navigation")) -> package.AuthoredWorld:
+               text: str | None = None) -> package.AuthoredWorld:
+    """The level its scripts make, or the one that `text` makes in their place."""
+    if text is None:
+        text = "".join((level.sample / f"{name}.cyscript").read_text() for name in level.scripts)
     project = scratch / "project"
     shutil.rmtree(project, ignore_errors=True)
     shutil.copytree(level.sample, project,
                     ignore=shutil.ignore_patterns("worlds", "export", "assets", ".cy"))
     (project / "worlds").mkdir()
     script = scratch / "author.cyscript"
-    script.write_text("".join((level.sample / f"{name}.cyscript").read_text() for name in scripts)
-                      + "file.save\n")
+    script.write_text(text + "file.save\n")
     authored = run([editor, "--headless", "--project", project, "--open", level.world, "--script", script],
                    scratch, env={**os.environ, "CY_IMPORT_CLI": str(importer(build_dir))})
     expect(authored.returncode == 0, f"the editor did not author the level:\n"
@@ -110,20 +115,41 @@ def act_author(level: Level, editor: Path, build_dir: Path, scratch: Path, repor
     return package.export_world(editor, project, level.world)
 
 
-def rebake(level: Level, editor: Path, build_dir: Path, profile: str, runtime: str, scratch: Path,
-           report: Report) -> None:
-    """The level without a mesh, baked in the editor's window, and the sample's record of it renewed."""
-    from bake_window import bake  # Needs the window's own modules, which only this act has a use for.
-    made = act_author(level, editor, build_dir, scratch, report, ("author",))
-    shutil.rmtree(made.project / "navigation", ignore_errors=True)
-    work = scratch / "bake"
-    work.mkdir()
-    recorded = bake(made.project, level.world, work, profile, runtime)
-    (level.sample / "navigation.cyscript").write_text(
-        f"# What the editor's bake of world 1 recorded. Written by `just {level.recipe}`.\n" + recorded)
-    shutil.rmtree(level.sample / "navigation", ignore_errors=True)
-    shutil.copytree(made.project / "navigation", level.sample / "navigation")
-    report.did("the editor bakes the level's navigation")
+def tool(build_dir: Path, name: str) -> Path:
+    """A program that samples/17-authored-world makes for its own use."""
+    found = list((build_dir / "samples" / GAME.directory).rglob(package.exe(name, package.host_target())))
+    expect(bool(found), f"{name} was not built")
+    return found[0]
+
+
+def rebake(editor: Path, build_dir: Path, scratch: Path, report: Report, *levels: Level) -> None:
+    """The navigation of every level of a project, baked as the editor bakes it, and the project's
+    record of it renewed."""
+    sample = levels[0].sample
+    meshes = scratch / "navigation"
+    meshes.mkdir()
+    for level in levels:
+        text = (sample / f"{level.scripts[0]}.cyscript").read_text()
+        made = act_author(level, editor, build_dir, scratch, report, text)
+        shutil.rmtree(made.project / "navigation", ignore_errors=True)
+        baked = run([tool(build_dir, "cy_world_cook"), "--bake-navigation", made.export, made.project], scratch)
+        expect(baked.returncode == 0, f"{level.world} was not baked: {baked.stdout}{baked.stderr}")
+        shutil.copytree(made.project / "navigation", meshes, dirs_exist_ok=True)
+        (sample / f"{level.scripts[1]}.cyscript").write_text(
+            f"# What the bake of {level.world} left to record. Written by `just {level.recipe}`.\n"
+            + "".join(recorded(baked.stdout, navigation_worlds(text, level.world))))
+    shutil.rmtree(sample / "navigation", ignore_errors=True)
+    shutil.copytree(meshes, sample / "navigation")
+    report.did("the level's navigation is baked", f"{len(levels)} worlds")
+
+
+def recorded(said: str, nodes: list[str]) -> list[str]:
+    """The commands that record in the navigation worlds `nodes` what `cy_world_cook --bake-navigation` said."""
+    lines = []
+    for number, fields in re.findall(r"^navigation world=(\d+) (.*)$", said, re.MULTILINE):
+        lines += [f"scene.set-field entity={nodes[int(number) - 1]} component=NavigationWorld field={field.split('=')[0]} "
+                  f"value={field.split('=')[1]}\n" for field in fields.split()]
+    return lines
 
 
 def made_files(level: Level, world: package.AuthoredWorld) -> list[tuple[Path, Path]]:
@@ -158,13 +184,15 @@ def act_current(level: Level, world: package.AuthoredWorld, report: Report) -> N
     report.did("the committed level is the one its script makes, exported")
 
 
-def keep(level: Level, world: package.AuthoredWorld) -> None:
-    """Make `world` the one in the checkout."""
-    for folder in ("assets", ".cy/cooked"):
-        shutil.rmtree(level.sample / folder, ignore_errors=True)
-    for made, kept in made_files(level, world):
-        kept.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copyfile(made, kept)
+def keep(*made: tuple[Level, package.AuthoredWorld]) -> None:
+    """Make these the ones in the checkout: every level of a project, which share its shapes."""
+    for level, _ in made:
+        for folder in ("assets", ".cy/cooked"):
+            shutil.rmtree(level.sample / folder, ignore_errors=True)
+    for level, world in made:
+        for made_file, kept in made_files(level, world):
+            kept.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(made_file, kept)
 
 
 def act_package(build: package.Build, world: package.AuthoredWorld, scratch: Path,
@@ -211,7 +239,4 @@ def whole(state: str, label: str) -> int:
 
 def play_reference(build: package.Build) -> Path:
     """The editor's Play mode without the editor."""
-    found = list((build.directory / "samples" / GAME.directory).rglob(
-        package.exe("cy_world_play_reference", package.host_target())))
-    expect(bool(found), "cy_world_play_reference was not built")
-    return found[0]
+    return tool(build.directory, "cy_world_play_reference")
