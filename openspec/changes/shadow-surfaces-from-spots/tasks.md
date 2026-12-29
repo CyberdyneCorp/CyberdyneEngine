@@ -25,6 +25,7 @@
 
 ## 5. Not done here
 
-- [ ] The ball's case and `integration.rhi_metal_shader`'s report on Metal, after the offset changed; anything on D3D12
+- [x] The ball's case on Metal, after the offset changed: passes. `integration.rhi_metal_shader`'s report: no derivative leaves its triangle
+- [ ] Why the old offset was dark on Metal; anything on D3D12
 - [ ] Shadows of point lights; tiles of several sizes; maps kept from frame to frame
 - [ ] Hardware comparison, a rotated disc and contact hardening for a spot's map
