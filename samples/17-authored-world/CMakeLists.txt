@@ -368,17 +368,20 @@ endif()
 
 # smoke.packaged_materials: the playable level's graph materials cooked, drawn by the game and by the
 # viewport, and refused. tools/ship/test_packaged_materials.py.
+# smoke.gltf_textures: a glTF's textures imported, and drawn by both. tools/ship/test_gltf_textures.py.
 find_package(Python3 3.9 QUIET COMPONENTS Interpreter)
 if(TARGET cy_world_viewport_picture AND Python3_Interpreter_FOUND)
     get_directory_property(authored_smoke_timeout DIRECTORY "${CMAKE_SOURCE_DIR}/tests"
                            DEFINITION CY_TEST_TIMEOUT_smoke)
-    add_test(NAME smoke.packaged_materials
-             COMMAND "${Python3_EXECUTABLE}"
-                     "${CMAKE_SOURCE_DIR}/tools/ship/test_packaged_materials.py"
-                     --build-dir "${CMAKE_BINARY_DIR}"
-             WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}")
-    set_tests_properties(smoke.packaged_materials PROPERTIES
-                         LABELS "smoke" TIMEOUT "${authored_smoke_timeout}")
+    foreach(authored_smoke IN ITEMS packaged_materials gltf_textures)
+        add_test(NAME smoke.${authored_smoke}
+                 COMMAND "${Python3_EXECUTABLE}"
+                         "${CMAKE_SOURCE_DIR}/tools/ship/test_${authored_smoke}.py"
+                         --build-dir "${CMAKE_BINARY_DIR}"
+                 WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}")
+        set_tests_properties(smoke.${authored_smoke} PROPERTIES
+                             LABELS "smoke" TIMEOUT "${authored_smoke_timeout}")
+    endforeach()
 endif()
 
 # smoke.packaged_world: the sample painted by a staged editor, packaged, unpacked and run, and the
