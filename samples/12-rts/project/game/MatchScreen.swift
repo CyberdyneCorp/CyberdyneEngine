@@ -75,6 +75,9 @@ final class MatchScreen {
         return presses.last
     }
 
+    /// The end it shows, nil while it shows none.
+    var outcome: Outcome? { shown?.outcome }
+
     // --- Its parts -------------------------------------------------------------------------------
 
     private static func levelBar(_ presses: Presses) -> any UINode {
@@ -107,10 +110,11 @@ final class MatchScreen {
             .layout(UILayout().flex(.row, gap: 16, align: .centre).sized(height: 52))
             line("refusal")
         }
+        // High enough for every line, the last too: where they do not fit, the buttons move under the pointer.
         .layout(
             UILayout.anchored(
-                min: Vec2(x: 0.5, y: 0.5), max: Vec2(x: 0.5, y: 0.5), offsetMin: Vec2(x: -330, y: -190),
-                offsetMax: Vec2(x: 330, y: 190)
+                min: Vec2(x: 0.5, y: 0.5), max: Vec2(x: 0.5, y: 0.5), offsetMin: Vec2(x: -330, y: -230),
+                offsetMax: Vec2(x: 330, y: 230)
             ).flex(.column, gap: 14, align: .centre, padding: UIInsets(24)))
         .style(UIStyle(background: panel, border: edge, cornerRadius: 6))
     }

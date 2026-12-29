@@ -12,7 +12,7 @@ final class Match: Behaviour {
     @Export var winner: Int = 0
     /// The step it ended in.
     @Export var ended: Int = 0
-    /// What the player reads on the screen: 0 while they play, 1 victory, 2 defeat, 3 neither's.
+    /// What the player read on the screen in the last frame: 0 while they play, 1 victory, 2 defeat, 3 neither's.
     @Export var shown: Int = 0
 
     nonisolated(unsafe) private(set) static weak var current: Match?
@@ -43,6 +43,8 @@ final class Match: Behaviour {
 
     override func onFixedUpdate(_ delta: Double) throws {
         now += 1
+        // Here, as exports are part of what two runs are compared by, and not in the frame.
+        shown = screen?.outcome?.rawValue ?? 0
         if let level = asked { opponent?.level = level }
         asked = nil
         guard winner == 0, now > Match.opening else { return }
@@ -64,9 +66,7 @@ final class Match: Behaviour {
 
     override func onUpdate(_ delta: Double) throws {
         try listen(screen?.pressed())
-        let summary = winner == 0 ? nil : summary()
-        try screen?.show(level: asked ?? opponent?.level, summary)
-        shown = summary?.outcome.rawValue ?? 0
+        try screen?.show(level: asked ?? opponent?.level, winner == 0 ? nil : summary())
     }
 
     private func listen(_ pressed: MatchScreen.Button?) throws {
