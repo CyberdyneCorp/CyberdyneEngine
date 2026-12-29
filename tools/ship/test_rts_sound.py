@@ -11,14 +11,19 @@
                  the army's fight is a warning, and no more than that.
   5. TURNED DOWN the player's volumes: without effects there is music, without music there are effects, and
                  without either the device gets silence.
+  6. PRESSED     a button clicks. An order that is given is confirmed, and one that is refused is not.
+  7. CROWDED     a copy of the game in which a crowd makes every kind of noise in every step: each kind has as many
+                 voices at once as it may and no more, and twenty hidden ones who are nearer keep nobody quiet.
 
 `smoke.rts_minimap` (`--minimap`): the minimap and the control groups, by the match in the editor's Play mode.
 
   1. SHOWN       the camera goes where the left button is pressed on the minimap and where it is dragged, no
                  further than the map, and stays there when it is let go. Nothing is selected or let go of by it.
+                 What it shows of the player's own, of the ground and of the camera's view is there.
   2. SENT        a right click there sends the selected to that place.
   3. NUMBERED    Control makes a group, its number selects it, Shift adds to it and twice goes there. The
                  opponent's level is F1's to F3's, and no number changes it.
+  4. RESIZED     in a window of another shape than the picture's it takes the pointer where it is drawn.
 """
 
 from __future__ import annotations
@@ -26,6 +31,7 @@ from __future__ import annotations
 import argparse
 import math
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -39,7 +45,7 @@ import package  # noqa: E402
 from artefact import Failed, Report, expect  # noqa: E402
 from authored_level import act_package, floats, packageable, played, whole  # noqa: E402
 from test_rts_game import ARMY, LEVEL, MATCH, SAMPLE, Game, place, together  # noqa: E402
-from test_rts_match import HARD, NORMAL, Matches  # noqa: E402
+from test_rts_match import HARD, LEVEL_HARD, NORMAL, Matches, click  # noqa: E402
 from test_ship_games import clean_environment  # noqa: E402
 
 STORM, FOUND = (SAMPLE / "play" / f"{name}.input" for name in ("storm-the-keep", "found-a-barracks"))
@@ -49,10 +55,15 @@ FIGHT, TRAINED = 1500, 2300
 DUG = 500
 #: The kinds a battle has and those that work has, by what the state calls them.
 OF_WAR, OF_WORK = ("swords", "bows", "arrows", "falls"), ("digs", "chops", "hammers", "finished", "trained", "orders")
-#: The most voices that `Noise.manner` allows on the map at once.
-VOICES = 23
-#: The minimap in the picture: its corner, and pixels for a metre.
-CORNER, SCALE = (1068, 508), 2
+#: How many voices each kind on the map may have at once, as `Noise.manner` says, and how many a crowd gets it to:
+#: some are over before the shortest gap allows as many.
+VOICES = {"sword": 5, "bow": 2, "arrow": 3, "fall": 2, "dig": 2, "chop": 2, "hammer": 2, "raze": 2,
+          "finished": 1, "trained": 1, "alarm": 1}
+SOONER_OVER = ("bow", "arrow", "chop", "hammer")
+#: The window at first, and one that is not of the picture's shape: there are bars over and under the picture.
+WINDOW, NARROW = (1280, 720), (960, 720)
+#: The minimap: how far its corner is from the window's, and pixels for a metre.
+FROM_CORNER, SCALE = 212, 2
 BLUE_CAMP, RED_CAMP, PASS = (24, 72), (76, 12), (48, 48)
 #: A place near the blue camp, where nobody of red's is met on the way.
 MEADOW = (38, 74)
@@ -62,13 +73,13 @@ CORNER_OF_BLUE = (8, 88)
 IN_THE_DARK = 1200
 
 
-def on_minimap(at: tuple[float, float]) -> str:
-    return " ".join(str(round(corner + SCALE * metres)) for corner, metres in zip(CORNER, at))
+def on_minimap(at: tuple[float, float], window: tuple[int, int] = WINDOW) -> str:
+    return " ".join(str(round(edge - FROM_CORNER + SCALE * metres)) for edge, metres in zip(window, at))
 
 
-def press(frame: int, at: tuple[float, float], button: str = "left") -> list[str]:
-    return [f"{frame} mouse to {on_minimap(at)}", f"{frame + 1} mouse {button} down",
-            f"{frame + 3} mouse {button} up", f"{frame + 5} mouse to 640 360"]
+def press(frame: int, at: tuple[float, float], button: str = "left", window: tuple[int, int] = WINDOW) -> list[str]:
+    return [f"{frame} mouse to {on_minimap(at, window)}", f"{frame + 1} mouse {button} down",
+            f"{frame + 3} mouse {button} up", f"{frame + 5} mouse to {window[0] // 2} {window[1] // 2}"]
 
 
 def key(frame: int, name: str, held: str | None = None) -> list[str]:
@@ -98,7 +109,7 @@ def act_heard(battle: str, work: str, report: Report) -> None:
         expect(all(counts.values()), f"of {what} was heard: {counts}")
         report.did(f"{what} is heard", ", ".join(f"{count} {kind}" for kind, count in counts.items()))
     most = heard(battle, "voices")
-    expect(1 < most <= VOICES, f"{most} voices at once")
+    expect(1 < most <= sum(VOICES.values()), f"{most} voices at once")
     expect(heard(battle, "tune") == 1, "there is no music")
     report.did("two hundred fight, and few voices sound at once", f"{most} at most")
 
@@ -147,6 +158,78 @@ def act_turned_down(game: Game, report: Report) -> None:
     report.did("the player's volumes hold for effects and for music", f"{effects:.2f} and {music:.2f} at the loudest")
 
 
+def act_pressed(matches: Matches, world: package.AuthoredWorld, report: Report) -> None:
+    """A button, and a barracks that is refused where nobody sees the ground and founded where somebody does: the
+    places are those of `smoke.rts_match`."""
+    dark, seen = (1000, 330), (702, 262)
+    hand = [*click(3, LEVEL_HARD), "12 mouse to 560 500", "13 mouse left down", "16 mouse to 645 595",
+            "18 mouse left up", f"24 mouse to {dark[0]} {dark[1]}", "25 key b down", "26 key b up", *click(30, dark),
+            *click(50, seen)]
+    clicked, refused, given = matches.play("pressed-buttons", world, 70, hand, (9, 48))
+    expect(clicked.one("Soundscape.clicks") == 1, "a button makes no sound")
+    expect((refused.one("Commander.told"), refused.one("Soundscape.orders")) == (1, 0),
+           f"{refused.one('Soundscape.orders')} orders were confirmed, and the one given was refused")
+    expect((given.one("Commander.buildings"), given.one("Soundscape.orders")) == (4, 1),
+           f"{given.one('Soundscape.orders')} orders were confirmed, and one was carried out")
+    report.did("a button clicks, an order is confirmed, and one that is refused is not")
+
+
+#: What a crowd does in the copy of the game. The camera looks at the pass, which nobody of blue's sees. In one step
+#: twenty of red's dig there, and one of blue's behind them; and twenty of red's fell, and one more of them where blue
+#: sees it. Later everybody of blue's makes every noise at once, step after step.
+CROWD = """
+extension Soundscape {
+    fileprivate func rehearse() {
+        steps += 1
+        let (pass, camp) = (Vec3(x: 48, y: 0, z: 48), Vec3(x: 24, y: 0, z: 72))
+        if steps == 60 {
+            for _ in 0..<20 {
+                Soundscape.hear(.dig, at: pass, of: 1)
+                Soundscape.hear(.chop, at: pass, of: 1)
+            }
+            Soundscape.hear(.dig, at: camp, of: 0)
+            Soundscape.hear(.chop, at: camp, of: 1)
+        }
+        guard steps > 120 else { return }
+        for noise in Noise.allCases where !noise.isOnScreen { Soundscape.hear(noise, at: pass, of: 0) }
+MOST
+    }
+}
+"""
+STEPS = "    @Export var tune: Int = 0\n"
+STEP = "        func count(_ noise: Noise)"
+
+
+def crowded(matches: Matches) -> Path:
+    """The module of the game with that crowd in it, beside the game's own."""
+    game = matches.scratch / "crowded"
+    shutil.copytree(SAMPLE / "project" / "game", game)
+    file = game / "Soundscape.swift"
+    source = file.read_text()
+    expect(source.count(STEPS) == source.count(STEP) == 1, "Soundscape.swift is not as this test knows it")
+    exports = "".join(f"    @Export var {kind}Most: Int = 0\n" for kind in VOICES)
+    most = "\n".join(f"        {kind}Most = max({kind}Most, chorus.sounding(.{kind}))" for kind in VOICES)
+    source = source.replace(STEPS, f"{STEPS}    private var steps = 0\n{exports}")
+    file.write_text(source.replace(STEP, f"        rehearse()\n{STEP}") + CROWD.replace("MOST", most))
+    return matches.compiled(game, 1, matches.scratch / "crowded-module")
+
+
+def act_crowded(matches: Matches, world: package.AuthoredWorld, report: Report) -> None:
+    hand = ["2 mouse to 640 360", *press(10, PASS)]
+    before, after, end = matches.play("crowded-played", world, 500, hand, (58, 66), module=crowded(matches))
+    for kind, whose in (("digs", "one of blue's"), ("chops", "one of red's in sight")):
+        count = after.one(f"Soundscape.{kind}") - before.one(f"Soundscape.{kind}")
+        expect(count == 1, f"with twenty hidden and nearer, {whose} was heard {count} times")
+    expect(after.one("Soundscape.hidden") - before.one("Soundscape.hidden") >= 40, "nobody was hidden")
+    report.did("who is hidden keeps nobody else quiet")
+    most = {kind: end.one(f"Soundscape.{kind}Most") for kind in VOICES}
+    expect(all(0 < most[kind] <= voices for kind, voices in VOICES.items()), f"voices at once: {most}, not {VOICES}")
+    reached = {kind for kind, voices in VOICES.items() if most[kind] == voices}
+    expect(reached >= VOICES.keys() - set(SOONER_OVER), f"a crowd in every step had only {most} voices")
+    report.did("in a crowd each kind has as many voices as it may and no more",
+               ", ".join(f"{count} {kind}" for kind, count in most.items()))
+
+
 def play_sound(build: package.Build, scratch: Path, report: Report) -> None:
     world = packageable(build, package.AuthoredWorld(LEVEL.sample, LEVEL.export), scratch, report)
     game = Game(act_package(build, world, scratch, report), scratch)
@@ -165,6 +248,9 @@ def play_sound(build: package.Build, scratch: Path, report: Report) -> None:
     act_same(battle, sounding, report)
     act_in_the_dark(dark.state, away, report)
     act_turned_down(game, report)
+    match = package.AuthoredWorld(MATCH.sample, MATCH.export)
+    act_pressed(matches, match, report)
+    act_crowded(matches, match, report)
 
 
 # --- smoke.rts_minimap -------------------------------------------------------------------------------
@@ -178,6 +264,36 @@ def act_shown(pressed: str, dragged: str, outside: str, report: Report) -> None:
     expect(x < 7 and 40 < z < 56, f"dragged off the minimap to the left it looks at {x:.1f}, {z:.1f}")
     report.did("the camera goes where the minimap is pressed, and along where it is dragged",
                f"{looks_at(dragged)[0]:.1f}, {looks_at(dragged)[1]:.1f}")
+
+
+def act_drawn(state: str, report: Report) -> None:
+    """At the start nobody of red's is in sight, and all of blue's stands by its keep."""
+    marks = {what: commands(state, what) for what in ("friends", "foes", "sources", "outline")}
+    buildings = commands(state, "buildings")
+    expect(marks["friends"] > buildings and marks["foes"] == 0, f"on the minimap are {marks}, with {buildings} buildings")
+    expect(marks["sources"] > 0, "neither gold nor timber is on the minimap")
+    expect(marks["outline"] > 0, "what the camera sees is not outlined")
+    report.did("the player's own, what there is to gather and what the camera sees are on it",
+               ", ".join(f"{count} {what}" for what, count in marks.items()))
+
+
+def act_resized(build: package.Build, scratch: Path, report: Report) -> None:
+    """The ridge as it is packaged, since the editor's Play has no window of its own to resize."""
+    world = packageable(build, package.AuthoredWorld(LEVEL.sample, LEVEL.export), scratch, report)
+    game = Game(act_package(build, world, scratch, report), scratch)
+    resized = ["2 mouse to 640 360", f"4 window {NARROW[0]} {NARROW[1]}"]
+    pressed, sent = together(
+        # The pointer then rests on the part of the minimap that is under the picture, where an edge would pan.
+        lambda: game.hand("resized", [*resized, *press(10, PASS, window=NARROW)[:-1],
+                                      f"16 mouse to {on_minimap((48, 90), NARROW)}"], 60),
+        lambda: game.hand("resized-sent", [*resized, *key(10, "f"), *press(20, MEADOW, "right", NARROW)], 40))
+    expect(math.dist(looks_at(pressed), PASS) < 1,
+           f"in a window of {NARROW} pressed at {PASS}, and the camera looks at {looks_at(pressed)}")
+    banner = place(sent, "Banner")
+    expect(commands(sent, "orders") == 1 and math.dist(banner, MEADOW) < 1,
+           f"in a window of {NARROW} sent to {MEADOW}, and the banner is at {banner}")
+    report.did("in a window of another shape it takes the pointer where it is drawn, and the bars do not pan",
+               f"{looks_at(pressed)[0]:.1f}, {looks_at(pressed)[1]:.1f}")
 
 
 def act_sent(state: str, report: Report) -> None:
@@ -230,6 +346,7 @@ def play_minimap(build: package.Build, scratch: Path, report: Report) -> None:
         lambda: at_the_end("sent", [*soldiers, *press(20, MEADOW, "right")], 700),
         lambda: matches.play("numbers", world, 260, numbers, at=(28, 36, 44, 55, 140, 180, 220)))
     act_shown(pressed, moved, outside, report)
+    act_drawn(pressed, report)
     act_sent(sent, report)
     act_numbered([moment.state for moment in moments], report)
 
@@ -261,6 +378,7 @@ def main(argv: list[str] | None = None) -> int:
             if arguments.minimap:
                 play_minimap(build, scratch, report)
                 act_mourned(build, scratch, report)
+                act_resized(build, scratch, report)
             else:
                 play_sound(build, scratch, report)
     except (Failed, package.PackageError, package.release.ReleaseError, subprocess.TimeoutExpired) as failure:

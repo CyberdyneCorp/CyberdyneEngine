@@ -30,10 +30,13 @@ final class Commander: Behaviour {
     @Export var told: Int = 0
     /// Whether the building it is choosing a place for may stand where it points: 0 none, 1 no, 2 yes.
     @Export var site: Int = 0
-    /// Of the minimap: the enemy's units and buildings on it, and the attacks that it flashed for. Where the
-    /// camera looks, and how many units are in the control groups, one in
-    /// two of them counted twice.
+    /// Of the minimap: the marks on it for its own, for the enemy's and for what there is to gather, the pieces
+    /// of the camera's outline, and the attacks that it flashed for. Where the camera looks, and how many units
+    /// are in the control groups, one in two of them counted twice.
+    @Export var friends: Int = 0
     @Export var foes: Int = 0
+    @Export var sources: Int = 0
+    @Export var outline: Int = 0
     @Export var attacks: Int = 0
     @Export var looksAt: Vec3 = Vec3()
     @Export var grouped: Int = 0
@@ -66,6 +69,8 @@ final class Commander: Behaviour {
     /// Where its own were hurt since the last frame, some of it, and the attacks it was shown.
     private var wounds: [Vec3] = []
     private var flashed = 0
+    /// Whether an order was given since the last frame, and not refused.
+    private var confirms = false
 
     /// The most of one frame's that it looks at: an attack is one flash, however many it hurts.
     private static let kept = 32
@@ -103,7 +108,8 @@ final class Commander: Behaviour {
         try steer(pointer, viewport, delta)
         try camera.overridePose(eye.pose)
         Soundscape.listen(with: Ear(eye: eye.pose.position, focus: eye.focus, distance: eye.distance, side: side))
-        let before = given.count
+        if confirms { try Soundscape.press(.order) }
+        confirms = false
         groups.advance(delta)
         try listen()
         try listenForGroups()
@@ -113,26 +119,28 @@ final class Commander: Behaviour {
             try select(pointer, camera)
             try direct(pointer, camera)
         }
-        if given.count > before, !Match.isOver { try Soundscape.press(.order) }
         try mark()
         try warn(camera)
         try screen?.show(contents(), after: delta)
         let seen = try StrategyCamera.corners(of: viewport).map { eye.ground(along: try camera.ray(through: $0)) }
-        try minimap?.show(realm, corners: seen, viewport: viewport, after: delta)
+        try minimap?.show(realm, corners: seen, after: delta)
     }
 
     /// The camera, by the keys, the screen's edges and the wheel, or by the pointer on the minimap: from a press
     /// on it to the release, wherever the pointer goes meanwhile.
     private func steer(_ pointer: Pointer, _ viewport: Vec4, _ delta: Double) throws {
-        if pointer.pressed.contains(.left), isOnMinimap(pointer) { scrolls = true }
-        if scrolls, let minimap { eye.look(at: minimap.spot(under: pointer.position)) }
+        let isThere = try isOnMinimap(pointer)
+        if pointer.pressed.contains(.left), isThere { scrolls = true }
+        if scrolls, let minimap { eye.look(at: try minimap.spot(under: pointer.position)) }
         eye.steer(
             pan: try Input.action("pan").axis2, turn: try Input.action("turn").scalar, pointer: pointer,
-            viewport: viewport, busy: scrolls, delta: Float(delta))
+            viewport: viewport, busy: scrolls || isThere, delta: Float(delta))
         if !pointer.buttons.contains(.left) { scrolls = false }
     }
 
-    private func isOnMinimap(_ pointer: Pointer) -> Bool { minimap?.contains(pointer.position) ?? false }
+    private func isOnMinimap(_ pointer: Pointer) throws -> Bool {
+        try minimap?.contains(pointer.position) ?? false
+    }
 
     private func feel(_ place: Vec3) {
         if wounds.count < Commander.kept { wounds.append(place) }
@@ -267,7 +275,7 @@ final class Commander: Behaviour {
 
     /// What is under the pointer, on the map or on the minimap.
     private func hit(under pointer: Pointer, _ camera: Camera) throws -> Physics.Hit? {
-        if let minimap, isOnMinimap(pointer) { return try Ground.top(at: minimap.spot(under: pointer.position)) }
+        if let minimap, try isOnMinimap(pointer) { return try Ground.top(at: minimap.spot(under: pointer.position)) }
         return pointer.isOverUI ? nil : try Ground.met(by: camera.ray(under: pointer))
     }
 
@@ -275,7 +283,7 @@ final class Commander: Behaviour {
     /// the player, and the ground is.
     private func enemy(under pointer: Pointer, or hit: Physics.Hit, _ camera: Camera) throws -> Entity? {
         let enemies = Realm.enemies(of: side)
-        let known = isOnMinimap(pointer) ? [] : try enemies.flatMap(\.units).filter(isKnown)
+        let known = try isOnMinimap(pointer) ? [] : try enemies.flatMap(\.units).filter(isKnown)
         if let unit = Selection.nearest(to: pointer.position, in: try onScreen(known, camera)) { return unit }
         return try enemies.compactMap { $0.building(under: hit)?.entity }.first(where: isKnown)
     }
@@ -375,6 +383,7 @@ final class Commander: Behaviour {
         try quartermaster?.follow()
         for order in given {
             let done = try quartermaster?.carry(out: order) ?? false
+            confirms = confirms || done
             try note(order, done: done)
         }
         given = []
@@ -433,7 +442,9 @@ final class Commander: Behaviour {
         buildings = realm.buildings.count
         told = realm.told
         lost = realm.fallen
-        (foes, attacks) = (minimap?.foes ?? 0, flashed)
+        let marks = minimap?.tally ?? Minimap.Tally()
+        (friends, foes, sources) = (marks.friends, marks.foes, marks.sources)
+        (outline, attacks) = (minimap?.outlined ?? 0, flashed)
         (looksAt, grouped) = (eye.focus, groups.sizes.reduce(0, +))
     }
 }

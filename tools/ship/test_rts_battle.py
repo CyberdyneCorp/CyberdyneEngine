@@ -117,6 +117,8 @@ def act_razed(seen: dict[int, Battle], report: Report) -> None:
     expect(seen[felled].standing() == towers,
            f"with the keep just down, at frame {felled}, there stand {seen[felled].standing()}")
     expect(not seen[WON].standing(), f"still standing: {seen[WON].standing()}")
+    heard = whole(seen[WON].state, "export Soundscape.razed")
+    expect(0 < heard <= len(RED_BUILDINGS) + SPARED, f"{heard} buildings were heard to fall")
     report.did("the keep falls, and who felled it goes on to the towers, with what is built on them",
                f"the keep by frame {felled}")
 

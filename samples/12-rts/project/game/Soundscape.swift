@@ -31,9 +31,9 @@ final class Soundscape: Behaviour {
 
     nonisolated(unsafe) private(set) static weak var current: Soundscape?
 
-    /// How many of the same kind one frame asks the fog about, and how near each other they count as one.
-    private static let asked = 8
+    /// How near each other those of a kind count as one, and how many make it no louder.
     private static let together: Float = 6
+    private static let crowded = 5
     /// The most it keeps of one frame's: far more than are looked at.
     private static let kept = 400
     private static let rise: Float = 3
@@ -117,9 +117,15 @@ final class Soundscape: Behaviour {
         let near = sounds.filter { $0.noise.isNotice || ear.hears($0.place) }
             .map { (sound: $0, away: ear.focus.away(from: $0.place)) }
             .sorted { $0.away < $1.away }
-        let known = try near.prefix(Soundscape.asked).map(\.sound).filter { try isKnown($0, to: ear.side) }
-        guard let first = known.first else { return }
-        let crowd = known.filter { $0.place.away(from: first.place) <= Soundscape.together }.count
+            .map(\.sound)
+        // However many hidden ones are nearer: they keep nobody quiet.
+        guard let index = try near.firstIndex(where: { try isKnown($0, to: ear.side) }) else { return }
+        let first = near[index]
+        var crowd = 1
+        for other in near[(index + 1)...] where crowd < Soundscape.crowded {
+            guard other.place.away(from: first.place) <= Soundscape.together else { continue }
+            if try isKnown(other, to: ear.side) { crowd += 1 }
+        }
         let place = ear.voice(at: first.place, isNotice: first.noise.isNotice, crowd: crowd)
         _ = try play(chorus.take(first.noise), at: place)
     }

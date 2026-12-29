@@ -84,7 +84,7 @@ struct Ear {
         let far = 1 + Ear.fading * aside * aside
         let fade = isNotice ? min(far, 2) : far
         let height = 0.5 + 0.5 * distance / 34
-        let metres = Ear.full * height * fade / (1 + 0.15 * Float(min(crowd, 5) - 1))
+        let metres = Ear.full * height * fade / (1 + 0.15 * Float(crowd - 1))
         let (x, y, z) = (place.x - eye.x, place.y - eye.y, place.z - eye.z)
         let scale = metres / max((x * x + y * y + z * z).squareRoot(), 0.001)
         return Vec3(x: eye.x + x * scale, y: eye.y + y * scale, z: eye.z + z * scale)

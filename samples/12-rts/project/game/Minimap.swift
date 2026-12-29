@@ -30,9 +30,9 @@ final class Minimap {
     /// How many cells of the ground lie along an edge, and rows of them that one frame looks at.
     private static let cells = 32
     private static let rowsAFrame = 4
-    /// The most it marks at once, and the points that what the camera sees is drawn with, along each side.
+    /// The most it marks at once, and the pieces that each side of what the camera sees is drawn with.
     private static let most = 420
-    private static let points = 14
+    private static let pieces = 14
     private static let flashes = 4
     /// Seconds between two looks at where everybody is, and those that an attack flashes for.
     private static let pause = 0.1
@@ -69,10 +69,16 @@ final class Minimap {
     private var sightings: Sightings
     private var wait = 0.0
     private var attacks: [(place: Vec3, age: Double)] = []
-    /// Its place on the screen, without the frame.
-    private var place = UIRect()
-    /// How many of the enemy's it shows.
-    private(set) var foes = 0
+
+    /// What stands on it, by whose or what it is.
+    struct Tally: Equatable {
+        var friends = 0
+        var foes = 0
+        var sources = 0
+    }
+    private(set) var tally = Tally()
+    /// How many pieces of the camera's outline are on it.
+    var outlined: Int { outline.filter { $0.mark != nil }.count }
 
     init(for owner: Behaviour, side: Int, extent: Float) throws {
         self.side = side
@@ -92,6 +98,7 @@ final class Minimap {
                     .at(x: Minimap.frame, y: Minimap.frame, width: Minimap.size, height: Minimap.size)
                         .laying(.absolute))
                 .style(UIStyle(background: Minimap.unknown, clipsChildren: true))
+                .id("map")
             }
             .layout(
                 UILayout.anchored(
@@ -134,17 +141,22 @@ final class Minimap {
             }
         }
         spots = try made(Minimap.most, in: "marks")
-        outline = try made(4 * Minimap.points, in: "outline")
+        outline = try made(4 * Minimap.pieces, in: "outline")
         rings = try made(Minimap.flashes, in: "rings")
     }
 
     // --- What the pointer does -------------------------------------------------------------------
 
+    /// Its place on the screen, without the frame. The interface has the whole window and the picture may have
+    /// less, so where it is drawn is asked and not computed.
+    private var place: UIRect { get throws { try tree["map"].rect } }
+
     /// Whether `point` of the screen is on it.
-    func contains(_ point: Vec2) -> Bool { place.contains(point) }
+    func contains(_ point: Vec2) throws -> Bool { try place.contains(point) }
 
     /// The place on the ground that `point` of the screen is, or is nearest to, at no height.
-    func spot(under point: Vec2) -> Vec3 {
+    func spot(under point: Vec2) throws -> Vec3 {
+        let place = try place
         func along(_ at: Float, _ from: Float) -> Float {
             min(max((at - from) / Minimap.size, 0), 1) * extent
         }
@@ -161,13 +173,8 @@ final class Minimap {
         return true
     }
 
-    /// One frame of it, `delta` seconds after the last, on a screen of `viewport`; the camera sees the ground
-    /// between `corners`.
-    func show(_ realm: Realm, corners: [Vec3], viewport: Vec4, after delta: Double) throws {
-        let far = Minimap.away + Minimap.frame + Minimap.size
-        place = UIRect(
-            x: viewport.x + viewport.z - far, y: viewport.y + viewport.w - far, width: Minimap.size,
-            height: Minimap.size)
+    /// One frame of it, `delta` seconds after the last; the camera sees the ground between `corners`.
+    func show(_ realm: Realm, corners: [Vec3], after delta: Double) throws {
         try showGround()
         try sightings.look(looks % Sightings.shares, at: looks)
         looks += 1
@@ -176,7 +183,7 @@ final class Minimap {
             wait = Minimap.pause
             try showMarks(realm)
         }
-        try show(outlined(corners), with: &outline)
+        try show(lines(round: corners), with: &outline)
         try showAttacks(after: delta)
     }
 
@@ -223,10 +230,22 @@ final class Minimap {
         marks += realm.buildings.map { mark($0.ground, Minimap.own) }
         marks += sightings.posts.map { mark($0.ground, Minimap.foe) }
         let theirs = sightings.units.filter { looks - $0.tick <= 2 * Sightings.shares }
-        foes = theirs.count + sightings.posts.count
         let ours = try realm.units.map { try Placement($0, in: Runtime.world).position() }
         marks += crowd(ours, Minimap.own) + crowd(theirs.map(\.place), Minimap.foe)
         try show(marks, with: &spots)
+        tally = count()
+    }
+
+    private func count() -> Tally {
+        var tally = Tally()
+        for mark in spots.compactMap(\.mark) {
+            switch mark.colour {
+            case Minimap.own: tally.friends += 1
+            case Minimap.foe: tally.foes += 1
+            default: tally.sources += 1
+            }
+        }
+        return tally
     }
 
     /// The units at `places`. Those who stand together are one mark.
@@ -252,17 +271,46 @@ final class Minimap {
             height: Int(2 * deep), colour: colour)
     }
 
-    /// Points along the edges of what the camera sees, those on the map.
-    private func outlined(_ corners: [Vec3]) -> [Mark] {
+    /// The edges of what the camera sees, as far as they are on the map: each is a stair of level or upright
+    /// pieces, as a panel cannot lean.
+    private func lines(round corners: [Vec3]) -> [Mark] {
         corners.indices.flatMap { corner -> [Mark] in
             let (from, to) = (corners[corner], corners[(corner + 1) % corners.count])
-            return (0..<Minimap.points).compactMap { step in
-                let share = Float(step) / Float(Minimap.points)
-                let point = Vec3(x: from.x + (to.x - from.x) * share, y: 0, z: from.z + (to.z - from.z) * share)
-                let isOn = min(point.x, point.z) >= 0 && max(point.x, point.z) <= extent
-                return isOn ? mark(point, 2, Minimap.view) : nil
+            guard let shown = shares(from: from, to: to) else { return [] }
+            let step = (shown.upperBound - shown.lowerBound) / Float(Minimap.pieces)
+            let (across, along) = (to.x - from.x, to.z - from.z)
+            return (0..<Minimap.pieces).map { piece in
+                let middle = shown.lowerBound + (Float(piece) + 0.5) * step
+                return line(
+                    at: Vec3(x: from.x + across * middle, y: 0, z: from.z + along * middle), across * step,
+                    along * step)
             }
         }
+    }
+
+    /// The part of the way from one place to another that lies on the map, in shares of it.
+    private func shares(from: Vec3, to: Vec3) -> ClosedRange<Float>? {
+        var (first, last): (Float, Float) = (0, 1)
+        for (start, length) in [(from.x, to.x - from.x), (from.z, to.z - from.z)] {
+            guard abs(length) > 0.001 else {
+                if start < 0 || start > extent { return nil }
+                continue
+            }
+            let (one, other) = (-start / length, (extent - start) / length)
+            (first, last) = (max(first, min(one, other)), min(last, max(one, other)))
+        }
+        return first < last ? first...last : nil
+    }
+
+    /// A piece of a line with its middle at `point`, as long as the longer of its two ways.
+    private func line(at point: Vec3, _ across: Float, _ along: Float) -> Mark {
+        let scale = Minimap.size / extent
+        let (wide, deep) = (abs(across) * scale, abs(along) * scale)
+        let isLevel = wide >= deep
+        let (width, height) = (isLevel ? Int(wide) + 2 : 2, isLevel ? 2 : Int(deep) + 2)
+        return Mark(
+            x: Int(point.x * scale) - width / 2, y: Int(point.z * scale) - height / 2, width: width,
+            height: height, colour: Minimap.view)
     }
 
     /// Moves `spots` to `marks`, and hides those there are too many of.
