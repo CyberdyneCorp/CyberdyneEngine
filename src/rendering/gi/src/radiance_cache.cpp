@@ -1103,6 +1103,42 @@ struct TracedSums {
 
 }  // namespace
 
+bool RadianceCache::sample_medium(Vec3 position, const Occluder& occluder,
+                                  Vec3& mean) const noexcept {
+    diagnostics_.gathers += 1;
+    const f32 reach = level_spacing(settings_.levels - 1);
+    const Vec3 extent{reach, reach, reach};
+    Vec3 total{0.0F, 0.0F, 0.0F};
+    f32 weights = 0.0F;
+    index_.query_aabb(Aabb{position - extent, position + extent}, [&](u32 /*proxy*/, u64 handle) {
+        if (handle >= probes_.size()) {
+            return true;
+        }
+        const Probe& entry = probes_[static_cast<u32>(handle)];
+        const f32 span = distance(position, entry.position);
+        const f32 spacing = level_spacing(entry.level);
+        if (!entry.live || !entry.valid || span >= spacing) {
+            return true;
+        }
+        const f32 weight = (1.0F - (span / spacing)) * visibility_weight(entry, position);
+        if (weight <= 0.0F || occluder.occluded(position, entry.position)) {
+            return true;
+        }
+        const f32* data = payload(static_cast<u32>(handle));
+        for (const Vec3 axis : kAxes) {
+            total = total + (decode_payload(settings_.encoding, data, axis) * (weight / 6.0F));
+        }
+        weights += weight;
+        return true;
+    });
+    if (weights <= 0.0F) {
+        diagnostics_.gather_misses += 1;
+        return false;
+    }
+    mean = total / weights;
+    return true;
+}
+
 TracedCacheSamples RadianceCache::sample_traced(Vec3 position, Vec3 normal, Vec3 reflection,
                                                 u64 frame,
                                                 const DistanceField& field) const noexcept {
