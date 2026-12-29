@@ -79,7 +79,14 @@ struct Marshal {
         }
         let gone = men.filter { out.contains($0.entity) }
         let here = men.filter { !out.contains($0.entity) }
-        if gone.isEmpty { out = [] }
+        if gone.isEmpty {
+            out = []
+            // Nobody came back to be told to: that attack failed too.
+            if posture == .attack {
+                lessons += 1
+                turn(to: .muster, at: now)
+            }
+        }
         let attack = try gone.isEmpty
             ? sally(here, temper, known, &dice, at: now) : press(gone, here, temper, known, &dice, at: now)
         return rally() + attack + guardHome(here.filter { !out.contains($0.entity) }, known, at: now)
@@ -116,7 +123,9 @@ struct Marshal {
         return send(men, to: few ? wall : enemy.place) { .attackMove(to: $0) }
     }
 
-    /// Goes out, when it is large enough or has waited long enough, and knows where to.
+    /// Goes out, when it is large enough or has waited long enough, and knows where to: with half
+    /// of what it wants once its patience is over, and with whom it has after that time again. Two that waited for
+    /// an army that nothing is left to pay for would wait for ever.
     private mutating func sally(
         _ men: [Man], _ temper: Temper, _ known: Sightings, _ dice: inout Dice, at now: Int
     ) throws -> [Order] {
@@ -129,7 +138,8 @@ struct Marshal {
         guard posture == .muster else { return [] }
         let wanted = min(temper.army + lessons * temper.army / 3, Realm.limit / 2)
         let full = realm.population >= Realm.limit
-        let tired = now - since > temper.patience && ready * 2 >= wanted
+        let waited = now - since
+        let tired = waited > temper.patience && ready * 2 >= wanted || waited > 2 * temper.patience && ready > 0
         guard ready >= wanted || full || tired else { return [] }
         guard let place = try target(from: camp, known, &dice) else { return [] }
         turn(to: .attack, at: now)

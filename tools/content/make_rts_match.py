@@ -67,6 +67,10 @@ class Setup:
     aside: tuple[tuple[float, float], tuple[float, float]] = ((0.0, 0.0), (0.0, 0.0))
     #: Whether there is next to nothing in the ground.
     barren: bool = False
+    #: What stands in the place of the blue side's keep and of the red one's.
+    keeps: tuple[str, str] = ("keep", "keep")
+    #: What the easiest temper has other numbers in.
+    easiest: tuple[tuple[str, int], ...] = ()
 
 
 # --- Its numbers --------------------------------------------------------------------------------------
@@ -205,7 +209,8 @@ def game(setup: Setup) -> list[str]:
     lines = ["# The match, how good an opponent may be, and who plays."]
     lines += entity("<match>", "Match", "48 0 48") + behaviour("<match>", "Match")
     for name, exports in TEMPERS.items():
-        lines += entity(f"<{name}>", name, "48 0 48") + behaviour(f"<{name}>", "Temper", **exports)
+        own = dict(setup.easiest) if name == "Easy" else {}
+        lines += entity(f"<{name}>", name, "48 0 48") + behaviour(f"<{name}>", "Temper", **exports | own)
     for side, player in ((0, setup.blue), (1, setup.red)):
         if player is not None:
             node = f"<player-{side}>"
@@ -253,6 +258,9 @@ def match(setup: Setup = Setup()) -> str:
         lines.pop(0)
     # The player begins over the camp, and not over an army.
     lines = [line.replace('value="30 0 64"', 'value="24 0 76"') for line in lines]
+    kinds = iter(setup.keeps)
+    lines = [re.sub(r"(export=kind kind=string value=)keep$", lambda found: found[1] + next(kinds), line)
+             for line in lines]
     lines += units(0, setup) + units(1, setup) + red_buildings(patterns) + game(setup)
     return HEADER + resolved(lines)
 
