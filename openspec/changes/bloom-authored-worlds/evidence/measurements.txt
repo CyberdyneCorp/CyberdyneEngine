@@ -1,0 +1,25 @@
+Linux, Vulkan, NVIDIA RTX 5060, development build.
+
+COST. GPU time of the bloom's passes alone, prefilter to composite, `CY_BLOOM_COST=1 cy_test_smoke_editor_bloom -tc="*costs*"`: 600
+frames of a world with one lamp, validation off, three runs.
+
+    1920x1080, six levels    median 0.300 ms, 99th percentile 0.301, worst of all 0.326
+    the same without steadying (measured while it was being made)    median 0.260 ms, 99th percentile 0.261
+
+STEADINESS. A lamp three texels across before a night sky, 640x360, the picture's temporal resolve on. The glow is the ring 5 to 16
+texels from the lamp's middle, less the same ring without bloom; frames 24 to 72. As shares of its mean: the largest change from one
+frame to the next, and the whole range.
+
+                                                      without steadying    with
+    40 times white, a third of a texel a frame        0.544  0.544         0.051  0.172
+    1500 times white, a third of a texel a frame      0.486  0.505         0.034  0.109
+    1500 times white, half a degree a frame           0.158  0.259         0.031  0.152
+
+The lamp itself, without bloom, changes by 0.42 to 0.55 and 0.69 to 0.95: that is the picture's own resolve, which this change does
+not touch. In front of a wall the 1500 times lamp went from 0.085 and 0.135 to 0.018 and 0.067.
+
+WORLDS THAT EXIST. The abbey, dusk, wood and yard worlds of samples/17-authored-world and the ridge and match maps of samples/12-rts,
+none of which has a Bloom, drawn by the packaged game built before this change and after it, at 1920x1080 and 641x359: twelve of
+twelve pictures byte-identical. So is the abbey's at 4 seconds, which `just photograph-abbey` draws.
+
+VIEWPORT AND GAME. smoke.packaged_materials, the yard with an automatic exposure and a bloom: 640x360, every pixel.

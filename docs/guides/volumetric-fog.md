@@ -71,6 +71,29 @@ Point and spot lights light the fog as they light the ground. Nothing has to be 
   the fog around it is too bright: lower `sky_stops` or the sun, before you raise the lamp.
 - Area lights are not in the fog.
 
+### The glow of a lamp
+
+The fog glows where light passes through it. The lamp itself, a flame or a bright edge of metal is only white until the world has a
+**bloom**: Create > Bloom, or `scene.create-bloom`. A world has one, and it is saved with it.
+
+![A lantern of the abbey, without a bloom and with one](../design/images/bloom-authored-off-on.png)
+*The same frame without a `Bloom` and with one at its defaults. `just photograph-bloom` draws it; the abbey world itself has none.*
+
+| Field | Default | What it does |
+|---|---|---|
+| `intensity` | 0.3 | How much of the light above the threshold is spread, 0 to 1. It is moved and not added: the lamp gives what glows. |
+| `threshold_stops` | 0 | How many stops above the picture's white something must be to glow, -8 to 8. |
+| `scatter` | 0.7 | How far the glow reaches, 0 to 1. |
+
+- **Nothing glows?** It is not brighter than white. Give the flame's material more emission, or lower `threshold_stops`; at -1 what is
+  half as bright as white glows a little too, and a pale sky with it.
+- **By day, give the world an exposure or a threshold below 0.** At the exposure of a world without one, white is the brightest light the
+  picture can hold.
+- **It follows the exposure**, also an automatic one, and does not change what is metered.
+- **It holds still.** The glow of a far, small lamp does not pulse as the camera moves.
+- It costs 0.3 ms at 1920x1080 on an RTX 5060. A world without a bloom, or with `enabled` off, costs nothing and is the picture it was.
+- Selection outlines, menus and the editor's grid do not glow.
+
 ## 4. Mist that drifts
 
 Give `noise_strength` a value above 0. The banks move on the world's wind, the one that moves the grass, times `noise_speed`.
@@ -114,12 +137,12 @@ keeps working. The [shipping guide](shipping.md) has the rest.
 ## 8. Limits
 
 - **It runs on Vulkan and on Metal, and not on Direct3D 12**, which has no shaders for it. On Metal the fog, its volumes,
-  lamps and spot shadows are tested on a Mac. The mist and the history from frame to frame are untested there.
+  lamps and spot shadows are tested on a Mac. The mist and the history from frame to frame are untested there, and so is a
+  world's bloom.
 - Bounced light is for Vulkan only, because the GI is. On Metal the fog has the ambient light.
 - Point lights cast no shadows, and only eight spots do.
 - One shadow map holds the whole world's sun shadows. A small world has sharp shafts; in a large one narrow gaps blur.
 - Particles are not seen through the fog. Glass and other transparent surfaces are.
 - A world lit only by baked lightmaps has the even ambient light in its fog.
-- A world made in the editor has no bloom, so a lamp's glow is only what the fog scatters.
 - A model imported from glTF keeps its colours but not its textures (one from FBX keeps its base colour's). Give it a
   material graph, as the abbey's stone has.
