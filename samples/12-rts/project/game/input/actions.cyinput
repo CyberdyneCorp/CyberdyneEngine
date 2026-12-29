@@ -17,6 +17,15 @@ action easy Digital
 action normal Digital
 action hard Digital
 action again Digital
+action group1 Digital
+action group2 Digital
+action group3 Digital
+action group4 Digital
+action group5 Digital
+action group6 Digital
+action group7 Digital
+action group8 Digital
+action group9 Digital
 
 # The cursor is free: the player points with it.
 context command priority 0 cursor free
@@ -50,13 +59,31 @@ binding stop Simple schemes KeyboardMouse
 binding hold Simple schemes KeyboardMouse
   control keyboard/c
 binding easy Simple schemes KeyboardMouse
-  control keyboard/1
+  control keyboard/f1
 binding normal Simple schemes KeyboardMouse
-  control keyboard/2
+  control keyboard/f2
 binding hard Simple schemes KeyboardMouse
-  control keyboard/3
+  control keyboard/f3
 binding again Simple schemes KeyboardMouse
   control keyboard/enter
+binding group1 Simple schemes KeyboardMouse
+  control keyboard/1
+binding group2 Simple schemes KeyboardMouse
+  control keyboard/2
+binding group3 Simple schemes KeyboardMouse
+  control keyboard/3
+binding group4 Simple schemes KeyboardMouse
+  control keyboard/4
+binding group5 Simple schemes KeyboardMouse
+  control keyboard/5
+binding group6 Simple schemes KeyboardMouse
+  control keyboard/6
+binding group7 Simple schemes KeyboardMouse
+  control keyboard/7
+binding group8 Simple schemes KeyboardMouse
+  control keyboard/8
+binding group9 Simple schemes KeyboardMouse
+  control keyboard/9
 
 # While a place for a building is chosen. Escape is the game's only then: it pauses at any other time.
 context placing priority 1 cursor free

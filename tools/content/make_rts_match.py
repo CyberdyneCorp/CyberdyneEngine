@@ -216,7 +216,8 @@ def game(setup: Setup) -> list[str]:
             node = f"<player-{side}>"
             lines += entity(node, name_of(side, "Opponent"), "48 0 48")
             lines += behaviour(node, "Opponent", side=side, level=player.level, seed=player.seed)
-    return lines
+    lines += ["# What the player hears of it."]
+    return lines + entity("<sound>", "Soundscape", "48 0 48") + behaviour("<sound>", "Soundscape")
 
 
 # --- The match ---------------------------------------------------------------------------------------

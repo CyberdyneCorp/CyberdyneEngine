@@ -125,6 +125,7 @@ final class Building: Behaviour {
     /// Where those trained go.
     private(set) var rally = Vec3()
     private var helping = 0
+    private var wounds = Wounds()
     private var training = 0
     /// Those who wait, the first of them in training.
     private var waiting: [Trade] = []
@@ -184,7 +185,10 @@ final class Building: Behaviour {
 
     override func onFixedUpdate(_ delta: Double) throws {
         let state = try Combatant(entity).state
+        Soundscape.strike(state, shooting: true, at: ground.centre, of: side)
+        wounds.feel(state, of: entity, at: ground.centre, side: side)
         guard state.isAlive else {
+            Soundscape.hear(.raze, at: ground.centre, of: side)
             // And its obstacle with it: the way is open.
             Realm.of(side).bury(self)
             try Spawn.destroy(entity)
@@ -209,7 +213,9 @@ final class Building: Behaviour {
         helping = 0
         try Combatant(entity).setHealth(health + sound(at: built) - before)
         try raise()
-        if isDone { Realm.of(side).say("\(plan.name) finished") }
+        guard isDone else { return }
+        Realm.of(side).say("\(plan.name) finished")
+        Soundscape.hear(.finished, at: ground.centre, of: side)
     }
 
     /// A fixed step of one worker's labour.
@@ -245,6 +251,7 @@ final class Building: Behaviour {
         leaving = one
         trained += 1
         realm.trained += 1
+        Soundscape.hear(.trained, at: floor, of: side)
     }
 
     /// Whoever came out in the last step is armed now, and goes to a place of their own by the rally point,

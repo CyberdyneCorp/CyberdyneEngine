@@ -3552,3 +3552,10 @@ node 167 - "" "Red Opponent"
     field 133 1
     field 158 1
     field 159 1
+node 168 - "" "Soundscape"
+  component 3
+    field 3 0 0 0 1
+    field 4 48 0 48
+    field 5 1 1 1
+  component 18
+    field 55 "Soundscape"
