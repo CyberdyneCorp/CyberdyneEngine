@@ -225,6 +225,9 @@ CyResult fog_sight(CyEngine engine, uint32_t team, CyEntity entity, uint32_t* ou
 CyResult fog_status(CyEngine engine, CyFogStatus* out_status);
 CyResult fog_show(CyEngine engine, uint32_t team);
 
+// --- 1.27: starting over, and ending
+CyResult play_request(CyEngine engine, uint32_t request);
+
 // --- 1.11: lights
 CyResult light_spawn(CyEngine engine, const CyLightDesc* desc, CyLight* out_light);
 CyResult light_update(CyEngine engine, CyLight light, const CyLightDesc* desc);

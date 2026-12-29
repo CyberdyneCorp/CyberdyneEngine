@@ -1,0 +1,71 @@
+What a match against the opponent costs, 2026-12-29. Both sides are played by it, so its cost is there twice.
+
+i9-12900K, GeForce RTX 5060 (580.95.05), Linux; dev profile (-O1, asserts on), packaged; 1920x1080 full screen, no vsync,
+fixed clock, one tick a frame; measured before the rule of the draw was added, which looks no further than one soldier
+while there is one, and before a unit on its way to somebody harmless looked for others in its way, which is one distance
+more in a search that was there; not measured again since. Frames from 151 on. Budget 16.7 ms. Milliseconds. One run at a time on the device, but two
+other pieces of work used the processor: the load average after each run is given, of 24 threads.
+
+A whole match from the committed start, both at normal, seeds 4 and 5: blue wins at tick 17,496.
+
+              mean    p99   worst   over 16.7      load
+  frame  1    4.75   7.13   11.72   0 of 17,849     2.1
+         2    4.62   7.06   15.57   0               1.2
+         3    4.79   7.86   20.38   4               1.5
+  tick   1    1.15   3.18    6.32
+         2    1.11   3.07   11.03
+         3    1.16   3.25   12.43
+
+A late match: 198 units a side at the start, 149 of them fighters, both at hard. At tick 4,000 blue has 144 and red 122,
+with 18 and 20 trained since. Two more runs were made because the second and third were disturbed; so was the fourth. All five
+are here.
+
+              mean    p99   worst   over 16.7      load
+  frame  1   10.94  14.78   18.30   2 of 3,849      2.3
+         2   11.45  18.25   77.44   57              2.3   disturbed
+         3   12.86  18.87   30.92   143             4.3   disturbed
+         4   11.41  16.50   50.89   31              5.4   disturbed
+         5   11.47  15.29   18.55   5               3.6
+  tick   1    5.73   9.07   12.39
+         2    5.91  10.06   33.72
+         3    6.73  11.42   23.07
+         4    5.95   9.75   34.16
+         5    5.94   9.21   12.16
+
+"Disturbed" is judged from the frames: a match is the same to the last bit in every run, and these have groups of frames
+over the budget that no other run has.
+
+One frame is over the budget in all five, by 0.5 to 1.7 ms, and is the game's own: 1547, which is tick 1,548 as frames
+count from 0. In it an opponent sends its army somewhere, two ticks after it sent another part of it. The tick takes 11.5
+to 12.2 ms instead of about 6, and the opponent's own share of that is 0.11 ms: the rest is what the engine and the units
+do with the order. It is so in general. Taking of each tick the least of the five runs, the 20 slowest are all ticks in
+which an opponent took more than 0.07 ms, as it does in 332 ticks of 3,820. What of the rest is the search for ways was
+not measured apart. A player who sends as many at once pays the same.
+
+The opponent's own time in a tick, all it sees, decides and orders, without a picture:
+
+                                        mean    p99   worst
+  late match     one opponent    1     0.010  0.102  0.300
+                                 2     0.010  0.105  0.292
+                                 3     0.010  0.105  0.291
+                 both, one tick  1     0.020  0.115  0.310
+                                 2     0.020  0.114  0.300
+                                 3     0.020  0.116  0.300
+  whole match    one opponent    1     0.002  0.012  0.094
+                 both, one tick  1     0.003  0.019  0.095
+
+THE SIX SLOW FRAMES OF THE LAST STEP
+
+openspec/changes/fight-in-an-authored-game/evidence/cost.txt left six frames over the budget unexplained. Their logs, next
+to the same frames of the other two runs (tick / whole frame):
+
+                       in the slow run     in the other two
+  battle   1603         11.9 / 17.6       4.1 /  9.3    4.1 /  9.3
+           1604         12.9 / 23.6       4.2 /  9.3    4.2 /  9.3
+           1605         11.0 / 20.2       4.2 /  9.4    4.2 /  9.3
+           1612         13.0 / 19.4       4.5 /  9.6    4.5 /  9.7
+           2346          9.6 / 18.8       3.9 /  9.2    4.0 /  9.4
+  at once   425         12.4 / 18.1       5.0 /  9.6    4.9 /  9.4
+
+The tick of the same step, with the same input and the same result, takes two to three times as long, and so does the
+drawing in three of the six. So something else had the machine in those frames. What it was, the logs do not say.

@@ -13,6 +13,10 @@ action trainOther Digital
 action cancel Digital
 action stop Digital
 action hold Digital
+action easy Digital
+action normal Digital
+action hard Digital
+action again Digital
 
 # The cursor is free: the player points with it.
 context command priority 0 cursor free
@@ -45,6 +49,14 @@ binding stop Simple schemes KeyboardMouse
   control keyboard/x
 binding hold Simple schemes KeyboardMouse
   control keyboard/c
+binding easy Simple schemes KeyboardMouse
+  control keyboard/1
+binding normal Simple schemes KeyboardMouse
+  control keyboard/2
+binding hard Simple schemes KeyboardMouse
+  control keyboard/3
+binding again Simple schemes KeyboardMouse
+  control keyboard/enter
 
 # While a place for a building is chosen. Escape is the game's only then: it pauses at any other time.
 context placing priority 1 cursor free

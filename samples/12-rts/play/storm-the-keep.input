@@ -19,10 +19,10 @@
 2404 mouse right up
 2406 mouse to 640 360
 # A right click behind where the keep was: the straight way is over it.
-3320 mouse to 807 209
-3322 mouse right down
-3324 mouse right up
-3326 mouse to 640 360
+3520 mouse to 807 209
+3522 mouse right down
+3524 mouse right up
+3526 mouse to 640 360
 # C, on the way: everybody stands, though a red storehouse is in sight.
-3500 key c down
-3502 key c up
+3700 key c down
+3702 key c up

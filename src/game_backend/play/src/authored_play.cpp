@@ -213,6 +213,24 @@ struct AuthoredPlay::Running {
     std::vector<camera::TargetSample> targets;
 };
 
+CyResult PlayRequests::request(CyPlayRequest what) noexcept {
+    const bool quit = what == CY_PLAY_REQUEST_QUIT;
+    if (!(quit ? quit_ : restart_)) {
+        return abi::report(CY_RESULT_UNAVAILABLE, quit
+                                                      ? "play_request: whoever started this ends it"
+                                                      : "play_request: this host does not start "
+                                                        "a world over");
+    }
+    if (quit || !asked_) {
+        asked_ = what;
+    }
+    return CY_RESULT_OK;
+}
+
+std::optional<CyPlayRequest> PlayRequests::take() noexcept {
+    return std::exchange(asked_, std::nullopt);
+}
+
 AuthoredPlay::AuthoredPlay(Allocator& allocator, input::InputServer& input) noexcept
     : allocator_(&allocator), input_(&input), input_adapter_(input), host_(allocator) {}
 
@@ -307,6 +325,7 @@ Status AuthoredPlay::start_services(const AuthoredPlayStart& what) noexcept {
     bind_bodies(host_, &running_->forces);
     bind_characters(host_, &running_->characters);
     host_.game.spawn = &running_->spawn;
+    host_.game.requests = &requests_;
     host_.game.clock = abi::game::GameClock{};
     if (interface_ != nullptr) {
         interface_->bind(host_);
@@ -513,6 +532,7 @@ Status AuthoredPlay::apply_overrides(u32 slot, u32 row) noexcept {
 void AuthoredPlay::stop() noexcept {
     // The services first: what a behaviour's `onDestroy` asks for is on its way out.
     host_.game = abi::game::GameServices{};
+    (void)requests_.take();
     host_.bind_vfx_effects(nullptr);
     scripts_.clear();
     dormant_.clear();

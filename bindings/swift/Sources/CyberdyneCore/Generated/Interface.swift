@@ -1308,4 +1308,9 @@ public struct Interface: @unchecked Sendable {
     public func fogShow(engine: CyEngine, team: UInt32) throws {
         try check(table.pointee.fog_show(engine, team))
     }
+
+    @inlinable
+    public func playRequest(engine: CyEngine, request: UInt32) throws {
+        try check(table.pointee.play_request(engine, request))
+    }
 }

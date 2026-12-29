@@ -1053,6 +1053,11 @@ public struct Engine: @unchecked Sendable {
     public func fogShow(team: UInt32) throws {
         try interface.fogShow(engine: raw, team: team)
     }
+
+    @inlinable
+    public func playRequest(request: UInt32) throws {
+        try interface.playRequest(engine: raw, request: request)
+    }
 }
 
 public struct World: @unchecked Sendable {

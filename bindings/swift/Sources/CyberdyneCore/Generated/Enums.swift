@@ -427,6 +427,12 @@ public enum CombatStance: UInt32, Sendable, CaseIterable {
     case hold = 4
 }
 
+/// `CyPlayRequest`: what a game asks of its host.
+public enum PlayRequest: UInt32, Sendable, CaseIterable {
+    case restart = 0
+    case quit = 1
+}
+
 /// `CyLockstepEventKind`: what a lockstep tick's combat did.
 public enum LockstepEventKind: UInt32, Sendable, CaseIterable {
     case strike = 0

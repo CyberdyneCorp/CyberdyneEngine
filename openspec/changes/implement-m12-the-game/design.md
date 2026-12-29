@@ -65,16 +65,25 @@ die or a dozen buildings fall within the frame's time.
 back; an attack that goes on when its target has fallen; the fog of war for a project's game, over its terrain, in the
 editor's Play and in the package; and bars over whoever is hurt. Two sides wear two colours through imported materials.
 
+### Capability gaps: closed by step 4
+
+`play-against-an-opponent` adds each with its test: a game that asks its host to start over or to end (ABI 1.27,
+`play_request`), and an authored level's navigation baked without the editor's window. Whether units should fight by the
+fog is decided there: they fight by their own sight, which never reaches past the fog they open themselves, and the two
+rules that did give something away, a building's site and an attack on somebody who hides, are the game's and closed.
+
 ### Capability gaps: open
 
 Declared, not fixed. The step that meets each first is named.
 
 | Gap | Met by |
 |---|---|
-| One shadow map is fitted to the whole world, so more ground means coarser shadows. A map of 96 m in 288 m of terrain hid the terrain's edge, and the soldiers lost their shadows | Step 4, with the look of the whole map: fit the shadow to the view, then carry the ground on past the map |
+| One shadow map is fitted to the whole world, so more ground means coarser shadows. A map of 96 m in 288 m of terrain hid the terrain's edge, and the soldiers lost their shadows | Not step 4, which did without: fit the shadow to the view, then carry the ground on past the map |
 | The system may move the game's thread to one of a processor's slow cores: 25 to 41 of 1,250 frames over 16.7 ms, 0 and 2 when kept to the fast ones | M13 |
 | A posed model takes no material graph: two sides wear two colours through an imported material each | none yet |
-| The fog of war limits what a player sees and clicks, not whom units fight | Step 4, with an opponent who may not cheat |
+| A button's text begins at its very edge, whatever padding its layout has | Step 4, with a space or two before the text |
+| All who walk share a tick's budget for finding ways, so what one side does can hold up another's units by a tick or two | Step 4; none yet |
+| The tick in which a whole army is sent off takes twice the others: 11.5 to 12.2 ms instead of about 6 with 200 a side, and its frame 17.2 to 18.4 ms | Step 4 (`evidence/cost.txt`); none yet |
 | A crowd fills from its near side as well as its far one, so the last arrive slowly: of 200 sent through the pass, 162 stand after 22 s and the last after 35 s, or 42 s in the worst of 2,000 marches | Step 3 |
 | The ABI has no strategy camera; the game drives the camera's pose itself | none yet |
 | The picture keeps the size the window started with, and is letterboxed after | M13 |

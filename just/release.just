@@ -75,10 +75,10 @@ author-playable-world *args:
     just build-editor --profile "${profile}"
     python3 tools/ship/test_playable_world.py --profile "${profile}" --update
 
-# Rewrite samples/12-rts's map from its script, with an editor built first, and bake its navigation in
-# the editor's window. Usage: just author-rts [--profile <name>]
+# Rewrite samples/12-rts's two worlds, the map and the match, from the map's script, with an editor built
+# first, and bake their navigation. Usage: just author-rts [--profile <name>]
 #
-# Rewrite samples/12-rts's map from its script. Usage: just author-rts [--profile <name>]
+# Rewrite samples/12-rts's worlds from their script. Usage: just author-rts [--profile <name>]
 author-rts *args:
     #!/usr/bin/env bash
     set -euo pipefail

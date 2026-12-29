@@ -6,6 +6,7 @@
 #include <fstream>
 #include <string>
 #include <utility>
+#include <vector>
 
 #include "game_icon.h"
 #include "material_cook.h"
@@ -27,6 +28,27 @@ constexpr int kNeedsCompiler = 3;
     return 0;
 }
 
+/// `--bake-navigation <world.cyground> <project>`: the meshes into the project, and what the
+/// world's `NavigationWorld`s are to record of them, a line each.
+[[nodiscard]] int bake(const char* source, const char* project) {
+    std::vector<sample::authored::NavigationBake> bakes;
+    std::string detail;
+    if (const cy::Status baked =
+            sample::authored::bake_world_navigation(source, project, bakes, detail);
+        !baked) {
+        std::fprintf(stderr, "cy_world_cook: %s: %s\n", detail.c_str(), baked.error().message);
+        return 1;
+    }
+    for (const sample::authored::NavigationBake& each : bakes) {
+        std::printf(
+            "navigation world=%u bake_identity=%lld source_fingerprint=%lld tile_count=%u "
+            "sidecar=%s\n",
+            each.world, static_cast<long long>(each.identity),
+            static_cast<long long>(each.fingerprint), each.tiles, each.sidecar.c_str());
+    }
+    return 0;
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -38,6 +60,9 @@ int main(int argc, char** argv) {
     }
     if (argc == 3 && std::strcmp(argv[1], "--icon") == 0) {
         return check_icon(argv[2]);
+    }
+    if (argc == 4 && std::strcmp(argv[1], "--bake-navigation") == 0) {
+        return bake(argv[2], argv[3]);
     }
     sample::authored::CookRequest request;
     std::string placements;
@@ -66,7 +91,8 @@ int main(int argc, char** argv) {
             "usage: cy_world_cook --source <world.cyground> --project <dir> --engine <dir> "
             "--plants <file.cyplants> --out <dir> [--placements <file>] "
             "[--kept-ground <dir>]\n"
-            "       cy_world_cook --compiler\n");
+            "       cy_world_cook --compiler\n"
+            "       cy_world_cook --bake-navigation <world.cyground> <project>\n");
         return 2;
     }
     sample::authored::CookReport report;

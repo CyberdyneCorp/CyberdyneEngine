@@ -3922,8 +3922,8 @@ const _: () = assert!(
 );
 
 const _: () = assert!(
-    size_of::<ffi::CyInterface>() == 2016,
-    "CyInterface is not 2016 bytes; the ABI description and rustc disagree"
+    size_of::<ffi::CyInterface>() == 2024,
+    "CyInterface is not 2024 bytes; the ABI description and rustc disagree"
 );
 const _: () = assert!(
     align_of::<ffi::CyInterface>() == 8,
@@ -4933,6 +4933,10 @@ const _: () = assert!(
     offset_of!(ffi::CyInterface, fog_show) == 2008,
     "CyInterface::fog_show is not at byte 2008"
 );
+const _: () = assert!(
+    offset_of!(ffi::CyInterface, play_request) == 2016,
+    "CyInterface::play_request is not at byte 2016"
+);
 
 const _: () = assert!(
     size_of::<ffi::CyModuleInit>() == 40,
@@ -4979,7 +4983,7 @@ fn the_table_has_every_entry_the_description_declares() {
     // it and be invisible to a compiler that only sees Rust.
     assert_eq!(
         (size_of::<ffi::CyInterface>() - size_of::<ffi::CyInterfaceHeader>()) / size_of::<usize>(),
-        250,
+        251,
         "CyInterface has a different number of function-pointer entries than the ABI description"
     );
 }

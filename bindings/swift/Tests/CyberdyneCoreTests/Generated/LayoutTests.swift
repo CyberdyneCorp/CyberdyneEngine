@@ -1259,7 +1259,7 @@ final class GeneratedLayoutTests: XCTestCase {
     }
 
     func testInterfaceLayout() {
-        XCTAssertEqual(MemoryLayout<CyInterface>.size, 2016, "CyInterface size")
+        XCTAssertEqual(MemoryLayout<CyInterface>.size, 2024, "CyInterface size")
         XCTAssertEqual(MemoryLayout<CyInterface>.alignment, 8, "CyInterface alignment")
         XCTAssertEqual(MemoryLayout<CyInterface>.offset(of: \CyInterface.header), 0, "CyInterface.header offset")
         XCTAssertEqual(MemoryLayout<CyInterface>.offset(of: \CyInterface.log), 16, "CyInterface.log offset")
@@ -1512,6 +1512,7 @@ final class GeneratedLayoutTests: XCTestCase {
         XCTAssertEqual(MemoryLayout<CyInterface>.offset(of: \CyInterface.combat_set_health), 1992, "CyInterface.combat_set_health offset")
         XCTAssertEqual(MemoryLayout<CyInterface>.offset(of: \CyInterface.combat_show_side), 2000, "CyInterface.combat_show_side offset")
         XCTAssertEqual(MemoryLayout<CyInterface>.offset(of: \CyInterface.fog_show), 2008, "CyInterface.fog_show offset")
+        XCTAssertEqual(MemoryLayout<CyInterface>.offset(of: \CyInterface.play_request), 2016, "CyInterface.play_request offset")
     }
 
     func testModuleInitLayout() {
@@ -1529,7 +1530,7 @@ final class GeneratedLayoutTests: XCTestCase {
     /// The table itself. `Interface` reads entries by name through the imported struct, so if Swift
     /// laid `CyInterface` out differently from the engine, every call would go to the wrong entry.
     func testInterfaceTableSize() {
-        XCTAssertEqual(MemoryLayout<CyInterface>.size, 2016,
+        XCTAssertEqual(MemoryLayout<CyInterface>.size, 2024,
                        "CyInterface size")
         XCTAssertEqual(Int(ABI.interfaceTableSize), MemoryLayout<CyInterface>.size,
                        "the generated table size and the imported one")
@@ -1575,8 +1576,8 @@ final class GeneratedLayoutTests: XCTestCase {
     /// this is the same claim from Swift's side, and it is what makes `ABI.entryNames` — which a
     /// diagnostic uses to say *which* entry a short table stops at — worth trusting.
     func testEntryNameCount() {
-        XCTAssertEqual(ABI.entryNames.count, 250)
+        XCTAssertEqual(ABI.entryNames.count, 251)
         XCTAssertEqual(ABI.entryNames.first, "log")
-        XCTAssertEqual(ABI.entryNames.last, "fog_show")
+        XCTAssertEqual(ABI.entryNames.last, "play_request")
     }
 }

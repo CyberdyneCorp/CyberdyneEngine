@@ -565,6 +565,8 @@ ENTRIES: dict[str, Entry] = {
                            doc="Draw health bars over a side."),
     "fog_show": Entry(("engine", "team"), result="fallible",
                    doc="Draw the picture as a team sees it."),
+    "play_request": Entry(("engine", "request"), result="fallible",
+                       doc="Ask the host to start the world over, or to end."),
 }
 
 RESULT_KINDS = frozenset({"value", "fallible"})

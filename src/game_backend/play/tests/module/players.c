@@ -20,6 +20,8 @@
  *   Maker   on tick `at` makes `many` copies of its sibling "Pattern", 1.2 m apart from where it
  *           stands itself, east; and on tick `until` (0: never) destroys them all
  *           exports: many (0..64), at, until (0..1000), made, refused (copies)
+ *   Caller  on tick `at` asks its host for `many`: 1 to start over, 2 to end
+ *           exports: a Maker's; made (its steps), refused (1 when the host would not)
  */
 #include <cy/abi/cy_abi.h>
 
@@ -605,6 +607,19 @@ static void tower_frame_update(CyInstance instance, float dt, void* user_data) {
     }
 }
 
+/* A Caller asks its host in the step `at`: for `many` less one, a CyPlayRequest. */
+static void caller_fixed_update(CyInstance instance, float dt, void* user_data) {
+    Player* self = (Player*)instance;
+    (void)dt;
+    (void)user_data;
+    self->made += 1;
+    if (self->made == (int64_t)self->at) {
+        self->refused =
+            g_interface->play_request(self->engine, (uint32_t)self->act - 1U) == CY_RESULT_OK ? 0
+                                                                                              : 1;
+    }
+}
+
 static CyExportDesc export_of(const char* name, uint32_t type, double most) {
     CyExportDesc desc;
     memset(&desc, 0, sizeof(desc));
@@ -704,6 +719,9 @@ static void module_initialize(CyEngine engine, CyInitLevel level, void* user_dat
     vtable.get_export = &maker_get;
     vtable.set_export = &maker_set;
     (void)g_interface->register_behaviour(engine, "Maker", &vtable);
+
+    vtable.fixed_update = &caller_fixed_update;
+    (void)g_interface->register_behaviour(engine, "Caller", &vtable);
 
     vtable.fixed_update = &idle;
     vtable.frame_update = &tower_frame_update;

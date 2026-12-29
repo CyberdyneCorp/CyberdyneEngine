@@ -2257,7 +2257,7 @@ pub struct CyInterfaceHeader {
     pub table_size: u32,
 }
 
-/// `CyInterface` — 2016 bytes, 8-byte aligned.
+/// `CyInterface` — 2024 bytes, 8-byte aligned.
 #[derive(Clone, Copy, Debug)]
 #[repr(C)]
 pub struct CyInterface {
@@ -3020,6 +3020,8 @@ pub struct CyInterface {
     pub combat_show_side: Option<unsafe extern "C" fn(CyEngine, u32, u32) -> i32>,
     /// `CyResult(*)(CyEngine, uint32_t)` at byte 2008.
     pub fog_show: Option<unsafe extern "C" fn(CyEngine, u32) -> i32>,
+    /// `CyResult(*)(CyEngine, uint32_t)` at byte 2016.
+    pub play_request: Option<unsafe extern "C" fn(CyEngine, u32) -> i32>,
 }
 
 /// `CyModuleInit` — 40 bytes, 8-byte aligned.
@@ -3312,5 +3314,6 @@ impl CyInterface {
         combat_set_health: None,
         combat_show_side: None,
         fog_show: None,
+        play_request: None,
     };
 }

@@ -4,7 +4,7 @@
 import CyberdyneKit
 
 /// Who a building trains.
-enum Trade {
+enum Trade: CaseIterable {
     case worker
     case soldier
     case archer
@@ -18,14 +18,8 @@ enum Trade {
     }
     /// With its article.
     var one: String { (self == .archer ? "an " : "a ") + name }
-    /// The node of the map that they are copies of.
-    var pattern: String {
-        switch self {
-        case .worker: return "../Worker"
-        case .soldier: return "../Soldier"
-        case .archer: return "../Archer"
-        }
-    }
+    /// What the node of the map that they are copies of is called; `Realm.name` has whose.
+    var pattern: String { name.prefix(1).uppercased() + name.dropFirst() }
 }
 
 /// What it takes to train one, in goods and in fixed steps.
@@ -134,7 +128,6 @@ final class Building: Behaviour {
     private var training = 0
     /// Those who wait, the first of them in training.
     private var waiting: [Trade] = []
-    private var patterns: [Trade: Prefab] = [:]
     /// Who came out in the last step.
     private var leaving: Entity?
 
@@ -153,11 +146,8 @@ final class Building: Behaviour {
         shell = SceneTree.find("Shell", from: entity)
         scaffold = SceneTree.find("Scaffold", from: entity)
         ground = Footprint(centre: try Placement(entity, in: world).position(), half: plan.half)
-        rally = ground.edge(toward: Vec3(x: ground.centre.x, y: 0, z: ground.centre.z + 100), margin: 4)
-        for trade in plan.trains {
-            guard let one = SceneTree.find(trade.pattern, from: entity) else { continue }
-            patterns[trade] = try Spawn.copy(of: one)
-        }
+        let away: Float = side == 0 ? 100 : -100
+        rally = ground.edge(toward: Vec3(x: ground.centre.x, y: 0, z: ground.centre.z + away), margin: 4)
         try raise()
         try arm()
         try FogOfWar.setVision(
@@ -243,12 +233,18 @@ final class Building: Behaviour {
 
     /// Who is trained steps out on the side of the rally point.
     private func send(_ trade: Trade) throws {
-        guard let pattern = patterns[trade] else { return }
+        let realm = Realm.of(side)
+        guard let pattern = try realm.pattern(of: trade.pattern, beside: entity) else { return }
         let door = ground.edge(toward: rally, margin: 1.5)
         let floor = try Ground.under(door) ?? door
-        leaving = try pattern.instantiate(
+        let one = try pattern.instantiate(
             at: Pose(position: Vec3(x: floor.x, y: floor.y + Gait.middle, z: floor.z)))
+        // The pattern may be one that is there only to be copied.
+        try SceneTree.setEnabled(one, true)
+        try SceneTree.setVisible(one, true)
+        leaving = one
         trained += 1
+        realm.trained += 1
     }
 
     /// Whoever came out in the last step is armed now, and goes to a place of their own by the rally point,
@@ -256,7 +252,7 @@ final class Building: Behaviour {
     private func seeOff() throws {
         guard let one = leaving else { return }
         leaving = nil
-        let place = Spread.place(trained % 40, round: rally, spacing: 1.3)
+        let place = Spread.place(trained % 40, round: rally, spacing: 1.3, mirrored: side == 1)
         try Combatant.order([Combatant(one)], .attackMove(to: place))
     }
 }
