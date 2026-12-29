@@ -10,6 +10,8 @@
 #include <cy/core/memory/system_allocator.h>
 
 #include <cstdio>
+#include <cstring>
+#include <vector>
 
 namespace {
 
@@ -287,6 +289,191 @@ fragment float4 readback_fragment() { return float4(1.0, 0.0, 0.0, 1.0); }
     device.destroy_pipeline_layout(*layout);
     device.destroy_shader_module(*fragment);
     device.destroy_shader_module(*vertex);
+}
+
+namespace {
+
+/// Draws `vertices` of `source`'s two functions into a cleared RGBA8 image and reads it back.
+std::vector<cy::u8> drawn(cy::rhi::Device& device, cy::Span<const cy::u8> source,
+                          const char* vertex_entry, const char* fragment_entry, cy::u32 vertices,
+                          cy::u32 width, cy::u32 height,
+                          cy::Span<const cy::rhi::SpecializationConstant> specialization) {
+    const auto shader = [&](cy::rhi::ShaderStage stage, const char* entry) {
+        cy::rhi::ShaderModuleDescription description;
+        description.name = entry;
+        description.stage = stage;
+        description.native = source;
+        description.native_format = cy::rhi::ShaderFormat::Msl;
+        description.entry_point = entry;
+        return device.create_shader_module(description);
+    };
+    const auto vertex = shader(cy::rhi::ShaderStage::Vertex, vertex_entry);
+    const auto fragment = shader(cy::rhi::ShaderStage::Fragment, fragment_entry);
+    CY_REQUIRE(vertex);
+    CY_REQUIRE(fragment);
+    const auto layout = device.create_pipeline_layout({});
+    CY_REQUIRE(layout);
+    const cy::rhi::ColorAttachmentState color{.format = cy::rhi::Format::Rgba8Unorm};
+    cy::rhi::GraphicsPipelineDescription pipeline_description;
+    pipeline_description.name = vertex_entry;
+    pipeline_description.layout = *layout;
+    pipeline_description.vertex_shader = *vertex;
+    pipeline_description.fragment_shader = *fragment;
+    pipeline_description.specialization = specialization;
+    pipeline_description.rasterisation.cull_mode = cy::rhi::CullMode::None;
+    pipeline_description.color_attachments = {&color, 1};
+    const auto pipeline = device.create_graphics_pipeline(pipeline_description);
+    CY_REQUIRE(pipeline);
+
+    cy::rhi::TextureDescription texture_description;
+    texture_description.name = vertex_entry;
+    texture_description.format = cy::rhi::Format::Rgba8Unorm;
+    texture_description.extent = {width, height, 1};
+    texture_description.usage =
+        cy::rhi::TextureUsage::ColorAttachment | cy::rhi::TextureUsage::TransferSource;
+    const auto texture = device.create_texture(texture_description);
+    CY_REQUIRE(texture);
+    cy::rhi::TextureViewDescription view_description;
+    view_description.texture = *texture;
+    const auto view = device.create_texture_view(view_description);
+    CY_REQUIRE(view);
+    std::vector<cy::u8> pixels(cy::usize{width} * height * 4U);
+    cy::rhi::BufferDescription readback_description;
+    readback_description.name = vertex_entry;
+    readback_description.size = pixels.size();
+    readback_description.usage = cy::rhi::BufferUsage::TransferDestination;
+    readback_description.memory = cy::rhi::MemoryUse::Readback;
+    const auto readback = device.create_buffer(readback_description);
+    CY_REQUIRE(readback);
+
+    const auto command_handle = device.acquire_command_buffer(cy::rhi::QueueKind::Graphics, false);
+    CY_REQUIRE(command_handle);
+    CY_REQUIRE(device.begin_command_buffer(*command_handle));
+    cy::rhi::CommandBuffer* commands = device.command_buffer(*command_handle);
+    CY_REQUIRE(commands != nullptr);
+    cy::rhi::RenderAttachment attachment;
+    attachment.view = *view;
+    attachment.load = cy::rhi::LoadOp::Clear;
+    attachment.store = cy::rhi::StoreOp::Store;
+    cy::rhi::RenderingInfo rendering;
+    rendering.render_area = {0, 0, width, height};
+    rendering.color_attachments = {&attachment, 1};
+    commands->begin_rendering(rendering);
+    commands->set_viewport(
+        {0.0F, 0.0F, static_cast<cy::f32>(width), static_cast<cy::f32>(height), 0.0F, 1.0F});
+    commands->set_scissor({0, 0, width, height});
+    commands->bind_graphics_pipeline(*pipeline);
+    commands->draw(vertices, 1, 0, 0);
+    commands->end_rendering();
+    cy::rhi::BufferTextureCopy copy;
+    copy.texture_extent = {width, height, 1};
+    commands->copy_texture_to_buffer(*texture, *readback, {&copy, 1});
+    CY_REQUIRE(device.end_command_buffer(*command_handle));
+    cy::rhi::SubmitInfo submit;
+    submit.command_buffers = {&*command_handle, 1};
+    const auto signal = device.submit(submit);
+    CY_REQUIRE(signal);
+    CY_REQUIRE(device.wait_timeline(cy::rhi::QueueKind::Graphics, *signal, 5'000'000'000ULL));
+    const void* const mapped = device.buffer_mapped_pointer(*readback);
+    CY_REQUIRE(mapped != nullptr);
+    std::memcpy(pixels.data(), mapped, pixels.size());
+
+    device.destroy_buffer(*readback);
+    device.destroy_texture_view(*view);
+    device.destroy_texture(*texture);
+    device.destroy_graphics_pipeline(*pipeline);
+    device.destroy_pipeline_layout(*layout);
+    device.destroy_shader_module(*fragment);
+    device.destroy_shader_module(*vertex);
+    return pixels;
+}
+
+}  // namespace
+
+// WHAT THIS RECORDS IS NOT A FAILURE EITHER WAY. The engine asks a surface's plane of the
+// position's derivatives, and shadows that a Metal device drew wrong would follow if they reached
+// across a triangle's edge. `cy/spot_shadow_bias.slang` stands both; this prints which it is, for
+// the ball of `smoke.editor_spot_shadows`, triangle for triangle, with them in order and out of it.
+CY_TEST_CASE("Metal reports how far a position's derivatives leave their own triangle") {
+    Fixture fixture;
+    CY_REQUIRE(fixture.ok());
+    constexpr char source[] = R"msl(
+#include <metal_stdlib>
+using namespace metal;
+constant uint scattered [[function_constant(0)]];
+struct Corner {
+    float4 position [[position]];
+    float3 relative;
+    float3 plane [[flat]];
+    uint face [[flat]];
+};
+static float3 ball_point(uint ring, uint segment) {
+    const float down = 3.14159265f * float(ring) / 24.0f;
+    const float round = 6.28318531f * float(segment) / 48.0f;
+    return 0.62f * float3(sin(down) * cos(round), cos(down), sin(down) * sin(round));
+}
+vertex Corner derivative_vertex(uint vertex_id [[vertex_id]]) {
+    // The mesh's own order, less the two caps: its triangles 48 to 2159.
+    const uint drawn = vertex_id / 3;
+    const uint face = 48 + (scattered != 0 ? (drawn * 997) % 2112 : drawn);
+    const uint ring = (face + 48) / 96;
+    const uint segment = 60 - (face + 48) / 2 % 48;
+    const bool second = (face & 1) != 0;
+    const float3 eye = float3(0.0f, 0.0f, 2.0f);
+    float3 corners[3];
+    corners[0] = ball_point(second ? ring + 1 : ring, segment) - eye;
+    corners[1] = ball_point(ring + 1, second ? segment - 1 : segment) - eye;
+    corners[2] = ball_point(ring, segment - 1) - eye;
+    const float3 across = cross(corners[1] - corners[0], corners[2] - corners[0]);
+    const float area = length(across);
+    const float3 plane = area > 1.0e-7f ? across / area : float3(0.0f, 0.0f, 1.0f);
+    const float3 outward = dot(plane, corners[0] + eye) < 0.0f ? -plane : plane;
+    Corner corner;
+    corner.relative = corners[vertex_id % 3];
+    corner.plane = outward;
+    corner.face = face;
+    const float focal = 2.07015724f;
+    corner.position = float4(corner.relative.x * focal * 360.0f / 640.0f, corner.relative.y * focal,
+                             -0.5f * corner.relative.z, -corner.relative.z);
+    if (area <= 1.0e-7f || dot(outward, corners[0]) >= 0.0f) {
+        corner.position = float4(0.0f, 0.0f, 0.0f, 1.0f);
+    }
+    return corner;
+}
+fragment float4 derivative_fragment(Corner corner [[stage_in]]) {
+    const float3 across = cross(dfdx(corner.relative), dfdy(corner.relative));
+    const float3 plane = across * rsqrt(dot(across, across));
+    const float off = asin(min(length(cross(plane, corner.plane)), 1.0f)) * 57.2957795f;
+    return float4(off / 25.5f, float(corner.face & 255) / 255.0f, float(corner.face >> 8) / 255.0f,
+                  1.0f);
+}
+)msl";
+    constexpr cy::u32 kWidth = 640;
+    constexpr cy::u32 kHeight = 360;
+    const cy::Span<const cy::u8> bytes(reinterpret_cast<const cy::u8*>(source), sizeof(source) - 1);
+    for (const cy::u32 scattered : {0U, 1U}) {
+        const cy::rhi::SpecializationConstant order{.id = 0, .value = scattered};
+        const std::vector<cy::u8> pixels =
+            drawn(fixture.device(), bytes, "derivative_vertex", "derivative_fragment", 2112U * 3U,
+                  kWidth, kHeight, {&order, 1});
+        cy::u32 covered = 0;
+        cy::u32 off = 0;
+        for (cy::u32 at = 0; at < kWidth * kHeight; ++at) {
+            const cy::u8* const pixel = &pixels[cy::usize{at} * 4U];
+            covered += pixel[3] != 0U ? 1U : 0U;
+            // A tenth of a degree a level.
+            if (pixel[3] == 0U || pixel[0] < 10U) {
+                continue;
+            }
+            if (off++ < 12U) {
+                std::printf("  %u,%u: %.1f degrees off face %u\n", at % kWidth, at / kWidth,
+                            static_cast<double>(pixel[0]) / 10.0, pixel[1] + (pixel[2] * 256U));
+            }
+        }
+        std::printf("triangles %s: %u of %u pixels have a plane over a degree off their own\n",
+                    scattered != 0U ? "out of order" : "in order", off, covered);
+        CY_CHECK_GT(covered, 40000U);
+    }
 }
 
 CY_TEST_CASE("Metal Tier 2 argument buffers are shader-readable") {

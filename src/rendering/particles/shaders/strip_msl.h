@@ -36,7 +36,7 @@ struct ClusterGrid_0
 };
 
 
-#line 122 "src/rendering/shaders/cy/frame.slang"
+#line 123 "src/rendering/shaders/cy/frame.slang"
 struct CyFrameData_0
 {
     float4 relativeToClipRow0_0;
@@ -110,7 +110,7 @@ struct Light_0
 };
 
 
-#line 364 "src/rendering/shaders/cy/frame.slang"
+#line 365 "src/rendering/shaders/cy/frame.slang"
 struct CyDrawInstance_0
 {
     uint instanceSlot_0;
@@ -145,7 +145,7 @@ struct CyFrameViewSet_default_0
 };
 
 
-#line 386
+#line 387
 struct KernelContext_0
 {
     CyStripVertex_0 device* cyStrips_0;
@@ -153,7 +153,7 @@ struct KernelContext_0
 };
 
 
-#line 452
+#line 453
 float4 transformToClip_0(float3 relative_0, KernelContext_0 thread* kernelContext_0)
 {
     float4 _S1 = float4(relative_0, 1.0);

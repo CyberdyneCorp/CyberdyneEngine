@@ -317,6 +317,8 @@ public:
         Vec3 normal;
         /// To the nearest edge of the face, metres.
         f32 inside = 0.0F;
+        /// Which triangle of the mesh; -1 for none.
+        i32 face = -1;
     };
 
     explicit BallFaces(Vec3 base) {
@@ -335,13 +337,13 @@ public:
     [[nodiscard]] Hit first(Vec3 eye, Vec3 ray) const {
         Hit nearest;
         for (usize at = 0; at + 2 < corners_.size(); at += 3) {
-            meet(&corners_[at], eye, ray, nearest);
+            meet(static_cast<i32>(at / 3), &corners_[at], eye, ray, nearest);
         }
         return nearest;
     }
 
 private:
-    static void meet(const Vec3* corner, Vec3 eye, Vec3 ray, Hit& nearest) {
+    static void meet(i32 face, const Vec3* corner, Vec3 eye, Vec3 ray, Hit& nearest) {
         const Vec3 across = cross(corner[1] - corner[0], corner[2] - corner[0]);
         const f32 towards = dot(ray, across);
         if (std::abs(towards) < 1.0e-12F) {
@@ -359,7 +361,7 @@ private:
             inside = std::min(inside, dot(cross(edge, at - corner[side]), normal) / length(edge));
         }
         if (inside >= 0.0F) {
-            nearest = Hit{along, towards > 0.0F ? normal * -1.0F : normal, inside};
+            nearest = Hit{along, towards > 0.0F ? normal * -1.0F : normal, inside, face};
         }
     }
 
@@ -453,10 +455,12 @@ CY_TEST_CASE("a surface with nothing before it does not shadow itself, whatever 
 }
 
 // A FACE IS THE MESH'S, NOT THE BALL'S. Near the terminator the smooth normal still lights faces
-// that the mesh turns from the lamp, and those are in the ball's own shadow. So a pixel is held to
-// the lit side by the face drawn there, and not by how far round the ball it is. In the first view
-// two such pixels, wholly dark, lie 1.1 levels under `kEnoughLight`, near enough for a device's
-// rounding to count one; the other two views bring such faces over it on every device.
+// that the mesh turns from the lamp by a degree or so. So a pixel is held to the lit side by the
+// face drawn there, and not by how far round the ball it is; the two views after the first bring
+// more such faces into the lamp's light.
+//
+// A METAL DEVICE FAILED THIS at 354,289 and 345,73 and 345,286, wholly dark on faces turned to the
+// lamp and 0.2 to 0.4 pixels from an edge. `render.spot_shadow_bias` holds the rule that mended it.
 CY_TEST_CASE("a ball is not shadowed where its faces are turned to the lamp") {
     Studio studio;
     if (!studio.usable()) {
@@ -479,18 +483,30 @@ CY_TEST_CASE("a ball is not shadowed where its faces are turned to the lamp") {
         f32 part = 1.0F;
         f32 whole = 0.0F;
         f32 facing = 0.0F;
+        /// To the nearest edge of its face, pixels.
+        f32 inside = 0.0F;
         u32 x = 0;
         u32 y = 0;
     };
     const BallFaces faces(kBase);
     const Camera camera = look(kEye, Vec3{});
     const f32 pixel = 2.0F * std::tan(kFov * 0.5F) / static_cast<f32>(kHeight);
-    const auto print = [](const char* side, const std::vector<Judged>& pixels) {
-        for (usize at = 0; at < std::min<usize>(pixels.size(), 3); ++at) {
+    const auto face_at = [&](u32 x, u32 y) {
+        return faces.first(kEye, ray_through(camera, x, y)).face;
+    };
+    // The faces of the pixel's two by two, by rows: what its derivatives are taken over.
+    const auto print = [&](const char* side, const std::vector<Judged>& pixels) {
+        for (usize at = 0; at < std::min<usize>(pixels.size(), 4); ++at) {
             const Judged& one = pixels[at];
-            std::printf("     %s: %.3f of %.1f levels at %u,%u, facing the lamp by %.4f\n", side,
-                        static_cast<double>(one.part), static_cast<double>(one.whole), one.x, one.y,
-                        static_cast<double>(one.facing));
+            const u32 left = one.x & ~1U;
+            const u32 top = one.y & ~1U;
+            std::printf(
+                "     %s: %.3f of %.1f levels at %u,%u, facing the lamp by %.4f; face %d, "
+                "%.2f px from its edge, in faces %d %d %d %d\n",
+                side, static_cast<double>(one.part), static_cast<double>(one.whole), one.x, one.y,
+                static_cast<double>(one.facing), face_at(one.x, one.y),
+                static_cast<double>(one.inside), face_at(left, top), face_at(left + 1, top),
+                face_at(left, top + 1), face_at(left + 1, top + 1));
         }
     };
     for (const View& view : {View{"ball", Vec3{4.0F, 0.0F, 0.0F}, 1.5e7F},
@@ -517,7 +533,8 @@ CY_TEST_CASE("a ball is not shadowed where its faces are turned to the lamp") {
                        .y = at / kWidth};
             const Vec3 ray = ray_through(camera, one.x, one.y);
             const BallFaces::Hit hit = faces.first(kEye, ray);
-            if (hit.inside < kOnEdge * pixel * hit.along) {
+            one.inside = hit.inside / (pixel * hit.along);
+            if (one.inside < kOnEdge) {
                 continue;
             }
             one.facing = dot(hit.normal, normalize(view.lamp - (kEye + (ray * hit.along))));
