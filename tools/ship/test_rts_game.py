@@ -19,7 +19,7 @@
   4. FLOWN       the keys and the picture's edges pan the camera, no further than the map; Q and E turn
                  it and the wheel zooms it. An order given through the picture shows where it looks.
 
-`just author-rts` runs the first act and keeps what it made. See tools/ship/authored_level.py.
+`just author-rts` runs the first act for the project's two worlds and keeps what it made. See tools/ship/authored_level.py.
 """
 
 from __future__ import annotations
@@ -44,11 +44,12 @@ from artefact import Failed, Report, expect  # noqa: E402
 from authored_level import (  # noqa: E402
     Level, act_author, act_current, act_package, floats, keep, packageable, play_reference, played, rebake,
     whole)
-from test_packaged_world import GAME, built_editor  # noqa: E402
+from test_packaged_world import GAME, built_editor, run  # noqa: E402
 from test_ship_games import clean_environment, executable_of  # noqa: E402
 
 SAMPLE = ROOT / "samples" / "12-rts"
 LEVEL = Level(SAMPLE / "project", "worlds/ridge.cyworld", "author-rts")
+MATCH = Level(SAMPLE / "project", "worlds/match.cyworld", "author-rts", ("match", "match-navigation"))
 RIDGE = package.carrying(GAME, LEVEL.sample)
 MARCH = SAMPLE / "play" / "take-the-pass.input"
 SOLDIERS = {"Soldier": 140, "Archer": 60}
@@ -235,10 +236,17 @@ def in_play_mode(build: package.Build, world: package.AuthoredWorld, scratch: Pa
                    module], scratch, f"editor-play-{frames}", hand, frames=frames)[0]
 
 
-def update(editor: Path, build_dir: Path, arguments: argparse.Namespace, scratch: Path,
-           report: Report) -> None:
-    rebake(LEVEL, editor, build_dir, arguments.profile, arguments.runtime, scratch, report)
-    keep(LEVEL, act_author(LEVEL, editor, build_dir, scratch, report))
+def update(editor: Path, build_dir: Path, scratch: Path, report: Report) -> None:
+    """Both worlds of the project: the match is made from the map's script."""
+    made = run([sys.executable, ROOT / "tools" / "content" / "make_rts_match.py"], scratch)
+    expect(made.returncode == 0, made.stderr)
+    rebake(editor, build_dir, scratch, report, LEVEL, MATCH)
+    worlds = []
+    for level in (LEVEL, MATCH):
+        apart = scratch / Path(level.world).stem
+        apart.mkdir()
+        worlds.append((level, act_author(level, editor, build_dir, apart, report)))
+    keep(*worlds)
 
 
 def play_through(editor: Path, build: package.Build, controls: bool, scratch: Path, report: Report) -> None:
@@ -258,9 +266,8 @@ def main(argv: list[str] | None = None) -> int:
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--build-dir")
     parser.add_argument("--profile", required=True, help="the profile the editor was built in")
-    parser.add_argument("--runtime", default="", help="the editor's engine, for --update")
     parser.add_argument("--controls", action="store_true", help="the hand's selecting and flying alone")
-    parser.add_argument("--update", action="store_true", help="rewrite the map from its script")
+    parser.add_argument("--update", action="store_true", help="rewrite the map and the match from their scripts")
     arguments = parser.parse_args(argv)
     report = Report()
     try:
@@ -269,7 +276,7 @@ def main(argv: list[str] | None = None) -> int:
             editor = built_editor(arguments.profile)
             build_dir = Path(arguments.build_dir or ROOT / "build" / arguments.profile).resolve()
             if arguments.update:
-                update(editor, build_dir, arguments, scratch, report)
+                update(editor, build_dir, scratch, report)
                 return 0
             play_through(editor, package.Build.of(build_dir), arguments.controls, scratch, report)
     except (Failed, package.PackageError, package.release.ReleaseError,
