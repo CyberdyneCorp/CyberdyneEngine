@@ -15,7 +15,7 @@
 
 ## 4. Tests and records
 
-- [x] `integration.render_gi_media`, `unit.rendering_fog`, `smoke.editor_fog_bounce`, `smoke.packaged_materials`
+- [x] `integration.render_gi_media`, `unit.rendering_fog`, `smoke.editor_fog_bounce`, `smoke.packaged_light`
 - [x] Mutations in `evidence/falsification.txt`, measurements in `evidence/cost.txt`
 - [x] READMEs and the coverage map
 

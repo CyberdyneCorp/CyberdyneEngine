@@ -28,7 +28,7 @@ just package-test                            smoke.ship_games: each artefact lau
 | `test_shipping.py` | `integration.shipping`: both refusing, and two games with their own notices |
 | `test_ship_games.py` | `smoke.ship_games` |
 | `test_packaged_world.py` | `smoke.packaged_world`: a world painted by a staged editor, packaged, and its plants compared with the editor's |
-| `test_packaged_materials.py` | `smoke.packaged_materials`: a level's material graphs compiled by the cook, drawn by a game with no compiler, and compared with the viewport |
+| `test_packaged_materials.py` | `smoke.packaged_materials`: a level's material graphs compiled by the cook, drawn by a game with no compiler, and compared with the viewport. `--light`, `smoke.packaged_light`: the same with GI, and of the abbey world |
 | `test_playable_world.py` | `smoke.playable_world`: a level packaged, installed under its project's name and played |
 | `test_rts_game.py` | `smoke.rts_game`: the strategy game authored, packaged, played by a recorded hand and compared with Play; `smoke.rts_game_controls`: its selecting and camera |
 | `test_rts_economy.py` | `smoke.rts_game_economy`: the same game, by a hand that gathers, builds and trains; the stock is counted at eleven moments |

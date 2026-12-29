@@ -367,7 +367,8 @@ if(CY_BUILD_TESTS AND TARGET cy::physics-jolt)
 endif()
 
 # smoke.packaged_materials: the playable level's graph materials cooked, drawn by the game and by the
-# viewport, and refused. tools/ship/test_packaged_materials.py.
+# viewport, and refused. smoke.packaged_light: the same with GI, and of the abbey, which are the slowest
+# to draw. tools/ship/test_packaged_materials.py.
 find_package(Python3 3.9 QUIET COMPONENTS Interpreter)
 if(TARGET cy_world_viewport_picture AND Python3_Interpreter_FOUND)
     get_directory_property(authored_smoke_timeout DIRECTORY "${CMAKE_SOURCE_DIR}/tests"
@@ -377,7 +378,12 @@ if(TARGET cy_world_viewport_picture AND Python3_Interpreter_FOUND)
                      "${CMAKE_SOURCE_DIR}/tools/ship/test_packaged_materials.py"
                      --build-dir "${CMAKE_BINARY_DIR}"
              WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}")
-    set_tests_properties(smoke.packaged_materials PROPERTIES
+    add_test(NAME smoke.packaged_light
+             COMMAND "${Python3_EXECUTABLE}"
+                     "${CMAKE_SOURCE_DIR}/tools/ship/test_packaged_materials.py"
+                     --build-dir "${CMAKE_BINARY_DIR}" --light
+             WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}")
+    set_tests_properties(smoke.packaged_materials smoke.packaged_light PROPERTIES
                          LABELS "smoke" TIMEOUT "${authored_smoke_timeout}")
 endif()
 

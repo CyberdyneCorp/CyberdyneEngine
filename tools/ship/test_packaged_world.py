@@ -12,7 +12,7 @@ One session, each act on what the one before it left:
                  the script gives, so the sample a tree without the editor packages is current. So
                  are those of the project's second world, dusk.cyscript's, which has the fog and the
                  lamps, and of its third, abbey.cyscript's, with its models and its stone; they cook,
-                 and are not packaged. (smoke.packaged_materials draws the abbey.)
+                 and are not packaged. (smoke.packaged_light draws the abbey.)
   3. PACKAGED    from that project, twice, and the two artefacts are the same bytes.
   4. THE SAME PLANTS. The artefact is unpacked outside the checkout and run. Every plant and patch
                  of grass it holds is the one the editor's evaluation placed, by the bits of its

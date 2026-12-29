@@ -39,7 +39,7 @@ probes asked through walls
   integration.render_gi_media:
     "a closed room that glows holds the light of all its bounces, once"
 a packaged game that never makes the GI
-  smoke.packaged_materials:
+  smoke.packaged_light (then in smoke.packaged_materials):
     "the game's picture with gi is the viewport's": 202,530 pixels of 230,400 differ
 a `words` array of the march's Metal shader declared as float3
   tools/shaders/tests/test_msl_light_layout.py

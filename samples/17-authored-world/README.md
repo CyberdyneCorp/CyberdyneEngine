@@ -141,7 +141,7 @@ it with the same code.
   as many motes as the effect's object asks for, and a parameter the behaviour changes.
 - `smoke.packaged_materials` (`tools/ship/test_packaged_materials.py`): the level cooked twice, the game
   searched for a compiler, broken shaders refused at launch, and the game's picture compared with the
-  viewport's; and the abbey's picture with the viewport's of it.
+  viewport's. `smoke.packaged_light` compares the level's with GI, and the abbey's.
 - `integration.authored_play`: the runtime over a real solver, with a module in C.
 - `integration.authored_trunks`: a character goes round a painted tree and through a bush, an erased tree is gone, and an agent crosses a grove on a baked mesh without touching a tree.
 - `smoke.world_module_build`: the level's Swift, compiled before the entries below and outside their time.
