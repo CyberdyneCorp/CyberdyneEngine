@@ -317,8 +317,8 @@ struct AssemblyView {
     /// (`motion_blur::MotionBlurPass::import_target`). Read only when the post chain enables
     /// motion blur, and then required.
     ResourceId motion_blur = kInvalidResource;
-    /// The glow's history (`pipeline::BloomRenderer::import_history`). Read only when the post chain
-    /// has bloom in it, and not required then.
+    /// The glow's history (`pipeline::BloomRenderer::import_history`). Read only when the post
+    /// chain has bloom in it, and not required then.
     ResourceId bloom_previous = kInvalidResource;
     ResourceId bloom_current = kInvalidResource;
     /// Signalled to the temporal framework rather than inferred. A cinematic cut and a teleport
