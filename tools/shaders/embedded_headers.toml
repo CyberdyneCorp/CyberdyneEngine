@@ -81,6 +81,12 @@ run = [["{python}", "src/rendering/foliage_surface/shaders/regenerate.py", "--sl
         "--clang-format", "{clang_format}"]]
 
 [[group]]
+name = "model_surface"
+headers = ["src/rendering/model_surface/src/model_surface_spirv.h"]
+run = [["{python}", "src/rendering/model_surface/shaders/regenerate.py", "--slangc", "{slangc}",
+        "--clang-format", "{clang_format}"]]
+
+[[group]]
 name = "ui"
 headers = ["src/ui/render/src/ui_spirv.h", "src/ui/render/src/ui_msl.h"]
 run = [["{python}", "src/ui/render/shaders/regenerate.py", "--slangc", "{slangc}",

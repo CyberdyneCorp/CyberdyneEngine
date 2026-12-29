@@ -151,7 +151,7 @@ struct DrawBindingState {
         return true;
     }
     if (candidate.pipeline.is_null() || candidate.layout.is_null() ||
-        candidate.vertex_streams > kForwardPassStreamCount) {
+        candidate.vertex_streams > kForwardPassStreamCount || candidate.skinned) {
         return false;
     }
     selected = candidate;
@@ -233,7 +233,8 @@ struct StreamSet {
 /// source's UVs at the mesh's own vertices. Recorded from vertex zero, so none of the windows has
 /// to line up with another.
 void bind_skinned_streams(rhi::CommandBuffer& commands, const GeometrySource& geometry,
-                          FramePipelineKind pipeline, const DrawGeometry& draw) noexcept {
+                          FramePipelineKind pipeline, const DrawGeometry& draw,
+                          bool variant) noexcept {
     const auto current = static_cast<u64>(draw.vertex_offset);
     const u64 previous =
         draw.has_previous_vertices ? static_cast<u64>(draw.previous_vertex_offset) : current;
@@ -243,7 +244,15 @@ void bind_skinned_streams(rhi::CommandBuffer& commands, const GeometrySource& ge
     buffers[kPositionStream] = draw.skinned_positions;
     offsets[kPositionStream] = current * kPositionStreamStride;
     usize count = 1U;
-    if (pipeline == FramePipelineKind::Depth) {
+    if (variant && pipeline != FramePipelineKind::Opaque) {
+        buffers[kNormalStream] = draw.skinned_frames;
+        offsets[kNormalStream] = current * kNormalStreamStride;
+        buffers[kUvStream] = geometry.streams[kUvStream];
+        offsets[kUvStream] = rigid * kUvStreamStride;
+        buffers[kLightmapUvStream] = draw.skinned_positions;
+        offsets[kLightmapUvStream] = previous * kPositionStreamStride;
+        count = kForwardPassStreamCount;
+    } else if (pipeline == FramePipelineKind::Depth) {
         buffers[kNormalStream] = draw.skinned_frames;
         offsets[kNormalStream] = current * kNormalStreamStride;
         buffers[kPreviousPositionStream] = draw.skinned_positions;
@@ -263,24 +272,36 @@ void bind_skinned_streams(rhi::CommandBuffer& commands, const GeometrySource& ge
                                  Span<const u64>(offsets, count));
 }
 
-/// Record one skinned draw through the frame's skinned pipeline for this pass. False — the draw is
+/// The caller's pipeline for a skinned draw when it has one, and `standard`, the frame's, when not.
+[[nodiscard]] DrawPipelineSelection select_skinned_pipeline(
+    const FrameRecorder& recorder, FramePipelineKind kind, const render::DrawItem& item,
+    const GpuDrawInstance& instance, rhi::GraphicsPipelineHandle standard) noexcept {
+    DrawPipelineSelection candidate;
+    if (recorder.draw_pipeline() != nullptr &&
+        recorder.draw_pipeline()(kind, item, instance, recorder.draw_pipeline_user(), candidate) &&
+        candidate.skinned && !candidate.pipeline.is_null() && !candidate.layout.is_null()) {
+        return candidate;
+    }
+    return {standard, recorder.pipelines()->layout(), {}};
+}
+
+/// Record one skinned draw through `selected`. False — the draw is
 /// skipped and counted — when the pipelines were created without skinned variants, or the draw is
 /// not one this path can record: non-indexed, a negative window, or no frames for a pass that
 /// shades.
 [[nodiscard]] bool record_skinned_draw(FrameRecorder& recorder, rhi::CommandBuffer& commands,
                                        FramePipelineKind pipeline,
-                                       rhi::GraphicsPipelineHandle skinned, u32 index,
+                                       const DrawPipelineSelection& selected, u32 index,
                                        const DrawGeometry& draw, DrawBindingState& bound,
                                        rhi::BufferHandle& bound_indices) noexcept {
     const bool shaded = pipeline != FramePipelineKind::Shadow;
-    if (skinned.is_null() || draw.indices.is_null() || draw.vertex_offset < 0 ||
+    if (selected.pipeline.is_null() || draw.indices.is_null() || draw.vertex_offset < 0 ||
         draw.previous_vertex_offset < 0 || draw.static_vertex_offset < 0 ||
-        (shaded && draw.skinned_frames.is_null())) {
+        ((shaded || selected.skinned) && draw.skinned_frames.is_null())) {
         return false;
     }
-    const DrawPipelineSelection selected{skinned, recorder.pipelines()->layout(), {}, 0};
     bind_draw_pipeline(recorder, commands, selected, bound);
-    bind_skinned_streams(commands, recorder.geometry(), pipeline, draw);
+    bind_skinned_streams(commands, recorder.geometry(), pipeline, draw, selected.skinned);
     const DrawPush push{index};
     commands.push_constants(selected.layout, rhi::ShaderStage::Vertex | rhi::ShaderStage::Fragment,
                             0, Span<const u8>(reinterpret_cast<const u8*>(&push), sizeof(push)));
@@ -307,7 +328,8 @@ void bind_skinned_streams(rhi::CommandBuffer& commands, const GeometrySource& ge
         return false;
     }
     if (draw.skinned()) {
-        return record_skinned_draw(recorder, commands, pipeline, weapon, index, draw, bound,
+        const DrawPipelineSelection skinned{weapon, recorder.pipelines()->layout(), {}};
+        return record_skinned_draw(recorder, commands, pipeline, skinned, index, draw, bound,
                                    bound_indices);
     }
     // A DEFORMED MESH IN THE PREPASS reads two windows of one stream, as `draw_layer` does for a
@@ -467,9 +489,11 @@ void draw_items(FrameRecorder& recorder, const PassContext& context, FramePipeli
         if (draw.skinned()) {
             // ITS OWN BUFFERS AND ITS OWN PIPELINE, and the pass's streams are rebound before the
             // next rigid or variant draw: a skinned draw leaves other buffers at bindings 0 and 1.
-            if (record_skinned_draw(recorder, commands, pipeline,
-                                    recorder.pipelines()->skinned_pipeline(pipeline), index, draw,
-                                    bound, bound_indices)) {
+            const DrawPipelineSelection skinned = select_skinned_pipeline(
+                recorder, pipeline, range.items[index], range.instances[index],
+                recorder.pipelines()->skinned_pipeline(pipeline));
+            if (record_skinned_draw(recorder, commands, pipeline, skinned, index, draw, bound,
+                                    bound_indices)) {
                 ++counter;
                 ++recorder.mutable_report().skinned_draws;
             } else {

@@ -589,10 +589,12 @@ public:
     /// The fragment stage replaces the standard one in the depth, shadow or opaque pass and has to
     /// write what that pass writes — `CyDepthOutput`, the depth as one float, or the colour — and
     /// `cull` replaces the pass's own, so a card can have two sides. Opaque still tests depth
-    /// EQUAL, so it shades what the depth variant kept.
+    /// EQUAL, so it shades what the depth variant kept. A `skinned` one reads the skinning pass's
+    /// output, and last frame's positions as its fourth stream in the depth and shadow passes:
+    /// `DrawPipelineSelection::skinned`.
     [[nodiscard]] Expected<rhi::GraphicsPipelineHandle, Error> create_surface_variant(
         FramePipelineKind kind, rhi::ShaderModuleHandle vertex, rhi::PipelineLayoutHandle layout,
-        rhi::ShaderModuleHandle fragment, rhi::CullMode cull) const noexcept;
+        rhi::ShaderModuleHandle fragment, rhi::CullMode cull, bool skinned = false) const noexcept;
     /// The standard rigid vertex stage of the opaque and transparent passes: what a variant that
     /// replaces only the fragment hands `create_vertex_variant`. The depth prepass's positions are
     /// this stage's, which the opaque pass's EQUAL test relies on.
@@ -633,7 +635,7 @@ private:
         rhi::Device& device, rhi::ShaderModuleHandle vertex, rhi::PipelineLayoutHandle layout,
         bool graph_vertex, rhi::ShaderModuleHandle fragment = {},
         // Front-face culling keeps the receiver from shadowing itself at a shallow sun angle.
-        rhi::CullMode cull = rhi::CullMode::Front) const noexcept;
+        rhi::CullMode cull = rhi::CullMode::Front, bool skinned = false) const noexcept;
     [[nodiscard]] Status create_resolve_pipeline(rhi::Device& device,
                                                  const PipelineSetup& setup) noexcept;
     [[nodiscard]] Status create_temporal_pipeline(rhi::Device& device,

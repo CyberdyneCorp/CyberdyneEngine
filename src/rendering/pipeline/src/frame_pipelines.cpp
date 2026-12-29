@@ -197,19 +197,19 @@ Expected<rhi::GraphicsPipelineHandle, Error> FramePipelines::create_vertex_varia
 
 Expected<rhi::GraphicsPipelineHandle, Error> FramePipelines::create_surface_variant(
     FramePipelineKind kind, rhi::ShaderModuleHandle vertex, rhi::PipelineLayoutHandle layout,
-    rhi::ShaderModuleHandle fragment, rhi::CullMode cull) const noexcept {
+    rhi::ShaderModuleHandle fragment, rhi::CullMode cull, bool skinned) const noexcept {
     if (!ready_ || vertex.is_null() || layout.is_null() || fragment.is_null()) {
         return fail(ErrorCode::InvalidArgument,
                     "surface variant requires a ready frame and both shaders");
     }
     if (kind == FramePipelineKind::Shadow) {
-        return make_shadow_pipeline(*device_, vertex, layout, true, fragment, cull);
+        return make_shadow_pipeline(*device_, vertex, layout, true, fragment, cull, skinned);
     }
     if (kind != FramePipelineKind::Depth && kind != FramePipelineKind::Opaque) {
         return fail(ErrorCode::InvalidArgument,
                     "surface variant requires the depth, shadow or opaque pass");
     }
-    return make_geometry_pipeline(*device_, setup_, kind, vertex, layout, true, fragment, false,
+    return make_geometry_pipeline(*device_, setup_, kind, vertex, layout, true, fragment, skinned,
                                   cull);
 }
 
@@ -519,6 +519,18 @@ Expected<rhi::GraphicsPipelineHandle, Error> FramePipelines::make_geometry_pipel
         {2, kUvStream, rhi::Format::Rg32Sfloat, 0},
         {3, kLightmapUvStream, rhi::Format::Rg32Sfloat, 0},
     };
+    // A skinned surface variant's prepass wants the UVs and last frame's positions both, and has no
+    // use for the lightmap's coordinates: `DrawPipelineSelection::skinned`.
+    const rhi::VertexBinding skinned_bindings[] = {
+        forward_bindings[0],
+        forward_bindings[1],
+        forward_bindings[2],
+        {kLightmapUvStream, kPositionStreamStride, rhi::VertexInputRate::PerVertex}};
+    const rhi::VertexAttribute skinned_attributes[] = {
+        forward_attributes[0],
+        forward_attributes[1],
+        forward_attributes[2],
+        {3, kLightmapUvStream, rhi::Format::Rgb32Sfloat, 0}};
     // The depth pipeline's third attribute is LAST FRAME'S POSITION, which `cyDepthVertex` derives
     // per-object motion from — see `kPreviousPositionStream`.
     const rhi::VertexBinding depth_bindings[] = {
@@ -539,6 +551,10 @@ Expected<rhi::GraphicsPipelineHandle, Error> FramePipelines::make_geometry_pipel
     const bool depth_streams = depth_only && !graph_vertex;
     const rhi::VertexBinding* bindings = depth_streams ? depth_bindings : forward_bindings;
     const rhi::VertexAttribute* attributes = depth_streams ? depth_attributes : forward_attributes;
+    if (depth_only && graph_vertex && skinned) {
+        bindings = skinned_bindings;
+        attributes = skinned_attributes;
+    }
     // THE DEPTH PIPELINE'S STREAMS ARE NOT THE FORWARD ONES, and the constants are
     // `frame_pipelines.h`'s so that the RECORDER binds the same number — which it did not between
     // `6514c3d` and M11.c task 3.7, and every depth draw in between fetched attribute 1 from a
@@ -651,20 +667,22 @@ Status FramePipelines::create_shadow_pipeline(rhi::Device& device) noexcept {
 
 Expected<rhi::GraphicsPipelineHandle, Error> FramePipelines::make_shadow_pipeline(
     rhi::Device& device, rhi::ShaderModuleHandle vertex, rhi::PipelineLayoutHandle layout,
-    bool graph_vertex, rhi::ShaderModuleHandle fragment, rhi::CullMode cull) const noexcept {
+    bool graph_vertex, rhi::ShaderModuleHandle fragment, rhi::CullMode cull,
+    bool skinned) const noexcept {
     // A graph vertex variant takes the forward streams, which the recorder binds for it; the
     // standard shadow pipeline reads the position alone.
     const rhi::VertexBinding bindings[] = {
         {kPositionStream, kPositionStreamStride, rhi::VertexInputRate::PerVertex},
         {kNormalStream, kNormalStreamStride, rhi::VertexInputRate::PerVertex},
         {kUvStream, kUvStreamStride, rhi::VertexInputRate::PerVertex},
-        {kLightmapUvStream, kLightmapUvStreamStride, rhi::VertexInputRate::PerVertex},
+        {kLightmapUvStream, skinned ? kPositionStreamStride : kLightmapUvStreamStride,
+         rhi::VertexInputRate::PerVertex},
     };
     const rhi::VertexAttribute attributes[] = {
         {0, kPositionStream, rhi::Format::Rgb32Sfloat, 0},
-        {1, kNormalStream, rhi::Format::Rgba16Sfloat, 0},
+        {1, kNormalStream, skinned ? rhi::Format::Rgba16Snorm : rhi::Format::Rgba16Sfloat, 0},
         {2, kUvStream, rhi::Format::Rg32Sfloat, 0},
-        {3, kLightmapUvStream, rhi::Format::Rg32Sfloat, 0},
+        {3, kLightmapUvStream, skinned ? rhi::Format::Rgb32Sfloat : rhi::Format::Rg32Sfloat, 0},
     };
     static_assert(std::size(bindings) == kForwardPassStreamCount);
     const usize stream_count = graph_vertex ? kForwardPassStreamCount : 1;
