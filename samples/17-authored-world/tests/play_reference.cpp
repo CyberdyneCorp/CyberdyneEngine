@@ -175,7 +175,7 @@ public:
                 return entered;
             }
         }
-        const Status ticked = session_.tick();
+        Status ticked = session_.tick();
         const std::string text = scripts_.game().describe();
         digest_ = cy::hash_bytes(text.data(), text.size(), digest_);
         ++ticks_;
