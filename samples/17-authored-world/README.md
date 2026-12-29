@@ -12,6 +12,14 @@ in a post and 9000 in the floodlight, under an `Exposure` of EV 3.7.
 
 ![The dusk world: cones under the lamps, and the floodlight cut into shafts by the slats](../../docs/design/images/volumetric-fog-lamps.png)
 
+The third, `worlds/abbey.cyworld`, is a ruined abbey by moonlight, for the pictures of the README and the
+[volumetric fog guide](../../docs/guides/volumetric-fog.md). `abbey.cyscript` makes it: it imports the models and the
+stone's image that `tools/content/make_abbey_kit.py` made, and gives them the graphs in `project/materials/`, because a
+model imported from glTF keeps its colours but not its textures. The stone and the boulder come from the CC0 rock in
+`content/terrain` and `content/rocks`. `just photograph-abbey` draws its pictures.
+
+![The abbey with the fog off and on](../../docs/design/images/volumetric-fog-abbey-off-on.png)
+
 `playable/` is a second project, a level to play: a road, a pit, crates, a gate and a player, a relic and its
 guard, driven by five Swift behaviours in `playable/game/`. Its `project.json` declares a name, a version and an
 icon, and the packaged game carries them; [the shipping
@@ -24,7 +32,7 @@ guide](../../docs/guides/shipping.md#a-world-made-in-the-editor) says how.
 ```
 just package world linux                                     the sample, packaged
 just package world linux --project <dir> --world <file>      a world of your own
-just author-sample-world                                     make project/ again from its two scripts
+just author-sample-world                                     make project/ again from its three scripts
 just author-playable-world                                   make playable/ again from its author.cyscript
 ctest -R "authored_world|packaged_world|playable_world"      the tests below
 ```
@@ -133,7 +141,7 @@ it with the same code.
   as many motes as the effect's object asks for, and a parameter the behaviour changes.
 - `smoke.packaged_materials` (`tools/ship/test_packaged_materials.py`): the level cooked twice, the game
   searched for a compiler, broken shaders refused at launch, and the game's picture compared with the
-  viewport's.
+  viewport's; and the abbey's picture with the viewport's of it.
 - `integration.authored_play`: the runtime over a real solver, with a module in C.
 - `integration.authored_trunks`: a character goes round a painted tree and through a bush, an erased tree is gone, and an agent crosses a grove on a baked mesh without touching a tree.
 - `smoke.world_module_build`: the level's Swift, compiled before the entries below and outside their time.

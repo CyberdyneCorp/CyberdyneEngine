@@ -44,7 +44,7 @@ off, and `samples/10-world`'s README has the world's pair.
 
 ## In an authored world
 
-A project of the editor needs none of this. Its Create menu makes a `VolumetricFog` and `FogVolume`s, and
+A project of the editor needs none of this, and [the volumetric fog guide](../../../docs/guides/volumetric-fog.md) is for its author. Its Create menu makes a `VolumetricFog` and `FogVolume`s, and
 `samples/05b-editor-window/runtime/authored_fog.h`, which lists their fields, turns them into this module's medium for
 the viewport, Play and packaged games.
 
