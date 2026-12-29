@@ -331,7 +331,12 @@ Status FrameAssembly::attach_virtual_texture(const vt::VirtualTextureDesc& desc,
 }
 
 Span<const render::DrawItem> FrameAssembly::unseen_casters() const noexcept {
-    return draws_.items.span().subspan(layer_begin_[static_cast<usize>(SortLayer::Count)]);
+    const u32 first = layer_begin_[static_cast<usize>(SortLayer::Count)];
+    return draws_.items.span().subspan(first, spot_begin_ - first);
+}
+
+Span<const render::DrawItem> FrameAssembly::spot_casters() const noexcept {
+    return draws_.items.span().subspan(spot_begin_);
 }
 
 Span<const render::DrawItem> FrameAssembly::layer(SortLayer sort_layer) const noexcept {
@@ -573,13 +578,10 @@ Status FrameAssembly::append_unseen_casters(const SpatialIndex& index, const Ass
                                             const FrameSinks& sinks, AssemblyReport& out) noexcept {
     out.casters = {};
     out.unseen_caster_draws = 0;
-    if (view.shadow_casters == nullptr) {
+    spot_begin_ = static_cast<u32>(draws_.items.size());
+    spot_views_.clear();
+    if (view.shadow_casters == nullptr && view.spot_shadow_casters.empty()) {
         return ok();
-    }
-    ShadowCullView shadow = *view.shadow_casters;
-    shadow.layer_mask &= ~view.viewmodel.layers;
-    if (Status culled = cull_shadow_casters(index, shadow, casters_, out.casters); !culled) {
-        return culled;
     }
     seen_.clear();
     if (Status sized = seen_.resize(index.slot_count()); !sized) {
@@ -588,19 +590,37 @@ Status FrameAssembly::append_unseen_casters(const SpatialIndex& index, const Ass
     for (const VisibleInstance& visible : results_.opaque.span()) {
         seen_[visible.slot] = 1;
     }
+    if (view.shadow_casters != nullptr) {
+        ShadowCullView shadow = *view.shadow_casters;
+        shadow.layer_mask &= ~view.viewmodel.layers;
+        if (Status culled = cull_shadow_casters(index, shadow, casters_, out.casters); !culled) {
+            return culled;
+        }
+        Expected<u32, Error> added = append_caster_draws(sinks);
+        if (!added.has_value()) {
+            return make_unexpected(added.error());
+        }
+        out.unseen_caster_draws = *added;
+    }
+    spot_begin_ = static_cast<u32>(draws_.items.size());
+    return append_spot_casters(index, view, sinks);
+}
+
+Expected<u32, Error> FrameAssembly::append_caster_draws(const FrameSinks& sinks) noexcept {
     usize kept = 0;
     for (const VisibleInstance& caster : casters_) {
         if (seen_[caster.slot] == 0) {
+            seen_[caster.slot] = 1;
             casters_[kept++] = caster;
         }
     }
     if (Status sized = casters_.resize(kept); !sized) {
-        return sized;
+        return make_unexpected(sized.error());
     }
     const usize first = draws_.items.size();
     u32 added = 0;
     if (Status appended = append_draws(casters_.span(), sinks, 0U, 0U, added); !appended) {
-        return appended;
+        return make_unexpected(appended.error());
     }
     // Only what the opaque layer would have drawn: a transparent surface casts nothing there.
     usize last = first;
@@ -611,11 +631,40 @@ Status FrameAssembly::append_unseen_casters(const SpatialIndex& index, const Ass
             ++last;
         }
     }
-    out.unseen_caster_draws = static_cast<u32>(last - first);
     if (Status sized = draws_.items.resize(last); !sized) {
-        return sized;
+        return make_unexpected(sized.error());
     }
-    return draws_.instances.resize(last);
+    if (Status sized = draws_.instances.resize(last); !sized) {
+        return make_unexpected(sized.error());
+    }
+    return static_cast<u32>(last - first);
+}
+
+Status FrameAssembly::append_spot_casters(const SpatialIndex& index, const AssemblyView& view,
+                                          const FrameSinks& sinks) noexcept {
+    const usize count =
+        view.spot_shadow_casters.size() < 32U ? view.spot_shadow_casters.size() : 32U;
+    for (usize at = 0; at < count; ++at) {
+        ShadowCullView shadow = view.spot_shadow_casters[at];
+        shadow.layer_mask &= ~view.viewmodel.layers;
+        ShadowCullStatistics statistics;
+        if (Status culled = cull_shadow_casters(index, shadow, casters_, statistics); !culled) {
+            return culled;
+        }
+        for (const VisibleInstance& caster : casters_) {
+            if (caster.gpu_slot >= spot_views_.size()) {
+                if (Status sized = spot_views_.resize(static_cast<usize>(caster.gpu_slot) + 1U);
+                    !sized) {
+                    return sized;
+                }
+            }
+            spot_views_[caster.gpu_slot] |= 1U << static_cast<u32>(at);
+        }
+        if (Expected<u32, Error> added = append_caster_draws(sinks); !added.has_value()) {
+            return make_unexpected(added.error());
+        }
+    }
+    return ok();
 }
 
 /// Every draw's material index, against the table it indexes.

@@ -213,6 +213,8 @@ struct RecorderReport {
     /// Rigid world draw calls recorded, over every geometry pass. The draw counts above count
     /// instances, so this is lower than them by what instancing saved. Appended.
     u32 draw_calls = 0;
+    /// Draws recorded into spot shadow maps, once for each map. Appended.
+    u32 spot_shadow_draws = 0;
 
     [[nodiscard]] u32 draws() const noexcept { return opaque_draws + transparent_draws; }
 };
@@ -286,6 +288,18 @@ public:
     [[nodiscard]] FramePipelines* pipelines() const noexcept { return pipelines_; }
     [[nodiscard]] FrameBindings* bindings() const noexcept { return bindings_; }
     [[nodiscard]] RecorderReport& mutable_report() noexcept { return report_; }
+
+    /// Draw the casters of spot shadow view `view` into the attachments being rendered to, whose
+    /// viewport the caller has set. Between a frame's `FrameBindings::upload` and its submission.
+    void draw_spot_shadow(const PassContext& context, u32 view) noexcept;
+    /// The spot shadow view being drawn, or `kNoSpotShadow` in every other pass.
+    static constexpr u32 kNoSpotShadow = 0xFFFFFFFFU;
+    [[nodiscard]] u32 spot_shadow() const noexcept { return spot_shadow_; }
+    /// The sets the pass being recorded draws with.
+    [[nodiscard]] Span<const rhi::DescriptorSetHandle> draw_sets() const noexcept {
+        return spot_shadow_ == kNoSpotShadow ? bindings_->sets()
+                                             : bindings_->spot_shadow_sets(spot_shadow_);
+    }
     [[nodiscard]] Span<const PassExtension> extensions() const noexcept {
         return {extensions_, extension_count_};
     }
@@ -304,6 +318,7 @@ private:
     u32 shadow_extent_ = 0;
     PassExtension extensions_[kMaxPassExtensions];
     u32 extension_count_ = 0;
+    u32 spot_shadow_ = kNoSpotShadow;
     RecorderReport report_;
 };
 

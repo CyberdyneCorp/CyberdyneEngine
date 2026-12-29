@@ -40,6 +40,7 @@
 #include <cy/rendering/fog/fog_pass.h>
 #include <cy/rendering/gi/media.h>
 #include <cy/rendering/graph/executor.h>
+#include <cy/rendering/pipeline/spot_shadows.h>
 #include <cy/rendering/sky/atmosphere.h>
 #include <cy/rendering/sky/tables.h>
 #include <cy/test/test.h>
@@ -91,6 +92,8 @@ constexpr f32 kHalf = 0.45F;
 constexpr f32 kHang = 1.6F;
 const Vec3 kRestingCentre{-1.6F, kFloorTop + kHalf, -5.8F};
 const Vec3 kHangingCentre{1.3F, kFloorTop + kHalf + kHang, -6.6F};
+/// The first of the two lamps of (h) and (i).
+const Vec3 kPointAt{-1.4F, 0.6F, -7.5F};
 
 /// The volume: a quarter of the frame's pixels across, 40 slices out to 24 m — past the floor's
 /// far edge at 14 m.
@@ -273,7 +276,105 @@ struct FogCase {
     FogFrame fog{};
     rendering::FrameResourceRead reads[1] = {};
     std::vector<rendering::GpuLight> lights;
+    /// The two lamps instead of the sun and the sky; and whether the spot's map is drawn and read.
+    bool lamps = false;
+    bool lamp_shadows = false;
+    /// The spot of the cone before the other in the list, and so in the atlas' first tile.
+    bool spot_first = false;
+    rendering::pipeline::SpotShadowAtlas atlas;
+    rendering::pipeline::SpotShadow spot[rendering::pipeline::kMaxSpotShadows];
+    rendering::ShadowCullView spot_casters[rendering::pipeline::kMaxSpotShadows];
+    Mat4 spot_clips[rendering::pipeline::kMaxSpotShadows];
+    u32 spot_count = 0;
+    cy::rendering::fog::FogLamps fog_lamps{};
 };
+
+/// A spot straight above the hanging box, wide enough to pass it on every side, and a point lamp to
+/// the left of it. The scene's own two point lights are these.
+constexpr u32 kPointLamp = 1;
+constexpr u32 kSpotLamp = 2;
+const Vec3 kSpotAt{kHangingCentre.x, 2.4F, kHangingCentre.z};
+
+void place_lamps(cy::Array<render::LightDescription>& lights, void* user) noexcept {
+    if (!static_cast<const FogCase*>(user)->lamps) {
+        return;
+    }
+    render::LightDescription& point = lights[kPointLamp];
+    point.transform = Transform::from_translation(kPointAt);
+    point.intensity = 6000.0F;
+    point.range = 6.0F;
+    if (static_cast<const FogCase*>(user)->lamp_shadows) {
+        // Where the spot's shadow is looked for the spot shines alone, so that a froxel's light is
+        // its. This one has a map too, dim and turned to the sky.
+        point.kind = render::LightKind::Spot;
+        point.transform.rotation =
+            Quat::look_rotation(Vec3{0.0F, 1.0F, 0.0F}, Vec3{0.0F, 0.0F, 1.0F});
+        point.inner_cone_radians = 0.2F;
+        point.outer_cone_radians = 0.3F;
+        point.intensity = 1.0F;
+        point.casts_shadow = true;
+    }
+    render::LightDescription& spot = lights[kSpotLamp];
+    spot.kind = render::LightKind::Spot;
+    spot.transform = Transform::from_translation(kSpotAt);
+    spot.transform.rotation = Quat::look_rotation(Vec3{0.0F, -1.0F, 0.0F}, Vec3{0.0F, 0.0F, 1.0F});
+    spot.inner_cone_radians = 0.6F;
+    spot.outer_cone_radians = 0.65F;
+    spot.intensity = 60000.0F;
+    spot.range = 9.0F;
+    spot.casts_shadow = true;
+    if (static_cast<const FogCase*>(user)->spot_first) {
+        std::swap(point, spot);
+    }
+}
+
+/// The spot's map: chosen as the engine chooses it, drawn by the scene's recorder.
+void declare_lamp_shadows(FogCase& frame, rendering::RenderGraph& graph,
+                          rendering::assembly::AssemblyView& view) noexcept {
+    frame.spot_count = rendering::pipeline::choose_spot_shadows(
+        view.lights, view.cull.camera_position, view.cull.frustum, frame.spot);
+    for (u32 index = 0; index < frame.spot_count; ++index) {
+        frame.spot_casters[index] = rendering::pipeline::spot_shadow_casters(frame.spot[index]);
+    }
+    view.spot_shadow_casters = {frame.spot_casters, frame.spot_count};
+    frame.fog.lamp_shadows =
+        frame.atlas.declare(graph, frame.scene->recorder(), frame.spot_count, {});
+}
+
+void upload_lamps(FogCase& frame, rendering::pipeline::FrameUpload& upload) noexcept {
+    rendering::assembly::FrameAssembly& assembly = frame.scene->assembly();
+    cy::rendering::fog::FogLamps& lamps = frame.fog_lamps;
+    for (u32 index = 0; index < frame.spot_count; ++index) {
+        assembly.set_light_shadow_slot(frame.spot[index].light, index);
+        frame.spot_clips[index] = frame.spot[index].relative_to_clip;
+        const rhi::Rect2D tile = rendering::pipeline::spot_shadow_tile(index);
+        lamps.shadows[index].relative_to_uv =
+            cy::rendering::fog::shadow_uv_rows(frame.spot_clips[index], true);
+        lamps.shadows[index].x = static_cast<u32>(tile.x);
+        lamps.shadows[index].y = static_cast<u32>(tile.y);
+        lamps.shadows[index].size = rendering::pipeline::kSpotShadowTile;
+    }
+    upload.spot_shadows = {frame.spot_clips, frame.spot_count};
+    lamps.shadow_count = frame.spot_count;
+    lamps.lights = assembly.lights();
+    lamps.grid = assembly.cluster_grid();
+    lamps.header_count = static_cast<u32>(assembly.clusters().headers.size());
+    lamps.index_count = static_cast<u32>(assembly.clusters().indices.size());
+}
+
+/// The lamps' buffers are the ones the upload has just written.
+Status after_upload(rendering::RenderGraph& /*graph*/,
+                    const rendering::FrameResources& /*resources*/, void* user) noexcept {
+    auto* frame = static_cast<FogCase*>(user);
+    if (!frame->lamps) {
+        return ok();
+    }
+    const rendering::pipeline::LightBuffers lists = frame->scene->bindings().light_buffers();
+    frame->fog.lamp_buffers = {lists.lights, lists.cluster_headers, lists.cluster_indices};
+    frame->fog.light.lamps = &frame->fog_lamps;
+    frame->fog.light.sun_illuminance = Vec3{};
+    return frame->pass->set_frame(frame->fog);
+}
 
 void configure_case(rendering::assembly::AssemblyDescription& description, void* user) noexcept {
     const auto* frame = static_cast<const FogCase*>(user);
@@ -283,7 +384,13 @@ void configure_case(rendering::assembly::AssemblyDescription& description, void*
 
 /// Two boxes where the cases want them, and the rest of the ring out of the view and out of the
 /// shadow volume.
-void place_box(u32 which, Vec3& centre, f32& half, void* /*user*/) noexcept {
+void place_box(u32 which, Vec3& centre, f32& half, void* user) noexcept {
+    if (which == 3 && static_cast<const FogCase*>(user)->lamp_shadows) {
+        // Over the first lamp and above the picture: only that lamp's map has it.
+        centre = kPointAt + Vec3{0.0F, 4.2F, 0.0F};
+        half = 0.3F;
+        return;
+    }
     switch (which) {
         case 1:
             centre = kRestingCentre;
@@ -334,6 +441,9 @@ Status before_assemble(rendering::RenderGraph& graph, rendering::assembly::Assem
     frame->fog.shadow.bias = kShadowBias;
     frame->fog.shadow.extent = kShadowExtent;
     frame->fog.shadow_resource = view.shadow_color;
+    if (frame->lamps && frame->lamp_shadows) {
+        declare_lamp_shadows(*frame, graph, view);
+    }
     if (Status set = frame->pass->set_frame(frame->fog); !set) {
         return set;
     }
@@ -353,6 +463,9 @@ Status before_assemble(rendering::RenderGraph& graph, rendering::assembly::Assem
 
 Status before_upload(rendering::pipeline::FrameUpload& upload, void* user) noexcept {
     auto* frame = static_cast<FogCase*>(user);
+    if (frame->lamps) {
+        upload_lamps(*frame, upload);
+    }
     const u32 sun = directional_index(upload.lights);
     frame->lights.assign(upload.lights.begin(), upload.lights.end());
     if (sun < frame->lights.size()) {
@@ -409,6 +522,9 @@ public:
         bool applied = false;
         bool shadowed_fog = true;
         bool fog_ambient = true;
+        bool lamps = false;
+        bool lamp_shadows = false;
+        bool spot_first = false;
         FogMedium medium{};
         const cy::rendering::fog::FogIndirect* indirect = nullptr;
     };
@@ -422,7 +538,11 @@ public:
         frame_.shadowed_fog = options.shadowed_fog;
         frame_.fog_ambient = options.fog_ambient;
         frame_.indirect = options.indirect;
-        ready_ = create_shadow_map();
+        frame_.lamps = options.lamps;
+        frame_.lamp_shadows = options.lamp_shadows;
+        frame_.spot_first = options.spot_first;
+        ready_ = create_shadow_map() &&
+                 (!options.lamp_shadows || frame_.atlas.create(fixture.device()).has_value());
         if (options.attached) {
             FogPassDescription description;
             description.settings = fog_settings();
@@ -436,6 +556,8 @@ public:
         hooks.before_assemble = &before_assemble;
         hooks.before_upload = &before_upload;
         hooks.place_box = &place_box;
+        hooks.lights = &place_lamps;
+        hooks.after_assemble = &after_upload;
         scene_.set_hooks(hooks);
         const Status built = scene_.build(fixture.device());
         if (!built) {
@@ -448,6 +570,7 @@ public:
     ~FrameRun() {
         (void)device_->wait_idle();
         pass_.destroy();
+        frame_.atlas.destroy();
         scene_.release();
         if (!frame_.shadow_view.is_null()) {
             device_->destroy_texture_view(frame_.shadow_view);
@@ -1179,5 +1302,161 @@ CY_TEST_CASE(
     CY_REQUIRE(compared > 100U);
     CY_CHECK_GT(added, 0.0F);
     CY_CHECK_LT(worst, 1e-3F);
+    CY_CHECK_EQ(fixture.validation_errors(), 0U);
+}
+
+namespace {
+
+/// Whether the spot's straight line to `point` is clear of every box.
+[[nodiscard]] bool spot_reaches(FrameScene& scene, Vec3 point) noexcept {
+    const Vec3 to_lamp = kSpotAt - point;
+    return std::ranges::none_of(
+        scene.boxes(), [&](const Aabb& box) { return ray_aabb(point, to_lamp, box) <= 1.0F; });
+}
+
+[[nodiscard]] FrameRun::Options lamp_options(bool shadows) noexcept {
+    FrameRun::Options options;
+    options.attached = true;
+    options.applied = true;
+    options.shadowed_fog = false;
+    options.fog_ambient = false;
+    options.lamps = true;
+    options.lamp_shadows = shadows;
+    options.medium.height.extinction = 0.05F;
+    options.medium.height.base_height = 1000.0F;
+    options.medium.height.anisotropy = 0.3F;
+    return options;
+}
+
+/// What froxels of the spot's cone hold, by what the geometry puts between them and the lamp.
+struct ConeCount {
+    usize shadowed = 0;
+    usize shadowed_dark = 0;
+    usize open = 0;
+    usize open_lit = 0;
+};
+
+/// One column of the cone: each froxel's own light against what the host march gives it with
+/// nothing in the lamp's way.
+void count_cone(FrameRun& run, u32 x, u32 y, Span<const Vec3> full, ConeCount& out) {
+    const FogSettings settings = fog_settings();
+    const FogView view = run.fog().view;
+    const Vec3 direction = cy::rendering::fog::fog_column_direction(settings, view, x, y);
+    const f32 cosine = dot(direction, view.forward);
+    f32 previous = 0.0F;
+    f32 seen_before = 0.0F;
+    f32 full_before = 0.0F;
+    for (u32 slice = 0; slice < settings.volume.depth; ++slice) {
+        const f32 distance = cy::rendering::froxel_slice_depth(settings.volume, slice) / cosine;
+        const f32 seen = luminance(froxel_at(run.volume(), x, y, slice).in_scattering);
+        const f32 whole = luminance(full[slice]);
+        constexpr u32 kProbes = 8;
+        u32 reached = 0;
+        bool in_cone = true;
+        for (u32 probe = 0; probe < kProbes; ++probe) {
+            const Vec3 point =
+                direction *
+                (previous + ((static_cast<f32>(probe) + 0.5F) * (distance - previous) / kProbes));
+            const Vec3 from_lamp = point - kSpotAt;
+            in_cone = in_cone && !inside_solid(run.scene(), point) && length(from_lamp) > 0.3F &&
+                      length(from_lamp) < 7.0F &&
+                      -from_lamp.y > length(from_lamp) * std::cos(0.59F);
+            reached += spot_reaches(run.scene(), point) ? 1U : 0U;
+        }
+        const f32 fraction = (seen - seen_before) / std::max(whole - full_before, 1e-6F);
+        if (in_cone && reached == 0U) {
+            ++out.shadowed;
+            out.shadowed_dark += fraction < 0.1F ? 1U : 0U;
+        } else if (in_cone && reached == kProbes) {
+            ++out.open;
+            out.open_lit += fraction > 0.9F ? 1U : 0U;
+        }
+        previous = distance;
+        seen_before = seen;
+        full_before = whole;
+    }
+}
+
+}  // namespace
+
+CY_TEST_CASE("(h) a froxel takes the lamps of its cluster, which are all the lamps that reach it") {
+    DeviceFixture fixture;
+    if (!fixture.has_gpu()) {
+        fixture.report_skip();
+        return;
+    }
+    FrameRun run(fixture, lamp_options(false));
+    CY_REQUIRE(run.render());
+    save("volumetric_fog_lamps_unshadowed.png", run.pixels());
+    const FogSettings settings = fog_settings();
+    std::vector<Vec3> t(settings.volume.depth);
+    std::vector<Vec3> s(settings.volume.depth);
+    // Every column, since a lamp missing from one cluster is a hole in a few of them. The host
+    // walks every lamp; the device walks the frame's lists.
+    f32 worst = 0.0F;
+    f32 brightest = 0.0F;
+    for (u32 y = 0; y < settings.volume.height; ++y) {
+        for (u32 x = 0; x < settings.volume.width; ++x) {
+            CY_REQUIRE(cy::rendering::fog::integrate_fog_column(
+                           settings, run.fog().view, run.fog().light, run.fog().shadow,
+                           HostShadowMap{}, run.pass().medium(), x, y, Span<Vec3>(t), Span<Vec3>(s))
+                           .has_value());
+            for (u32 slice = 0; slice < settings.volume.depth; ++slice) {
+                const Froxel froxel = froxel_at(run.volume(), x, y, slice);
+                worst = std::max(worst, max_component(cwise_abs(froxel.in_scattering - s[slice])));
+                brightest = std::max(brightest, max_component(s[slice]));
+            }
+        }
+    }
+    std::fprintf(stderr, "(h) worst froxel off the host march by %.3g of the brightest, %.3g\n",
+                 static_cast<double>(worst / brightest), static_cast<double>(brightest));
+    CY_CHECK_GT(brightest, 0.0F);
+    CY_CHECK_LT(worst, 2e-3F * brightest);
+    CY_CHECK_EQ(fixture.validation_errors(), 0U);
+}
+
+CY_TEST_CASE("(i) froxels a box hides from a spot are dark and the rest of its cone is lit") {
+    DeviceFixture fixture;
+    if (!fixture.has_gpu()) {
+        fixture.report_skip();
+        return;
+    }
+    // In the atlas' second tile and in its first, so that neither a tile nor a view block that the
+    // two maps shared would pass.
+    for (const bool first : {false, true}) {
+        FrameRun::Options options = lamp_options(true);
+        options.spot_first = first;
+        FrameRun run(fixture, options);
+        CY_REQUIRE(run.render());
+        save("volumetric_fog_lamps.png", run.pixels());
+        // The box over the first lamp, which nothing else draws; the floor and the two boxes under
+        // the other.
+        CY_CHECK_EQ(run.scene().recorded().spot_shadow_draws, 4U);
+        const FogSettings settings = fog_settings();
+        std::vector<Vec3> t(settings.volume.depth);
+        std::vector<Vec3> s(settings.volume.depth);
+        CY_REQUIRE_EQ(run.fog().light.lamps->shadow_count, 2U);
+        ConeCount cone;
+        for (u32 y = 0; y < settings.volume.height; ++y) {
+            for (u32 x = 0; x < settings.volume.width; ++x) {
+                // Without an atlas the host march is the cone with nothing in it.
+                CY_REQUIRE(cy::rendering::fog::integrate_fog_column(
+                               settings, run.fog().view, run.fog().light, run.fog().shadow,
+                               HostShadowMap{}, run.pass().medium(), x, y, Span<Vec3>(t),
+                               Span<Vec3>(s))
+                               .has_value());
+                count_cone(run, x, y, s, cone);
+            }
+        }
+        std::fprintf(
+            stderr,
+            "(i) %zu froxels of the cone behind a box, %zu of them below a tenth of the lamp; "
+            "%zu in the open, %zu of them above nine tenths\n",
+            cone.shadowed, cone.shadowed_dark, cone.open, cone.open_lit);
+        CY_REQUIRE(cone.shadowed > 50U);
+        CY_REQUIRE(cone.open > 200U);
+        CY_CHECK_GT(static_cast<f32>(cone.shadowed_dark), 0.95F * static_cast<f32>(cone.shadowed));
+        CY_CHECK_GT(static_cast<f32>(cone.open_lit), 0.95F * static_cast<f32>(cone.open));
+    }
     CY_CHECK_EQ(fixture.validation_errors(), 0U);
 }

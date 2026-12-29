@@ -358,6 +358,10 @@ struct AssemblyView {
     /// casters of `cull_shadow_casters` the camera did not see are drawn there too, and nowhere
     /// else. `layer_mask` loses the weapon view's layers. The processor cull only. Appended.
     const ShadowCullView* shadow_casters = nullptr;
+    /// The views of the frame's spot shadow maps (`pipeline/spot_shadows.h`), at most 32: which
+    /// draws each one takes is `FrameAssembly::spot_casts`, and the casters no other pass draws are
+    /// `spot_casters()`. The processor cull only. Appended.
+    Span<const ShadowCullView> spot_shadow_casters;
 };
 
 /// What the caller supplies for the parts the assembly does not own: how a mesh becomes draws, and
@@ -624,7 +628,20 @@ public:
     /// them after its opaque layer, and no other pass draws them. A range at the end of
     /// `draws().items`.
     [[nodiscard]] Span<const render::DrawItem> unseen_casters() const noexcept;
+    /// The casters only a spot shadow view needs, after `unseen_casters()` in `draws().items`.
+    [[nodiscard]] Span<const render::DrawItem> spot_casters() const noexcept;
+    /// Whether the draws of a GPU scene slot are in spot shadow view `view`'s map.
+    [[nodiscard]] bool spot_casts(u32 gpu_slot, u32 view) const noexcept {
+        return gpu_slot < spot_views_.size() && ((spot_views_[gpu_slot] >> view) & 1U) != 0U;
+    }
+    /// Say which shadow tile a light of the assembled frame was given, before it is uploaded.
+    void set_light_shadow_slot(u32 light, u32 slot) noexcept {
+        if (light < lights_.size()) {
+            lights_[light].shadow_slot = slot;
+        }
+    }
     [[nodiscard]] const ClusterAssignment& clusters() const noexcept { return clusters_; }
+    [[nodiscard]] const ClusterGrid& cluster_grid() const noexcept { return grid_; }
     /// The view's decals in APPLICATION ORDER, as indices into `AssemblyView::decals`: entry `r` is
     /// the decal a cluster list names by rank `r`. `decal_application_order`'s — ascending sort
     /// order, ties on id — so the order is total and independent of the array the caller passed.
@@ -710,6 +727,11 @@ private:
     [[nodiscard]] Status append_unseen_casters(const SpatialIndex& index, const AssemblyView& view,
                                                const FrameSinks& sinks,
                                                AssemblyReport& out) noexcept;
+    /// The draws the spot shadow views need and the frame does not have yet, and `spot_views_`.
+    [[nodiscard]] Status append_spot_casters(const SpatialIndex& index, const AssemblyView& view,
+                                             const FrameSinks& sinks) noexcept;
+    /// `casters_` without what `seen_` marks, as draws at the end of the list. How many.
+    [[nodiscard]] Expected<u32, Error> append_caster_draws(const FrameSinks& sinks) noexcept;
     [[nodiscard]] Status check_materials(AssemblyReport& out) noexcept;
     [[nodiscard]] Status build_lights(const AssemblyView& view, AssemblyReport& out) noexcept;
     [[nodiscard]] Status add_decal_elements(const AssemblyView& view, AssemblyReport& out) noexcept;
@@ -738,6 +760,10 @@ private:
     /// The shadow view's casters, and which spatial slots the camera saw.
     Array<VisibleInstance> casters_;
     Array<u8> seen_;
+    /// For each GPU scene slot, the spot shadow views it casts in, a bit each. And where the draws
+    /// only they need begin.
+    Array<u32> spot_views_;
+    u32 spot_begin_ = 0;
     Array<u32> previous_lod_levels_;
 
     // The draw list and its sort scratch.

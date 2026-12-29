@@ -9,7 +9,9 @@ One session, each act on what the one before it left:
                  author.cyscript: the commands a person's brush makes. It can only do that if it
                  carries the list of plants.
   2. THE SAMPLE IS WHAT ITS SCRIPT MAKES. The committed world and its committed export are the ones
-                 the script gives, so the sample a tree without the editor packages is current.
+                 the script gives, so the sample a tree without the editor packages is current. So
+                 are those of the project's second world, dusk.cyscript's, which has the fog and the
+                 lamps; it cooks, and is not packaged.
   3. PACKAGED    from that project, twice, and the two artefacts are the same bytes.
   4. THE SAME PLANTS. The artefact is unpacked outside the checkout and run. Every plant and patch
                  of grass it holds is the one the editor's evaluation placed, by the bits of its
@@ -41,6 +43,9 @@ from test_ship_games import clean_environment, executable_of, strace, unpack  # 
 
 SAMPLE = ROOT / "samples" / "17-authored-world" / "project"
 WORLD = "worlds/wood.cyworld"
+#: The second world of the project, and what its script writes beside it.
+DUSK = "worlds/dusk.cyworld"
+DUSK_PRIMITIVES = "assets/primitives"
 GAME = package.GAMES["world"]
 
 
@@ -63,19 +68,25 @@ def staged_editor(editor: Path, scratch: Path) -> Path:
     return stage / "bin" / editor.name
 
 
-def act_author(editor: Path, scratch: Path, report: Report) -> Path:
-    project = scratch / "project"
+def author(editor: Path, project: Path, world: str, script_name: str) -> str:
+    """Make `world` from nothing in a new project. What the editor said."""
     project.mkdir()
     for name in ("project.json", "types.cytypes"):
         shutil.copyfile(SAMPLE / name, project / name)
     (project / "worlds").mkdir()
-    script = scratch / "author.cyscript"
-    script.write_text((SAMPLE / "author.cyscript").read_text() + "file.save\n")
-    authored = run([editor, "--headless", "--project", project, "--open", WORLD, "--script", script],
-                   scratch)
-    expect(authored.returncode == 0, f"the packaged editor did not author the world:\n"
+    script = project.parent / f"{project.name}-{script_name}"
+    script.write_text((SAMPLE / script_name).read_text() + "file.save\n")
+    authored = run([editor, "--headless", "--project", project, "--open", world, "--script", script],
+                   project.parent)
+    expect(authored.returncode == 0, f"the packaged editor did not author {world}:\n"
            f"{authored.stdout[-1500:]}{authored.stderr[-1500:]}")
-    painted = len(re.findall(r"^Paint ", authored.stdout, re.MULTILINE))
+    return authored.stdout
+
+
+def act_author(editor: Path, scratch: Path, report: Report) -> Path:
+    project = scratch / "project"
+    said = author(editor, project, WORLD, "author.cyscript")
+    painted = len(re.findall(r"^Paint ", said, re.MULTILINE))
     expect(painted == 5, f"five species are painted, and the editor painted {painted}")
     report.did("a packaged editor paints a world with the plants it carries", f"{painted} species")
     return project
@@ -89,6 +100,29 @@ def act_current(project: Path, world: package.AuthoredWorld, report: Report) -> 
            "samples/17-authored-world/project/export is not the export of its world; "
            "run `just author-sample-world`")
     report.did("the committed sample is the world its script makes, exported")
+
+
+def dusk_files(project: Path, export: Path) -> dict[str, Path]:
+    """What dusk.cyscript makes, by where the sample keeps it."""
+    primitives = sorted((project / DUSK_PRIMITIVES).glob("*.cyprim"))
+    return {DUSK: project / DUSK, "export/dusk.cyground": export,
+            **{f"{DUSK_PRIMITIVES}/{each.name}": each for each in primitives}}
+
+
+def author_dusk(editor: Path, scratch: Path) -> package.AuthoredWorld:
+    project = scratch / "dusk"
+    author(editor, project, DUSK, "dusk.cyscript")
+    return package.export_world(editor, project, DUSK)
+
+
+def act_dusk(editor: Path, build: package.Build, scratch: Path, report: Report) -> None:
+    world = author_dusk(editor, scratch)
+    for name, made in dusk_files(world.project, world.export).items():
+        expect((SAMPLE / name).is_file() and made.read_bytes() == (SAMPLE / name).read_bytes(),
+               f"samples/17-authored-world/project/{name} is not the one dusk.cyscript makes; "
+               "run `just author-sample-world`")
+    package.cook_world(build, world, scratch / "dusk-cooked", package.host_target())
+    report.did("the committed world with fog and lamps is the one its script makes, and cooks")
 
 
 def act_package(build: package.Build, world: package.AuthoredWorld, scratch: Path,
@@ -171,9 +205,14 @@ def main(argv: list[str] | None = None) -> int:
             if arguments.update:
                 shutil.copyfile(project / WORLD, SAMPLE / WORLD)
                 shutil.copyfile(world.export, package.SAMPLE_WORLD.export)
+                dusk = author_dusk(editor, scratch)
+                for name, made in dusk_files(dusk.project, dusk.export).items():
+                    (SAMPLE / name).parent.mkdir(parents=True, exist_ok=True)
+                    shutil.copyfile(made, SAMPLE / name)
                 return 0
             build = package.Build.of(Path(arguments.build_dir or "").resolve())
             act_current(project, world, report)
+            act_dusk(editor, build, scratch, report)
             artefact = act_package(build, world, scratch, report)
             act_same_plants(build, world, artefact, scratch, report)
             act_refused(build, scratch, report)

@@ -6,6 +6,11 @@
 broadleaf trees, shrubs, ferns and grass painted on the ground. This sample turns it, or any project
 like it, into a game that holds the same ground and the same plants.
 
+The project's second world, `worlds/dusk.cyworld`, is a path through a wood at dusk with a haze, two lamp posts, a
+lantern and a floodlight over a slatted roof. `dusk.cyscript` makes it.
+
+![The dusk world: cones under the lamps, and the floodlight cut into shafts by the slats](../../docs/design/images/volumetric-fog-lamps.png)
+
 `playable/` is a second project, a level to play: a road, a pit, crates, a gate and a player, a relic and its
 guard, driven by five Swift behaviours in `playable/game/`. Its `project.json` declares a name, a version and an
 icon, and the packaged game carries them; [the shipping
@@ -18,7 +23,7 @@ guide](../../docs/guides/shipping.md#a-world-made-in-the-editor) says how.
 ```
 just package world linux                                     the sample, packaged
 just package world linux --project <dir> --world <file>      a world of your own
-just author-sample-world                                     make project/ again from author.cyscript
+just author-sample-world                                     make project/ again from its two scripts
 just author-playable-world                                   make playable/ again from its author.cyscript
 ctest -R "authored_world|packaged_world|playable_world"      the tests below
 ```

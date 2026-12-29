@@ -42,7 +42,7 @@ public struct Light
     /// A spot's smooth cone attenuation, precomputed on the CPU. An area light's two half-extents.
     public float2 spotScaleBias;
     /// An area light's width axis, octahedral (`encode_area_tangent`). A punctual light's shadow
-    /// slot, which no shader reads.
+    /// slot, a tile of the spot atlas, which the fog reads and the shading loop does not.
     public uint shapeWord;
     /// The light channels this light reaches: read by the assignment, never by the shading loop.
     public uint layerMask;

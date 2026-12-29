@@ -319,7 +319,7 @@ Status AuthoredFog::make_pass() noexcept {
 
 Status AuthoredFog::attach(rendering::RenderGraph& graph, const fog::FogView& view,
                            const fog::FogLight& light, const fog::FogShadow& shadow,
-                           rendering::ResourceId shadow_map,
+                           rendering::ResourceId shadow_map, rendering::ResourceId lamp_shadows,
                            const rendering::assembly::FrameAssembly& assembly,
                            rendering::ResourceId& target,
                            rendering::FrameStageDeclaration& stage) noexcept {
@@ -332,6 +332,7 @@ Status AuthoredFog::attach(rendering::RenderGraph& graph, const fog::FogView& vi
     frame_.light = light;
     frame_.shadow = shadow;
     frame_.shadow_resource = shadow_map;
+    frame_.lamp_shadows = lamp_shadows;
     if (Status set = pass_->set_frame(frame_); !set) {
         return set;
     }
@@ -342,9 +343,13 @@ Status AuthoredFog::attach(rendering::RenderGraph& graph, const fog::FogView& vi
     return ok();
 }
 
-Status AuthoredFog::relight(const fog::FogLight& light) noexcept {
+Status AuthoredFog::relight(const fog::FogLight& light, const fog::FogLampBuffers& lamps) noexcept {
     frame_.light = light;
-    return pass_->set_frame(frame_);
+    frame_.lamp_buffers = lamps;
+    const Status set = pass_->set_frame(frame_);
+    // The lamps are the caller's, and are not read after this.
+    frame_.light.lamps = nullptr;
+    return set;
 }
 
 void AuthoredFog::cover(rendering::FramePassCallback& sky) noexcept {

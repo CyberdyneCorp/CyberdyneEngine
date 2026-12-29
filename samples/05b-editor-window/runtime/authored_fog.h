@@ -81,16 +81,20 @@ public:
     /// The volume, for a slot of the frame's texture table.
     [[nodiscard]] rhi::TextureViewHandle view() const noexcept { return pass_->target_view(); }
 
-    /// Give the frame its fog stage: what is seen from `view`, lit by `light` through `shadow`.
+    /// Give the frame its fog stage: what is seen from `view`, lit by `light` through `shadow`. The
+    /// lamps' atlas is named here and the lamps themselves by `relight`.
     [[nodiscard]] Status attach(rendering::RenderGraph& graph, const rendering::fog::FogView& view,
                                 const rendering::fog::FogLight& light,
                                 const rendering::fog::FogShadow& shadow,
                                 rendering::ResourceId shadow_map,
+                                rendering::ResourceId lamp_shadows,
                                 const rendering::assembly::FrameAssembly& assembly,
                                 rendering::ResourceId& target,
                                 rendering::FrameStageDeclaration& stage) noexcept;
-    /// The light as the assembled frame has it. `attach` came before its sky was worked out.
-    [[nodiscard]] Status relight(const rendering::fog::FogLight& light) noexcept;
+    /// The light as the assembled frame has it. `attach` came before its sky was worked out and
+    /// its lamps were put in their clusters, whose buffers are `lamps`.
+    [[nodiscard]] Status relight(const rendering::fog::FogLight& light,
+                                 const rendering::fog::FogLampBuffers& lamps) noexcept;
     /// Draw the fog over the sky that `sky` draws, or over none. After whatever else sets `sky`.
     void cover(rendering::FramePassCallback& sky) noexcept;
 
