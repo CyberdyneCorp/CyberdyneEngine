@@ -41,6 +41,7 @@ use cy_editor_core::ids::DocumentId;
 use cy_editor_core::observe::Revision;
 use cy_editor_core::value::Value;
 use cy_editor_interface::docking::PanelId;
+use cy_editor_interface::inspector::engine_overrides;
 use cy_editor_interface::notifications::{Choice, Modal};
 use cy_editor_interface::panels::{PanelKey, PanelTitles};
 use cy_editor_interface::shell::{Shell, panel_title};
@@ -321,8 +322,9 @@ impl EditorWindow {
         if self.described == Some(fingerprint) {
             return;
         }
-        self.shell
-            .describe_with(Catalogue::of_document(document.schema()));
+        self.shell.describe_with(
+            Catalogue::of_document(document.schema()).with_overrides(&engine_overrides()),
+        );
         self.described = Some(fingerprint);
     }
 

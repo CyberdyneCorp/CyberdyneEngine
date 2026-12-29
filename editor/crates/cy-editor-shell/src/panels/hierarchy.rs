@@ -289,18 +289,18 @@ fn show_create_menu(panels: &mut Panels<'_>, ui: &mut egui::Ui) {
                 }
             }
         });
-        if ui.button("Exposure").clicked() {
-            panels.intents.push(Intent::Invoke(
-                "scene.create-exposure".into(),
-                Arguments::new(),
-            ));
-            ui.close();
-        }
-        if ui.button("Volumetric Fog").clicked() {
-            panels
-                .intents
-                .push(Intent::Invoke("scene.create-fog".into(), Arguments::new()));
-            ui.close();
+        // What a world has one of, and which has nothing to ask for.
+        for (label, command) in [
+            ("Exposure", "scene.create-exposure"),
+            ("Bloom", "scene.create-bloom"),
+            ("Volumetric Fog", "scene.create-fog"),
+        ] {
+            if ui.button(label).clicked() {
+                panels
+                    .intents
+                    .push(Intent::Invoke(command.into(), Arguments::new()));
+                ui.close();
+            }
         }
         ui.menu_button("Fog Volume", |ui| {
             for (label, shape) in [
