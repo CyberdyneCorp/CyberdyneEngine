@@ -23,6 +23,10 @@ storehouse does not count, or a match would end with a hunt for a shed in a corn
 build, or a building that is not finished, which a side about to lose could put down anywhere. If both fall in one tick
 the match is drawn. `samples/13-rts-api` judges in one function from the state alone, and so does this.
 
+It is drawn as well when **nobody fights any more and nobody ever can**: neither side has a soldier or an archer, in
+training or on the map, nor the price of one if it gathered all that is left. The gold runs out, and of 64 matches
+between equals three come to that: two bases that stood, workers with nothing to do, and no end.
+
 ## The same orders and the same purse
 
 The opponent gives `Order`s to a `Quartermaster`, as the player's `Commander` does. That is where prices, the limit of

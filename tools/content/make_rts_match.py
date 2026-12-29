@@ -40,6 +40,8 @@ LINEN = "e1e48dab2b76cf8f287bacde7ea6eb2f"
 TUNIC = {0: "6d9b07d4a6660b0d92a3015da4cb46f3", 1: CLOTH[1]}
 #: What there is in the ground, for a match that goes on until both sides are large.
 AMOUNTS = {"1500": "6000", "600": "4000", "60": "1200"}
+#: And for one that is soon over because neither side has anything left.
+BARREN = "20"
 
 
 @dataclass(frozen=True)
@@ -63,6 +65,8 @@ class Setup:
     soldiers: tuple[tuple[int, int], tuple[int, int]] = ((5, 1), (5, 1))
     #: How far from their places the blue ones and the red ones begin, in the blue side's directions.
     aside: tuple[tuple[float, float], tuple[float, float]] = ((0.0, 0.0), (0.0, 0.0))
+    #: Whether there is next to nothing in the ground.
+    barren: bool = False
 
 
 # --- Its numbers --------------------------------------------------------------------------------------
@@ -221,7 +225,7 @@ def between(lines: list[str], first: str, last: str | None) -> tuple[int, int]:
     return start, next(index for index in range(start, len(lines)) if lines[index].startswith(last))
 
 
-def without_units(lines: list[str]) -> tuple[list[str], list[str]]:
+def without_units(lines: list[str], barren: bool) -> tuple[list[str], list[str]]:
     """The map with nobody on it, and its patterns of what may be built."""
     army = between(lines, "# The army", "# Plants")
     sources = between(lines, "# Gold and felled timber", "# The keeps")
@@ -236,14 +240,15 @@ def without_units(lines: list[str]) -> tuple[list[str], list[str]]:
                 kept.append(line)
             continue
         if sources[0] <= index < sources[1]:
-            line = re.sub(r"(export=amount kind=i64 value=)(\d+)$", lambda found: found[1] + AMOUNTS[found[2]], line)
+            line = re.sub(r"(export=amount kind=i64 value=)(\d+)$",
+                          lambda found: found[1] + (BARREN if barren else AMOUNTS[found[2]]), line)
         kept.append(line)
     return kept, lines[patterns[0] + 1:patterns[1]]
 
 
 def match(setup: Setup = Setup()) -> str:
     """The script of worlds/match.cyworld."""
-    lines, patterns = without_units(symbolic((PROJECT / "author.cyscript").read_text()))
+    lines, patterns = without_units(symbolic((PROJECT / "author.cyscript").read_text()), setup.barren)
     while lines[0].startswith("#"):
         lines.pop(0)
     # The player begins over the camp, and not over an army.

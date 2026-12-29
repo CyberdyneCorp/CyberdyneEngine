@@ -115,7 +115,7 @@ final class Worker: Behaviour {
     // --- Work ------------------------------------------------------------------------------------
 
     var position: Vec3 { gait?.position ?? Vec3() }
-    private var load: Stock { Stock(gold: gold, wood: wood) }
+    var load: Stock { Stock(gold: gold, wood: wood) }
     var carries: Bool { load != Stock() }
 
     override func onFixedUpdate(_ delta: Double) throws {

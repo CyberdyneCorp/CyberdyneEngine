@@ -93,7 +93,7 @@ final class Opponent: Behaviour {
             try sightings.look(share, at: now)
             return []
         case .work: return steward?.work(sightings) ?? []
-        case .train: return steward?.train(temper) ?? []
+        case .train: return steward?.train(temper, sightings) ?? []
         case .build: return steward?.plan(temper, sightings, &dice, at: now) ?? []
         case .scout: return try marshal?.look(temper, sightings, &dice, at: now) ?? []
         case .army: return try marshal?.think(temper, sightings, &dice, at: now) ?? []

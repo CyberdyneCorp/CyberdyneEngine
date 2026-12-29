@@ -30,6 +30,8 @@ struct Sightings {
     private var order: [Entity] = []
     private(set) var posts: [Post] = []
     private(set) var sources: [Source] = []
+    /// Whether there is more of `goods` to be had.
+    func has(_ goods: Goods) -> Bool { sources.contains { $0.goods == goods && $0.amount > 0 } }
     /// The step in which it first saw anybody or anything of the enemy's.
     private(set) var met = 0
 

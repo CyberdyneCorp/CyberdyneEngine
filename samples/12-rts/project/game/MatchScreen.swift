@@ -169,7 +169,7 @@ final class MatchScreen {
         switch outcome {
         case .victory: return ("VICTORY", won, "Every keep and barracks of theirs has fallen")
         case .defeat: return ("DEFEAT", lost, "Your last keep and barracks have fallen")
-        case .draw: return ("DRAW", text, "Neither side has a keep or barracks left")
+        case .draw: return ("DRAW", text, "Neither side can win any more")
         }
     }
 

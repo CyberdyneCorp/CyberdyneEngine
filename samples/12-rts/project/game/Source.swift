@@ -21,6 +21,11 @@ final class Source: Behaviour {
 
     var goods: Goods { Goods(rawValue: kind) ?? .gold }
 
+    /// What is left in all of them.
+    static var left: Stock {
+        all.reduce(into: Stock()) { $0[$1.goods] += $1.amount }
+    }
+
     static func at(_ entity: Entity) -> Source? { all.first { $0.entity == entity } }
 
     /// Whether `side` has ever seen its place. What was seen of it stays in the picture, and so does that it is

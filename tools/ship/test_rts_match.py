@@ -48,7 +48,7 @@ from test_rts_game import MATCH, Game, place, together  # noqa: E402
 EASY, NORMAL, HARD = range(3)
 #: `Match.winner`, and what `Match.shown` calls it for the player of the blue side.
 BLUE, RED = 1, 2
-VICTORY, DEFEAT = 1, 2
+VICTORY, DEFEAT, DRAW = 1, 2, 3
 #: A few soldiers and a crowd of them, as columns and rows of which the first is only a pattern.
 FEW, MANY = (5, 1), (8, 5)
 
@@ -300,9 +300,11 @@ UNEVEN = {
 #: Matches between equals from the committed start: anybody's, and long.
 EVEN = {f"even-{blue}-{red}": Setup(Player(NORMAL, blue), Player(NORMAL, red))
         for blue, red in ((4, 5), (7, 1), (5, 3))}
-#: The ticks each must end within. The longest of 32 between equals took 34,996: the change's
-#: evidence/fairness.txt.
-UNEVEN_WITHIN, EVEN_WITHIN = 7000, 45_000
+#: Next to nothing in the ground: once they have spent what they began with, nobody can win any more.
+BARREN = "barren"
+#: The ticks each must end within. Of 61 between equals that somebody won, the longest took 39,109:
+#: the change's evidence/fairness.txt.
+UNEVEN_WITHIN, BARREN_WITHIN, EVEN_WITHIN = 7000, 20_000, 45_000
 #: Those that an unoptimised build plays.
 SOON = ("blue-over-easy", "red-over-normal")
 
@@ -313,10 +315,18 @@ def play_duels(matches: Matches, report: Report) -> None:
     else:
         duels = {name: (setup, UNEVEN_WITHIN) for name, setup in UNEVEN.items()}
         duels |= {name: (setup, EVEN_WITHIN) for name, setup in EVEN.items()}
+    duels[BARREN] = (Setup(Player(NORMAL, 2), Player(NORMAL, 6), barren=True), BARREN_WITHIN)
     worlds = {name: matches.world(name, setup) for name, (setup, _) in duels.items()}
     matches.compile(next(iter(worlds.values())))
     ends = together(*(lambda name=name, within=within: matches.play(f"{name}-played", worlds[name], within)[-1]
                       for name, (_, within) in duels.items()))
+    *ends, spent = ends
+    winner, ended, shown = spent.result()
+    expect((winner, shown) == (DRAW, DRAW), f"nobody can win, and the match says {winner} and the screen {shown}")
+    for keep in ("BlueKeep", "RedKeep"):
+        expect(re.search(rf"^node {keep} ", spent.state, re.MULTILINE), f"{keep} fell: that is no draw for want of gold")
+    report.did("with nothing left to gather and nobody left to fight, it is a draw", f"tick {ended} of {BARREN_WITHIN}")
+    del duels[BARREN]
     for (name, (_, within)), end in zip(duels.items(), ends):
         winner, ended, shown = end.result()
         expect(winner in (BLUE, RED), f"{name}: no end within {within} ticks")

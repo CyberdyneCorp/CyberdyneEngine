@@ -51,9 +51,16 @@ final class Match: Behaviour {
         asked = nil
         guard winner == 0, now > Match.opening else { return }
         winner = Match.verdict(Realm.of(0).stands, Realm.of(1).stands)
+        if winner == 0, Match.isSpent { winner = 3 }
         guard winner != 0 else { return }
         ended = now
         left = winner == 3 ? 0 : Realm.of(2 - winner).buildings.count
+    }
+
+    /// Whether nobody fights any more and nobody ever will: both would stand for ever.
+    private static var isSpent: Bool {
+        let left = Source.left
+        return ![Realm.of(0), Realm.of(1)].contains { $0.canFight(gathering: left) }
     }
 
     /// Who has won, by who still has a building that trains somebody.

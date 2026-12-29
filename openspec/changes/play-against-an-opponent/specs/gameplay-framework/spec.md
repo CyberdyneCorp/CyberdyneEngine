@@ -43,8 +43,13 @@ The opponent SHALL know of its enemy only what its own side sees, or has seen.
 - **THEN** every decision of the opponent SHALL be the same until it first sees one of them
 
 ### Requirement: A match ends
-A match SHALL end when a side has neither a keep nor a finished barracks. The player SHALL be told of victory or defeat
+A match SHALL end when a side has neither a keep nor a finished barracks, and as a draw when neither side has anybody
+who fights nor can ever pay for one with all that is left to gather. The player SHALL be told of victory or defeat
 on a screen from which the match can be played again or left.
+
+#### Scenario: Nobody can win
+- **WHEN** both sides have a keep, nobody who fights, and not the gold for one, and there is none left in the ground
+- **THEN** the match SHALL end as a draw
 
 #### Scenario: Played again
 - **WHEN** the player asks to play again from the screen of a match that is over

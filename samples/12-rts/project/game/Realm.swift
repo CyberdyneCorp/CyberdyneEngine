@@ -111,6 +111,27 @@ final class Realm {
     /// Whether it is still in the match: it has a building that trains somebody.
     var stands: Bool { buildings.contains { $0.isDone && !$0.plan.trains.isEmpty } }
 
+    /// Whether somebody fights for it, or could if it gathered all of `left`. A purse too large does no harm here,
+    /// one too small would end a match that is not over.
+    func canFight(gathering left: Stock) -> Bool {
+        let schools = buildings.filter { $0.plan == .barracks }
+        if !soldiers.isEmpty || schools.contains(where: { $0.queued > 0 }) { return true }
+        var purse = stock
+        for goods in Goods.allCases {
+            purse[goods] += workers.reduce(gathers ? left[goods] : 0) { $0 + $1.load[goods] }
+        }
+        let prices = schools.isEmpty ? [Plan.barracks.price] : schools.flatMap(\.courses).map(\.price)
+        return prices.contains { purse.lacks(for: $0) == nil }
+    }
+
+    /// Whether it has a worker, or can have one.
+    private var gathers: Bool {
+        !workers.isEmpty
+            || buildings.contains {
+                $0.plan == .keep && ($0.queued > 0 || $0.courses.contains { stock.lacks(for: $0.price) == nil })
+            }
+    }
+
     /// What to copy for one more `thing`, looked for beside `entity` on the map. Found once: who it is a copy
     /// of may be a unit, and that one may fall.
     func pattern(of thing: String, beside entity: Entity) throws -> Prefab? {

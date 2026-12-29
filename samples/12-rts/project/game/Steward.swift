@@ -87,17 +87,18 @@ struct Steward {
     // --- Whom to train ---------------------------------------------------------------------------
 
     /// One more in each building that has room for one and a price it can pay.
-    mutating func train(_ temper: Temper) -> [Order] {
+    mutating func train(_ temper: Temper, _ known: Sightings) -> [Order] {
         // The first barracks comes before anybody but the first few workers.
         let saved = count(.barracks) == 0 && realm.workers.count >= 10 ? Plan.barracks.price : Stock()
         var left = realm.stock
         var orders: [Order] = []
         guard realm.population + realm.expected < Realm.limit else { return [] }
         for building in realm.buildings where building.isDone && !building.courses.isEmpty {
-            guard let trade = next(in: building, temper),
-                let course = building.courses.first(where: { $0.trade == trade }),
+            guard let wanted = next(in: building, temper, known),
+                let course = course(wanted, in: building, for: left, known),
                 Goods.allCases.allSatisfy({ left[$0] >= course.price[$0] + saved[$0] })
             else { continue }
+            let trade = course.trade
             Goods.allCases.forEach { left[$0] -= course.price[$0] }
             orders.append(.train(building, trade))
             guard trade != .worker else { continue }
@@ -107,8 +108,16 @@ struct Steward {
         return orders
     }
 
-    private func next(in building: Building, _ temper: Temper) -> Trade? {
+    /// What one of `wanted` takes, or somebody else whom `purse` can pay where nothing brings what is lacking.
+    private func course(_ wanted: Trade, in building: Building, for purse: Stock, _ known: Sightings) -> Course? {
+        let first = building.courses.first { $0.trade == wanted }
+        guard let lack = first.flatMap({ purse.lacks(for: $0.price) }), !known.has(lack) else { return first }
+        return building.courses.first { purse.lacks(for: $0.price) == nil } ?? first
+    }
+
+    private func next(in building: Building, _ temper: Temper, _ known: Sightings) -> Trade? {
         if building.plan == .keep {
+            guard Goods.allCases.contains(where: known.has) else { return nil }
             return building.queued < 2 && realm.workers.count + building.queued < temper.workers ? .worker : nil
         }
         guard building.queued < temper.queue else { return nil }
