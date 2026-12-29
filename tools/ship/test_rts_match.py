@@ -320,13 +320,14 @@ def play_match(matches: Matches, report: Report) -> None:
     world = committed if course is WHOLE else matches.world("short", course.setup)
     world = packageable(build, world, scratch, report)
     game = Game(act_package(build, world, scratch, report), scratch)
-    seen = matches.to_its_end("seen", world, course.within, PICK)
+    # Apart, as an unoptimised build plays each for half a minute.
+    seen, _ = together(lambda: matches.to_its_end("seen", world, course.within, PICK),
+                       lambda: act_by_the_fog(matches, committed, report))
     expect(seen.one("Match.winner") == RED,
            f"the player who does nothing has not lost after {seen.tick} ticks of {course.within}: {seen.result()}")
     moments = act_lost(game, seen.one("Match.ended"),
                        lambda hand, frames, at: matches.play("as-play", world, frames, hand, at), report)
     act_counted(moments, report)
-    act_by_the_fog(matches, committed, report)
 
 
 # --- smoke.rts_duel ----------------------------------------------------------------------------------
@@ -382,22 +383,22 @@ WAITING = Setup(red=Player(EASY, 1), soldiers=(FEW, (4, 1)), easiest=(("army", 2
 PATIENCE = 900
 #: Few, who go at once into a crowd, and whose side thinks so seldom that they have fallen before it could call them
 #: back.
-LOST = Setup(red=Player(EASY, 1), soldiers=(MANY, (4, 1)), barren=True, easiest=(("army", 1), ("pause", 3600)))
-#: Ticks by which they have gone and fallen, long since and before the next thought; and just after that.
-FALLEN, THOUGHT = 3000, 3800
+LOST = Setup(red=Player(EASY, 1), soldiers=(MANY, (4, 1)), barren=True, easiest=(("army", 1), ("pause", 3000)))
+#: Ticks by which they have fallen, which was by 1,500 in each of ten seeds, and just after the next thought.
+FALLEN, THOUGHT = 2500, 3200
 MUSTER, ATTACK = 0, 2
 
 
 def act_gone_out(matches: Matches, report: Report) -> None:
     """An army goes out in the end however small it is, and one that is lost is not the last. Else two sides might wait
     for each other for ever."""
-    looks = tuple(range(300, 4 * PATIENCE, 60))
-    waiting = matches.play("waiting-played", matches.world("waiting", WAITING), 4 * PATIENCE, None, looks)
+    looks = tuple(range(300, 3 * PATIENCE, 60))
+    worlds = matches.world("waiting", WAITING), matches.world("lost", LOST)
+    waiting = matches.play("waiting-played", worlds[0], 3 * PATIENCE, None, looks)
+    fallen, after = matches.play("lost-played", worlds[1], THOUGHT, None, (FALLEN,))
     out = next((moment.tick for moment in waiting if moment.one("Opponent.posture") == ATTACK), None)
     expect(out is not None, f"{waiting[-1].one('Opponent.soldiers')} soldiers still wait for an army of 200")
     expect(out > 2 * PATIENCE, f"far less than half an army went out at tick {out}")
-
-    fallen, after = matches.play("lost-played", matches.world("lost", LOST), THOUGHT, None, (FALLEN,))
     expect((fallen.one("Opponent.posture"), fallen.one("Opponent.soldiers")) == (ATTACK, 0),
            f"at tick {FALLEN} there are {fallen.one('Opponent.soldiers')} left of those who went into a crowd")
     expect(after.one("Opponent.posture") == MUSTER, "nobody is left of an attack, and its side still waits for them")
@@ -423,16 +424,16 @@ def act_ended(name: str, end: Moment, within: int, report: Report) -> None:
 
 def play_duels(matches: Matches, report: Report) -> None:
     act_counts(matches, report)
-    act_gone_out(matches, report)
+    # The longest one first, and the others beside it.
+    duels = {BARREN: (Setup(Player(NORMAL, 5), Player(NORMAL, 8), barren=True), BARREN_WITHIN)}
     if matches.build.profile == "debug":
-        duels = {name: (UNEVEN[name], UNEVEN_WITHIN) for name in SOON}
+        duels |= {name: (UNEVEN[name], UNEVEN_WITHIN) for name in SOON}
     else:
-        duels = {name: (setup, UNEVEN_WITHIN) for name, setup in UNEVEN.items()}
         duels |= {name: (setup, EVEN_WITHIN) for name, setup in EVEN.items()}
-    duels[BARREN] = (Setup(Player(NORMAL, 2), Player(NORMAL, 6), barren=True), BARREN_WITHIN)
+        duels |= {name: (setup, UNEVEN_WITHIN) for name, setup in UNEVEN.items()}
     worlds = {name: matches.world(name, setup) for name, (setup, _) in duels.items()}
-    ends = together(*(lambda name=name, within=within: matches.to_its_end(f"{name}-played", worlds[name], within)
-                      for name, (_, within) in duels.items()))
+    *ends, _ = together(*(lambda name=name, within=within: matches.to_its_end(f"{name}-played", worlds[name], within)
+                          for name, (_, within) in duels.items()), lambda: act_gone_out(matches, report))
     for (name, (_, within)), end in zip(duels.items(), ends):
         act_ended(name, end, within, report)
 

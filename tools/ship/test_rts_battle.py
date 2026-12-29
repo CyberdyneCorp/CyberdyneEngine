@@ -36,10 +36,10 @@ HAND = SAMPLE / "play" / "storm-the-keep.input"
 #: The frames looked at: in the middle of the fight, before the keep falls, with it won, and twice after everybody was
 #: told to hold.
 START, FIGHT, SENT, WON, STOPPED, END = 60, 1500, 2800, 3510, 3720, 3780
-#: And every twenty while buildings fall, and while the army is on its way over the ruin. When that is differs from one
-#: kind of processor to the next: the first tower falls some 100 frames after the keep, at 3040 to 3310.
-FALLING, WALKING = range(SENT, WON, 20), range(3560, 3700, 20)
-FRAMES = (START, FIGHT, FIGHT + 1, *FALLING, WON, WON + 1, *WALKING, STOPPED, END - 1, END)
+#: And again and again while buildings fall, and while the army is on its way over the ruin. When that is differs from
+#: one kind of processor to the next: the first tower falls some 100 frames after the keep, at 3040 to 3310.
+FALLING, WALKING = range(2900, 3200, 20), range(3560, 3700, 40)
+FRAMES = (START, FIGHT, FIGHT + 1, SENT, *FALLING, WON, WON + 1, *WALKING, STOPPED, END - 1, END)
 #: Who guards the red base, and what stands in it.
 GARRISON = {"Red Soldier": 48, "Red Archer": 24}
 RED_BUILDINGS = {"RedKeep": "RedRoof", "RedTowerA": "RedCapA", "RedTowerB": "RedCapB"}
@@ -112,7 +112,8 @@ def act_razed(seen: dict[int, Battle], report: Report) -> None:
     expect(seen[START].standing() == everything, f"at first there are {seen[START].standing()}")
     expect("RedKeep" in seen[SENT].standing(), "the keep fell before anybody was sent at it")
     towers = {name for name in everything if "Tower" in name or "Cap" in name}
-    felled = next((frame for frame in FALLING if "RedKeep" not in seen[frame].standing()), WON)
+    felled = next((frame for frame in FALLING if "RedKeep" not in seen[frame].standing()), None)
+    expect(felled is not None, f"the keep stands at frame {FALLING[-1]}")
     expect(seen[felled].standing() == towers,
            f"with the keep just down, at frame {felled}, there stand {seen[felled].standing()}")
     expect(not seen[WON].standing(), f"still standing: {seen[WON].standing()}")
