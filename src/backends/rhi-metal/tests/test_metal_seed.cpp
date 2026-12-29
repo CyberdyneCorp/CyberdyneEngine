@@ -12,6 +12,8 @@
 #include <cy/backends/rhi-metal/backend.h>
 #include <cy/backends/rhi-metal/mapping.h>
 
+#include <cstring>
+
 namespace {
 
 using cy::u32;
@@ -184,6 +186,32 @@ CY_TEST_CASE("metal seed: every gap has a record, a remedy and a verdict") {
     CY_CHECK_EQ(metal_gap(MetalGap::TransientMemoryTypeBits).status, MetalGapStatus::Closed);
     CY_CHECK_EQ(metal_gap(MetalGap::SecondaryCommandBufferInheritance).status,
                 MetalGapStatus::Closed);
+}
+
+CY_TEST_CASE("metal seed: a function constant takes its value as the type it was declared") {
+    using cy::rhi::metal::metal_constant_value;
+    const auto word = [](const cy::rhi::metal::MetalConstantValue& value) {
+        u32 bits = 0;
+        std::memcpy(&bits, value.bytes, sizeof(bits));
+        return bits;
+    };
+    for (const u32 bits : {0U, 1U, 0xFFFF'FFFDU, 0x3E4C'CCCDU}) {
+        for (const u32 type :
+             {cy::rhi::metal::kMetalDataTypeInt, cy::rhi::metal::kMetalDataTypeUInt,
+              cy::rhi::metal::kMetalDataTypeFloat}) {
+            const auto value = metal_constant_value(type, bits);
+            CY_CHECK(value.supported);
+            CY_CHECK_EQ(word(value), bits);
+        }
+    }
+    // One byte, and true whichever byte of the word is set.
+    CY_CHECK_EQ(metal_constant_value(cy::rhi::metal::kMetalDataTypeBool, 0U).bytes[0], 0U);
+    CY_CHECK_EQ(metal_constant_value(cy::rhi::metal::kMetalDataTypeBool, 1U).bytes[0], 1U);
+    CY_CHECK_EQ(metal_constant_value(cy::rhi::metal::kMetalDataTypeBool, 0x100U).bytes[0], 1U);
+    // None, float2, half, int2, short, ushort, char and uchar.
+    for (const u32 type : {0U, 4U, 16U, 30U, 37U, 41U, 45U, 49U}) {
+        CY_CHECK_FALSE(metal_constant_value(type, 1U).supported);
+    }
 }
 
 CY_TEST_CASE("metal seed: the registration seam refuses cleanly where there is no Metal") {

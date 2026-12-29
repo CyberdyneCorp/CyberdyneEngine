@@ -390,6 +390,76 @@ std::vector<cy::u8> drawn(cy::rhi::Device& device, cy::Span<const cy::u8> source
 
 }  // namespace
 
+CY_TEST_CASE("Metal gives each function constant its value as the type it was declared") {
+    Fixture fixture;
+    CY_REQUIRE(fixture.ok());
+    cy::rhi::Device& device = fixture.device();
+    constexpr char source[] = R"msl(
+#include <metal_stdlib>
+using namespace metal;
+constant int curve [[function_constant(0)]];
+constant uint level [[function_constant(1)]];
+constant float share [[function_constant(2)]];
+constant bool shown [[function_constant(3)]];
+constant short narrow [[function_constant(4)]];
+vertex float4 typed_vertex(uint vertex_id [[vertex_id]]) {
+    const float2 positions[3] = {float2(-1.0, -1.0), float2(3.0, -1.0), float2(-1.0, 3.0)};
+    return float4(positions[vertex_id], 0.0, 1.0);
+}
+fragment float4 typed_fragment() {
+    return float4(curve == -3 ? 1.0 : 0.0, float(level) / 255.0, share, shown ? 1.0 : 0.0);
+}
+kernel void typed_compute(uint index [[thread_position_in_grid]]) {
+    if (int(index) == curve) { return; }
+}
+kernel void narrow_compute(uint index [[thread_position_in_grid]]) {
+    if (int(index) == int(narrow)) { return; }
+}
+)msl";
+    const cy::Span<const cy::u8> bytes(reinterpret_cast<const cy::u8*>(source), sizeof(source) - 1);
+    // -3, 64, 0.2, a word whose low byte is nothing, one too narrow, and one that nobody declares.
+    const cy::rhi::SpecializationConstant constants[] = {
+        {.id = 0, .value = 0xFFFF'FFFDU}, {.id = 1, .value = 64}, {.id = 2, .value = 0x3E4C'CCCDU},
+        {.id = 3, .value = 0x100U},       {.id = 4, .value = 1},  {.id = 9, .value = 1}};
+    const std::vector<cy::u8> pixel =
+        drawn(device, bytes, "typed_vertex", "typed_fragment", 3, 1, 1, {constants, 6});
+    CY_CHECK_EQ(pixel[0], 255U);
+    CY_CHECK_EQ(pixel[1], 64U);
+    CY_CHECK_EQ(pixel[2], 51U);
+    CY_CHECK_EQ(pixel[3], 255U);
+
+    const auto layout = device.create_pipeline_layout({});
+    CY_REQUIRE(layout);
+    const auto compute = [&](const char* entry) {
+        cy::rhi::ShaderModuleDescription description;
+        description.name = entry;
+        description.stage = cy::rhi::ShaderStage::Compute;
+        description.native = bytes;
+        description.native_format = cy::rhi::ShaderFormat::Msl;
+        description.entry_point = entry;
+        const auto shader = device.create_shader_module(description);
+        CY_REQUIRE(shader);
+        cy::rhi::ComputePipelineDescription pipeline;
+        pipeline.name = entry;
+        pipeline.layout = *layout;
+        pipeline.shader = *shader;
+        pipeline.specialization = {constants, 6};
+        auto made = device.create_compute_pipeline(pipeline);
+        device.destroy_shader_module(*shader);
+        return made;
+    };
+    const auto typed = compute("typed_compute");
+    CY_REQUIRE(typed);
+    device.destroy_compute_pipeline(*typed);
+
+    const cy::u64 errors_before = device.statistics().validation_errors;
+    const auto refused = compute("narrow_compute");
+    CY_REQUIRE_FALSE(refused);
+    CY_CHECK_EQ(refused.error().code, cy::ErrorCode::Unsupported);
+    CY_CHECK_EQ(device.statistics().validation_errors, errors_before + 1);
+    device.destroy_pipeline_layout(*layout);
+}
+
 // WHAT THIS RECORDS IS NOT A FAILURE EITHER WAY. The engine asks a surface's plane of the
 // position's derivatives, and shadows that a Metal device drew wrong would follow if they reached
 // across a triangle's edge. `cy/spot_shadow_bias.slang` stands both; this prints which it is, for
