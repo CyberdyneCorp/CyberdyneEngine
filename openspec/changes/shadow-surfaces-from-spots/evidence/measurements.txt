@@ -35,6 +35,14 @@ COST. The same worlds flown in a window of 1920 x 1080, no vsync, fixed clock; t
 moved by up to half a millisecond from run to run, and the first pair on the ridge ran at 15 ms before and after while the
 machine did something else: read the device's columns for the difference.
 
+THE OFFSET THAT CLEARS BOTH SURFACES, against the one along the derivatives' plane alone; the dusk at 1920 x 1080 without
+fog, five runs of each in turn, the opaque pass on the device, medians, ms.
+
+                              before   after    pixels that differ, and by how much at most
+  no casting spot              0.765    0.763   none
+  three casting                0.778    0.781   0.32 %, 21 levels of 255
+  eight casting                0.908    0.911   0.33 %, 21 levels of 255
+
 TEXTURE SLOTS in use, of 122: dusk 24, the ridge 28, the wood 27, the yard 28.
 
 Not measured: many casters in a spot's cone, a spot that covers the picture, a release build, another device.
