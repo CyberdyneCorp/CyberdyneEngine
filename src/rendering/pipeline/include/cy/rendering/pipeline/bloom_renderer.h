@@ -25,10 +25,11 @@
 // WHAT IT OWNS
 // ================================================================================================
 //
-// Four graphics pipelines — prefilter, downsample, upsample, composite — over the frame's own
-// full-screen vertex stage, one pass-set layout (set 2: source, detail, sampler, lens dirt), a
+// Five graphics pipelines — prefilter, downsample, upsample, composite, steady — over the frame's
+// own full-screen vertex stage, one pass-set layout (set 2: source, detail, sampler, lens dirt), a
 // pipeline layout that names the frame's sets 0 and 1 beside it so its shape is the frame's, and a
-// clamped linear sampler. It owns no texture: every level is a graph transient. It allocates one
+// clamped linear sampler. Every level is a graph transient; the only textures it owns are the two
+// half-size images of a caller that asked for a history with `keep_history`. It allocates one
 // per-frame descriptor set per recorded step, because a set a command buffer has bound may not be
 // updated.
 //
@@ -67,6 +68,10 @@ static_assert(sizeof(BloomPush) == 64, "cy/bloom.slang's BloomPush is four float
 /// into a shader number is checkable without a device.
 [[nodiscard]] BloomPush bloom_push(const BloomStep& step, const BloomSettings& settings) noexcept;
 
+/// How much of level 0 is the last frame's when it is steadied: what the frame's own temporal
+/// resolve keeps.
+inline constexpr f32 kBloomHistoryWeight = 0.9F;
+
 /// What the recording did, read off the recording rather than predicted from the chain.
 struct BloomReport {
     u32 steps = 0;
@@ -99,6 +104,25 @@ public:
     /// to the graph because nothing in the frame writes it. Null, the default, is a clean lens.
     void set_lens_dirt(rhi::TextureViewHandle view) noexcept { lens_dirt_ = view; }
 
+    // --- Steadying ---------------------------------------------------------------------------
+    //
+    //   keep_history(w, h)         once, for the extent the chain runs at
+    //   import_history(graph)      each frame, into `AssemblyView::bloom_previous` /
+    //   `bloom_current` set_history_valid(…)       before recording: whether what is kept is of
+    //   this same view history_executed()         once the frame has run; a frame that did not
+    //   leaves it alone
+    //
+    // A caller that asks for none has the chain it always had.
+
+    [[nodiscard]] Status keep_history(u32 width, u32 height) noexcept;
+    [[nodiscard]] bool keeps_history() const noexcept { return !history_[0].is_null(); }
+    /// The images as resources of `graph`, without the motion vectors, which are the frame's.
+    [[nodiscard]] BloomHistory import_history(RenderGraph& graph) noexcept;
+    void set_history_valid(bool valid) noexcept { history_valid_ = valid; }
+    void history_executed() noexcept;
+    /// The next frame starts afresh: this one had no bloom, or was of something else.
+    void forget_history() noexcept { history_written_ = false; }
+
     /// The callback for `FramePassKind::Bloom`, recording the steps of `chain`. The chain is read
     /// when the passes record, so it may be — and in a frame is — filled after this is called.
     [[nodiscard]] FramePassCallback sink(const BloomChain& chain) noexcept;
@@ -110,6 +134,7 @@ public:
     void record(const PassContext& context) noexcept;
 
 private:
+    void release_history() noexcept;
     [[nodiscard]] Status create_modules(rhi::Device& device) noexcept;
     [[nodiscard]] Status create_layout(rhi::Device& device, const FramePipelines& frame) noexcept;
     [[nodiscard]] Status create_pipelines(rhi::Device& device, rhi::Format format) noexcept;
@@ -124,6 +149,15 @@ private:
     rhi::DescriptorSetLayoutHandle pass_set_;
     rhi::PipelineLayoutHandle layout_;
     rhi::SamplerHandle sampler_;
+    rhi::Format format_ = rhi::Format::Undefined;
+    rhi::TextureHandle history_[2];
+    rhi::ImageUse history_uses_[2] = {rhi::ImageUse::Undefined, rhi::ImageUse::Undefined};
+    u32 history_width_ = 0;
+    u32 history_height_ = 0;
+    /// Which of the two the next frame reads.
+    u32 history_read_ = 0;
+    bool history_written_ = false;
+    bool history_valid_ = false;
     BloomReport report_;
     bool ready_ = false;
 };

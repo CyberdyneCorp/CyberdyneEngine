@@ -5,7 +5,7 @@
 The same arrangement as the frame's own modules (`embed_spirv.py`, `embed_msl.py`): `CY_SHADER_SLANG`
 is off in Profile and Shipping, so the compiled modules are committed and this script is how they
 are regenerated reproducibly rather than by pasting numbers. It runs slangc itself because bloom's
-four entry points share one invocation shape and one Metal slot rule.
+five entry points share one invocation shape and one Metal slot rule.
 
 THE METAL SLOT RULE. Slang compacts Metal buffer indices to the resources an entry point uses — the
 push block at buffer(0) and set 2's argument buffer at buffer(1) — while the RHI binds a pipeline's
@@ -35,11 +35,12 @@ ENTRIES = [
     ("Downsample", "bloomDownsample"),
     ("Upsample", "bloomUpsample"),
     ("Composite", "bloomComposite"),
+    ("Steady", "bloomSteady"),
 ]
 
 PREAMBLE = """#pragma once
 // SPDX-License-Identifier: MIT
-// Compiled {kind} for bloom's four passes. GENERATED — do not edit by hand.
+// Compiled {kind} for bloom's five passes. GENERATED — do not edit by hand.
 //
 // Produced by src/rendering/pipeline/shaders/embed_bloom.py from
 // src/rendering/shaders/cy/bloom.slang. The vertex stage is the frame's own `fullscreenVertex`
