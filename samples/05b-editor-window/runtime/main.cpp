@@ -98,6 +98,7 @@
 #include "overlay.h"
 #include "physics_overlay.h"
 #include "pick_wire.h"
+#include "played_picture.h"
 #if defined(CY_EDITOR_WINDOW_HAS_VFX)
 #    include "scene_vfx_runtime.h"
 #endif
@@ -351,7 +352,8 @@ private:
 class GameOverlays {
 public:
     explicit GameOverlays(Allocator& allocator) noexcept
-        : selection_(allocator)
+        : selection_(allocator),
+          played_(allocator)
 #if defined(CY_EDITOR_WINDOW_HAS_INTERFACE)
           ,
           interface_(allocator)
@@ -360,7 +362,9 @@ public:
     }
 
     [[nodiscard]] Status add_to(AuthoredFrame& frame) noexcept {
-        const Status added = frame.add_overlay(selection_);
+        frame_ = &frame;
+        Status added = frame.add_overlay(selection_);
+        added = added ? played_.add_to(frame) : added;
 #if defined(CY_EDITOR_WINDOW_HAS_INTERFACE)
         return added ? frame.add_overlay(interface_) : added;
 #else
@@ -381,11 +385,16 @@ public:
 #else
         (void)game_view;
 #endif
+        if (frame_ != nullptr) {
+            played_.show(game, *frame_, game_view);
+        }
         return game.gather_marks(selection_.marks());
     }
 
 private:
     SelectionOverlay selection_;
+    PlayedPicture played_;
+    AuthoredFrame* frame_ = nullptr;
 #if defined(CY_EDITOR_WINDOW_HAS_INTERFACE)
     ViewportInterface interface_;
 #endif
@@ -1063,6 +1072,122 @@ void refuse_play(Host& host, const runtime::EditorRequest& request, const char* 
                                     gameplay::play_mode_name(host.play_mode), why);
 }
 
+/// What a refused start says: the part's own account of it, or the error's.
+[[nodiscard]] std::string why_not(const std::string& problem, const Error& error) {
+    return problem.empty() ? std::string(error.message) : problem;
+}
+
+/// Everything that plays, stopped, and the world as it was authored. Whatever of it was not
+/// running takes that well, so a start that failed half way ends here too.
+Status stop_play(Host& host) noexcept {
+    host.graphs->stop();
+    host.audio->stop_play();
+    host.scripts->stop();
+    end_play_illumination(host);
+    stop_play_animation(host);
+    return host.play->stop();
+}
+
+/// The session and what plays on it, in the order in which one needs another. `why` is empty when
+/// all of them run.
+void start_play_parts(Host& host, std::string& why) {
+    gameplay::PlayConfiguration configuration;
+    configuration.physics = host.physics;
+    // The trees as painted now, as the ground below is the ground as sculpted now.
+    const editor::FoliagePreview* foliage =
+        editor::MaterialService::foliage_preview(host.material_session);
+    const game_backend::TrunkStand trunks =
+        foliage != nullptr ? ::sample::plants::trunks_of(foliage->painted(), foliage->keys())
+                           : game_backend::TrunkStand{};
+    // Until the editor has asked for them, no plant has a key.
+    const bool grown = foliage != nullptr && !foliage->keys().empty();
+    configuration.body_capacity =
+        game_backend::play_body_capacity(host.view_world->world(), trunks);
+    // The mode the editor asked for, carried into the session so that `enter` refuses one this
+    // build cannot run rather than this function having to remember to.
+    configuration.mode = host.play_mode;
+    configuration.gameplay_tick = &tick_gameplay;
+    configuration.gameplay_user = &host;
+    if (Status entered = host.play->enter(configuration); !entered) {
+        why = entered.error().message;
+        return;
+    }
+    if (Status animated = start_play_animation(host); !animated) {
+        why = animated.error().message;
+        return;
+    }
+    // ABI 1.9 before the scripts, so a behaviour's `onCreate` can place a GI volume.
+    if (host.gi_source != nullptr) {
+        AuthoredGi gi;
+        if (host.gi_source->current(gi)) {
+            bind_play_illumination(host, gi);
+        }
+    }
+    // Before the scripts, so that a behaviour's `onCreate` finds the project's cues and buses, and
+    // the tree a sound follows an entity in.
+    host.audio->prepare_play(host.play->tree());
+    // The ground as sculpted now: the triangles the viewport draws are what bodies land on.
+    const editor::TerrainPreview* terrain =
+        editor::MaterialService::terrain_preview(host.material_session);
+    // The game may ask for its world to start over. That Play ends, its author says.
+    host.scripts->game().requests().allow(true, false);
+    if (Status started = host.scripts->start(*host.play, host.view_world->world(),
+                                             terrain != nullptr ? terrain->snapshot() : nullptr,
+                                             grown ? &trunks : nullptr);
+        !started) {
+        why = why_not(host.scripts->problem(), started.error());
+        return;
+    }
+    // AUDIO DURING PLAY (#14's open task). A source that cannot play ends Play with the reason
+    // rather than playing a silent world.
+    if (Status sounding = host.audio->start_play(host.view_world->world()); !sounding) {
+        why = why_not(host.audio->problem(), sounding.error());
+        return;
+    }
+    // GAMEPLAY GRAPHS (#29). After the audio, so a graph's `cue.` events bind to the project's
+    // cues; a graph that does not compile ends Play naming its node.
+    if (Status graphed = host.graphs->start(*host.play, host.view_world->world(),
+                                            &host.audio->authoring()->adapter());
+        !graphed) {
+        why = why_not(host.graphs->problem(), graphed.error());
+    }
+}
+
+/// Everything or nothing. False with the reason in `why`.
+[[nodiscard]] bool start_play(Host& host, std::string& why) {
+    why.clear();
+    start_play_parts(host, why);
+    if (!why.empty()) {
+        (void)stop_play(host);
+        return false;
+    }
+    host.play_sessions += 1;
+    host.play_bodies = host.play->report().bodies;
+    host.play_trunks = host.scripts->game().trunk_bodies();
+    return true;
+}
+
+/// Where a tick would begin: the game asked for its world to start over (`play_request`). Play goes
+/// on, so the editor is told only when it could not.
+void start_play_over(Host& host) {
+    if (host.play->state() != gameplay::PlayState::Playing ||
+        !host.scripts->game().requests().asked(CY_PLAY_REQUEST_RESTART)) {
+        return;
+    }
+    const Status stopped = stop_play(host);
+    host.play_restored_exactly =
+        host.play_restored_exactly && stopped && host.play->report().restored_exactly;
+    std::string why;
+    if (start_play(host, why)) {
+        std::fprintf(stderr, "%s: Play started over\n", kTag);
+        return;
+    }
+    std::fprintf(stderr, "%s: Play could not start over: %s\n", kTag, why.c_str());
+    (void)host.bridge->send_playing(
+        0, "editing", gameplay::play_mode_name(host.play_mode),
+        ("unavailable: the world could not start over: " + why).c_str());
+}
+
 void answer_play(Host& host, const runtime::EditorRequest& request) noexcept {
     const std::string_view asked(reinterpret_cast<const char*>(request.payload.data()),
                                  request.payload.size());
@@ -1140,91 +1265,11 @@ void answer_play(Host& host, const runtime::EditorRequest& request) noexcept {
                 (void)std::snprintf(detail, sizeof(detail), "already playing");
                 break;
             }
-            gameplay::PlayConfiguration configuration;
-            configuration.physics = host.physics;
-            // The trees as painted now, as the ground below is the ground as sculpted now.
-            const editor::FoliagePreview* foliage =
-                editor::MaterialService::foliage_preview(host.material_session);
-            const game_backend::TrunkStand trunks =
-                foliage != nullptr
-                    ? ::sample::plants::trunks_of(foliage->painted(), foliage->keys())
-                    : game_backend::TrunkStand{};
-            // Until the editor has asked for them, no plant has a key.
-            const bool grown = foliage != nullptr && !foliage->keys().empty();
-            configuration.body_capacity =
-                game_backend::play_body_capacity(host.view_world->world(), trunks);
-            // The mode the editor asked for, carried into the session so that `enter` refuses one
-            // this build cannot run rather than this function having to remember to.
-            configuration.mode = host.play_mode;
-            configuration.gameplay_tick = &tick_gameplay;
-            configuration.gameplay_user = &host;
-            if (Status entered = host.play->enter(configuration); !entered) {
-                refuse_play(host, request, entered.error().message);
-                return;
-            }
-            if (Status animated = start_play_animation(host); !animated) {
-                stop_play_animation(host);
-                (void)host.play->stop();
-                refuse_play(host, request, animated.error().message);
-                return;
-            }
-            // ABI 1.9 before the scripts, so a behaviour's `onCreate` can place a GI volume.
-            if (host.gi_source != nullptr) {
-                AuthoredGi gi;
-                if (host.gi_source->current(gi)) {
-                    bind_play_illumination(host, gi);
-                }
-            }
-            // Before the scripts, so that a behaviour's `onCreate` finds the project's cues and
-            // buses, and the tree a sound follows an entity in.
-            host.audio->prepare_play(host.play->tree());
-            // The ground as sculpted now: the triangles the viewport draws are what bodies land on.
-            const editor::TerrainPreview* terrain =
-                editor::MaterialService::terrain_preview(host.material_session);
-            if (Status started = host.scripts->start(
-                    *host.play, host.view_world->world(),
-                    terrain != nullptr ? terrain->snapshot() : nullptr, grown ? &trunks : nullptr);
-                !started) {
-                const std::string why = host.scripts->problem().empty()
-                                            ? std::string(started.error().message)
-                                            : host.scripts->problem();
-                host.audio->stop_play();
-                end_play_illumination(host);
-                stop_play_animation(host);
-                (void)host.play->stop();
+            std::string why;
+            if (!start_play(host, why)) {
                 refuse_play(host, request, why.c_str());
                 return;
             }
-            // AUDIO DURING PLAY (#14's open task). A source that cannot play ends Play with the
-            // reason rather than playing a silent world.
-            if (Status sounding = host.audio->start_play(host.view_world->world()); !sounding) {
-                host.scripts->stop();
-                end_play_illumination(host);
-                stop_play_animation(host);
-                (void)host.play->stop();
-                refuse_play(host, request, host.audio->problem().c_str());
-                return;
-            }
-            // GAMEPLAY GRAPHS (#29). After the audio, so a graph's `cue.` events bind to the
-            // project's cues; a graph that does not compile ends Play naming its node.
-            if (Status graphed = host.graphs->start(*host.play, host.view_world->world(),
-                                                    &host.audio->authoring()->adapter());
-                !graphed) {
-                const std::string why = host.graphs->problem().empty()
-                                            ? std::string(graphed.error().message)
-                                            : host.graphs->problem();
-                host.graphs->stop();
-                host.audio->stop_play();
-                host.scripts->stop();
-                end_play_illumination(host);
-                stop_play_animation(host);
-                (void)host.play->stop();
-                refuse_play(host, request, why.c_str());
-                return;
-            }
-            host.play_sessions += 1;
-            host.play_bodies = host.play->report().bodies;
-            host.play_trunks = host.scripts->game().trunk_bodies();
             (void)std::snprintf(detail, sizeof(detail),
                                 "%u entities, %u bodies, %u colliders; "
                                 "%u Swift behaviour(s); %u graph instance(s); "
@@ -1249,12 +1294,7 @@ void answer_play(Host& host, const runtime::EditorRequest& request) noexcept {
             break;
         case gameplay::PlayState::Editing: {
             const bool was_playing = host.play->state() != gameplay::PlayState::Editing;
-            host.graphs->stop();
-            host.audio->stop_play();
-            host.scripts->stop();
-            end_play_illumination(host);
-            stop_play_animation(host);
-            if (Status stopped = host.play->stop(); !stopped) {
+            if (Status stopped = stop_play(host); !stopped) {
                 (void)std::snprintf(detail, sizeof(detail), "%s", stopped.error().message);
                 break;
             }
@@ -1934,6 +1974,7 @@ void show_game(Host& host) noexcept {
     // simulation without knowing a session exists — and when nothing is playing, `tick()` succeeds
     // and does nothing, which is why there is no state check here.
     if (host.play != nullptr) {
+        start_play_over(host);
         if (Status stepped = host.play->tick(); !stepped) {
             report("play", stepped.error());
         } else if (host.play->state() == gameplay::PlayState::Playing) {

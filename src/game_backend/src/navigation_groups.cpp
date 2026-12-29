@@ -123,6 +123,12 @@ void NavigationAdapter::leave_group(Agent& agent) noexcept {
 
 void NavigationAdapter::await_group(Agent& agent, NavAgent& component) noexcept {
     agent.joining = agent.order_group;
+    if (agent.away) {
+        drop_path(agent, component);  // it was after somebody, and that is over
+        leave_group(agent);
+        agent.away = false;
+        component.status = NavPathStatus::Idle;
+    }
     if (component.status == NavPathStatus::Following) {
         return;  // it walks on until the way is found
     }
@@ -145,6 +151,7 @@ void NavigationAdapter::let_go(Agent& agent, NavAgent& component) noexcept {
     set_squeezing(agent, component, false);
     agent.stood_with = 0;
     agent.joining = 0;
+    agent.away = false;
 }
 
 void NavigationAdapter::finish(const Agent& agent, NavAgent& component,
@@ -408,6 +415,14 @@ Status NavigationAdapter::set_off(Group& group, u32 tick) noexcept {
     for (usize index = 0; index < members.size(); ++index) {
         Agent& agent = agents_[members[index]];
         NavAgent& component = component_of(agent);
+        if (agent.away) {
+            leave_group(agent);
+            agent.joining = 0;
+            agent.group = group.id;
+            ++group.members;
+            agent.place = slots[taken[index]];
+            continue;
+        }
         let_go(agent, component);
         agent.group = group.id;
         ++group.members;
@@ -466,7 +481,11 @@ void NavigationAdapter::refresh_group(Group& group, const Ground& ground) noexce
             continue;
         }
         NavAgent& component = component_of(agent);
-        if (group.field.clear_line(group.target, component.target)) {
+        if (group.field.clear_line(group.target, agent.away ? agent.place : component.target)) {
+            continue;
+        }
+        if (agent.away) {
+            agent.place = group.target;  // it takes a free one as it comes near
             continue;
         }
         if (!take_nearest_place(agent, component, group)) {

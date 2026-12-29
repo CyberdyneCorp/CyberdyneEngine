@@ -25,6 +25,25 @@ namespace sample::authored {
                                           const cy::game_backend::TrunkStand& trunks,
                                           std::vector<std::string>& out, std::string& detail);
 
+/// What a bake of one navigation world leaves in its `NavigationWorld`.
+struct NavigationBake {
+    cy::u32 world = 0;
+    cy::u64 identity = 0;
+    cy::u64 fingerprint = 0;
+    cy::u32 tiles = 0;
+    /// The mesh, below the project.
+    std::string sidecar;
+};
+
+/// Bakes every navigation world as the editor's `navigation.bake` does, and writes the meshes into
+/// the project. The world's file is left as it is: whoever asked records what is in `out`.
+[[nodiscard]] cy::Status bake_navigation(const std::string& project,
+                                         const cy::scene::serialization::World& world,
+                                         const cy::editor::TerrainPreview& terrain,
+                                         const cy::editor::FoliagePreview& foliage,
+                                         const cy::game_backend::TrunkStand& trunks,
+                                         std::vector<NavigationBake>& out, std::string& detail);
+
 }  // namespace sample::authored
 
 #endif  // CY_SAMPLE_AUTHORED_WORLD_NAVIGATION_H

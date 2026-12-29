@@ -27,6 +27,11 @@ struct Selection {
         chosen = units
     }
 
+    /// Lets go of those that are not to be kept.
+    mutating func keep(_ wanted: (Entity) -> Bool) {
+        chosen.removeAll { !wanted($0) }
+    }
+
     mutating func press(at point: Vec2) {
         anchor = point
         box = nil
@@ -69,7 +74,8 @@ struct Selection {
         }
     }
 
-    private static func nearest(to point: Vec2, in candidates: [Candidate]) -> Entity? {
+    /// The one nearest to `point`, when it is near enough to be meant.
+    static func nearest(to point: Vec2, in candidates: [Candidate]) -> Entity? {
         func squared(_ one: Candidate) -> Float {
             let x = one.at.x - point.x
             let y = one.at.y - point.y

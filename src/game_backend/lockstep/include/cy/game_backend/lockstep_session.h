@@ -242,7 +242,8 @@ private:
     [[nodiscard]] Status order_attack(u32 group, FixedVec2 point, bool pick) noexcept;
     void arrive(u32 unit) noexcept;
     [[nodiscard]] Status think() noexcept;
-    [[nodiscard]] Status think_unit(u32 unit) noexcept;
+    /// The battle as one unit sees it, for the rules (cy/gameplay/combat_rules.h).
+    class Field;
     [[nodiscard]] Status fly() noexcept;
     [[nodiscard]] Status land(const LockstepProjectile& shot) noexcept;
     [[nodiscard]] Status fire(u32 unit) noexcept;
@@ -250,7 +251,6 @@ private:
     [[nodiscard]] Status emit(LockstepEvent event) noexcept;
     [[nodiscard]] Status plan(u32 unit, FixedVec2 to) noexcept;
     void halt(u32 unit) noexcept;
-    [[nodiscard]] LockstepTarget acquire(u32 unit) const noexcept;
     [[nodiscard]] LockstepTarget nearest_enemy(u32 team, FixedVec2 point,
                                                Fixed within) const noexcept;
     [[nodiscard]] bool standing(LockstepTarget target) const noexcept;

@@ -10,6 +10,9 @@
 #include <utility>
 
 namespace cy::navigation {
+
+using detail::TileEdge;
+
 namespace {
 
 constexpr f32 kEdgeEpsilon = 0.01f;  ///< a centimetre: two tiles' border vertices are cooked apart
@@ -22,6 +25,12 @@ constexpr f32 kEdgeEpsilon = 0.01f;  ///< a centimetre: two tiles' border vertic
     const f32 dz = a.z - b.z;
     return (dx * dx) + (dz * dz) <= (kEdgeEpsilon * kEdgeEpsilon) &&
            std::fabs(a.y - b.y) <= std::fmax(climb, kEdgeEpsilon);
+}
+
+/// Whether `place` is within `bounds`, seen from above.
+[[nodiscard]] bool above(const Aabb& bounds, Vec3 place) noexcept {
+    return place.x >= bounds.min.x && place.x <= bounds.max.x && place.z >= bounds.min.z &&
+           place.z <= bounds.max.z;
 }
 
 /// The closest point to `p` on the triangle `a b c`. The standard Voronoi-region form: it never
@@ -72,6 +81,18 @@ constexpr f32 kEdgeEpsilon = 0.01f;  ///< a centimetre: two tiles' border vertic
     const f32 v = vb / denominator;
     const f32 w = vc / denominator;
     return a + (ab * v) + (ac * w);
+}
+
+/// The closest place to `p` on the triangle `a b c`, seen from above: how high either is does not
+/// count.
+[[nodiscard]] Vec3 closest_from_above(Vec3 a, Vec3 b, Vec3 c, Vec3 p) noexcept {
+    const auto flat = [](Vec3 v) noexcept { return Vec3{v.x, 0.0F, v.z}; };
+    Vec3 on = closest_on_triangle(flat(a), flat(b), flat(c), flat(p));
+    const Vec3 up = cross(b - a, c - a);
+    // A triangle that is a line from above has no plane to be on.
+    const f32 rise = up.y != 0.0F ? ((up.x * (a.x - on.x)) + (up.z * (a.z - on.z))) / up.y : 0.0F;
+    on.y = std::clamp(a.y + rise, std::min({a.y, b.y, c.y}), std::max({a.y, b.y, c.y}));
+    return on;
 }
 
 /// Is `p` inside the convex polygon, seen from above? Winding-agnostic: it accepts a point that is
@@ -276,15 +297,21 @@ Expected<u32, Error> NavMesh::acquire_slot(TileCoord coord) noexcept {
     return static_cast<u32>(tiles_.size() - 1);
 }
 
+std::array<u32, 4> NavMesh::slots_beside(u32 slot) const noexcept {
+    const TileCoord at = tile_coords_[slot];
+    return {tile_slot({at.x - 1, at.z, at.layer}), tile_slot({at.x + 1, at.z, at.layer}),
+            tile_slot({at.x, at.z - 1, at.layer}), tile_slot({at.x, at.z + 1, at.layer})};
+}
+
 void NavMesh::disconnect_tile(u32 slot) noexcept {
-    // Every neighbour entry that names this slot, cleared. Walking every resident tile is O(total
-    // polygons) and happens once per removal; the alternative is a reverse index that has to be
-    // kept correct through every rebuild, and a wrong reverse index is a dangling reference.
-    for (Tile& tile : tiles_.span()) {
-        if (!tile.resident) {
+    // Every neighbour entry that names this slot, cleared. Only a rim leads out of its tile, and
+    // only to those beside it.
+    for (const u32 other : slots_beside(slot)) {
+        if (other == detail::kNobody) {
             continue;
         }
-        for (PolyRef& neighbour : tile.neighbours.span()) {
+        for (const TileEdge& edge : tiles_[other].rim.span()) {
+            PolyRef& neighbour = tiles_[other].neighbours[edge.at];
             if (neighbour.valid() && neighbour.tile() == slot) {
                 neighbour = kInvalidPoly;
             }
@@ -297,28 +324,24 @@ void NavMesh::disconnect_tile(u32 slot) noexcept {
 /// and not a geometric one, and the winding is what distinguishes a shared edge from two edges that
 /// happen to run the same way.
 ///
-/// By sorting, as a tile is published again for each obstacle that comes or goes while a world is
-/// played. Of several that could be joined, the first by position are.
-Status NavMesh::connect_within(u32 slot, u32& matched) noexcept {
+/// `edges` are those not joined yet. Of several that could be joined, the first by position are.
+/// Those that join nobody are the tile's rim.
+Status NavMesh::connect_within(u32 slot, Array<TileEdge>& edges, u32& matched) noexcept {
     Tile& tile = tiles_[slot];
-    Array<OpenEdge> edges(allocator());
-    if (Status listed = open_edges(slot, edges); !listed) {
-        return listed;
-    }
-    std::ranges::sort(edges, [](const OpenEdge& a, const OpenEdge& b) {
+    std::ranges::sort(edges, [](const TileEdge& a, const TileEdge& b) {
         return std::tuple(std::min(a.from, a.to), std::max(a.from, a.to), a.at) <
                std::tuple(std::min(b.from, b.to), std::max(b.from, b.to), b.at);
     });
-    const auto together = [](const OpenEdge& a, const OpenEdge& b) {
+    const auto together = [](const TileEdge& a, const TileEdge& b) {
         return std::minmax(a.from, a.to) == std::minmax(b.from, b.to);
     };
     matched = 0;
     for (usize index = 0; index < edges.size(); ++index) {
-        const OpenEdge& edge = edges[index];
+        const TileEdge& edge = edges[index];
         for (usize next = index + 1U; next < edges.size() && together(edge, edges[next]) &&
                                       !tile.neighbours[edge.at].valid();
              ++next) {
-            const OpenEdge& other = edges[next];
+            const TileEdge& other = edges[next];
             if (other.poly == edge.poly || other.from != edge.to ||
                 tile.neighbours[other.at].valid()) {
                 continue;
@@ -328,23 +351,28 @@ Status NavMesh::connect_within(u32 slot, u32& matched) noexcept {
             ++matched;
         }
     }
+    tile.rim.clear();
+    for (const TileEdge& edge : edges.span()) {
+        if (tile.neighbours[edge.at].valid()) {
+            continue;
+        }
+        if (Status pushed = tile.rim.push_back(edge); !pushed) {
+            return pushed;
+        }
+    }
+    std::ranges::sort(tile.rim, {}, &TileEdge::at);
     return ok();
 }
 
-/// The edges of a tile that join nothing yet, by position.
-Status NavMesh::open_edges(u32 slot, Array<OpenEdge>& out) const noexcept {
+Status NavMesh::edges_of(u32 slot, Array<TileEdge>& out) const noexcept {
     const Tile& tile = tiles_[slot];
-    out.clear();
     for (usize index = 0; index < tile.polys.size(); ++index) {
         const NavPoly& poly = tile.polys[index];
         for (u32 edge = 0; edge < poly.corner_count; ++edge) {
             const u32 at = poly.first_corner + edge;
-            if (tile.neighbours[at].valid()) {
-                continue;
-            }
             const u32 next = poly.first_corner + ((edge + 1U) % poly.corner_count);
             if (Status pushed = out.push_back(
-                    OpenEdge{tile.corners[at], tile.corners[next], static_cast<u32>(index), at});
+                    TileEdge{tile.corners[at], tile.corners[next], static_cast<u32>(index), at});
                 !pushed) {
                 return pushed;
             }
@@ -359,20 +387,34 @@ Status NavMesh::open_edges(u32 slot, Array<OpenEdge>& out) const noexcept {
 /// border edges only. `navigation` requires a rebuilt tile to have "neighbouring tiles' adjacency
 /// updated", and this is that update seen from the tile being published.
 Status NavMesh::connect_across(u32 slot, u32 other_slot, u32& matched) noexcept {
-    Array<OpenEdge> ours(allocator());
-    Array<OpenEdge> theirs(allocator());
-    if (Status listed = open_edges(slot, ours); !listed) {
-        return listed;
-    }
-    if (Status listed = open_edges(other_slot, theirs); !listed) {
-        return listed;
-    }
     Tile& tile = tiles_[slot];
     Tile& other = tiles_[other_slot];
-    for (const OpenEdge& edge : ours.span()) {
+    // Those of either that lie along the other tile: the rest of a rim is round holes.
+    const auto along = [](const Tile& owner, const Tile& far, Array<TileEdge>& out) -> Status {
+        const Aabb near = far.bounds.expanded(kEdgeEpsilon);
+        for (const TileEdge& edge : owner.rim.span()) {
+            if (owner.neighbours[edge.at].valid() || !above(near, owner.vertices[edge.from]) ||
+                !above(near, owner.vertices[edge.to])) {
+                continue;
+            }
+            if (Status pushed = out.push_back(edge); !pushed) {
+                return pushed;
+            }
+        }
+        return ok();
+    };
+    Array<TileEdge> ours(allocator());
+    Array<TileEdge> theirs(allocator());
+    if (Status listed = along(tile, other, ours); !listed) {
+        return listed;
+    }
+    if (Status listed = along(other, tile, theirs); !listed) {
+        return listed;
+    }
+    for (const TileEdge& edge : ours.span()) {
         const Vec3 from = tile.vertices[edge.from];
         const Vec3 to = tile.vertices[edge.to];
-        const auto* const facing = std::ranges::find_if(theirs, [&](const OpenEdge& there) {
+        const auto* const facing = std::ranges::find_if(theirs, [&](const TileEdge& there) {
             return !other.neighbours[there.at].valid() &&
                    same_corner(from, other.vertices[there.to], profile_.max_climb) &&
                    same_corner(to, other.vertices[there.from], profile_.max_climb);
@@ -386,30 +428,6 @@ Status NavMesh::connect_across(u32 slot, u32 other_slot, u32& matched) noexcept 
         tile.neighbours[edge.at] = PolyRef::make(other_slot, other.salt, facing->poly);
         other.neighbours[facing->at] = PolyRef::make(slot, tile.salt, edge.poly);
         ++matched;
-    }
-    return ok();
-}
-
-Status NavMesh::connect_tile(u32 slot, u32& internal_edges, u32& border_edges) noexcept {
-    border_edges = 0;
-    if (Status within = connect_within(slot, internal_edges); !within) {
-        return within;
-    }
-
-    // Only the four tiles that touch this one at its own layer: a tile above or below is a separate
-    // surface and is joined by an off-mesh link, never by a shared edge.
-    const TileCoord coord = tile_coords_[slot];
-    const TileCoord adjacent[4] = {
-        TileCoord{coord.x - 1, coord.z, coord.layer}, TileCoord{coord.x + 1, coord.z, coord.layer},
-        TileCoord{coord.x, coord.z - 1, coord.layer}, TileCoord{coord.x, coord.z + 1, coord.layer}};
-    for (const TileCoord& neighbour_coord : adjacent) {
-        const u32 other_slot = tile_slot(neighbour_coord);
-        if (other_slot == 0xFFFFFFFFu) {
-            continue;
-        }
-        if (Status across = connect_across(slot, other_slot, border_edges); !across) {
-            return across;
-        }
     }
     return ok();
 }
@@ -433,8 +451,9 @@ Expected<TileChange, Error> NavMesh::add_tile(NavTileData&& data) noexcept {
     }
     ++tile_builds_;
     if (carves_) {
-        tiles_[*slot].baked = std::move(data);
-        tiles_[*slot].cut = false;
+        if (Status kept = keep_baked(*slot, std::move(data)); !kept) {
+            return make_unexpected(kept.error());
+        }
         if (Status carved = carve(replaced); !carved) {
             return make_unexpected(carved.error());
         }
@@ -449,18 +468,7 @@ Expected<TileChange, Error> NavMesh::publish(u32 index, const NavTileData& data)
     change.tile = index;
     change.replaced_existing = tiles_[index].resident;
 
-    // A rebuild retires the previous occupant BEFORE anything of the new one is visible: its salt
-    // advances, so every corridor that named it stops resolving, and every neighbour's edge into it
-    // is cleared so nothing walks into freed storage.
-    if (tiles_[index].resident) {
-        disconnect_tile(index);
-        tiles_[index].salt = (tiles_[index].salt + 1) & 0xFFFFFu;
-        if (tiles_[index].salt == 0) {
-            tiles_[index].salt = 1;
-        }
-        tiles_[index].resident = false;
-        --live_tiles_;
-    }
+    retire(index);
 
     Tile& tile = tiles_[index];
     tile.coord = data.coord;
@@ -470,7 +478,6 @@ Expected<TileChange, Error> NavMesh::publish(u32 index, const NavTileData& data)
     tile.poly_bounds.clear();
     tile.corners.clear();
     tile.neighbours.clear();
-    tile.obstacle_area.clear();
 
     if (Status appended = tile.vertices.append(data.vertices()); !appended) {
         return make_unexpected(appended.error());
@@ -490,32 +497,80 @@ Expected<TileChange, Error> NavMesh::publish(u32 index, const NavTileData& data)
     for (PolyRef& neighbour : tile.neighbours.span()) {
         neighbour = kInvalidPoly;
     }
-    if (Status sized = tile.obstacle_area.resize(tile.polys.size()); !sized) {
-        return make_unexpected(sized.error());
+    Array<TileEdge> edges(allocator());
+    if (Status listed = edges_of(index, edges); !listed) {
+        return make_unexpected(listed.error());
     }
-    for (u8& area : tile.obstacle_area.span()) {
-        area = static_cast<u8>(kAreaCount);
-    }
-
     tile_coords_[index] = data.coord;
-    tiles_[index].resident = true;
-    ++live_tiles_;
+    if (Status settled = settle(index, edges, change); !settled) {
+        return make_unexpected(settled.error());
+    }
+    return change;
+}
 
-    u32 internal_edges = 0;
-    u32 border_edges = 0;
-    if (Status connected = connect_tile(index, internal_edges, border_edges); !connected) {
-        return make_unexpected(connected.error());
+// Before anything of the new one is visible: the salt advances, so every corridor that named the
+// tile stops resolving, and every neighbour's edge into it is cleared so nothing walks into freed
+// storage.
+void NavMesh::retire(u32 index) noexcept {
+    Tile& tile = tiles_[index];
+    if (!tile.resident) {
+        return;
+    }
+    disconnect_tile(index);
+    tile.salt = (tile.salt + 1) & 0xFFFFFu;
+    if (tile.salt == 0) {
+        tile.salt = 1;
+    }
+    tile.resident = false;
+    --live_tiles_;
+}
+
+Status NavMesh::settle(u32 index, Array<TileEdge>& edges, TileChange& change) noexcept {
+    Tile& tile = tiles_[index];
+    if (Status sized = tile.obstacle_area.resize(tile.polys.size()); !sized) {
+        return sized;
+    }
+    tile.resident = true;
+    ++live_tiles_;
+    if (Status within = connect_within(index, edges, change.internal_edges); !within) {
+        return within;
+    }
+    for (const u32 other : slots_beside(index)) {
+        if (other == detail::kNobody) {
+            continue;
+        }
+        if (Status across = connect_across(index, other, change.border_edges); !across) {
+            return across;
+        }
     }
     if (Status linked = rebuild_links(index); !linked) {
-        return make_unexpected(linked.error());
+        return linked;
     }
     reapply_obstacles(index);
+    change.salt = tile.salt;
+    change.polys = static_cast<u32>(tile.polys.size());
+    return ok();
+}
 
-    change.salt = tiles_[index].salt;
-    change.polys = static_cast<u32>(tiles_[index].polys.size());
-    change.internal_edges = internal_edges;
-    change.border_edges = border_edges;
-    return change;
+Status NavMesh::keep_baked(u32 index, NavTileData&& data) noexcept {
+    Tile& tile = tiles_[index];
+    detail::BakedTile& baked = tile.baked;
+    baked.data = std::move(data);
+    baked.bounds.clear();
+    baked.beside.clear();
+    baked.rim.clear();
+    tile.cut = false;
+    for (const PolyRef neighbour : tile.neighbours.span()) {
+        const bool within = neighbour.valid() && neighbour.tile() == index;
+        if (Status kept = baked.beside.push_back(within ? neighbour.poly() : detail::kNobody);
+            !kept) {
+            return kept;
+        }
+    }
+    if (Status kept = baked.bounds.append(tile.poly_bounds.span()); !kept) {
+        return kept;
+    }
+    return baked.rim.append(tile.rim.span());
 }
 
 Status NavMesh::bound_polys(Tile& tile) noexcept {
@@ -538,13 +593,8 @@ Status NavMesh::remove_tile(TileCoord coord) noexcept {
     if (slot == 0xFFFFFFFFu) {
         return fail(ErrorCode::NotFound, "no tile at that coordinate");
     }
-    disconnect_tile(slot);
+    retire(slot);
     Tile& tile = tiles_[slot];
-    tile.salt = (tile.salt + 1) & 0xFFFFFu;
-    if (tile.salt == 0) {
-        tile.salt = 1;
-    }
-    tile.resident = false;
     tile.vertices.clear();
     tile.polys.clear();
     tile.poly_bounds.clear();
@@ -553,9 +603,9 @@ Status NavMesh::remove_tile(TileCoord coord) noexcept {
     tile.links.clear();
     tile.link_starts.clear();
     tile.obstacle_area.clear();
-    tile.baked = NavTileData(allocator());
+    tile.rim.clear();
+    tile.baked = detail::BakedTile(allocator());
     tile.cut = false;
-    --live_tiles_;
     ++tile_removals_;
     changed(tile.bounds);
     return ok();
@@ -674,6 +724,18 @@ bool NavMesh::contains_point(PolyRef ref, Vec3 point, f32 vertical_tolerance,
 
 PolyRef NavMesh::find_nearest(Vec3 point, Vec3 extents, AreaMask areas,
                               Vec3& nearest) const noexcept {
+    return find_by(point, extents, areas, &closest_on_triangle, 1.0F, nearest);
+}
+
+PolyRef NavMesh::find_under(Vec3 point, Vec3 extents, AreaMask areas, Vec3& under) const noexcept {
+    // Height is there to choose between floors over one another.
+    constexpr f32 kHeightCounts = 1e-4F;
+    return find_by(point, extents, areas, &closest_from_above, kHeightCounts, under);
+}
+
+PolyRef NavMesh::find_by(Vec3 point, Vec3 extents, AreaMask areas,
+                         Vec3 (*closest)(Vec3, Vec3, Vec3, Vec3) noexcept, f32 height_counts,
+                         Vec3& nearest) const noexcept {
     const Aabb search = Aabb::from_center_extents(point, extents);
     PolyRef best = kInvalidPoly;
     f32 best_distance = math::kInfinity;
@@ -699,8 +761,7 @@ PolyRef NavMesh::find_nearest(Vec3 point, Vec3 extents, AreaMask areas,
                 continue;
             }
             for (u32 index = 1; index + 1 < count; ++index) {
-                const Vec3 candidate =
-                    closest_on_triangle(verts[0], verts[index], verts[index + 1], point);
+                const Vec3 candidate = closest(verts[0], verts[index], verts[index + 1], point);
                 // THE CANDIDATE ITSELF MUST BE WITHIN `extents`, not merely in a tile that overlaps
                 // them. Rejecting only whole tiles made this function answer "the nearest polygon
                 // in the tile" however far away it was, which is not what its declaration says and
@@ -711,7 +772,9 @@ PolyRef NavMesh::find_nearest(Vec3 point, Vec3 extents, AreaMask areas,
                 if (!search.contains(candidate)) {
                     continue;
                 }
-                const f32 distance = length_squared(candidate - point);
+                const Vec3 off = candidate - point;
+                const f32 distance =
+                    (off.x * off.x) + (off.y * off.y * height_counts) + (off.z * off.z);
                 if (distance < best_distance) {
                     best_distance = distance;
                     best = ref;
@@ -738,8 +801,12 @@ void NavMesh::reapply_obstacles(u32 slot) noexcept {
         if (!entry.live || !tile->bounds.intersects(entry.shape.extent())) {
             continue;
         }
+        const Aabb reach = entry.shape.extent().expanded(kEdgeEpsilon);
         for (usize poly_index = 0; poly_index < tile->polys.size(); ++poly_index) {
             const Vec3 centre = tile->polys[poly_index].centre;
+            if (!above(reach, centre)) {
+                continue;
+            }
             if (carves_ ? entry.shape.outlines(centre) : entry.shape.contains(centre)) {
                 tile->obstacle_area[poly_index] = entry.shape.area;
             }

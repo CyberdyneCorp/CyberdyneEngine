@@ -99,6 +99,15 @@ struct CameraMarker {
     Vec3 forward;
 };
 
+/// A node's model drawn once more in one frame, wherever the node is and whether or not it is
+/// shown.
+struct FlownNode {
+    /// The same thing's in every frame, for what it moved by since the last one.
+    u64 key = 0;
+    u64 node = 0;
+    Mat4 placed;
+};
+
 /// A skinned character the engine evaluated, for the frame to draw: its mesh in the bind pose and
 /// this frame's skinning matrices. The animation panel's preview (#29) is one: the matrices are
 /// `editor::AnimationPreview::skinning_matrices()`, so the frame draws exactly the pose the engine
@@ -220,6 +229,11 @@ public:
     /// next frame on; the rest as they were cooked. None of them on a device without the skinned
     /// pipelines: they stand at rest.
     void set_animated_nodes(Span<const AnimatedNode> nodes);
+    /// Leave these nodes out of the next frames, by identity in ascending order. Not what is below
+    /// them, which is named itself. None, as it begins.
+    void set_hidden_nodes(Span<const u64> identities);
+    /// Draw these too from the next frame on.
+    void set_flown(Span<const FlownNode> flown);
     /// The characters the last frame posed.
     [[nodiscard]] u32 characters() const noexcept;
     [[nodiscard]] Status render(const scene::serialization::World& world,
@@ -375,10 +389,12 @@ private:
     /// is drawn without a wait.
     void prepare_hidden(const scene::serialization::World& world,
                         const scene::serialization::WorldNode& node) noexcept;
+    /// `identity` is the drawn thing's: the node's own, but for one that is flown.
     [[nodiscard]] Status append_instance(const scene::serialization::World& world,
-                                         const scene::serialization::WorldNode& node,
+                                         const scene::serialization::WorldNode& node, u64 identity,
                                          const Mat4& matrix, Vec3 eye,
                                          const AnimatedNode* animated) noexcept;
+    [[nodiscard]] Status append_flown(const scene::serialization::World& world, Vec3 eye) noexcept;
     /// The slots of a node's materials, a section each.
     [[nodiscard]] std::vector<u32> section_materials(const scene::serialization::World& world,
                                                      const scene::serialization::WorldNode& node,
@@ -532,6 +548,8 @@ private:
     /// What the passes that draw the skinned preview and the characters read.
     std::vector<rendering::ResourceId> skinned_reads_;
     std::vector<FrameOverlay*> overlays_;
+    std::vector<u64> hidden_;
+    std::vector<FlownNode> flown_;
     u64 terrain_generation_ = 0;
     /// The terrain the layers shade: its row in the world and in `instances_`, and its corner.
     struct TerrainPlace {

@@ -707,6 +707,71 @@ CY_TEST_CASE("copies that are destroyed are gone, and the same things happen eve
     CY_CHECK(states == recorded_run());
 }
 
+CY_TEST_CASE("a world that starts over ten times is the same world each time") {
+    // Copies made and destroyed, crates that fall, and in step 100 the game asks.
+    constexpr u32 kAsks = 100;
+    Yard yard_(workshop(5, 60) + node(3, "Caller", "0 0 0", maker(1, kAsks, 0, "Caller")) +
+               node(4, "Player", "5 2.5 15", mover("3")));
+    yard_.game->requests().allow(true, false);
+    CY_REQUIRE(yard_.start().has_value());
+    std::vector<std::string> first;
+    for (u32 match = 0; match < 10; ++match) {
+        CY_TEST_INFO("match ", match);
+        std::vector<std::string> states;
+        for (u32 tick = 0; tick < kAsks; ++tick) {
+            CY_REQUIRE_FALSE(yard_.game->requests().asked(CY_PLAY_REQUEST_RESTART));
+            yard_.run(1);
+            states.push_back(yard_.game->describe());
+        }
+        CY_CHECK_EQ(yard_.count(3, "refused"), 0);
+        CY_CHECK_EQ(yard_.world.nodes().size(), 10U);
+        CY_CHECK_EQ(yard_.session->report().ticks, kAsks);
+        // Every behaviour had the step it was asked in, and the world is as it was.
+        CY_REQUIRE(yard_.game->requests().asked(CY_PLAY_REQUEST_RESTART));
+        yard_.game->stop();
+        CY_REQUIRE(yard_.session->stop().has_value());
+        CY_CHECK(yard_.session->report().restored_exactly);
+        CY_CHECK_EQ(yard_.world.nodes().size(), 5U);
+        CY_CHECK_FALSE(yard_.game->requests().take().has_value());
+        CY_REQUIRE(yard_.start().has_value());
+        CY_CHECK_EQ(yard_.game->count(), 3U);
+        if (match == 0) {
+            first = states;
+        }
+        CY_CHECK(states == first);
+    }
+}
+
+CY_TEST_CASE("a host does what it says it does for a game, and ending wins") {
+    for (const u32 what : {1U, 2U}) {
+        for (const bool allowed : {true, false}) {
+            CY_TEST_INFO("request ", what, " allowed ", allowed);
+            Yard yard_(std::string(kTypes) + node(0, "Ground", "0 1 0", kTerrain) +
+                       node(1, "Caller", "0 0 0", maker(what, 3, 0, "Caller")));
+            yard_.game->requests().allow(allowed && what == 1U, allowed && what == 2U);
+            CY_REQUIRE(yard_.start().has_value());
+            yard_.run(2);
+            CY_CHECK_FALSE(yard_.game->requests().take().has_value());
+            yard_.run(1);
+            CY_CHECK_EQ(yard_.count(1, "refused"), allowed ? 0 : 1);
+            const auto asked = yard_.game->requests().take();
+            CY_CHECK_EQ(asked.has_value(), allowed);
+            CY_CHECK_EQ(asked ? static_cast<u32>(*asked) + 1U : what, what);
+        }
+    }
+    cy::game_backend::PlayRequests both;
+    both.allow(true, true);
+    for (const bool quit_first : {true, false}) {
+        CY_TEST_INFO("quit first ", quit_first);
+        const CyPlayRequest first = quit_first ? CY_PLAY_REQUEST_QUIT : CY_PLAY_REQUEST_RESTART;
+        const CyPlayRequest second = quit_first ? CY_PLAY_REQUEST_RESTART : CY_PLAY_REQUEST_QUIT;
+        CY_CHECK_EQ(both.request(first), CY_RESULT_OK);
+        CY_CHECK_EQ(both.request(second), CY_RESULT_OK);
+        CY_CHECK(both.take() == CY_PLAY_REQUEST_QUIT);
+        CY_CHECK_FALSE(both.take().has_value());
+    }
+}
+
 CY_TEST_CASE("a node its author hid or disabled is so from the start of Play") {
     // REGRESSION. What its author unticked was ignored: it was simulated and shown all the same.
     Yard yard_(

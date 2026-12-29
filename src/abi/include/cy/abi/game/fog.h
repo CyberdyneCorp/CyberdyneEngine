@@ -34,6 +34,8 @@ public:
     /// A `CyFogSight`.
     [[nodiscard]] virtual CyResult sight(u32 team, CyEntity entity, u32& out) const noexcept = 0;
     [[nodiscard]] virtual CyResult status(CyFogStatus& out) const noexcept = 0;
+    /// ABI 1.26: whose sight the picture is, `team` at most 32; zero for everything.
+    [[nodiscard]] virtual CyResult show(u32 team) noexcept = 0;
 };
 
 }  // namespace cy::abi::game

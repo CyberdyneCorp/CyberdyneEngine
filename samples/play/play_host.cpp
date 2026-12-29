@@ -514,7 +514,7 @@ Status PlayHost::frame() noexcept {
     phases.draw = phases.whole - framed_at - phases.present;
     record_time(phases);
     ++frame_;
-    if (*scripted) {
+    if (*scripted || game_->finished()) {
         platform.process.request_exit(0);
     }
     return ok();

@@ -105,6 +105,8 @@ public:
     [[nodiscard]] virtual Status frame(const FrameClock& clock) noexcept = 0;
     /// The frame drawn into the picture the presenter samples. Called only when drawing.
     [[nodiscard]] virtual Expected<PresentSource, Error> draw() noexcept = 0;
+    /// The game is over and its window closes, once this frame is shown.
+    [[nodiscard]] virtual bool finished() noexcept { return false; }
     /// The game's own numbers for the frame just run — its systems' milliseconds, what they did —
     /// for the frame log (frame_log.h). The names are literals; none by default.
     [[nodiscard]] virtual Span<const FrameScope> frame_scopes() noexcept { return {}; }

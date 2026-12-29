@@ -21,6 +21,9 @@ constexpr u32 kPathLatency = 1;
 /// How much searching a step does before the rest waits for the next: four long searches or a dozen
 /// short ones, about 2 ms. `PathQueue::set_update_budget`.
 constexpr u32 kSearchPerStep = 8192;
+/// How many obstacles come, go or move in one step. Each takes up to a millisecond of cutting the
+/// mesh, so when a dozen buildings fall at once the last opens the way a tenth of a second later.
+constexpr usize kObstaclesPerStep = 2;
 /// How far a link's end may be from the mesh: what the editor's own bake allows it.
 constexpr Vec3 kLinkSnap{1.0F, 2.0F, 1.0F};
 /// How far under a node its mesh is looked for.
@@ -233,12 +236,16 @@ Status PlayNavigation::start(abi::Host& host, const ser::World& authored,
                                                    worlds_, host.game.clock, config);
     adapter_->set_motion(motion_.get());
     bind(host, adapter_.get());
+    combat_ =
+        std::make_unique<CombatAdapter>(*allocator_, *session_->world(), *adapter_, motion_.get());
+    bind(host, combat_.get());
+    clock_ = &host.game.clock;
     for (u32 row = 0; row < authored.nodes().size(); ++row) {
         if (Status watched = watch(authored, row); !watched) {
             return watched;
         }
     }
-    return settle_obstacles();
+    return settle_obstacles(obstacles_.size());
 }
 
 Status PlayNavigation::watch(const ser::World& authored, u32 row) {
@@ -254,38 +261,49 @@ Status PlayNavigation::watch(const ser::World& authored, u32 row) {
     return ok();
 }
 
-Status PlayNavigation::settle_obstacles() noexcept {
-    for (Obstacle& obstacle : obstacles_) {
-        if (Status settled = settle_obstacle(obstacle, session_->tree()->node(obstacle.entity));
-            !settled) {
-            return settled;
+Status PlayNavigation::settle_obstacles(usize most) noexcept {
+    usize changed = 0;
+    const usize first = next_obstacle_;
+    for (usize turn = 0; turn < obstacles_.size() && changed < most; ++turn) {
+        next_obstacle_ = (first + turn) % obstacles_.size();
+        Obstacle& obstacle = obstacles_[next_obstacle_];
+        const auto settled = settle_obstacle(obstacle, session_->tree()->node(obstacle.entity));
+        if (!settled) {
+            return make_unexpected(settled.error());
         }
+        changed += *settled ? 1U : 0U;
     }
+    ++next_obstacle_;
     std::erase_if(obstacles_, [this](const Obstacle& obstacle) {
-        return !session_->tree()->node(obstacle.entity).valid();
+        return obstacle.placed == nav::kInvalidObstacle &&
+               !session_->tree()->node(obstacle.entity).valid();
     });
     return ok();
 }
 
-Status PlayNavigation::settle_obstacle(Obstacle& obstacle, const scene::Node& node) noexcept {
+Expected<bool, Error> PlayNavigation::settle_obstacle(Obstacle& obstacle,
+                                                      const scene::Node& node) noexcept {
     const bool stands = node.valid() && node.effective_enabled();
     const Vec3 at = stands ? node.world_transform().translation : obstacle.at;
-    if (obstacle.placed != nav::kInvalidObstacle && (!stands || at != obstacle.at)) {
+    const bool placed = obstacle.placed != nav::kInvalidObstacle;
+    if (placed == stands && at == obstacle.at) {
+        return false;
+    }
+    if (placed) {
         if (Status removed = obstacle.level->mesh.remove_obstacle(obstacle.placed); !removed) {
-            return removed;
+            return make_unexpected(removed.error());
         }
         obstacle.placed = nav::kInvalidObstacle;
     }
-    if (!stands || obstacle.placed != nav::kInvalidObstacle) {
-        return ok();
+    if (stands) {
+        const auto added = obstacle.level->mesh.add_obstacle(shape_at(obstacle.shape, at));
+        if (!added) {
+            return make_unexpected(added.error());
+        }
+        obstacle.placed = *added;
+        obstacle.at = at;
     }
-    const auto placed = obstacle.level->mesh.add_obstacle(shape_at(obstacle.shape, at));
-    if (!placed) {
-        return make_unexpected(placed.error());
-    }
-    obstacle.placed = *placed;
-    obstacle.at = at;
-    return ok();
+    return placed || stands;
 }
 
 Status PlayNavigation::open(const ser::World& authored, const std::string& directory,
@@ -314,8 +332,11 @@ Status PlayNavigation::update(f32 dt) noexcept {
     if (!adapter_) {
         return ok();
     }
-    if (Status settled = settle_obstacles(); !settled) {
+    if (Status settled = settle_obstacles(kObstaclesPerStep); !settled) {
         return settled;
+    }
+    if (Status fought = combat_->update(clock_->tick, dt); !fought) {
+        return fought;
     }
     const Status updated = adapter_->update(dt);
     motion_->settle();

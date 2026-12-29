@@ -16,6 +16,9 @@ public:
 
     /// Registers the component, so that a behaviour finds it by name.
     [[nodiscard]] Status start(ecs::World& world) noexcept;
+    /// This moment's marks by entity.
+    [[nodiscard]] Status read(ecs::World& world,
+                              rendering::selection::HighlightSet& out) const noexcept;
     /// Replaces `out` with this moment's marks.
     [[nodiscard]] Status gather(const gameplay::PlaySession& session, ecs::World& world,
                                 const scene::serialization::World& authored,
