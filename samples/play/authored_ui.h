@@ -22,6 +22,9 @@ public:
         const std::function<void(const CyUiEvent&)>& deliver) noexcept override {
         return route(*ui_, seconds, window, pointer, deliver);
     }
+    void show_bars(Span<const game_backend::WorldBar> bars) noexcept override {
+        ui_->show_bars(bars);
+    }
     [[nodiscard]] bool pointer_over() const noexcept override { return ui_->pointer_over(); }
 
     [[nodiscard]] static Status route(

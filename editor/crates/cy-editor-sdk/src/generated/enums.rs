@@ -2647,6 +2647,174 @@ impl LockstepStance {
         }
     }
 }
+/// `CyCombatOrderKind`, as the ABI declares it.
+///
+/// Stored as `u32` because that is what the ABI carries it in. `from_raw` is the only
+/// way in: a value the engine sent that this SDK does not know is a `None` to be reported,
+/// never a transmute — an unknown discriminant in a Rust enum is undefined behaviour, and an
+/// engine one minor version ahead is exactly how one arrives.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
+#[repr(u32)]
+pub enum CombatOrderKind {
+    /// `CY_COMBAT_ORDER_MOVE` = 0.
+    Move = 0,
+    /// `CY_COMBAT_ORDER_STOP` = 1.
+    Stop = 1,
+    /// `CY_COMBAT_ORDER_ATTACK_MOVE` = 2.
+    AttackMove = 2,
+    /// `CY_COMBAT_ORDER_ATTACK` = 3.
+    Attack = 3,
+    /// `CY_COMBAT_ORDER_HOLD` = 4.
+    Hold = 4,
+}
+
+impl CombatOrderKind {
+    /// Every value, in declaration order. Lets a caller enumerate without a range.
+    pub const ALL: [CombatOrderKind; 5] = [
+        CombatOrderKind::Move,
+        CombatOrderKind::Stop,
+        CombatOrderKind::AttackMove,
+        CombatOrderKind::Attack,
+        CombatOrderKind::Hold,
+    ];
+
+    /// The value the ABI carries, or `None` when this build has no name for it.
+    #[must_use]
+    pub const fn from_raw(raw: u32) -> Option<Self> {
+        match raw {
+            0 => Some(CombatOrderKind::Move),
+            1 => Some(CombatOrderKind::Stop),
+            2 => Some(CombatOrderKind::AttackMove),
+            3 => Some(CombatOrderKind::Attack),
+            4 => Some(CombatOrderKind::Hold),
+            _ => None,
+        }
+    }
+
+    /// The integer the ABI carries this value as.
+    #[must_use]
+    pub const fn as_raw(self) -> u32 {
+        self as u32
+    }
+
+    /// The C spelling, for diagnostics that have to be read beside the header.
+    #[must_use]
+    pub const fn c_name(self) -> &'static str {
+        match self {
+            CombatOrderKind::Move => "CY_COMBAT_ORDER_MOVE",
+            CombatOrderKind::Stop => "CY_COMBAT_ORDER_STOP",
+            CombatOrderKind::AttackMove => "CY_COMBAT_ORDER_ATTACK_MOVE",
+            CombatOrderKind::Attack => "CY_COMBAT_ORDER_ATTACK",
+            CombatOrderKind::Hold => "CY_COMBAT_ORDER_HOLD",
+        }
+    }
+}
+/// `CyCombatStance`, as the ABI declares it.
+///
+/// Stored as `u32` because that is what the ABI carries it in. `from_raw` is the only
+/// way in: a value the engine sent that this SDK does not know is a `None` to be reported,
+/// never a transmute — an unknown discriminant in a Rust enum is undefined behaviour, and an
+/// engine one minor version ahead is exactly how one arrives.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
+#[repr(u32)]
+pub enum CombatStance {
+    /// `CY_COMBAT_STANCE_IDLE` = 0.
+    Idle = 0,
+    /// `CY_COMBAT_STANCE_MOVE` = 1.
+    Move = 1,
+    /// `CY_COMBAT_STANCE_ATTACK_MOVE` = 2.
+    AttackMove = 2,
+    /// `CY_COMBAT_STANCE_ATTACK` = 3.
+    Attack = 3,
+    /// `CY_COMBAT_STANCE_HOLD` = 4.
+    Hold = 4,
+}
+
+impl CombatStance {
+    /// Every value, in declaration order. Lets a caller enumerate without a range.
+    pub const ALL: [CombatStance; 5] = [
+        CombatStance::Idle,
+        CombatStance::Move,
+        CombatStance::AttackMove,
+        CombatStance::Attack,
+        CombatStance::Hold,
+    ];
+
+    /// The value the ABI carries, or `None` when this build has no name for it.
+    #[must_use]
+    pub const fn from_raw(raw: u32) -> Option<Self> {
+        match raw {
+            0 => Some(CombatStance::Idle),
+            1 => Some(CombatStance::Move),
+            2 => Some(CombatStance::AttackMove),
+            3 => Some(CombatStance::Attack),
+            4 => Some(CombatStance::Hold),
+            _ => None,
+        }
+    }
+
+    /// The integer the ABI carries this value as.
+    #[must_use]
+    pub const fn as_raw(self) -> u32 {
+        self as u32
+    }
+
+    /// The C spelling, for diagnostics that have to be read beside the header.
+    #[must_use]
+    pub const fn c_name(self) -> &'static str {
+        match self {
+            CombatStance::Idle => "CY_COMBAT_STANCE_IDLE",
+            CombatStance::Move => "CY_COMBAT_STANCE_MOVE",
+            CombatStance::AttackMove => "CY_COMBAT_STANCE_ATTACK_MOVE",
+            CombatStance::Attack => "CY_COMBAT_STANCE_ATTACK",
+            CombatStance::Hold => "CY_COMBAT_STANCE_HOLD",
+        }
+    }
+}
+/// `CyPlayRequest`, as the ABI declares it.
+///
+/// Stored as `u32` because that is what the ABI carries it in. `from_raw` is the only
+/// way in: a value the engine sent that this SDK does not know is a `None` to be reported,
+/// never a transmute — an unknown discriminant in a Rust enum is undefined behaviour, and an
+/// engine one minor version ahead is exactly how one arrives.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
+#[repr(u32)]
+pub enum PlayRequest {
+    /// `CY_PLAY_REQUEST_RESTART` = 0.
+    Restart = 0,
+    /// `CY_PLAY_REQUEST_QUIT` = 1.
+    Quit = 1,
+}
+
+impl PlayRequest {
+    /// Every value, in declaration order. Lets a caller enumerate without a range.
+    pub const ALL: [PlayRequest; 2] = [PlayRequest::Restart, PlayRequest::Quit];
+
+    /// The value the ABI carries, or `None` when this build has no name for it.
+    #[must_use]
+    pub const fn from_raw(raw: u32) -> Option<Self> {
+        match raw {
+            0 => Some(PlayRequest::Restart),
+            1 => Some(PlayRequest::Quit),
+            _ => None,
+        }
+    }
+
+    /// The integer the ABI carries this value as.
+    #[must_use]
+    pub const fn as_raw(self) -> u32 {
+        self as u32
+    }
+
+    /// The C spelling, for diagnostics that have to be read beside the header.
+    #[must_use]
+    pub const fn c_name(self) -> &'static str {
+        match self {
+            PlayRequest::Restart => "CY_PLAY_REQUEST_RESTART",
+            PlayRequest::Quit => "CY_PLAY_REQUEST_QUIT",
+        }
+    }
+}
 /// `CyLockstepEventKind`, as the ABI declares it.
 ///
 /// Stored as `u32` because that is what the ABI carries it in. `from_raw` is the only

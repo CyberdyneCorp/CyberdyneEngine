@@ -35,9 +35,13 @@
 //      is deterministic. The event flag set in (e) or (f) is cleared by the next update's (a), so
 //      it is visible for exactly one tick.
 //
-//      A GROUP ORDER (`group_move_to`) searches no path for anybody. In (c) the group gets one flow
-//      field towards the target, over the whole mesh, and each member a slot of its own near it
-//      (cy/navigation/group_move.h); it is FOLLOWING at once. In (f) a member walks along the field
+//      A GROUP ORDER (`group_move_to`) searches no path for anybody. After (c) one flow field is
+//      searched for the group, outward from the target, and once that has come to every member each
+//      has a slot of its own near the target (cy/navigation/group_move.h) and is FOLLOWING. That is
+//      in the same update or a few later: all groups together search `Config::cells_per_update`
+//      cells in one, in equal shares, so that no order, and no number of them at once, holds a
+//      frame up. Until then who stood is COMPUTING, and who walked walks on where it was going,
+//      without arriving there. In (f) a member walks along the field
 //      until the way to its slot is clear. One that can get no nearer because others stand
 //      in the way takes the nearest free slot instead, and after a few has ARRIVED where it is. A
 //      member the field cannot carry — it stands off it, or walks by other areas, costs or
@@ -49,10 +53,20 @@
 //      avoids others again once it is out, and does not go in when somebody stands where it was
 //      sent.
 //
+//      SIDES BLOCK. Avoidance is a preference and prevents nothing, and one side walks through its
+//      own. So in (g) whatever of a step would bring an agent nearer to one of another side than
+//      their two bodies are wide is taken out of it. An agent has no side until `set_side`.
+//
+//      ONE THAT FIGHTS LEAVES THE WAY AND NOT THE GROUP: `pursue` and `stand_by` take an agent off
+//      its way, its place and the group's field are kept, and `go_on` puts it back. Whoever runs
+//      the fights calls these between the scripts and the update
+//      (cy/game_backend/combat_backend.h).
+//
 //      THE MESH MAY CHANGE UNDER THEM: an obstacle is placed or removed, a tile baked again. Before
-//      (c) every group's field is brought up to date where the change could reach; a slot that is
-//      cut off is dropped and whoever had it gets another; a group whose target is covered goes to
-//      the nearest place that is not. An agent on a path of its own asks for a new one when the
+//      (c) every group's field takes what is blocked, so nobody walks into it, and the ways round
+//      it are searched for as those of an order are; a slot that is cut off is dropped and whoever
+//      had it gets another; a group whose target is covered is sent to the nearest place that is
+//      not. An agent on a path of its own asks for a new one when the
 //      change lies across what is left of it, or when that did not go all the way.
 //
 //      The adapter is THE agent system for the entities it configured: a host that also runs
@@ -73,6 +87,8 @@
 #include <cy/navigation/crowd.h>
 #include <cy/navigation/group_move.h>
 #include <cy/navigation/query.h>
+
+#include <cy/game_backend/side_grid.h>
 
 namespace cy::game_backend {
 
@@ -105,6 +121,8 @@ public:
         /// How far from the mesh a group may be sent: the nearest walkable place within it is
         /// where the group goes. A person points at a cliff and means beside it.
         Vec3 group_extents{8.0F, 40.0F, 8.0F};
+        /// How many cells of flow fields one update searches at most, for all groups together.
+        u32 cells_per_update = 16384;
     };
 
     /// `components` must be registered in `world`; `worlds` pairs each navigation world id with its
@@ -135,8 +153,37 @@ public:
     [[nodiscard]] u32 agent_count() const noexcept { return static_cast<u32>(agents_.size()); }
     /// Flow fields alive: one for each group on its way.
     [[nodiscard]] u32 field_count() const noexcept { return static_cast<u32>(groups_.size()); }
+    /// How many cells of flow fields the last update searched.
+    [[nodiscard]] u32 cells_searched() const noexcept { return cells_searched_; }
     /// Path searches agents have been given since the adapter was made.
     [[nodiscard]] u64 agent_paths() const noexcept { return agent_paths_; }
+
+    /// An agent as whoever runs the fights sees it.
+    struct Body {
+        /// Where the last update left it.
+        Vec3 position;
+        f32 radius = 0.0F;
+        navigation::NavPathStatus status = navigation::NavPathStatus::Idle;
+        /// It left its way by `pursue` or `stand_by`.
+        bool away = false;
+        /// The path of its own that it walks, or walked last, ends short of where it was to go.
+        bool partial = false;
+    };
+    /// False for one that is no agent.
+    [[nodiscard]] bool body(CyEntity entity, Body& out) const noexcept;
+    /// Whose it is. Those of different sides block each other; one without a side blocks nobody.
+    void set_side(CyEntity entity, u32 side) noexcept;
+    /// The next update takes the agent off its way, towards `point`: straight, when the mesh is
+    /// clear between, and else by a path of its own. It walks on by the last one until that is
+    /// found. The way is kept for it only when it `returns`: a group's field goes with the last who
+    /// needs it.
+    void pursue(CyEntity entity, Vec3 point, bool returns) noexcept;
+    /// The same, but it stands where it is.
+    void stand_by(CyEntity entity, bool returns) noexcept;
+    /// It takes up the way it left, or stands when that was none.
+    void go_on(CyEntity entity) noexcept;
+    /// It is an agent no longer, at once: in nobody's way, though its entity is still there.
+    void retire(CyEntity entity) noexcept;
 
     CyResult find_path(const CyNavPathRequest& request, Span<f32> out_points_xyz,
                        CyNavPathResult& out_result) noexcept override;
@@ -154,6 +201,7 @@ public:
 
 private:
     enum class Order : u8 { None, Move, Stop, Join };
+    enum class Errand : u8 { None, Pursue, Stand, GoOn };
 
     /// One configured agent. The path lives here, not in the component — see
     /// cy/navigation/components.h on why `NavAgent` holds no array.
@@ -165,8 +213,10 @@ private:
         Order order = Order::None;
         Vec3 order_target;
         Array<navigation::PathPoint> path;
-        /// The group it was ordered into, and the one it walks with. Zero is none.
+        /// The group it was ordered into; the one it joins when that one's field has come to it;
+        /// and the one it walks with. Zero is none.
         u32 order_group = 0;
+        u32 joining = 0;
         u32 group = 0;
         /// The path query it waits for, so that it can be taken back when its entity is gone.
         navigation::QueryId waiting = navigation::kInvalidQuery;
@@ -186,6 +236,29 @@ private:
         bool has_place = false;
         /// Whether it passes through others, as a crowd stands across its way.
         bool squeezes = false;
+        /// What the fights want of it in this update.
+        Errand errand = Errand::None;
+        Vec3 errand_point;
+        bool returns = false;
+        /// Whether it is off its way, and its place in the group meanwhile.
+        bool away = false;
+        Vec3 place;
+        u32 side = kNoSide;
+    };
+
+    /// The ground of one world, for those who walk it by the same areas and costs.
+    struct Ground {
+        u32 id = 0;
+        u32 world = 0;
+        navigation::FlowGround cells;
+        /// Where the mesh has changed since the last update.
+        Aabb changed = Aabb::empty();
+    };
+
+    enum class Stage : u8 {
+        Ordered,    ///< its ground is not sampled yet
+        Searching,  ///< its field has not come to every member yet
+        Walking,
     };
 
     /// Agents sent to one place together, from the order until the last has arrived or left.
@@ -198,12 +271,14 @@ private:
               field(allocator, navigation::FlowFieldParams{}) {}
         u32 id = 0;
         u32 world = 0;
+        u32 ground = 0;
+        /// Those who walk with it.
         u32 members = 0;
         Vec3 target;
         f32 spacing = 0.0F;
         /// How long a walk from the target a member that gets no nearer to its slot may stand.
         f32 settle = 0.0F;
-        bool formed = false;
+        Stage stage = Stage::Ordered;
         /// Its members' places, and some to spare.
         Array<Vec3> slots;
         navigation::FlowField field;
@@ -267,16 +342,72 @@ private:
     [[nodiscard]] bool stands_at(const Agent& agent, const navigation::NavAgent& component,
                                  Vec3 point, f32 bodies) noexcept;
 
+    // Fights: navigation_detours.cpp.
+    void apply_errands(u32 tick) noexcept;
+    void begin_pursuit(Agent& agent, navigation::NavAgent& component, u32 tick) noexcept;
+    void take_up_way(Agent& agent, navigation::NavAgent& component) noexcept;
+    void step_aside(Agent& agent, const navigation::NavAgent& component) noexcept;
+    /// Forget its path, and the one it waits for.
+    void drop_path(Agent& agent, navigation::NavAgent& component) noexcept;
+    [[nodiscard]] static bool hostile(const Agent& a, const Agent& b) noexcept {
+        return a.side != b.side && a.side != kNoSide && b.side != kNoSide && a.world == b.world;
+    }
+    void sort_sides(f32 dt) noexcept;
+    /// What is left of `step` once nothing in it brings the agent into an enemy, and what is left
+    /// of that once it does not leave the mesh or the group's field.
+    [[nodiscard]] Vec3 allowed_step(const Agent& agent, const navigation::NavAgent& component,
+                                    Vec3 step) noexcept;
+    [[nodiscard]] Vec3 past_enemies(const Agent& agent, const navigation::NavAgent& component,
+                                    Vec3 step) noexcept;
+    /// The enemy that `step` brings the agent deepest into; null when none.
+    [[nodiscard]] const Agent* deepest_enemy(const Agent& agent,
+                                             const navigation::NavAgent& component,
+                                             Vec3 step) noexcept;
+    [[nodiscard]] Vec3 on_ground(const Agent& agent, const navigation::NavAgent& component,
+                                 Vec3 step) noexcept;
+
     // The steps of a group's move.
     [[nodiscard]] Group* find_group(u32 id) noexcept;
     [[nodiscard]] const Group* find_group(u32 id) const noexcept;
     void leave_group(Agent& agent) noexcept;
-    void form_groups(u32 tick) noexcept;
-    [[nodiscard]] Status form_group(Group& group, u32 tick) noexcept;
-    [[nodiscard]] Status build_field(Group& group, const navigation::NavAgent& leader) noexcept;
+    /// The agent joins its `order_group`, now or in a later update.
+    void await_group(Agent& agent, navigation::NavAgent& component) noexcept;
+    /// Whatever the agent was doing is over.
+    void let_go(Agent& agent, navigation::NavAgent& component) noexcept;
+    /// Its walk has ended. That is told, unless it is to go on with a group.
+    static void finish(const Agent& agent, navigation::NavAgent& component,
+                       navigation::NavPathStatus how) noexcept;
+    /// Spend the update's cells: on those who wait for a way, then on the rest of the fields.
+    void search_fields(u32 tick) noexcept;
+    /// Whether somebody waits for more of the group's field. No new way leads to a target that is
+    /// covered: who walks there goes on by the old one until sent elsewhere.
+    [[nodiscard]] static bool is_waited_for(const Group& group) noexcept {
+        return group.stage != Stage::Walking ||
+               (group.field.replacing() && group.field.passable_at(group.target));
+    }
+    /// Bring the group on by at most `budget` cells. How many it took.
+    [[nodiscard]] Expected<u32, Error> bring_on(Group& group, u32 tick, u32 budget) noexcept;
+    [[nodiscard]] Status begin_field(Group& group, const navigation::NavAgent& leader,
+                                     const Ground& ground) noexcept;
+    /// Search until everyone who walks with the group, or joins it, has a way: `reached`.
+    [[nodiscard]] Expected<u32, Error> reach_members(Group& group, u32 budget,
+                                                     bool& reached) noexcept;
+    /// Everyone who joins the group gets a slot and is on its way.
+    [[nodiscard]] Status set_off(Group& group, u32 tick) noexcept;
+    void fail_group(Group& group) noexcept;
+    /// The first of those who join the group, whose world, areas and costs it goes by; null with
+    /// none left.
+    [[nodiscard]] const Agent* leader_of(const Group& group) const noexcept;
+    [[nodiscard]] Ground* find_ground(u32 id) noexcept;
+    /// The world's ground for those who walk as `leader`, made when there is none.
+    [[nodiscard]] Expected<Ground*, Error> ground_for(u32 world,
+                                                      const navigation::NavAgent& leader) noexcept;
     /// Bring everybody's way up to date with a mesh that changed.
     void follow_mesh(u32 tick) noexcept;
-    void refresh_group(Group& group, const navigation::NavMesh& mesh) noexcept;
+    void follow_grounds() noexcept;
+    void refresh_group(Group& group, const Ground& ground) noexcept;
+    /// Send everyone who walks with `groups_[index]` to its target anew, by a field of its own.
+    void order_again(usize index) noexcept;
     void refresh_path(Agent& agent, navigation::NavAgent& component, u32 tick) noexcept;
     void drop_empty_groups() noexcept;
     /// Whether nobody stands in `slot`, or has it as its place.
@@ -323,7 +454,15 @@ private:
     Array<u32> used_worlds_;
     Array<WorldCrowd> crowds_;
     Array<Group> groups_;
+    Array<Ground> grounds_;
+    /// Everybody with a side, by where they were when the update began to move them; empty when
+    /// there are no two sides. And the widest of them, and the longest step one may take.
+    SideGrid sides_;
+    f32 widest_ = 0.0F;
+    f32 longest_step_ = 0.0F;
     u32 next_group_ = 1;
+    u32 next_ground_ = 1;
+    u32 cells_searched_ = 0;
     u64 agent_paths_ = 0;
 };
 

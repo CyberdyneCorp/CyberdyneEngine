@@ -85,3 +85,10 @@ time set back adapts
 FOUND BY A CASE. "a scene twelve stops darker, exposed for it, is the same picture" was red before anything was put in: the
 frame clears what nothing draws to a dark neutral, 0.02 to 0.035, which at EV 3.7 is a grey sky and in daylight is black. A frame with
 an exposure clears to black; "the background left grey" above is that state.
+
+METAL'S FUNCTION CONSTANTS. Automatic exposure is the first thing that sets a curve in `graded_resolve.slang`, a signed int, and
+Metal refused it: `Constant fc_kGradedTonemapOperator_0 (0) is of type MTLDataTypeInt but value found has type
+MTLDataTypeUInt`. The backend set every constant as unsigned; it reads the type from the function now.
+  a signed constant left without its value     unit.rhi_metal_seed: the word is 0 and not the one given
+  the backend's old two calls                  tools/shaders/tests/test_msl_function_constants.py finds both
+  On Metal, not run here: integration.rhi_metal_shader gives an int, a uint, a float and a bool, and refuses a short.

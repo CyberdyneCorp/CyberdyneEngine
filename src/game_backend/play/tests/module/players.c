@@ -20,6 +20,8 @@
  *   Maker   on tick `at` makes `many` copies of its sibling "Pattern", 1.2 m apart from where it
  *           stands itself, east; and on tick `until` (0: never) destroys them all
  *           exports: many (0..64), at, until (0..1000), made, refused (copies)
+ *   Caller  on tick `at` asks its host for `many`: 1 to start over, 2 to end
+ *           exports: a Maker's; made (its steps), refused (1 when the host would not)
  */
 #include <cy/abi/cy_abi.h>
 
@@ -556,6 +558,68 @@ static int32_t maker_set(CyInstance instance, uint32_t index, const CyVar* value
     return CY_RESULT_OK;
 }
 
+/* A tower: whose it is, the health it is left with, and how far it sees. Side 0's shoots, and so
+ * does one that sees far. The picture is what side 0 sees, from above. */
+static void tower_ready(CyInstance instance, void* user_data) {
+    Player* self = (Player*)instance;
+    const uint32_t side = (uint32_t)self->act;
+    CyCombatSpec spec;
+    CyFogVision vision;
+    (void)user_data;
+    memset(&spec, 0, sizeof(spec));
+    spec.struct_size = (uint32_t)sizeof(spec);
+    spec.flags = CY_COMBAT_STRUCTURE;
+    spec.side = side;
+    spec.health = 100;
+    spec.half_extents[0] = 0.5f;
+    spec.half_extents[1] = 0.5f;
+    if (side == 0 || self->until > 10) {
+        spec.damage = 5;
+        spec.cooldown = 10.0f;
+        spec.range = 40.0f;
+        spec.sight = 40.0f;
+        spec.projectile_speed = 2.0f;
+        spec.projectile_arc = 0.5f;
+        (void)g_interface->node_find(self->engine, self->entity, "../Arrow", &spec.projectile);
+    }
+    if (side == 0) {
+        (void)g_interface->fog_show(self->engine, 1);
+    }
+    (void)g_interface->combat_arm(self->engine, self->entity, &spec);
+    (void)g_interface->combat_set_health(self->engine, self->entity, (uint32_t)self->at);
+    (void)g_interface->combat_show_side(self->engine, side, 0x102030u + side);
+    memset(&vision, 0, sizeof(vision));
+    vision.struct_size = (uint32_t)sizeof(vision);
+    vision.team = side + 1;
+    vision.reveal_radius = (int64_t)self->until * ((int64_t)1 << 32);
+    self->refused =
+        g_interface->fog_set_vision(self->engine, self->entity, &vision) == CY_RESULT_OK ? 0 : 1;
+}
+
+static void tower_frame_update(CyInstance instance, float dt, void* user_data) {
+    const Player* self = (const Player*)instance;
+    const CyPose above = {{10.0f, 40.0f, 10.0f}, {-0.70710678f, 0.0f, 0.0f, 0.70710678f}};
+    CyCamera camera = 0;
+    (void)dt;
+    (void)user_data;
+    if (g_interface->camera_active(self->engine, &camera) == CY_RESULT_OK) {
+        (void)g_interface->camera_set_pose(self->engine, camera, &above);
+    }
+}
+
+/* A Caller asks its host in the step `at`: for `many` less one, a CyPlayRequest. */
+static void caller_fixed_update(CyInstance instance, float dt, void* user_data) {
+    Player* self = (Player*)instance;
+    (void)dt;
+    (void)user_data;
+    self->made += 1;
+    if (self->made == (int64_t)self->at) {
+        self->refused =
+            g_interface->play_request(self->engine, (uint32_t)self->act - 1U) == CY_RESULT_OK ? 0
+                                                                                              : 1;
+    }
+}
+
 static CyExportDesc export_of(const char* name, uint32_t type, double most) {
     CyExportDesc desc;
     memset(&desc, 0, sizeof(desc));
@@ -655,6 +719,14 @@ static void module_initialize(CyEngine engine, CyInitLevel level, void* user_dat
     vtable.get_export = &maker_get;
     vtable.set_export = &maker_set;
     (void)g_interface->register_behaviour(engine, "Maker", &vtable);
+
+    vtable.fixed_update = &caller_fixed_update;
+    (void)g_interface->register_behaviour(engine, "Caller", &vtable);
+
+    vtable.fixed_update = &idle;
+    vtable.frame_update = &tower_frame_update;
+    vtable.ready = &tower_ready;
+    (void)g_interface->register_behaviour(engine, "Tower", &vtable);
 }
 
 static void module_shutdown(CyEngine engine, CyInitLevel level, void* user_data) {

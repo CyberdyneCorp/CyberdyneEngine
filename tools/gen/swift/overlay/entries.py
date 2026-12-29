@@ -342,6 +342,16 @@ ENTRIES: dict[str, Entry] = {
                                result="throwing"),
     # 1.24: a prefab of an authored node
     "spawn_prefab_of": Entry(("engine", "entity", "into"), result="throwing"),
+    # 1.25: combat
+    "combat_arm": Entry(("engine", "entity", "spec"), result="throwing"),
+    "combat_order": Entry(("engine", "entities", "count", "order"), result="throwing"),
+    "combat_state": Entry(("engine", "entity", "into"), result="throwing"),
+    # 1.26: combat to look at, and the fog of a picture
+    "combat_set_health": Entry(("engine", "entity", "health"), result="throwing"),
+    "combat_show_side": Entry(("engine", "side", "colour"), result="throwing"),
+    "fog_show": Entry(("engine", "team"), result="throwing"),
+    # 1.27: starting over, and ending
+    "play_request": Entry(("engine", "request"), result="throwing"),
 }
 
 RESULT_KINDS = frozenset({"value", "throwing"})

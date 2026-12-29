@@ -69,7 +69,7 @@ extern "C" {
 /* The version this header declares. A module records it at compile time and the loader compares it
  * with what the engine exports; see `cy_module_entry` for which direction each check runs in. */
 #define CY_ABI_MAJOR 1u
-#define CY_ABI_MINOR 24u
+#define CY_ABI_MINOR 27u
 #define CY_ABI_PATCH 0u
 
 /* One comparable number, so a `#if` in a module can ask "is this at least 1.3?" without arithmetic
@@ -880,6 +880,96 @@ typedef struct CyNavAgentState {
     float target[3];
     float remaining_distance; /* metres along the path still to go; zero when idle */
 } CyNavAgentState;
+
+/* --- 1.25: combat ----------------------------------------------------------------------------
+ *
+ * Whoever is given numbers with `combat_arm` fights: a unit that walks as a `nav_agent_*`, or a
+ * structure that stands where its entity is. It has a side, and those of other sides are its
+ * enemies and cannot be walked through. Who it fights, when it chases and what a hit takes are the
+ * engine's rules, the same as in a lockstep session. What an order asks for happens from the same
+ * fixed step's end on. The dead are in nobody's way, and stay to be asked about until the game
+ * destroys their entities. */
+
+/* It stands where its entity was when it was armed, as `half_extents` say, along the world's axes.
+ */
+#define CY_COMBAT_STRUCTURE 0x1u
+
+typedef struct CyCombatSpec {
+    uint32_t struct_size;
+    uint32_t flags;  /* CY_COMBAT_STRUCTURE, or zero for a unit */
+    uint32_t side;   /* any number but 0xFFFFFFFF, which is nobody's */
+    uint32_t health; /* > 0: what it begins with, and the most it has */
+    uint32_t armour; /* taken off every hit, which still takes one point */
+    uint32_t damage; /* what a hit takes, before armour; zero: it does not fight, and is fought */
+    float cooldown;  /* seconds between two hits, to the nearest fixed step and at least one */
+    float range;     /* metres it reaches, from its edge to its target's */
+    float sight;     /* metres from which it sees an enemy for itself, the same way */
+    float half_extents[2]; /* a structure's, along x and z */
+    uint32_t reserved;     /* zero */
+    /* 1.26 */
+    float height;           /* metres to its top, from the ground under a unit and from the place of
+                               a structure's entity; zero: a person's */
+    float projectile_speed; /* metres a second over the ground of what it shoots, which strikes when
+                               it gets there; zero: at once, and nothing is seen */
+    float projectile_arc;   /* how high it flies above a straight line, of how far: 0.5 is five
+                               metres above it half way to somebody ten away */
+    float projectile_rise;  /* metres that it leaves from, measured as `height` is */
+    CyEntity projectile;    /* what it looks like: a node with a model, which need not be shown.
+                               Its -Z goes ahead. Zero: nothing is seen */
+} CyCombatSpec;
+
+/* Those that a lockstep order has too have its values. */
+typedef enum CyCombatOrderKind {
+    CY_COMBAT_ORDER_MOVE = 0,        /* to `point`, whoever is met */
+    CY_COMBAT_ORDER_STOP = 1,        /* stand, and fight what comes in sight */
+    CY_COMBAT_ORDER_ATTACK_MOVE = 2, /* to `point`, fighting what is met, and on */
+    CY_COMBAT_ORDER_ATTACK = 3,      /* at `target` until it falls, then ATTACK_MOVE there */
+    CY_COMBAT_ORDER_HOLD = 4         /* stand whatever happens, and fight what comes in range */
+} CyCombatOrderKind;
+
+typedef struct CyCombatOrder {
+    uint32_t struct_size;
+    uint32_t kind;   /* CyCombatOrderKind */
+    CyEntity target; /* for ATTACK: an enemy that is armed */
+    float point[3];  /* for MOVE and ATTACK_MOVE */
+    float spacing;   /* metres between two where they are sent, as `nav_group_move_to` has it */
+} CyCombatOrder;
+
+typedef enum CyCombatStance {
+    CY_COMBAT_STANCE_IDLE = 0,
+    CY_COMBAT_STANCE_MOVE = 1,
+    CY_COMBAT_STANCE_ATTACK_MOVE = 2,
+    CY_COMBAT_STANCE_ATTACK = 3,
+    CY_COMBAT_STANCE_HOLD = 4
+} CyCombatStance;
+
+#define CY_COMBAT_ALIVE 0x1u
+#define CY_COMBAT_ENGAGED 0x2u /* its target was in its range in the last fixed step */
+#define CY_COMBAT_CHASING 0x4u /* it was on its way to its target */
+#define CY_COMBAT_STRUCK 0x8u  /* it struck, or shot */
+
+typedef struct CyCombatState {
+    uint32_t struct_size;
+    uint32_t flags; /* CY_COMBAT_ALIVE and those after it */
+    uint32_t side;
+    uint32_t stance; /* CyCombatStance */
+    uint32_t health; /* zero once it is dead */
+    uint32_t max_health;
+    uint32_t cooldown; /* fixed steps until it may strike */
+    uint32_t kills;
+    CyEntity target; /* zero: nobody who lives */
+} CyCombatState;
+
+/* --- 1.27: starting over, and ending ----------------------------------------------------------
+ *
+ * What a game asks of whoever plays it. A match that is over is played again by its host stopping
+ * the world and starting it as it was authored, so nothing of the first is left in the second but
+ * what the module keeps in statics of its own: the module stays loaded. */
+
+typedef enum CyPlayRequest {
+    CY_PLAY_REQUEST_RESTART = 0, /* the world starts over, at tick 1 */
+    CY_PLAY_REQUEST_QUIT = 1     /* the play ends, and the packaged game with it */
+} CyPlayRequest;
 
 /* --- 1.3: audio ------------------------------------------------------------------------------
  *
@@ -3485,7 +3575,9 @@ typedef struct CyInterface {
      * `spacing` metres from the next (0: from their radii). The order goes to all of them or, when
      * any is not an agent (NOT_FOUND), to none. A target off the mesh is moved to the nearest
      * walkable place; where there is none near, every agent fails, as `nav_agent_state` tells.
-     * Takes effect in this tick's navigation update. A zero `count` is OK and does nothing. */
+     * The way is searched for from this tick's navigation update on, a bounded part in each.
+     * Until it is found, a few ticks over a large map, one that stood is COMPUTING, and one that
+     * was on its way walks on. A zero `count` is OK and does nothing. */
     CyResult (*nav_group_move_to)(CyEngine engine, const CyEntity* entities, uint32_t count,
                                   const float* target_xyz, float spacing);
 
@@ -3500,6 +3592,46 @@ typedef struct CyInterface {
      * NOT_FOUND when `entity` is no authored node, UNAVAILABLE when the host plays no authored
      * world. Asking again returns the same handle. */
     CyResult (*spawn_prefab_of)(CyEngine engine, CyEntity entity, CyPrefab* out_prefab);
+
+    /* --- 1.25: combat (see CyCombatSpec's section) --- */
+
+    /* [N F] Give `entity` its numbers. A unit must be an agent already, or it is NOT_FOUND. Again,
+     * for one that is armed: it has the new numbers and keeps the harm it has taken. The dead stay
+     * dead. INVALID_ARGUMENT for no health, a number that is negative or endless, or a structure
+     * without extents; UNAVAILABLE where nobody fights. */
+    CyResult (*combat_arm)(CyEngine engine, CyEntity entity, const CyCombatSpec* spec);
+    /* [F] Order `count` units. It goes to all of them or, when one is not an armed unit
+     * (NOT_FOUND), to none; the dead among them are passed over. Units sent to a place go as one
+     * group. An attack on somebody of a unit's own side is INVALID_ARGUMENT, on somebody who is not
+     * armed NOT_FOUND, and on the dead OK and nothing. A zero `count` is OK and does nothing. */
+    CyResult (*combat_order)(CyEngine engine, const CyEntity* entities, uint32_t count,
+                             const CyCombatOrder* order);
+    /* [N F U] What `entity` is at. NOT_FOUND when it was never armed. */
+    CyResult (*combat_state)(CyEngine engine, CyEntity entity, CyCombatState* out_state);
+
+    /* --- 1.26: combat to look at, and the fog of a picture --- */
+
+    /* [N F] `entity` has `health` now, or all it can have when that is less: what a building gains
+     * as it is built, and a healer gives. The dead stay dead. INVALID_ARGUMENT for zero, which only
+     * a blow brings; NOT_FOUND when it was never armed. */
+    CyResult (*combat_set_health)(CyEngine engine, CyEntity entity, uint32_t health);
+    /* [N F U] Draw a bar of `colour`, 0xRRGGBB, over everybody of `side` who is hurt, or marked
+     * with a selection highlight, for as long as this plays. Again: in another colour. A host
+     * without an interface draws none. */
+    CyResult (*combat_show_side)(CyEngine engine, uint32_t side, uint32_t colour);
+    /* [N F U] The picture is what `team` sees: the ground under its fog, and nobody of other teams
+     * that it does not see. Zero, as it begins: everything. It changes nothing that is simulated.
+     * INVALID_ARGUMENT for a team past 32. A host that draws its own fog may not heed it. */
+    CyResult (*fog_show)(CyEngine engine, uint32_t team);
+
+    /* --- 1.27: starting over, and ending --- */
+
+    /* [N F U] Ask the host for a CyPlayRequest. This step, and the frame, go on to their end:
+     * RESTART is done where the next fixed step would begin, and QUIT once the frame is drawn.
+     * Asking again changes nothing, and QUIT wins over RESTART. INVALID_ARGUMENT for what is no
+     * request. UNAVAILABLE from a host that does not do it: an editor's Play is ended by its
+     * author, not by the game. */
+    CyResult (*play_request)(CyEngine engine, uint32_t request);
 } CyInterface;
 
 /* THE ONE EXPORTED SYMBOL.
@@ -3686,6 +3818,10 @@ CY_ABI_STATIC_ASSERT(sizeof(CyNetDesyncReport) == 136, "CyNetDesyncReport is 136
 CY_ABI_STATIC_ASSERT(sizeof(CyCollisionEvent) == 64, "CyCollisionEvent is 64 bytes");
 /* 1.22 */
 CY_ABI_STATIC_ASSERT(sizeof(CyExportDesc) == 40, "CyExportDesc is 40 bytes");
+/* 1.25 */
+CY_ABI_STATIC_ASSERT(sizeof(CyCombatSpec) == 72, "CyCombatSpec is 72 bytes");
+CY_ABI_STATIC_ASSERT(sizeof(CyCombatOrder) == 32, "CyCombatOrder is 32 bytes");
+CY_ABI_STATIC_ASSERT(sizeof(CyCombatState) == 40, "CyCombatState is 40 bytes");
 
 #ifdef __cplusplus
 }

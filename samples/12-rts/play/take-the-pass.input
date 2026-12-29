@@ -8,7 +8,7 @@
 75   mouse to 640 360
 80   key w down
 100  key d down
-150  key w up
-160  key d up
+140  key w up
+152  key d up
 200  mouse right down
 205  mouse right up

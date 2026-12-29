@@ -386,6 +386,53 @@ CY_TEST_CASE("tile rebuild diagnostics measure voxelisation time") {
     CY_CHECK_GT(stats.mean_rebuild_ms(), 0.0);
 }
 
+CY_TEST_CASE("find_under is the floor that a place is over, and not one that is nearer uphill") {
+    // Two floors that rise by a half to the east, three metres over one another, and no quad
+    // between four and six metres.
+    NavMesh mesh(allocator(), Name::intern("test.nav"), 8.0F);
+    NavTileData data(allocator());
+    for (const f32 floor : {0.0F, 3.0F}) {
+        for (const f32 west : {0.0F, 2.0F, 6.0F}) {
+            NavPoly poly;
+            poly.first_corner = static_cast<u32>(data.corners().size());
+            poly.corner_count = 4;
+            poly.cost = 1.0F;
+            CY_REQUIRE(data.polys().push_back(poly).has_value());
+            for (const Vec3 corner : {Vec3{west, 0, 0}, Vec3{west + 2.0F, 0, 0},
+                                      Vec3{west + 2.0F, 0, 8}, Vec3{west, 0, 8}}) {
+                CY_REQUIRE(data.corners().push_back(static_cast<u32>(data.vertices().size())));
+                CY_REQUIRE(
+                    data.vertices().push_back(corner + Vec3{0, floor + (corner.x * 0.5F), 0}));
+            }
+        }
+    }
+    data.finalise();
+    CY_REQUIRE(mesh.add_tile(std::move(data)).has_value());
+    constexpr Vec3 kStraightUnder{0.01F, 2.0F, 0.01F};
+    Vec3 at;
+    for (const f32 x : {0.5F, 1.0F, 2.0F, 3.0F, 7.0F}) {
+        for (const f32 above : {-1.0F, 0.0F, 1.0F, 2.0F, 4.0F}) {
+            CY_TEST_INFO("at ", x, " and ", above, " over the lower floor");
+            const f32 floor = (x * 0.5F) + (above < 1.5F ? 0.0F : 3.0F);
+            CY_CHECK(
+                mesh.find_under(Vec3{x, (x * 0.5F) + above, 4.0F}, kStraightUnder, kAllAreas, at)
+                    .valid());
+            CY_CHECK_LT(length(at - Vec3{x, floor, 4.0F}), 1e-4F);
+        }
+    }
+    // Over the gap there is none, and the nearest is across to its edge, not up.
+    CY_CHECK_FALSE(mesh.find_under(Vec3{4.4F, 2.0F, 4.0F}, kStraightUnder, kAllAreas, at).valid());
+    CY_CHECK(
+        mesh.find_under(Vec3{4.4F, 3.4F, 4.0F}, Vec3{0.5F, 2.0F, 0.5F}, kAllAreas, at).valid());
+    CY_CHECK_LT(length(at - Vec3{4.0F, 2.0F, 4.0F}), 1e-4F);
+    // The other side of the gap is as high as this, and further across.
+    CY_CHECK(
+        mesh.find_under(Vec3{4.9F, 3.0F, 4.0F}, Vec3{1.5F, 1.5F, 1.5F}, kAllAreas, at).valid());
+    CY_CHECK_LT(length(at - Vec3{4.0F, 2.0F, 4.0F}), 1e-4F);
+    // And too far under it is not under it.
+    CY_CHECK_FALSE(mesh.find_under(Vec3{1.0F, 6.0F, 4.0F}, kStraightUnder, kAllAreas, at).valid());
+}
+
 CY_TEST_CASE("find_nearest looks only at the polygons its extents reach") {
     // REGRESSION. It measured the distance to every polygon of a tile, and two hundred agents ask
     // it twice a tick for the height they stand at: seventeen milliseconds of a tick on a 96 m map.

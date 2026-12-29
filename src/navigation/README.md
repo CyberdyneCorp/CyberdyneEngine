@@ -46,11 +46,14 @@ still runs.
 | Sparse-voxel 3D paths and surface/volume query dispatch | `volume.h` |
 | Renderer-neutral debug overlays and aggregate diagnostics | `debug.h` |
 | Regions, the abstract graph, deferred refinement | `hierarchy.h` |
-| Flow fields and the cache that shares them | `flow_field.h` |
+| Flow fields, whole or a part at a time, and the cache that shares them | `flow_field.h` |
 | Local avoidance, the crowd, path and field following | `crowd.h`; the solver over a scalar policy, `crowd_solver.h` and `crowd_solver_impl.h` |
 | `NavMeshSurface`, `NavAgent`, `NavObstacle`, `NavLink`, `NavArea` | `components.h` |
 | Path following written once, for `f32` and `Fixed` arithmetic | `follow.h` |
 | What navigation guarantees, declared from its worlds' arithmetic | `determinism.h` |
+
+**Nearest, and underneath.** `NavMesh::find_nearest` measures in three dimensions: for one that floats over a slope the
+nearest place is uphill. `find_under` measures as seen from above, and is what answers whether somebody is on the mesh.
 
 **Fixed worlds.** Under `CrossPlatform` and `Lockstep` (openspec/changes/add-deterministic-math), a
 navigation world declares `NavArithmetic::Fixed` and its baked mesh is converted once, at load, into
@@ -140,7 +143,8 @@ The editor never voxelises, tiles or hashes: it sends a request and records what
 - **Obstacles that cut.** An obstacle marks the polygons whose centre it covers, whole. With `NavMesh::set_carving`, on
   while a world is played and nowhere else, it first cuts them along its sides (eight for a cylinder), so that it marks
   its own ground. The tiles near one that comes or goes are cut anew from what was baked, and get new references: keep
-  a path as points, not as polygons, from one tick to the next.
+  a path as points, not as polygons, from one tick to the next. Only the polygons that its sides go through are cut and
+  joined again. The rest are copied, joined as they were when baked, which each tile keeps for it.
 - **What changed since.** `NavMesh::changed_since(version)` gives the bounds of what changed after a version, from the
   last 64 changes, or says that it no longer knows. `cy::game-backend` asks it once a tick, and sends only those agents
   on another path whose way the change touches.

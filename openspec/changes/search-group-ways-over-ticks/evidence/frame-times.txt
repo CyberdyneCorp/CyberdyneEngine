@@ -1,0 +1,44 @@
+Frame times of samples/12-rts, packaged, dev profile, 1920 x 1080 full screen, frames 250 to 2900, in milliseconds.
+RTX 5060, one Linux machine. "fast": kept to the processor's fast cores. "army": 200 soldiers ordered at frame 1412.
+In the others three soldiers are ordered at frame 2514. "sim" is the tick, "over" counts frames over 16.7 ms.
+"sim/frame near": the longest tick and frame about an event. 436 a storehouse is placed, 566 a barracks is placed,
+635 and 1763 something built or dug out goes. Other builds ran during the second set (load 4 to 5; 2 to 5 in the first).
+
+BEFORE (f9c740aa)
+free1       mean 6.1 p50 6.0 p99 7.2 worst 18.1 over 1 | sim p50 1.5 p99 1.8 worst 13.3 | sim/frame near 436:7.2/12 566:9.9/15 635:4.4/9 1412:1.5/6 1763:4.3/9 2514:13.3/18
+free2       mean 5.8 p50 5.7 p99 7.0 worst 17.6 over 1 | sim p50 1.4 p99 1.9 worst 13.2 | sim/frame near 436:7.1/12 566:9.8/14 635:4.1/9 1412:1.5/6 1763:4.3/9 2514:13.2/18
+free3       mean 5.8 p50 5.7 p99 7.3 worst 17.8 over 1 | sim p50 1.4 p99 1.8 worst 13.2 | sim/frame near 436:7.1/11 566:10.1/15 635:4.5/9 1412:1.5/6 1763:4.2/8 2514:13.2/18
+fast1       mean 5.8 p50 5.7 p99 6.9 worst 18.8 over 1 | sim p50 1.4 p99 1.9 worst 13.6 | sim/frame near 436:7.1/12 566:9.7/14 635:4.1/8 1412:1.6/6 1763:4.2/9 2514:13.6/19
+fast2       mean 5.8 p50 5.6 p99 7.5 worst 18.6 over 1 | sim p50 1.4 p99 2.2 worst 13.5 | sim/frame near 436:6.9/11 566:9.7/14 635:4.0/8 1412:1.5/6 1763:4.2/9 2514:13.5/19
+fast3       mean 5.9 p50 5.8 p99 7.1 worst 19.3 over 1 | sim p50 1.5 p99 1.9 worst 14.1 | sim/frame near 436:6.8/11 566:9.6/14 635:4.1/8 1412:1.6/6 1763:4.4/9 2514:14.1/19
+army_free1  mean 6.0 p50 5.9 p99 7.6 worst 15.7 over 0 | sim p50 1.4 p99 2.7 worst 11.2 | sim/frame near 436:6.8/11 566:9.9/14 635:4.1/8 1412:11.2/16 1763:9.7/14 2514:1.8/8
+army_free2  mean 6.1 p50 5.9 p99 8.0 worst 17.7 over 1 | sim p50 1.4 p99 2.8 worst 11.0 | sim/frame near 436:6.9/11 566:9.5/14 635:4.0/8 1412:10.9/15 1763:11.0/18 2514:1.4/6
+army_fast1  mean 6.0 p50 5.8 p99 8.0 worst 22.5 over 3 | sim p50 1.4 p99 2.8 worst 11.2 | sim/frame near 436:7.7/13 566:9.8/14 635:4.0/8 1412:11.2/16 1763:9.5/14 2514:1.3/6
+army_fast2  mean 6.1 p50 5.9 p99 7.7 worst 15.9 over 0 | sim p50 1.5 p99 2.7 worst 11.5 | sim/frame near 436:7.1/12 566:10.1/15 635:4.2/8 1412:11.5/16 1763:9.5/14 2514:1.4/6
+
+AFTER
+free1       mean 6.9 p50 6.8 p99 8.7 worst 15.4 over 0 | sim p50 1.6 p99 2.1 worst 10.5 | sim/frame near 436:7.7/13 566:10.5/15 635:4.4/10 1412:1.7/7 1763:4.5/10 2514:3.7/9
+free2       mean 6.6 p50 6.5 p99 8.0 worst 15.7 over 0 | sim p50 1.6 p99 2.0 worst 10.9 | sim/frame near 436:7.7/13 566:10.9/16 635:4.9/10 1412:1.6/7 1763:4.4/9 2514:4.1/9
+free3       mean 6.6 p50 6.5 p99 8.1 worst 16.7 over 0 | sim p50 1.6 p99 2.1 worst 11.3 | sim/frame near 436:7.9/13 566:11.3/17 635:4.7/10 1412:1.8/8 1763:5.6/11 2514:3.8/9
+fast1       mean 6.9 p50 6.9 p99 8.2 worst 16.3 over 0 | sim p50 1.7 p99 2.3 worst 10.9 | sim/frame near 436:7.9/13 566:10.9/16 635:5.2/11 1412:1.8/8 1763:4.6/10 2514:4.2/10
+fast2       mean 6.5 p50 6.4 p99 8.3 worst 16.3 over 0 | sim p50 1.6 p99 2.2 worst 11.0 | sim/frame near 436:7.6/13 566:11.0/16 635:4.6/9 1412:1.7/7 1763:4.5/9 2514:3.9/9
+fast3       mean 6.6 p50 6.5 p99 8.0 worst 16.0 over 0 | sim p50 1.6 p99 1.9 worst 11.0 | sim/frame near 436:7.4/12 566:11.0/16 635:4.6/10 1412:1.6/7 1763:4.5/9 2514:3.6/9
+army_free1  mean 6.9 p50 6.7 p99 8.6 worst 16.8 over 1 | sim p50 1.6 p99 2.9 worst 10.9 | sim/frame near 436:7.8/13 566:10.9/17 635:5.2/11 1412:5.4/11 1763:7.9/14 2514:1.6/7
+army_free2  mean 6.4 p50 6.2 p99 8.4 worst 15.0 over 0 | sim p50 1.5 p99 2.9 worst 10.2 | sim/frame near 436:8.8/15 566:10.2/15 635:5.1/11 1412:4.7/10 1763:7.4/13 2514:1.3/6
+army_fast1  mean 6.7 p50 6.6 p99 8.5 worst 15.3 over 0 | sim p50 1.6 p99 2.8 worst 10.5 | sim/frame near 436:7.7/12 566:10.5/15 635:5.1/10 1412:5.4/10 1763:7.1/12 2514:1.6/7
+army_fast2  mean 6.8 p50 6.7 p99 8.8 worst 16.4 over 0 | sim p50 1.6 p99 3.1 worst 11.0 | sim/frame near 436:7.5/12 566:11.0/16 635:4.3/9 1412:5.0/10 1763:8.3/14 2514:1.9/8
+
+IN ALTERNATION, the two packages by turns on the same machine, the order changed each time, 200 soldiers ordered at
+frame 1412, load 3 to 7. This settles the mean, which the sets above left open: it is the same.
+        frame: mean p50 p99 worst        tick: mean p50 p99 worst
+old 1   6.02 5.79  8.22 15.60            1.61 1.44 2.80 11.20
+new 1   5.96 5.74  7.86 14.80            1.60 1.45 2.84 10.30
+new 2   6.10 5.97  8.14 15.15            1.64 1.51 2.81 10.35
+old 2   6.18 6.06  7.99 17.20            1.66 1.52 2.90 12.19
+old 3   6.04 5.88  7.49 15.84            1.60 1.45 2.70 11.31
+new 3   6.33 6.16  9.75 15.64            1.68 1.53 2.84 11.00
+new 4   6.00 5.82  7.33 16.85            1.60 1.45 2.69 11.42
+old 4   6.92 6.39 12.20 18.83            1.85 1.60 4.19 12.17
+old 5   6.16 5.84  8.35 17.84            1.65 1.46 2.86 12.72
+new 5   6.13 6.01  7.59 15.66            1.64 1.48 2.65 10.93
+median  old 6.16 5.88 8.22 17.20, new 6.10 5.97 7.86 15.64

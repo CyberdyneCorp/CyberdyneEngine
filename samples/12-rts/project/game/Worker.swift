@@ -9,6 +9,8 @@ final class Worker: Behaviour {
     @Export(range: 0...12) var speed: Float = 4.5
     /// Whose it is.
     @Export(range: 0...7) var side: Int = 0
+    /// What it can take. It does not fight.
+    @Export(range: 1...10000) var health: Int = 30
     /// What it has on its back, and how much it has brought home of either.
     @Export var gold: Int = 0
     @Export var wood: Int = 0
@@ -35,6 +37,8 @@ final class Worker: Behaviour {
     private static let handing: Float = 2.2
     /// And from its own place there.
     private static let near: Float = 0.6
+    /// Metres it sees over the ground round it.
+    private static let eyes: Int32 = 9
     /// Metres it looks around for the next source when its own is worked out.
     private static let sight: Float = 40
     /// Fixed steps after which one who should be there and is not is sent again.
@@ -54,8 +58,22 @@ final class Worker: Behaviour {
         return false
     }
 
+    /// What it gathers, and where; and what it builds.
+    var gathers: Goods? {
+        if case .gather(let goods, _) = task { return goods }
+        return nil
+    }
+    var source: Source? { place?.source }
+    var builds: Entity? {
+        if case .build(let site, _) = task { return site }
+        return nil
+    }
+
     override func onReady() throws {
         gait = try Gait(entity, in: world, speed: speed)
+        try Combatant(entity).arm(.init(side: UInt32(side), health: UInt32(health)))
+        try FogOfWar.setVision(
+            .init(team: Realm.team(side), revealRadius: Fixed(Worker.eyes)), of: entity)
         Realm.of(side).enlist(self)
     }
 
@@ -96,11 +114,16 @@ final class Worker: Behaviour {
 
     // --- Work ------------------------------------------------------------------------------------
 
-    private var position: Vec3 { gait?.position ?? Vec3() }
-    private var load: Stock { Stock(gold: gold, wood: wood) }
-    private var carries: Bool { load != Stock() }
+    var position: Vec3 { gait?.position ?? Vec3() }
+    var load: Stock { Stock(gold: gold, wood: wood) }
+    var carries: Bool { load != Stock() }
 
     override func onFixedUpdate(_ delta: Double) throws {
+        guard try Combatant(entity).state.isAlive else {
+            Realm.of(side).bury(self)
+            try Spawn.destroy(entity)
+            return
+        }
         let facing = try work()
         try gait?.step(delta, facing: facing)
     }
@@ -124,7 +147,7 @@ final class Worker: Behaviour {
     private func dig(_ wanted: Goods, _ near: Vec3) throws -> Vec3? {
         if let place, place.source.amount == 0 { rise() }
         if place == nil {
-            guard let next = Source.nearest(wanted, to: near, within: Worker.sight),
+            guard let next = try Source.nearest(wanted, to: near, within: Worker.sight, for: side),
                 let seat = next.sit(near: position)
             else {
                 try halt()
@@ -158,7 +181,7 @@ final class Worker: Behaviour {
         let door = store.ground.edge(toward: place?.source.ground.centre ?? position, margin: 1.4)
         let way = tries == 0 ? door : store.ground.around(Float(tries) * 0.29, margin: 1.4)
         if store.ground.distance(to: position) <= Worker.handing {
-            Goods.allCases.forEach { realm.stock[$0] += load[$0] }
+            realm.bank(load)
             banked += load.gold + load.wood
             try carry(Stock())
             tries = 0

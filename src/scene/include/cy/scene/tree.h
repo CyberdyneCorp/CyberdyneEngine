@@ -262,7 +262,11 @@ private:
 
     /// Scratch reused by the walks, so a pump or an unload does not allocate per call.
     Array<Entity> scratch_;
-    Array<Entity> scratch_children_;
+    struct Sibling {
+        u32 order = 0;
+        Entity entity;
+    };
+    Array<Sibling> scratch_children_;
     bool initialized_ = false;
 };
 

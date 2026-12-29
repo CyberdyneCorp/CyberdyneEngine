@@ -11,6 +11,9 @@
 
 #include <string>
 #include <string_view>
+#include <vector>
+
+#include "world_navigation.h"
 
 namespace sample::authored {
 
@@ -74,6 +77,13 @@ struct CookReport {
 /// On a refusal `detail` names the object or the file.
 [[nodiscard]] cy::Status cook_world(const CookRequest& request, CookReport& report,
                                     std::string& detail);
+
+/// `bake_navigation` of an exported world. It is exported before it is baked, and again once the
+/// bake is recorded in it.
+[[nodiscard]] cy::Status bake_world_navigation(const std::string& export_file,
+                                               const std::string& project,
+                                               std::vector<NavigationBake>& out,
+                                               std::string& detail);
 
 }  // namespace sample::authored
 

@@ -378,6 +378,7 @@ quality-shader-headers *args:
     python3 tools/shaders/tests/test_source_digest.py
     python3 tools/shaders/tests/test_msl_light_layout.py
     python3 tools/shaders/tests/test_msl_frame_layout.py
+    python3 tools/shaders/tests/test_msl_function_constants.py
     build_dir="${CY_BUILD_DIR:-build/${profile}}"
     slangc="${build_dir}/Development/bin/slangc"
     if [ ! -x "${slangc}" ]; then

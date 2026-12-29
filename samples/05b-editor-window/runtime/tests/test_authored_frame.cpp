@@ -36,6 +36,7 @@
 #include "authored_frame.h"
 #include "gi_runtime.h"
 #include "material_runtime.h"
+#include "war_fog.h"
 #if defined(CY_EDITOR_WINDOW_HAS_GOLDEN)
 #    include "golden.h"
 #endif
@@ -2722,6 +2723,89 @@ node 3 - "test" "Board"
     rhi::destroy_device(allocator(), native);
 }
 #    endif
+
+// What a side of a played game sees: whom it does not see is left out, what flies is drawn where it
+// is, and ground it never saw is dark (`PlayPicture`).
+CY_TEST_CASE("authored native frame leaves out the hidden, draws the flown and darkens the fog") {
+    register_backend();
+    rhi::Device* native = native_frame_device(kSuite);
+    if (native == nullptr) {
+        return;
+    }
+    {
+        const std::filesystem::path project =
+            cy::sample::editor_window::testing::baked_project("viewport-played-picture");
+        char mesh[AssetId::kTextLength + 1] = {};
+        (void)cy::sample::editor_window::testing::kMeshId.format(mesh);
+
+        WarFog fog(allocator());
+        AuthoredFrame frame(allocator(), *native);
+        CY_REQUIRE(frame.initialize(kAnimationShotWidth, kAnimationShotHeight,
+                                    project.string().c_str(), /*temporal=*/false));
+        CY_REQUIRE(frame.add_overlay(fog));
+        reflect::TypeRegistry registry;
+        CY_REQUIRE(reflect::register_scene_types(registry));
+        ser::AuthoringSchema schema(allocator());
+        CY_REQUIRE(ser::build_authoring_schema(registry, schema));
+        ser::World world(allocator());
+        read_resolved(two_characters(mesh, ""), schema, world);
+        first_light::Camera view = camera();
+        view.position[0] = 0.0;
+        view.position[1] = 1.2;
+        view.position[2] = 3.0;
+        view.forward = Vec3{0.0F, 0.0F, -1.0F};
+        const auto draw = [&](std::vector<u32>& pixels) {
+            CY_REQUIRE(frame.render(world, view));
+            pixels.assign(frame.pixels().begin(), frame.pixels().end());
+        };
+        std::vector<u32> both;
+        draw(both);
+
+        const u64 right = world.nodes()[1].identity;
+        frame.set_hidden_nodes({&right, 1});
+        std::vector<u32> one;
+        draw(one);
+        CY_CHECK(differing_half(both, one, true) > 500);
+        CY_CHECK_EQ(differing_half(both, one, false), 0U);
+
+        // The left one's model flies where the right one stood, hidden as that is.
+        const FlownNode flown{.key = 7,
+                              .node = world.nodes()[0].identity,
+                              .placed = Mat4::from_translation(Vec3{0.8F, 0.0F, 0.0F})};
+        frame.set_flown({&flown, 1});
+        std::vector<u32> flying;
+        draw(flying);
+        CY_CHECK(differing_half(one, flying, true) > 500);
+        CY_CHECK_EQ(differing_half(one, flying, false), 0U);
+        frame.set_flown({});
+        frame.set_hidden_nodes({});
+
+        // Side 1 stands on the left, and has never seen what is right of the middle.
+        gameplay::fog::FogOfWar seen_by(allocator());
+        const i64 metre = gameplay::fog::kOneMetreRaw;
+        CY_REQUIRE(seen_by.create({32, 32, metre / 4, -4 * metre, -4 * metre}));
+        const gameplay::fog::FogUnit scout{.id = 1,
+                                           .team = 1,
+                                           .x_raw = -2 * metre,
+                                           .z_raw = 0,
+                                           .reveal_radius_raw = 2 * metre,
+                                           .leaves_ghost = false};
+        CY_REQUIRE(seen_by.update({&scout, 1}, 1));
+        fog.show(&seen_by, 1);
+        std::vector<u32> fogged;
+        draw(fogged);
+        CY_CHECK_EQ(fog.drawn(), rendering::fog_of_war::FogOfWarPass::supported(*native));
+        if (fog.drawn()) {
+            CY_CHECK(differing_half(both, fogged, true) > 4 * differing_half(both, fogged, false));
+            CY_CHECK(differing_half(both, fogged, true) > 500);
+        }
+        fog.show(nullptr, 1);
+        draw(fogged);
+        CY_CHECK(!fog.drawn());
+        CY_CHECK_EQ(differing_pixels(seen(both), seen(fogged)), 0U);
+    }
+    rhi::destroy_device(allocator(), native);
+}
 
 // A character that plays changes its pose in every frame, and no frame may lose its history for it:
 // that showed the anti-aliasing's camera jitter as a shake of the whole picture. One that starts or

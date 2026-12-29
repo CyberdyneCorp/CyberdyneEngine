@@ -95,6 +95,11 @@ ENUM_SPECS = {
     "CyLockstepWeapon": ("LockstepWeapon", "CY_LOCKSTEP_WEAPON_", "u32"),
     "CyLockstepTargetKind": ("LockstepTargetKind", "CY_LOCKSTEP_TARGET_", "u32"),
     "CyLockstepStance": ("LockstepStance", "CY_LOCKSTEP_STANCE_", "u32"),
+    # ADDED AT ABI 1.25 (`fight-in-an-authored-game`).
+    "CyCombatOrderKind": ("CombatOrderKind", "CY_COMBAT_ORDER_", "u32"),
+    "CyCombatStance": ("CombatStance", "CY_COMBAT_STANCE_", "u32"),
+    # ADDED AT ABI 1.27 (`play-against-an-opponent`).
+    "CyPlayRequest": ("PlayRequest", "CY_PLAY_REQUEST_", "u32"),
     "CyLockstepEventKind": ("LockstepEventKind", "CY_LOCKSTEP_EVENT_", "u32"),
     # ABI 1.17, what a game's menus need.
     "CyInputScheme": ("InputScheme", "CY_INPUT_SCHEME_", "u32"),
