@@ -12,6 +12,8 @@ final class Match: Behaviour {
     @Export var winner: Int = 0
     /// The step it ended in.
     @Export var ended: Int = 0
+    /// The buildings that the loser still had then, none of which train anybody.
+    @Export var left: Int = 0
     /// What the player read on the screen in the last frame: 0 while they play, 1 victory, 2 defeat, 3 neither's.
     @Export var shown: Int = 0
 
@@ -49,7 +51,9 @@ final class Match: Behaviour {
         asked = nil
         guard winner == 0, now > Match.opening else { return }
         winner = Match.verdict(Realm.of(0).stands, Realm.of(1).stands)
-        if winner != 0 { ended = now }
+        guard winner != 0 else { return }
+        ended = now
+        left = winner == 3 ? 0 : Realm.of(2 - winner).buildings.count
     }
 
     /// Who has won, by who still has a building that trains somebody.

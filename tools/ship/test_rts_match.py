@@ -250,7 +250,8 @@ def act_counted(moments: list[Moment], report: Report) -> None:
 
 
 def act_by_the_fog(matches: Matches, world: package.AuthoredWorld, report: Report) -> None:
-    dark, seen = (950, 256), (702, 262)
+    # On both, a barracks could stand. On one of them the player sees the ground.
+    dark, seen = (1000, 330), (702, 262)
     site = ["5 mouse to 560 500", "6 mouse left down", "9 mouse to 645 595", "11 mouse left up",
             f"14 mouse to {dark[0]} {dark[1]}", "15 key b down", "16 key b up", *click(20, dark), *click(30, seen)]
     refused, built = matches.play("site", world, 50, site, (28,))
@@ -264,6 +265,8 @@ def act_by_the_fog(matches: Matches, world: package.AuthoredWorld, report: Repor
     chase = matches.world("chase", Setup(soldiers=(FEW, (1, 1)), aside=((0, 0), (37, -59.5))))
     hand = ["1 mouse to 846 290", "2 key f down", "3 key f up", "6 mouse right down", "8 mouse right up"]
     *way, end = matches.play("chased", chase, 1800, hand, (900, 1200))
+    expect(all(re.search(rf"^node Soldier {number} ", end.state, re.MULTILINE) for number in range(2, 6)),
+           "those who lost sight of the worker followed it to where they fell")
     where = [[place(moment.state, f"Soldier {number}") for number in range(2, 6)] for moment in (*way, end)]
     expect(min(math.dist((24, 74), at) for at in where[0]) > 10, f"nobody went after the worker: {where[0]}")
     expect(max(math.dist(before, after) for before, after in zip(where[1], where[2])) < 1,
@@ -323,6 +326,9 @@ def play_duels(matches: Matches, report: Report) -> None:
         loser = "RedKeep" if winner == BLUE else "BlueKeep"
         expect(not re.search(rf"^node {loser} ", end.state, re.MULTILINE), f"{name}: the loser's keep stands")
         report.did(f"{name} comes to an end", f"{('blue', 'red')[winner - 1]} at tick {ended} of {within}")
+    left = max(end.one("Match.left") for end in ends)
+    expect(left > 0, "every loser had lost all it had: whether a storehouse or a tower counts is not to be seen")
+    report.did("a side is out without a keep and a barracks, whatever else it has", f"one had {left} buildings left")
 
 
 # --- smoke.rts_fair_play -----------------------------------------------------------------------------
