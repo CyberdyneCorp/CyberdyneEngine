@@ -26,7 +26,7 @@ sys.path.insert(0, str(ROOT / "samples" / "harness"))
 sys.path.insert(0, str(ROOT / "tools" / "ship"))
 
 import package  # noqa: E402
-from test_packaged_materials import ABBEY, FOV, game, with_text  # noqa: E402
+from test_packaged_materials import ABBEY, FOV, Shot, game, with_text  # noqa: E402
 
 IMAGES = ROOT / "docs" / "design" / "images"
 WIDTH, HEIGHT = 1920, 1080
@@ -44,14 +44,26 @@ def without_fog(types: str, nodes: str) -> tuple[str, str]:
     return types, off
 
 
-def draw(build: package.Build, world: package.AuthoredWorld, scratch: Path, name: str) -> Path:
+def draw(build: package.Build, world: package.AuthoredWorld, scratch: Path, name: str,
+         shot: Shot = ABBEY) -> Path:
     package.cook_world(build, world, scratch / name, package.host_target())
     picture = scratch / f"{name}.png"
     drawn = game(build, scratch / name, "--picture", str(picture), "--size", f"{WIDTH}x{HEIGHT}",
-                 "--at", ABBEY.eye, "--look", ABBEY.look, "--fov", FOV, "--seconds", SECONDS)
+                 "--at", shot.eye, "--look", shot.look, "--fov", FOV, "--seconds", SECONDS)
     if drawn.returncode != 0:
         raise SystemExit(f"photograph_abbey.py: {drawn.stdout}{drawn.stderr}")
     return picture
+
+
+def side_by_side(left: Path, right: Path):
+    """Two pictures of WIDTH x HEIGHT as one, each at half its size."""
+    from PIL import Image
+    pair = Image.new("RGB", (WIDTH, HEIGHT // 2))
+    for at, picture in enumerate((left, right)):
+        half = Image.open(picture).convert("RGB").resize((WIDTH // 2, HEIGHT // 2),
+                                                         Image.Resampling.LANCZOS)
+        pair.paste(half, (at * WIDTH // 2, 0))
+    return pair
 
 
 def main() -> int:
@@ -68,14 +80,9 @@ def main() -> int:
         clear = with_text(export, scratch / "clear.cyground", without_fog)
         worlds = {"off": package.AuthoredWorld(ABBEY.project, clear.export),
                   "on": package.AuthoredWorld(ABBEY.project, export)}
-        shots = {name: Image.open(draw(build, world, scratch, name)).convert("RGB")
-                 for name, world in worlds.items()}
-        pair = Image.new("RGB", (WIDTH, HEIGHT // 2))
-        for at, shot in enumerate(shots.values()):
-            pair.paste(shot.resize((WIDTH // 2, HEIGHT // 2), Image.Resampling.LANCZOS),
-                       (at * WIDTH // 2, 0))
-        shots["on"].save(arguments.out / "volumetric-fog-abbey.png", optimize=True)
-        pair.save(arguments.out / "volumetric-fog-abbey-off-on.png", optimize=True)
+        off, on = (draw(build, world, scratch, name) for name, world in worlds.items())
+        Image.open(on).convert("RGB").save(arguments.out / "volumetric-fog-abbey.png", optimize=True)
+        side_by_side(off, on).save(arguments.out / "volumetric-fog-abbey-off-on.png", optimize=True)
     return 0
 
 

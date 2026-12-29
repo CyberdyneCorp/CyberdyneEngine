@@ -16,12 +16,13 @@ as the viewport draws them.
   6. IN FOG      so is it with volumetric fog and a turned volume of it in the level, which is another
                  picture.
   7. EXPOSED     so is it with an automatic exposure in the level, which is another picture again.
+  8. IN BLOOM    and with a bloom beside that exposure, which is another picture than without.
 
 smoke.packaged_light, which `--light` runs. It draws the slowest, and runs beside the other:
 
-  8. LIT BY GI   so is it with that fog and Global Illumination in the level, which is another picture
+  9. LIT BY GI   so is it with that fog and Global Illumination in the level, which is another picture
                  than the fog without it.
-  9. THE ABBEY   so is that of samples/17-authored-world/project's abbey, which has everything the
+ 10. THE ABBEY   so is that of samples/17-authored-world/project's abbey, which has everything the
                  editor puts in one: imported models, fog, spots and points, an exposure, plants.
 
 `ctest -R "smoke.packaged_(materials|light)"` runs both. `--shots <directory>` keeps the pictures.
@@ -97,6 +98,16 @@ EXPOSURE_NODES = """node {0} - "test" "Exposure"
     field {2} "automatic"
     field {3} 10
     field {4} 2
+"""
+#: With a bloom of all that is brighter than an eighth of white, as little by day is brighter than white.
+BLOOM_TYPES = """type {0} runtime "Bloom"
+  field {1} float "intensity" ""
+  field {2} float "threshold_stops" ""
+"""
+BLOOM_NODES = """node {0} - "test" "Bloom"
+  component {1}
+    field {2} 0.5
+    field {3} -3
 """
 #: And of one with Global Illumination.
 GI_TYPES = """type {0} runtime "GiSettings"
@@ -291,6 +302,13 @@ def exposed(types: str, nodes: str) -> tuple[str, str]:
             nodes + EXPOSURE_NODES.format(following("node", nodes), kind, field, field + 1, field + 2))
 
 
+def bloomed(types: str, nodes: str) -> tuple[str, str]:
+    types, nodes = exposed(types, nodes)
+    kind, field = following("type", types), following("field", types)
+    return (types + BLOOM_TYPES.format(kind, field, field + 1),
+            nodes + BLOOM_NODES.format(following("node", nodes), kind, field, field + 1))
+
+
 def bounced(types: str, nodes: str) -> tuple[str, str]:
     types, nodes = fogged(types, nodes)
     kind, field = following("type", types), following("field", types)
@@ -373,7 +391,8 @@ def run_materials(build: package.Build, scratch: Path, report: Report, shots: Pa
     clear = act_as_authored(build, cooked, scratch, report, shots)
     if clear is not None:
         act_with("fog", fogged, build, clear, scratch, report, shots)
-        act_with("exposure", exposed, build, clear, scratch, report, shots)
+        metered = act_with("exposure", exposed, build, clear, scratch, report, shots)
+        act_with("bloom", bloomed, build, metered, scratch, report, shots, 0)
 
 
 def run_light(build: package.Build, scratch: Path, report: Report, shots: Path | None) -> None:

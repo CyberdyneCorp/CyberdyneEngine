@@ -72,6 +72,15 @@ photograph-abbey *args:
     just build-engine --profile "${profile}"
     python3 tools/ship/photograph_abbey.py --build-dir "build/${profile}"
 
+# Draw the fog guide's picture of a lantern without a bloom and with one
+photograph-bloom *args:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    cd "{{root}}"
+    IFS=$'\t' read -r profile _rest <<< "$(just _split --profile dev {{args}})"
+    just build-engine --profile "${profile}"
+    python3 tools/ship/photograph_bloom.py --build-dir "build/${profile}"
+
 # Rewrite samples/17-authored-world/playable's world and export from its script, with an editor built
 # first. Usage: just author-playable-world [--profile <name>]
 #
