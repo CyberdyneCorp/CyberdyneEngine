@@ -23,11 +23,18 @@ final class Source: Behaviour {
 
     static func at(_ entity: Entity) -> Source? { all.first { $0.entity == entity } }
 
-    /// The nearest to `point` within `reach` metres that has something of `goods` and a free seat.
-    static func nearest(_ goods: Goods, to point: Vec3, within reach: Float) -> Source? {
-        all.filter {
-            $0.goods == goods && $0.amount > 0 && $0.taken.contains(false)
-                && $0.ground.distance(to: point) <= reach
+    /// Whether `side` has ever seen its place. What was seen of it stays in the picture, and so does that it is
+    /// gone.
+    func isKnown(to side: Int) throws -> Bool {
+        try FogOfWar.cell(team: Realm.team(side), at: ground.centre.onMap) != .unexplored
+    }
+
+    /// The nearest to `point` within `reach` metres that `side` knows, with something of `goods` and a free
+    /// seat.
+    static func nearest(_ goods: Goods, to point: Vec3, within reach: Float, for side: Int) throws -> Source? {
+        try all.filter {
+            try $0.goods == goods && $0.amount > 0 && $0.taken.contains(false)
+                && $0.ground.distance(to: point) <= reach && $0.isKnown(to: side)
         }
         .min { $0.ground.distance(to: point) < $1.ground.distance(to: point) }
     }

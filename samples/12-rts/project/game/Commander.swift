@@ -285,6 +285,9 @@ final class Commander: Behaviour {
     override func onFixedUpdate(_ delta: Double) throws {
         mourn()
         selected = selection.chosen.count
+        // Nobody gives orders once the match is over.
+        if Match.isOver { given = [] }
+        try quartermaster?.follow()
         for order in given {
             let done = try quartermaster?.carry(out: order) ?? false
             try note(order, done: done)
@@ -329,7 +332,7 @@ final class Commander: Behaviour {
 
     private func showSite() throws {
         let place = try choosing.flatMap { plan in try aim.flatMap { try Site(plan, at: $0) } }
-        let allowed = try place.map { try $0.refusal(on: extent) == nil } ?? false
+        let allowed = try place.map { try $0.refusal(on: extent, for: side) == nil } ?? false
         try pictures?.show(place, allowed: allowed)
         site = place == nil ? 0 : allowed ? 2 : 1
     }

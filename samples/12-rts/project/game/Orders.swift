@@ -25,23 +25,24 @@ struct Quartermaster {
     /// The map's edge in metres, and those between two units where they are sent.
     let extent: Float
     let spacing: Float
-    /// What each building a player may put up is a copy of.
-    private let patterns: [Plan: Prefab]
+    /// Whoever plays the side, whose brothers on the map are its patterns.
+    private let player: Entity
+    /// Those sent at a unit, and where their side last saw it.
+    private var chases: [(units: [Entity], enemy: Entity, seen: Vec3)] = []
 
     init(_ realm: Realm, extent: Float, spacing: Float, beside entity: Entity) throws {
         self.realm = realm
         self.extent = extent
         self.spacing = spacing
-        var patterns: [Plan: Prefab] = [:]
-        for plan in [Plan.barracks, .storehouse] {
-            guard let pattern = SceneTree.find("../\(plan.name)", from: entity) else { continue }
-            patterns[plan] = try Spawn.copy(of: pattern)
+        player = entity
+        // Now, while everybody is there to be copied.
+        for thing in [Plan.barracks, .storehouse].map(\.name) + Trade.allCases.map(\.pattern) {
+            _ = try realm.pattern(of: thing, beside: entity)
         }
-        self.patterns = patterns
     }
 
     /// Does it, and whether it was done. What could not be is said.
-    func carry(out order: Order) throws -> Bool {
+    mutating func carry(out order: Order) throws -> Bool {
         switch order {
         case .command(let units, let what): return try command(units, what)
         case .gather(let workers, let source): try there(workers).forEach { try $0.gather(at: source) }
@@ -64,13 +65,50 @@ struct Quartermaster {
         workers.filter { realm.worker($0.entity) === $0 }
     }
 
-    private func command(_ units: [Entity], _ order: Combatant.Order) throws -> Bool {
+    private mutating func command(_ units: [Entity], _ order: Combatant.Order) throws -> Bool {
         if case .attack(let enemy) = order, (try? Combatant(enemy).state.isAlive) != true { return false }
         let living = Set(realm.units)
         let units = units.filter { living.contains($0) }
+        release(units)
+        if case .attack(let enemy) = order {
+            chases.append((units, enemy, try Placement(enemy, in: Runtime.world).position()))
+        }
         try units.forEach { try realm.worker($0)?.stand() }
         try Combatant.order(units.map { Combatant($0) }, order, spacing: spacing)
         return true
+    }
+
+    /// These have another order now.
+    private mutating func release(_ units: [Entity]) {
+        guard !chases.isEmpty else { return }
+        let others = Set(units)
+        for index in chases.indices {
+            chases[index].units.removeAll { others.contains($0) }
+        }
+        chases.removeAll { $0.units.isEmpty }
+    }
+
+    /// Each fixed step. An order to attack somebody follows them wherever they go. Once their side sees them no
+    /// longer, those sent go on to where it last did and fight whom they meet, or they would show the way to
+    /// who is hidden.
+    mutating func follow() throws {
+        guard !chases.isEmpty else { return }
+        var lost: [Int] = []
+        for (index, chase) in chases.enumerated() {
+            guard (try? Combatant(chase.enemy).state.isAlive) == true else {
+                chases[index].units = []
+                continue
+            }
+            if try FogOfWar.sight(team: Realm.team(realm.side), of: chase.enemy) == .hidden {
+                lost.append(index)
+            } else {
+                chases[index].seen = try Placement(chase.enemy, in: Runtime.world).position()
+            }
+        }
+        for chase in lost.map({ chases[$0] }) {
+            _ = try command(chase.units, .attackMove(to: chase.seen))
+        }
+        chases.removeAll { $0.units.isEmpty }
     }
 
     private func train(_ trade: Trade, at building: Building) -> Bool {
@@ -91,13 +129,13 @@ struct Quartermaster {
     }
 
     private func found(_ site: Site, _ workers: [Worker]) throws -> Bool {
-        if let refusal = try site.refusal(on: extent) {
+        if let refusal = try site.refusal(on: extent, for: realm.side) {
             realm.say(refusal)
             return false
         }
-        guard let pattern = patterns[site.plan], realm.pay(site.plan.price, for: "a \(site.plan.name)") else {
-            return false
-        }
+        guard let pattern = try realm.pattern(of: site.plan.name, beside: player),
+            realm.pay(site.plan.price, for: "a \(site.plan.name)")
+        else { return false }
         let building = try pattern.instantiate(at: Pose(position: site.ground.centre))
         try SceneTree.setEnabled(building, true)
         try SceneTree.setVisible(building, true)

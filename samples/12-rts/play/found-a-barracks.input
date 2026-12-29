@@ -30,10 +30,11 @@
 104  mouse to 677 362
 105  mouse left down
 107  mouse left up
-# Escape lets go of it. They step aside.
+# Escape lets go of it. They step aside, to where they see the place for the storehouse: nothing is built out of
+# sight.
 112  key escape down
 113  key escape up
-120  mouse to 907 279
+120  mouse to 1010 370
 121  mouse right down
 123  mouse right up
 # H, and a click: the storehouse is paid for.
