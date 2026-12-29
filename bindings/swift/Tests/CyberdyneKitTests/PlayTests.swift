@@ -18,7 +18,7 @@ final class PlayTests: XCTestCase {
         FakeEngine.install { table in
             table.play_request = { _, request in
                 Asked.requests.append(request)
-                return request == CY_PLAY_REQUEST_QUIT.rawValue
+                return request == UInt32(CY_PLAY_REQUEST_QUIT.rawValue)
                     ? FakeEngine.fail(CY_RESULT_UNAVAILABLE, "its author ends it") : CY_RESULT_OK
             }
         }
@@ -29,6 +29,7 @@ final class PlayTests: XCTestCase {
             }
         }
         XCTAssertEqual(
-            Asked.requests, [CY_PLAY_REQUEST_RESTART.rawValue, CY_PLAY_REQUEST_QUIT.rawValue])
+            Asked.requests,
+            [UInt32(CY_PLAY_REQUEST_RESTART.rawValue), UInt32(CY_PLAY_REQUEST_QUIT.rawValue)])
     }
 }
