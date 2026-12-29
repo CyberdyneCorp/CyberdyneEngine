@@ -422,7 +422,10 @@ void CombatAdapter::look_round(Fighter& fighter, u64 tick) const noexcept {
     const bool holds = fighter.state.stance == Stance::Hold;
     const Target better = acquire(fighter, holds ? fighter.spec.range : fighter.spec.sight);
     const Fighter* other = find(better.entity);
-    if (other != nullptr && other->spec.damage > 0) {
+    // Walking after one it cannot get to, it fights who is in its way.
+    const bool blocks = other != nullptr && gap(fighter, *target) > fighter.spec.range &&
+                        gap(fighter, *other) <= fighter.spec.range;
+    if (other != nullptr && (other->spec.damage > 0 || blocks)) {
         fighter.state.target = better;
         fighter.state.chasing = false;
     }
