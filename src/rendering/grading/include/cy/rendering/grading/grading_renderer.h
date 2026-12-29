@@ -138,6 +138,8 @@ struct GradingReport {
     u32 graded_resolves = 0;
     /// Resolves recorded with the metered exposure.
     u32 metered_resolves = 0;
+    /// Passes that recorded nothing, because the device refused their descriptors.
+    u32 refused = 0;
 };
 
 class GradingRenderer {

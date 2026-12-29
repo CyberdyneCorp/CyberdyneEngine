@@ -603,6 +603,58 @@ CY_TEST_CASE("the global table accepts only bounded Engine field buffers at bind
     CY_CHECK_FALSE(device.update_descriptor_set(device.global_texture_table(), {&write, 1}));
 }
 
+CY_TEST_CASE("a texture is written only to a binding declared of its dimension") {
+    // Metal encodes the dimension, and refused a 3D table that Vulkan alone would have drawn with.
+    Fixture fixture;
+    CY_REQUIRE(fixture.ok());
+    Device& device = fixture.device();
+    cy::rhi::TextureDescription texture;
+    texture.name = "table";
+    texture.dimension = cy::rhi::TextureDimension::Texture3D;
+    texture.format = cy::rhi::Format::Rgba8Unorm;
+    texture.extent = {2, 2, 2};
+    texture.usage = cy::rhi::TextureUsage::Sampled;
+    const auto table = device.create_texture(texture);
+    CY_REQUIRE(table.has_value());
+    cy::rhi::TextureViewDescription view;
+    view.texture = *table;
+    view.dimension = cy::rhi::TextureDimension::Texture3D;
+    const auto volume = device.create_texture_view(view);
+    CY_REQUIRE(volume.has_value());
+
+    cy::rhi::DescriptorBinding bindings[2];
+    bindings[0].binding = 4;
+    bindings[0].kind = cy::rhi::DescriptorKind::SampledTexture;
+    bindings[1] = bindings[0];
+    bindings[1].binding = 7;
+    bindings[1].dimension = cy::rhi::TextureDimension::Texture3D;
+    cy::rhi::DescriptorSetLayoutDescription description;
+    description.bindings = {bindings, 2};
+    const auto layout = device.create_descriptor_set_layout(description);
+    CY_REQUIRE(layout.has_value());
+    const auto set = device.allocate_descriptor_set(*layout, false);
+    CY_REQUIRE(set.has_value());
+
+    cy::rhi::DescriptorWrite write{};
+    write.kind = cy::rhi::DescriptorKind::SampledTexture;
+    write.texture_view = *volume;
+    write.binding = 7;
+    CY_CHECK(device.update_descriptor_set(*set, {&write, 1}));
+    write.binding = 4;
+    const cy::u64 errors = device.statistics().validation_errors;
+    CY_CHECK_FALSE(device.update_descriptor_set(*set, {&write, 1}));
+    CY_CHECK_EQ(device.statistics().validation_errors, errors + 1);
+
+    // More than a layout keeps is refused, and not half remembered.
+    cy::rhi::DescriptorBinding many[cy::rhi::DescriptorDimensions::kCapacity + 1];
+    for (cy::u32 index = 0; index < cy::rhi::DescriptorDimensions::kCapacity + 1; ++index) {
+        many[index] = bindings[1];
+        many[index].binding = index;
+    }
+    description.bindings = {many, cy::rhi::DescriptorDimensions::kCapacity + 1};
+    CY_CHECK_FALSE(device.create_descriptor_set_layout(description));
+}
+
 CY_TEST_CASE("the global table reads through one sampler, and says so rather than replacing it") {
     // `cy/material.slang` declares `SamplerState cyMaterialSampler` — a scalar. A shader sampling
     // slot `i` has no second sampler to choose, so a device that quietly accepted a different one

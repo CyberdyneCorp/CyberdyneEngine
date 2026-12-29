@@ -376,6 +376,7 @@ struct MetalDescriptorSetLayout {
     NSArray<MTLArgumentDescriptor*>* arguments = nil;
     MetalDescriptorBinding bindings[kMetalMaxDescriptorBindings]{};
     u32 binding_count = 0;
+    DescriptorDimensions dimensions{};
 };
 
 struct MetalDescriptorSet {
@@ -1897,6 +1898,11 @@ public:
             [NSMutableArray arrayWithCapacity:desc.bindings.size()];
         MetalDescriptorSetLayout layout;
         layout.name.assign(desc.name);
+        ValidationMessage message;
+        if (Status valid = layout.dimensions.declare(desc, message); !valid) {
+            report_validation(ValidationSeverity::Error, message.text);
+            return make_unexpected(valid.error());
+        }
         u32 next_argument_index = 0;
         for (const DescriptorBinding& binding : desc.bindings) {
             if (binding.partially_bound &&
@@ -1943,9 +1949,8 @@ public:
                 case DescriptorKind::StorageTexture:
                 case DescriptorKind::InputAttachment:
                     argument.dataType = MTLDataTypeTexture;
-                    // The RHI layout currently carries no texture dimension. The standard
-                    // material table is Texture2D, and non-2D writes are rejected below.
-                    argument.textureType = MTLTextureType2D;
+                    argument.textureType =
+                        texture_type(TextureDescription{.dimension = binding.dimension});
                     break;
                 case DescriptorKind::Sampler:
                     argument.dataType = MTLDataTypeSampler;
@@ -2092,9 +2097,12 @@ public:
                         return fail(ErrorCode::NotFound,
                                     "Metal descriptor write names a stale texture view handle");
                     }
-                    if (view->desc.dimension != TextureDimension::Texture2D) {
-                        return fail(ErrorCode::Unsupported,
-                                    "Metal descriptor layouts currently encode Texture2D only");
+                    ValidationMessage message;
+                    if (Status valid = layout->dimensions.check(write.binding,
+                                                                view->desc.dimension, message);
+                        !valid) {
+                        report_validation(ValidationSeverity::Error, message.text);
+                        return valid;
                     }
                     [set->encoder setTexture:view->texture atIndex:argument_index];
                     set->resources[key] = view->texture;

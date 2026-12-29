@@ -120,6 +120,10 @@ struct DescriptorBinding {
     /// it. A streaming texture table needs this; a device without
     /// Capability::BindlessPartiallyBound cannot have it and the layout creation says so.
     bool partially_bound = false;
+    /// What the shader declares a texture binding as. Metal encodes it in the argument buffer, so
+    /// every backend refuses a view of another dimension: one that Vulkan alone would take is a
+    /// draw that is missing on a Mac.
+    TextureDimension dimension = TextureDimension::Texture2D;
 };
 
 struct DescriptorSetLayoutDescription {
