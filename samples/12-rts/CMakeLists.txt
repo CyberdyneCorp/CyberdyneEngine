@@ -34,12 +34,12 @@ add_test(NAME smoke.rts_game_battle
                  --build-dir "${CMAKE_BINARY_DIR}"
          WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}")
 set(rts_smokes smoke.rts_game smoke.rts_game_controls smoke.rts_game_economy smoke.rts_game_battle)
+set(rts_mode_duel --duel)
+set(rts_mode_fair_play --fair)
 foreach(rts_play IN ITEMS match duel fair_play)
-    set(rts_mode "$<$<STREQUAL:${rts_play},duel>:--duel>$<$<STREQUAL:${rts_play},fair_play>:--fair>")
     add_test(NAME smoke.rts_${rts_play}
              COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tools/ship/test_rts_match.py"
-                     --build-dir "${CMAKE_BINARY_DIR}" --profile "${rts_profile}" ${rts_mode}
-             COMMAND_EXPAND_LISTS
+                     --build-dir "${CMAKE_BINARY_DIR}" --profile "${rts_profile}" ${rts_mode_${rts_play}}
              WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}")
     list(APPEND rts_smokes smoke.rts_${rts_play})
 endforeach()

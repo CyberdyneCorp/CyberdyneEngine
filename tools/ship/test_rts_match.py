@@ -8,13 +8,13 @@
                  builds, trains, scouts, comes and razes the base: the screen says so, and Play again begins the
                  match again, which goes as the first did. Quit ends the package.
   3. COUNTED     everything the opponent has was dug by its workers, at the player's prices.
-  4. AS PLAY     the editor's Play mode gives the same world at every tick, over the restart. It does not quit.
-  5. WON         a player who plays better wins, and the screen says that.
-  6. BY THE FOG  nothing is built out of sight, and who is sent at somebody goes no further than where they were
+  4. AS PLAY     the editor's Play mode gives the same world at every tick, over the restart. Quit does not end it.
+  5. BY THE FOG  nothing is built out of sight, and who is sent at somebody goes no further than where they were
                  last seen.
 
 `smoke.rts_duel` (`--duel`): opponent against opponent, for several seeds and tempers, each to an end within a set
-number of ticks. Only an optimised build plays the long ones, between equals.
+number of ticks, and won on the screen where the blue side, the player's, is the better one. An unoptimised build
+plays two that are soon over, and only an optimised one those between equals.
 
 `smoke.rts_fair_play` (`--fair`): the opponent decides the same, order for order, wherever the player's units
 stand and however many they are, until it sees one of them; and it is quite another match after that. They stand: all
@@ -43,7 +43,7 @@ from authored_level import (  # noqa: E402
     act_author, act_current, act_package, packageable, play_reference, played, tool)
 from make_rts_match import Player, Setup, match  # noqa: E402
 from test_packaged_world import built_editor, run  # noqa: E402
-from test_rts_game import MATCH, Game, in_play_mode, place, together  # noqa: E402
+from test_rts_game import MATCH, Game, place, together  # noqa: E402
 
 EASY, NORMAL, HARD = range(3)
 #: `Match.winner`, and what `Match.shown` calls it for the player of the blue side.
@@ -53,9 +53,11 @@ VICTORY, DEFEAT = 1, 2
 FEW, MANY = (5, 1), (8, 5)
 
 #: Where the buttons are in the picture.
-LEVEL_HARD, AGAIN, QUIT, MIDDLE = (1192, 40), (522, 492), (758, 492), (640, 360)
+LEVEL_HARD, AGAIN, QUIT, MIDDLE = (1192, 40), (522, 473), (758, 473), (640, 360)
 #: How far the match after the restart is played, and about how many ticks of that go by before it begins.
 AFTER, LAG = 900, range(3, 9)
+#: Frames from one click to the next where there are two.
+REFUSED = 20
 #: Ticks into a match at which the opponent has a barracks and a few more workers.
 COUNTED = 1000
 
@@ -69,7 +71,7 @@ class Course:
 
 
 #: An unoptimised build plays the short one, in which the opponent begins with a crowd.
-SHORT = Course(Setup(red=Player(NORMAL, 1), soldiers=(FEW, MANY)), 5200)
+SHORT = Course(Setup(red=Player(NORMAL, 1), soldiers=(FEW, MANY)), 4800)
 WHOLE = Course(Setup(), 17_000)
 
 
@@ -164,23 +166,27 @@ def act_made(editor: Path, build: package.Build, scratch: Path, report: Report) 
     return world
 
 
-def hand_of(course: Course, button: tuple[int, int]) -> list[str]:
-    return [*click(5, LEVEL_HARD), f"12 mouse to {MIDDLE[0]} {MIDDLE[1]}", *click(course.click, button),
-            f"{course.click + 5} mouse to {MIDDLE[0]} {MIDDLE[1]}"]
+def hand_of(frame: int, *buttons: tuple[int, int]) -> list[str]:
+    """Picks the hardest opponent, and from `frame` on clicks each of `buttons`, REFUSED frames apart."""
+    clicks = [line for number, at in enumerate(buttons) for line in click(frame + number * REFUSED, at)]
+    away = frame + (len(buttons) - 1) * REFUSED + 5
+    return [*click(5, LEVEL_HARD), f"12 mouse to {MIDDLE[0]} {MIDDLE[1]}", *clicks,
+            f"{away} mouse to {MIDDLE[0]} {MIDDLE[1]}"]
 
 
 def act_lost(game: Game, course: Course, as_play, report: Report) -> list[Moment]:
-    """`as_play` is the same in the editor's Play mode, for a hand and so many frames. Gives the match early and
-    when it is over."""
+    """`as_play` is the editor's Play mode, for a hand, so many frames and the moments to look at. Gives the
+    match early and when it is over."""
     again, leave = game.scratch / "again.input", game.scratch / "leave.input"
-    again.write_text("\n".join(hand_of(course, AGAIN)) + "\n")
-    leave.write_text("\n".join(hand_of(course, QUIT)) + "\n")
+    again.write_text("\n".join(hand_of(course.click, AGAIN)) + "\n")
+    leave.write_text("\n".join(hand_of(course.click, QUIT)) + "\n")
     end = course.click + AFTER
     early = tuple(AFTER - lag for lag in LAG)
     looks = (*sorted(early), COUNTED, course.click)
-    (last, said, seen), (left, _, (twice,)), reference, stayed = together(
+    # In Play it clicks Quit first, which says why not and moves nothing, and so is REFUSED frames behind.
+    (last, said, seen), (left, _, (twice,)), (played_once, played_on) = together(
         lambda: game.watched("again", again, end, looks), lambda: game.watched("leave", leave, end, (course.click,)),
-        lambda: as_play(again, end), lambda: as_play(leave, course.click + 30))
+        lambda: as_play(hand_of(course.click, QUIT, AGAIN), end + REFUSED, (course.click,)))
     moments = {tick: Moment(state) for tick, state in zip(looks, seen)}
     lost, second = moments[course.click], Moment(last)
     winner, ended, shown = lost.result()
@@ -200,11 +206,13 @@ def act_lost(game: Game, course: Course, as_play, report: Report) -> list[Moment
 
     gone = Moment(left)
     expect(course.click < gone.tick < course.click + 12, f"Quit ended the game at tick {gone.tick}")
-    expect(Moment(stayed).tick == course.click + 30, "the editor's Play mode was ended by the game")
-    report.did("Quit ends the package, and not the editor's Play mode")
+    report.did("Quit ends the package")
     expect(twice == lost.state, "the package played the same match twice, and not the same way")
-    expect(last == reference, "the package and Play mode differ")
-    report.did("the same hand gives the same digest twice, and in the editor's Play mode over the restart",
+    for name, ours, theirs in (("in the first match", lost.state, played_once.state),
+                               ("after the restart", last, played_on.state)):
+        differs = next((pair for pair in zip(ours.splitlines(), theirs.splitlines()) if pair[0] != pair[1]), None)
+        expect(ours == theirs, f"the package and Play mode differ {name}, first at {differs}")
+    report.did("the same hand gives the same digest twice, and in the editor's Play mode, which Quit does not end",
                f"{lost.state.splitlines()[0]}, then {last.splitlines()[0]}")
     return [moments[COUNTED], lost]
 
@@ -241,16 +249,6 @@ def act_counted(moments: list[Moment], report: Report) -> None:
                f"{ordered[0]} workers and {army} soldiers by tick {now.tick}, {has[0]} gold and {has[1]} wood left")
 
 
-def act_won(matches: Matches, report: Report) -> None:
-    """The player is an opponent too here, who begins with more and plays better."""
-    world = matches.world("won", Setup(blue=Player(HARD, 1), red=Player(EASY, 5), soldiers=(MANY, FEW)))
-    end, = matches.play("won-match", world, 9000)
-    winner, ended, shown = end.result()
-    expect((winner, shown) == (BLUE, VICTORY), f"the better player's match ended {end.result()}")
-    expect(not re.search(r"^node RedKeep ", end.state, re.MULTILINE), "it is won, and the red keep stands")
-    report.did("a player who plays better wins, and the screen says so", f"at tick {ended}")
-
-
 def act_by_the_fog(matches: Matches, world: package.AuthoredWorld, report: Report) -> None:
     dark, seen = (950, 256), (702, 262)
     site = ["5 mouse to 560 500", "6 mouse left down", "9 mouse to 645 595", "11 mouse left up",
@@ -282,9 +280,9 @@ def play_match(matches: Matches, report: Report) -> None:
     world = committed if course is WHOLE else matches.world("short", course.setup)
     world = packageable(build, world, scratch, report)
     game = Game(act_package(build, world, scratch, report), scratch)
-    act_counted(act_lost(game, course, lambda hand, frames: in_play_mode(build, world, scratch, frames, hand),
+    act_counted(act_lost(game, course, lambda hand, frames, at: matches.play("as-play", world, frames, hand, at),
                          report), report)
-    together(lambda: act_won(matches, report), lambda: act_by_the_fog(matches, committed, report))
+    act_by_the_fog(matches, committed, report)
 
 
 # --- smoke.rts_duel ----------------------------------------------------------------------------------
@@ -301,22 +299,27 @@ EVEN = {f"even-{blue}-{red}": Setup(Player(NORMAL, blue), Player(NORMAL, red))
         for blue, red in ((4, 5), (7, 1), (5, 3))}
 #: The ticks each must end within. The longest of 32 between equals took 34,996: the change's
 #: evidence/fairness.txt.
-UNEVEN_WITHIN, EVEN_WITHIN = 9000, 45_000
+UNEVEN_WITHIN, EVEN_WITHIN = 7000, 45_000
+#: Those that an unoptimised build plays.
+SOON = ("blue-over-easy", "red-over-normal")
 
 
 def play_duels(matches: Matches, report: Report) -> None:
-    duels = {name: (setup, UNEVEN_WITHIN) for name, setup in UNEVEN.items()}
-    if matches.build.profile != "debug":
+    if matches.build.profile == "debug":
+        duels = {name: (UNEVEN[name], UNEVEN_WITHIN) for name in SOON}
+    else:
+        duels = {name: (setup, UNEVEN_WITHIN) for name, setup in UNEVEN.items()}
         duels |= {name: (setup, EVEN_WITHIN) for name, setup in EVEN.items()}
     worlds = {name: matches.world(name, setup) for name, (setup, _) in duels.items()}
     matches.compile(next(iter(worlds.values())))
     ends = together(*(lambda name=name, within=within: matches.play(f"{name}-played", worlds[name], within)[-1]
                       for name, (_, within) in duels.items()))
     for (name, (_, within)), end in zip(duels.items(), ends):
-        winner, ended, _ = end.result()
+        winner, ended, shown = end.result()
         expect(winner in (BLUE, RED), f"{name}: no end within {within} ticks")
         if name in UNEVEN:
             expect(winner == (BLUE if name.startswith("blue") else RED), f"{name}: the weaker side won")
+        expect(shown == {BLUE: VICTORY, RED: DEFEAT}[winner], f"{name}: the screen shows {shown}")
         loser = "RedKeep" if winner == BLUE else "BlueKeep"
         expect(not re.search(rf"^node {loser} ", end.state, re.MULTILINE), f"{name}: the loser's keep stands")
         report.did(f"{name} comes to an end", f"{('blue', 'red')[winner - 1]} at tick {ended} of {within}")
