@@ -6,61 +6,82 @@ THE MAP
 64 matches between equals: every pair of seeds, 1 to 4 against 5 to 8, twice, with the seeds exchanged.
 
                blue wins   red wins   drawn
-  both normal      20          12         0
-  both hard        15          14         3
-  together         35          26         3
+  both normal      21          11         0
+  both hard        16          14         2
+  together         37          25         2
 
-Blue won more, 35 of the 61 that somebody won, and a fair coin does as much or more, for one side or the other, about
-three times in ten. So this does not show that the map favours blue, nor that it does not: with 61 matches its true share
-may be anywhere from 45 to 70 in 100. Keeps, towers, gold and timber are mirrored through the middle of the map; the
-ridge's noise, the old walls and the trees are not. An earlier set of 32, before the last changes to the world, gave 16
-each: any change to the world deals the matches anew.
+Blue won more, 37 of the 62 that somebody won, and a fair coin does as much or more, for one side or the other, about
+once in six times. So this does not show that the map favours blue, nor that it does not: with 62 matches its true share
+may be anywhere from 46 to 72 in 100. Keeps, towers, gold and timber are mirrored through the middle of the map; the
+ridge's noise, the old walls and the trees are not. Earlier sets gave 16 each of 32, and 35 to 26 with 3 drawn
+of these 64: any change to the world or to a rule deals the matches anew.
 
-The three draws are matches in which the gold of the whole map was gone and nobody was left to fight. Before that rule
+The two draws are matches in which the gold of the whole map was gone and nobody was left to fight. Before that rule
 they had no end: two were played on to step 120,000 with nothing happening.
 
   seeds (blue, red)     normal: winner, last step     hard: winner, last step
-  1, 5                  blue   17,563                red    27,787
-  5, 1                  red    21,524                blue   21,354
-  1, 6                  blue   18,827                red    23,282
-  6, 1                  red    19,971                blue   17,632
-  1, 7                  blue   21,248                red    23,722
-  7, 1                  blue   18,148                red    26,481
-  1, 8                  blue   19,613                blue   30,519
-  8, 1                  blue   19,930                draw   72,140
-  2, 5                  blue   20,588                red    27,012
-  5, 2                  red    29,113                blue   20,268
-  2, 6                  blue   18,342                red    23,427
-  6, 2                  red    22,684                blue   32,027
-  2, 7                  blue   39,109                blue   31,498
-  7, 2                  blue   23,386                red    18,842
-  2, 8                  blue   19,375                blue   28,101
-  8, 2                  red    22,048                red    17,900
-  3, 5                  blue   17,999                draw   54,292
-  5, 3                  red    22,791                blue   21,777
-  3, 6                  red    37,267                red    19,183
-  6, 3                  red    22,101                blue   18,290
-  3, 7                  blue   17,147                red    24,270
-  7, 3                  blue   16,703                draw   59,889
-  3, 8                  blue   16,186                blue   21,400
-  8, 3                  red    21,291                red    23,513
-  4, 5                  blue   17,496                red    24,902
-  5, 4                  red    20,950                blue   29,322
-  4, 6                  blue   18,076                red    24,258
-  6, 4                  blue   23,622                blue   18,557
-  4, 7                  blue   18,851                blue   15,539
-  7, 4                  red    21,571                blue   28,536
-  4, 8                  blue   17,373                blue   16,903
-  8, 4                  red    20,643                red    23,987
+  1, 5                  blue   17,159                red    27,994
+  5, 1                  red    21,638                blue   21,392
+  1, 6                  blue   18,138                red    23,153
+  6, 1                  red    19,525                blue   17,524
+  1, 7                  blue   21,292                red    23,176
+  7, 1                  blue   18,014                red    26,414
+  1, 8                  blue   19,445                blue   31,873
+  8, 1                  blue   17,381                draw   65,901
+  2, 5                  blue   20,508                red    26,451
+  5, 2                  red    28,021                blue   19,944
+  2, 6                  blue   18,347                red    23,722
+  6, 2                  red    22,842                blue   57,678
+  2, 7                  blue   38,139                blue   31,730
+  7, 2                  blue   22,458                red    18,910
+  2, 8                  blue   19,329                blue   27,436
+  8, 2                  red    21,294                red    17,324
+  3, 5                  blue   17,829                blue   22,012
+  5, 3                  red    22,853                blue   21,737
+  3, 6                  red    34,111                red    19,831
+  6, 3                  blue   30,595                blue   27,301
+  3, 7                  blue   17,182                red    24,226
+  7, 3                  blue   16,380                draw   59,889
+  3, 8                  blue   16,064                blue   21,003
+  8, 3                  red    21,815                red    22,928
+  4, 5                  blue   17,581                red    24,798
+  5, 4                  red    20,147                blue   24,715
+  4, 6                  blue   18,079                red    24,275
+  6, 4                  blue   23,105                blue   18,690
+  4, 7                  blue   20,251                blue   15,617
+  7, 4                  red    21,594                blue   28,365
+  4, 8                  blue   17,691                blue   16,963
+  8, 4                  red    20,520                red    23,727
 
-A match that somebody wins takes 15,539 to 39,109 steps, 4 to 11 minutes; the drawn ones took 54,292, 59,889 and 72,140,
-15 to 20 minutes.
+A match that somebody wins takes 15,617 to 38,139 steps, 4 to 11 minutes, and one took 57,678, 16 minutes; the drawn ones
+took 59,889 and 65,901, 17 and 18 minutes.
 
 THE LEVELS
 
 Eight pairs of seeds, each level on either side.
 
-  hard over normal   15 of 16, over after 15,896 to 35,390 steps
-  normal over easy   16 of 16, over after 12,878 to 17,800 steps
+  hard over normal   15 of 16, over after 15,905 to 36,505 steps
+  normal over easy   16 of 16, over after 12,734 to 17,570 steps
 
-The one that hard lost was its longest, 35,390 steps, with hard on the blue side.
+The one that hard lost was its longest, 36,505 steps, with hard on the blue side.
+
+ON ANOTHER KIND OF PROCESSOR
+
+One that fuses a multiplication and an addition rounds otherwise, and from the first difference on a match takes another
+course. The engine was built for this processor with such instructions (-mfma -ffp-contract=fast; the game's own Swift
+does not fuse here) and played beside the usual build. The nine matches that a run on linux-arm64 had logged, with the
+rules as they were then, ended in the same steps in it.
+
+                                               usual build           fused build
+  red against a player who does nothing        10,597 to 16,217      10,570 to 16,171     12 seeds each
+  the same, red with a crowd                    3,886 to  4,196       3,928 to  4,207     12
+  a crowd at a better level against few         4,236 to  5,198       4,300 to  4,943     32
+  next to nothing in the ground, normal         8,261 to 47,944       8,323 to 49,583     20
+                                 hard          14,097 to 39,878       6,319 to 35,815      8
+                                 easy          35,794 to 73,836       9,849 to 113,217     8
+
+All of them ended, with the better side the winner of all 64 uneven ones.
+
+Before the opponent went out with whom it has, some of those with nothing in the ground had no end, in either build: each
+side kept a few soldiers at home and waited for an army that nothing was left to pay for. In one an archer walked against a
+worker who stood in its way for the rest of the match.

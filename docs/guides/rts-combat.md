@@ -236,7 +236,8 @@ short way.
 **The rules** are [`combat_rules.h`](../../src/gameplay/include/cy/gameplay/combat_rules.h)'s, which the lockstep
 session uses too. A hit takes the damage less the armour, at least one point. Distances are from edge to edge. Whoever
 is not on a plain move picks the nearest enemy in its sight by itself, one that can strike back before one that cannot,
-and lets go of it once it is well out of sight. One that finds no way to an enemy does not go after that one for ten
+and lets go of it once it is well out of sight. On its way to one that cannot strike back it fights another that comes
+into its range. One that finds no way to an enemy does not go after that one for ten
 seconds.
 
 **Blows land together.** Everybody decides on the battle as the tick began. Two who would kill each other in one tick
