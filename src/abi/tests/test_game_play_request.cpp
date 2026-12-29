@@ -37,8 +37,7 @@ CY_TEST_CASE("play_request: any phase may ask, and the host may refuse") {
     cy::abi::Host host(cy::system_allocator(cy::MemoryDomain::Scripting));
     FakeRequests requests;
     CY_CHECK_EQ(table().play_request(nullptr, CY_PLAY_REQUEST_RESTART), CY_RESULT_INVALID_ARGUMENT);
-    CY_CHECK_EQ(table().play_request(&host, CY_PLAY_REQUEST_RESTART),
-                CY_RESULT_UNAVAILABLE);
+    CY_CHECK_EQ(table().play_request(&host, CY_PLAY_REQUEST_RESTART), CY_RESULT_UNAVAILABLE);
     host.game.requests = &requests;
     for (const CyPhase phase : {CY_PHASE_NONE, CY_PHASE_FIXED_UPDATE, CY_PHASE_FRAME_UPDATE}) {
         const cy::abi::game::PhaseScope scope(host.game.clock, phase);

@@ -102,9 +102,8 @@ inline constexpr std::string_view kOff = "  component 11\n    field 32 false\n  
 [[nodiscard]] inline std::string maker(u32 many, u32 at, u32 until,
                                        std::string_view behaviour = "Maker") {
     return "  component 2\n    field 4 \"" + std::string(behaviour) + "\"\n    field 34 " +
-           std::to_string(many) +
-           "\n    field 35 " + std::to_string(at) + "\n    field 36 " + std::to_string(until) +
-           "\n";
+           std::to_string(many) + "\n    field 35 " + std::to_string(at) + "\n    field 36 " +
+           std::to_string(until) + "\n";
 }
 
 [[nodiscard]] inline std::string stroke(std::string_view tool, bool enabled) {

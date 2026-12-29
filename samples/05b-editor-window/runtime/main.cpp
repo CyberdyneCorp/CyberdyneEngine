@@ -1181,8 +1181,9 @@ void start_play_over(Host& host) {
         return;
     }
     std::fprintf(stderr, "%s: Play could not start over: %s\n", kTag, why.c_str());
-    (void)host.bridge->send_playing(0, "editing", gameplay::play_mode_name(host.play_mode),
-                                    ("unavailable: the world could not start over: " + why).c_str());
+    (void)host.bridge->send_playing(
+        0, "editing", gameplay::play_mode_name(host.play_mode),
+        ("unavailable: the world could not start over: " + why).c_str());
 }
 
 void answer_play(Host& host, const runtime::EditorRequest& request) noexcept {

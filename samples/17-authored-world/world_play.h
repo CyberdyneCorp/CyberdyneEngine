@@ -57,9 +57,7 @@ public:
     [[nodiscard]] const cy::gameplay::PlaySession& session() const noexcept { return session_; }
 
     /// The game asked to end.
-    [[nodiscard]] bool finished() noexcept {
-        return game_.requests().asked(CY_PLAY_REQUEST_QUIT);
-    }
+    [[nodiscard]] bool finished() noexcept { return game_.requests().asked(CY_PLAY_REQUEST_QUIT); }
 
     /// Folds the state after every tick from here on, for `state`; again from nothing when the
     /// world starts over.

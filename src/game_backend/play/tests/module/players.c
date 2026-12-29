@@ -616,7 +616,7 @@ static void caller_fixed_update(CyInstance instance, float dt, void* user_data) 
     if (self->made == (int64_t)self->at) {
         self->refused =
             g_interface->play_request(self->engine, (uint32_t)self->act - 1U) == CY_RESULT_OK ? 0
-                                                                                               : 1;
+                                                                                              : 1;
     }
 }
 
