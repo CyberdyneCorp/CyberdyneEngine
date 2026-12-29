@@ -761,10 +761,15 @@ CY_TEST_CASE("a host does what it says it does for a game, and ending wins") {
     }
     cy::game_backend::PlayRequests both;
     both.allow(true, true);
-    CY_CHECK_EQ(both.request(CY_PLAY_REQUEST_QUIT), CY_RESULT_OK);
-    CY_CHECK_EQ(both.request(CY_PLAY_REQUEST_RESTART), CY_RESULT_OK);
-    CY_CHECK(both.take() == CY_PLAY_REQUEST_QUIT);
-    CY_CHECK_FALSE(both.take().has_value());
+    for (const bool quit_first : {true, false}) {
+        CY_TEST_INFO("quit first ", quit_first);
+        const CyPlayRequest first = quit_first ? CY_PLAY_REQUEST_QUIT : CY_PLAY_REQUEST_RESTART;
+        const CyPlayRequest second = quit_first ? CY_PLAY_REQUEST_RESTART : CY_PLAY_REQUEST_QUIT;
+        CY_CHECK_EQ(both.request(first), CY_RESULT_OK);
+        CY_CHECK_EQ(both.request(second), CY_RESULT_OK);
+        CY_CHECK(both.take() == CY_PLAY_REQUEST_QUIT);
+        CY_CHECK_FALSE(both.take().has_value());
+    }
 }
 
 CY_TEST_CASE("a node its author hid or disabled is so from the start of Play") {
