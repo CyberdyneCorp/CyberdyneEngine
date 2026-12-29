@@ -73,12 +73,18 @@ public:
                                      const gameplay::PlaySession& play) noexcept;
 
 private:
+    /// Takes ownership of `made`.
+    AuthoredIllumination(Allocator& allocator, std::string project,
+                         editor::IlluminationPreview* made) noexcept;
+
     struct Frame {
         u64 identity = 0;
         render::View view;
         Vec3 eye{0.0F, 0.0F, 0.0F};
     };
     std::deque<Frame> frames_;
+    /// The base's GI, by what it is.
+    editor::IlluminationPreview* preview_;
 };
 
 /// Draw every volume's box as its twelve edges over `canvas`, as `view` at `eye` sees them.

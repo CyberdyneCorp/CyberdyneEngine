@@ -177,7 +177,7 @@ type 7 runtime "GiVolume"
 private:
     void node() {
         text_ +=
-            "node " + std::to_string(count_) + " - \"test\" \"N" + std::to_string(count_) + "\"\n";
+            "node " + std::to_string(count_) + R"( - "test" "N)" + std::to_string(count_) + "\"\n";
         ++count_;
     }
     void place(const char* at, const char* size) {

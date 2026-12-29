@@ -21,14 +21,19 @@ constexpr usize kFramesKept = 64;
 }  // namespace
 
 AuthoredIllumination::AuthoredIllumination(Allocator& allocator, std::string project) noexcept
+    : AuthoredIllumination(allocator, std::move(project),
+                           std::make_unique<editor::IlluminationPreview>(allocator).release()) {}
+
+AuthoredIllumination::AuthoredIllumination(Allocator& allocator, std::string project,
+                                           editor::IlluminationPreview* made) noexcept
     : AuthoredGiWorld(allocator, std::move(project),
-                      std::make_unique<editor::IlluminationPreview>(allocator)) {}
+                      std::unique_ptr<rendering::gi_world::IlluminationWorld>(made)),
+      preview_(made) {}
 
 AuthoredIllumination::~AuthoredIllumination() = default;
 
 editor::IlluminationPreview* AuthoredIllumination::preview() noexcept {
-    // What the constructor made.
-    return static_cast<editor::IlluminationPreview*>(lit());
+    return lit() != nullptr ? preview_ : nullptr;
 }
 
 void AuthoredIllumination::record_frame(u64 frame, const render::View& view, Vec3 eye) {
