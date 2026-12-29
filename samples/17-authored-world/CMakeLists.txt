@@ -273,6 +273,7 @@ set(authored_frame_sources
     "${authored_viewport}/authored_exposure.cpp"
     "${authored_viewport}/authored_fog.cpp"
     "${authored_viewport}/authored_frame.cpp"
+    "${authored_viewport}/authored_gi_world.cpp"
     "${authored_viewport}/ground_materials.cpp"
     "${authored_viewport}/ocean_preview.cpp"
     "${authored_viewport}/painted_plants.cpp"
@@ -291,6 +292,7 @@ set(authored_frame_dependencies
     cy::graph-material
     cy::import-content
     cy::rendering-fog
+    cy::rendering-gi-world
     cy::rendering-grading
     cy::rendering-foliage-surface
     cy::rendering-gi-gpu

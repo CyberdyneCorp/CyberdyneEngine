@@ -10,6 +10,7 @@
 #include <string>
 
 #include "authored_frame.h"
+#include "authored_gi_world.h"
 #include "selection_overlay.h"
 #include "world_package.h"
 #include "world_presence.h"
@@ -29,17 +30,24 @@ struct Eye {
     void look_along(cy::Vec3 direction) noexcept;
 };
 
+/// Light the next picture of `frame` by `gi`, seen from `eye`, or by nothing where `gi` is null or
+/// the device cannot. `studio_light` is as `frame` is to be drawn with.
+[[nodiscard]] cy::Status light_by(cy::sample::editor_window::AuthoredFrame& frame,
+                                  cy::sample::editor_window::AuthoredGiWorld* gi, cy::Vec3 eye,
+                                  bool studio_light) noexcept;
+
 class WorldView {
 public:
     WorldView(cy::Allocator& allocator, cy::rhi::Device& device) noexcept
-        : selection_(allocator), frame_(allocator, device) {}
+        : allocator_(&allocator), selection_(allocator), frame_(allocator, device) {}
 
     /// `world` is read for as long as the view is. `directory` holds the files beside its package.
     [[nodiscard]] cy::Status start(const AuthoredWorld& world, const std::string& directory,
                                    cy::u32 width, cy::u32 height) noexcept;
-    /// `presence` is what the world's play shows beyond its nodes.
-    [[nodiscard]] cy::Status draw(const Eye& eye, cy::f32 seconds,
-                                  WorldPresence& presence) noexcept;
+    /// `presence` is what the world's play shows beyond its nodes, and `play` is where its bodies
+    /// are.
+    [[nodiscard]] cy::Status draw(const Eye& eye, cy::f32 seconds, WorldPresence& presence,
+                                  cy::gameplay::PlaySession& play) noexcept;
 
     /// Whether `frame().pixels()` holds each picture drawn, as it does by default.
     void keep_pixels(bool kept) noexcept { frame_.keep_pixels(kept); }
@@ -51,6 +59,8 @@ public:
 
     /// The world's first camera, or above the terrain's near edge when it has none.
     [[nodiscard]] Eye first_eye() const noexcept;
+    /// Whether the world has Global Illumination and this device draws it.
+    [[nodiscard]] bool lit_by_gi() const noexcept { return gi_ != nullptr; }
     [[nodiscard]] const cy::sample::editor_window::AuthoredFrame& frame() const noexcept {
         return frame_;
     }
@@ -59,7 +69,11 @@ private:
     /// Says which spot lights cast no shadow, each once.
     void name_unshadowed_spots() noexcept;
 
+    cy::Allocator* allocator_;
     cy::sample::editor_window::SelectionOverlay selection_;
+    /// Null in a world without the "Global Illumination" node, which pays nothing for it. Before
+    /// the frame, which reads it to its end.
+    std::unique_ptr<cy::sample::editor_window::AuthoredGiWorld> gi_;
     cy::sample::editor_window::AuthoredFrame frame_;
     const AuthoredWorld* world_ = nullptr;
     std::string project_;

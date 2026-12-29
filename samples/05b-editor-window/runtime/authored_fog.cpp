@@ -387,12 +387,42 @@ Status AuthoredFog::attach(rendering::RenderGraph& graph, const fog::FogView& vi
     return ok();
 }
 
+Status AuthoredFog::light_by(const AuthoredGi* gi) noexcept {
+    if (gi == nullptr || !active_) {
+        bounced_.clear();
+        return ok();
+    }
+    if (bounced_.empty() || gi_system_ != gi->system || gi_generation_ != gi->generation) {
+        gi_system_ = gi->system;
+        gi_generation_ = gi->generation;
+        gi_frame_ = gi->frame;
+        return bounced_.build(*gi->system, gi->bounds, {});
+    }
+    // A frame drawn again is of the same moment.
+    if (gi_frame_ != gi->frame) {
+        gi_frame_ = gi->frame;
+        bounced_.update(*gi->system);
+    }
+    return ok();
+}
+
 Status AuthoredFog::relight(const fog::FogLight& light, const fog::FogLampBuffers& lamps) noexcept {
     frame_.light = light;
     frame_.lamp_buffers = lamps;
+    fog::FogIndirect grid;
+    if (!bounced_.empty()) {
+        grid.origin = bounced_.origin();
+        grid.spacing = bounced_.spacing();
+        for (u32 axis = 0; axis < 3; ++axis) {
+            grid.dimensions[axis] = bounced_.dimension(axis);
+        }
+        grid.radiance = bounced_.light(light.ambient_radiance);
+        frame_.light.indirect = &grid;
+    }
     const Status set = pass_->set_frame(frame_);
-    // The lamps are the caller's, and are not read after this.
+    // The lamps are the caller's and the grid is this call's, and neither is read after this.
     frame_.light.lamps = nullptr;
+    frame_.light.indirect = nullptr;
     return set;
 }
 

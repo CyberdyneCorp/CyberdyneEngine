@@ -65,6 +65,7 @@ cy_add_module(
         graph_surface.cpp
         surface_programs.cpp
         ocean_preview.cpp
+        authored_gi_world.cpp
         gi_runtime.cpp
         graph_runtime.cpp
         layout_file.cpp

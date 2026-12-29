@@ -1,0 +1,149 @@
+// SPDX-License-Identifier: MIT
+#pragma once
+// An authored world, lit by CyberGI: the `.cyworld` read into the engine's
+// `gi_world::IlluminationWorld`, for whoever draws it — the editor's viewport, whose
+// `AuthoredIllumination` (gi_runtime.h) adds the debug views and the report, and a packaged game.
+//
+// The GI is kept in step lazily: a document change marks it stale, and the next frame brings it up
+// to date — rebuilt when the geometry changed, applied in place otherwise.
+//
+// ================================================================================================
+// THE AUTHORED NAMES (the document schema the editor's `gi.*` commands write)
+// ================================================================================================
+//
+//   GiSettings  mode, quality, tier (text: the engine's names, lower case), hardware_ray_tracing
+//               (bool), budget_ms (float). One per world; absent is the engine's defaults.
+//   GiVolume    priority (int), blend_distance, weight (float), sets (int: the
+//               `gi::gi_volume_bit` mask), quality, tier (text), probe_density, update_rate,
+//               diffuse_intensity, specular_intensity, far_field (float). The box is the node's
+//               transform applied to the unit cube about its origin: the translation is its centre
+//               and the scale its size, so the transform gizmo places and sizes it.
+//   GiObject    class (text: automatic, static, slow-dynamic, fast-dynamic, transient) on a
+//               placed object.
+//   GiEmission  material (text: the drawn material's reference), mode (text: automatic,
+//               cache-only, promote, off).
+//
+// A MeshRenderer is an object of the GI; one with a RigidBody or a KinematicBody moves. Its
+// material is its imported slot 0, else the renderer's material: a cooked standard material gives
+// its base colour and emission, anything else the frame's default grey.
+
+#include <cy/core/base/expected.h>
+#include <cy/core/memory/allocator.h>
+#include <cy/gameplay/play/session.h>
+#include <cy/import/mesh.h>
+#include <cy/rendering/gi_world/illumination_world.h>
+#include <cy/scene/serialization/worldfile.h>
+
+#include <map>
+#include <memory>
+#include <string>
+#include <vector>
+
+#include "authored_gi.h"
+
+namespace cy::sample::editor_window {
+
+/// Whether `world` has the "Global Illumination" node, in any mode. Reads nothing else of it.
+[[nodiscard]] bool names_global_illumination(const scene::serialization::World& world) noexcept;
+
+/// A `GiVolume`'s box, for every one that is shown.
+struct GiVolumeBox {
+    u64 node = 0;
+    Aabb bounds{};
+};
+
+class AuthoredGiWorld {
+public:
+    /// `project` holds the meshes and the cooked materials that the world names.
+    AuthoredGiWorld(Allocator& allocator, std::string project) noexcept;
+    virtual ~AuthoredGiWorld();
+
+    AuthoredGiWorld(const AuthoredGiWorld&) = delete;
+    AuthoredGiWorld& operator=(const AuthoredGiWorld&) = delete;
+    AuthoredGiWorld(AuthoredGiWorld&&) = delete;
+    AuthoredGiWorld& operator=(AuthoredGiWorld&&) = delete;
+
+    /// The world to light. Borrowed; null closes it.
+    void bind(const scene::serialization::World* world) noexcept;
+    /// The world changed: the next frame brings the GI up to date.
+    void world_changed() noexcept { stale_ = true; }
+
+    /// The GI, brought up to the world. Null when the world has nothing for it to light.
+    [[nodiscard]] rendering::gi_world::IlluminationWorld* lit() noexcept;
+
+    /// Whether the world asks for its frame to be lit by the GI: it holds the "Global
+    /// Illumination" settings node, in a mode that admits the dynamic GI into a surface. A world
+    /// without the node is drawn as it always was.
+    [[nodiscard]] bool lights_frame() noexcept;
+    /// One frame of the GI from `eye` — brought up to the document first — and what the device
+    /// frame is lit by. False when the world has nothing for the GI to light.
+    [[nodiscard]] bool advance(Vec3 eye, AuthoredGi& out) noexcept;
+    /// What the device frame would be lit by now, without advancing the GI.
+    [[nodiscard]] bool current(AuthoredGi& out) noexcept;
+    /// PLAY'S BODIES MOVE THEIR GI OBJECTS: every object the GI holds as movable (a RigidBody or a
+    /// KinematicBody) is moved to its Play entity's world transform when that moved
+    /// (`IlluminationSystem::move_object`, priced by its class). Before the frame's `advance`.
+    /// Returns how many objects moved.
+    u32 follow_play(gameplay::PlaySession& play) noexcept;
+    /// Play stopped: every object Play moved goes back where the document places it.
+    void end_play() noexcept;
+    /// The GI's sky: a uniform dome of `radiance`, the frame's own flat ambient
+    /// (`AuthoredFrame::ambient_radiance`), so the GI that replaces the ambient lights an open
+    /// surface as the ambient did. Applied to the running GI in place; nothing is rebuilt.
+    void set_sky_radiance(Vec3 radiance) noexcept;
+
+    /// Every GI volume's box, from the document.
+    [[nodiscard]] Status volumes(std::vector<GiVolumeBox>& out) const noexcept;
+
+    /// The scene `lit()` last read, for a test.
+    [[nodiscard]] const rendering::gi_world::IlluminationScene& scene() const noexcept {
+        return scene_;
+    }
+    [[nodiscard]] u32 mesh_failures() const noexcept { return mesh_failures_; }
+
+protected:
+    /// Over a GI of the caller's making: the editor's, which draws views of it too.
+    AuthoredGiWorld(Allocator& allocator, std::string project,
+                    std::unique_ptr<rendering::gi_world::IlluminationWorld> gi) noexcept;
+
+    [[nodiscard]] Allocator& allocator() const noexcept { return *allocator_; }
+    /// The GI as it is, brought up to nothing.
+    [[nodiscard]] rendering::gi_world::IlluminationWorld& held() const noexcept { return *gi_; }
+    /// Where Play moved the objects is forgotten: they stand where the world has them.
+    void forget_play() noexcept;
+
+private:
+    struct LoadedMesh {
+        import::MeshData data;
+    };
+
+    [[nodiscard]] Status gather() noexcept;
+    [[nodiscard]] const LoadedMesh* mesh(const std::string& reference) noexcept;
+    [[nodiscard]] u32 material(const std::string& reference) noexcept;
+
+    Allocator* allocator_;
+    std::string project_;
+    const scene::serialization::World* world_ = nullptr;
+    std::unique_ptr<rendering::gi_world::IlluminationWorld> gi_;
+    std::map<std::string, std::unique_ptr<LoadedMesh>> meshes_;
+    std::map<std::string, u32> mesh_index_;
+    std::map<std::string, u32> material_index_;
+    std::vector<rendering::gi_world::IlluminationMesh> scene_meshes_;
+    std::vector<rendering::gi_world::IlluminationMaterial> scene_materials_;
+    std::vector<rendering::gi_world::IlluminationObject> scene_objects_;
+    std::vector<rendering::gi::GiLight> scene_lights_;
+    std::vector<rendering::gi::GiVolume> scene_volumes_;
+    std::vector<rendering::gi_world::IlluminationEmission> scene_emission_;
+    rendering::gi_world::IlluminationScene scene_{};
+    u32 mesh_failures_ = 0;
+    bool stale_ = true;
+    /// What `follow_play` last moved each object of `scene_objects_` to, and whether it did.
+    std::vector<Mat4> play_transforms_;
+    std::vector<bool> played_;
+    /// Whether the last gather met the world's GI settings node.
+    bool has_settings_ = false;
+    /// The sky the GI is lit by: the GI's default until the frame names its ambient.
+    rendering::gi::SkyTerm sky_{};
+};
+
+}  // namespace cy::sample::editor_window

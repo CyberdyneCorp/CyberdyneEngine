@@ -621,8 +621,9 @@ void FogPass::frame_history() noexcept {
     count += volume_memory_.take(
         medium_, frame_.view.world_offset,
         Span<FogLampChange>(changes + named, static_cast<usize>(kMaxFogLampChanges - named)));
-    const FogSurroundings now{frame_.light.to_sun, frame_.light.sun_illuminance,
-                              frame_.light.ambient_radiance, frame_.shadow.enabled, medium_.height};
+    const FogSurroundings now{frame_.light.to_sun,           frame_.light.sun_illuminance,
+                              frame_.light.ambient_radiance, frame_.shadow.enabled,
+                              !indirect_words_.empty(),      medium_.height};
     last_view_.frames = fog_surroundings_frames(fog_surroundings_change(surroundings_, now));
     surroundings_ = now;
     history_kept_ = history_kept_ && count <= kMaxFogLampChanges && last_view_.frames > 0.0F;

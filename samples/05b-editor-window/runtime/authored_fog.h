@@ -20,6 +20,10 @@
 // world's: a volume that is moved goes through them. How far they are is the frame's time and
 // nothing else, so that a picture of a moment is the same picture however the moment was come to.
 //
+// BOUNCED LIGHT. Where the GI lights the frame's surfaces, a grid of its radiance cache's light is
+// the fog's in the place of the flat ambient (`AuthoredFog::light_by`). Every other world's fog has
+// the ambient, as its surfaces do.
+//
 // A world with neither draws the frame it always drew, byte for byte.
 
 #include <cy/backends/rhi/device.h>
@@ -28,11 +32,14 @@
 #include <cy/core/memory/allocator.h>
 #include <cy/rendering/fog/fog_backdrop.h>
 #include <cy/rendering/fog/fog_pass.h>
+#include <cy/rendering/gi/media_volume.h>
 #include <cy/rendering/post/quality.h>
 #include <cy/scene/serialization/worldfile.h>
 
 #include <memory>
 #include <vector>
+
+#include "authored_gi.h"
 
 namespace cy::rendering::assembly {
 class FrameAssembly;
@@ -107,6 +114,13 @@ public:
                                 const rendering::assembly::FrameAssembly& assembly,
                                 rendering::ResourceId& target,
                                 rendering::FrameStageDeclaration& stage) noexcept;
+    /// THE LIGHT THAT THE WORLD'S SURFACES THROW BACK. `gi` lights the frame's surfaces, one frame
+    /// on from the last call, and from here on the fog too: a grid of its radiance cache's light
+    /// (`gi::MediaVolume`) takes the ambient's place. Null for a frame that is lit without it, and
+    /// nothing is kept of the light there was. After `update`, outside a frame.
+    [[nodiscard]] Status light_by(const AuthoredGi* gi) noexcept;
+    /// Whether the frame's fog has that grid.
+    [[nodiscard]] bool lit_by_gi() const noexcept { return !bounced_.empty(); }
     /// The light as the assembled frame has it. `attach` came before its sky was worked out and
     /// its lamps were put in their clusters, whose buffers are `lamps`.
     [[nodiscard]] Status relight(const rendering::fog::FogLight& light,
@@ -135,6 +149,12 @@ private:
     rendering::QualityLevel made_for_ = rendering::QualityLevel::Count;
     rendering::fog::FogFrame frame_;
     rendering::ResourceId target_ = rendering::kInvalidResource;
+
+    /// The GI's light through the fog, and which GI and which frame of it that is of.
+    rendering::gi::MediaVolume bounced_;
+    const rendering::gi::IlluminationSystem* gi_system_ = nullptr;
+    u64 gi_generation_ = 0;
+    u64 gi_frame_ = 0;
 
     std::unique_ptr<rendering::fog::FogBackdrop> backdrop_;
     const rendering::assembly::FrameAssembly* assembly_ = nullptr;

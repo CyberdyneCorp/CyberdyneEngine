@@ -248,6 +248,7 @@ CY_TEST_CASE("a change of what all of the fog is in says how long it may be aver
           +[](FogSurroundings& s) { s.to_sun = Vec3{0.1F, 0.99F, 0.0F}; },
           +[](FogSurroundings& s) { s.ambient_radiance.z = 0.3F; },
           +[](FogSurroundings& s) { s.shadowed = true; },
+          +[](FogSurroundings& s) { s.indirect = true; },
           +[](FogSurroundings& s) { s.height.albedo.y = 0.5F; },
           +[](FogSurroundings& s) { s.height.noise.scale = 5.0F; },
           +[](FogSurroundings& s) { s.height.anisotropy = 0.0F; }}) {

@@ -235,6 +235,34 @@ CY_TEST_CASE("a grid nothing happens to stands still, and a lamp that goes out l
     CY_CHECK_LT(largest, 0.13F);
 }
 
+CY_TEST_CASE("a volume's share of the light is the fog's at once, and exactly") {
+    IlluminationSettings settings = gi_support::room_settings();
+    settings.sky = even_sky(kNight);
+    gi_rooms::LitRoom room(false, settings);
+    (void)room.converge();
+    MediaVolumeSettings small;
+    small.max_points = 1200;
+    MediaVolume volume;
+    CY_REQUIRE(volume.build(room.system, gi_rooms::LitRoom::bounds(), small).has_value());
+    const std::vector<usize> points = inside(volume, 0.5F);
+    const f32 whole = mean_over(volume.light(kNight), points).y;
+
+    GiVolume dim;
+    dim.bounds = gi_rooms::LitRoom::bounds();
+    dim.sets = gi_volume_bit(GiVolumeParameter::DiffuseIntensity);
+    dim.diffuse_intensity = 0.25F;
+    CY_REQUIRE(room.system.set_volumes(cy::Span<const GiVolume>(&dim, 1)).has_value());
+    // Nothing in the caches is changed by it, and none of them has to be asked.
+    MediaVolume again;
+    CY_REQUIRE(again.build(room.system, gi_rooms::LitRoom::bounds(), small).has_value());
+    CY_CHECK_NEAR(mean_over(again.light(kNight), points).y, 0.25F * whole, 1.0e-4F * whole);
+    // Five hundred points a frame are told.
+    for (u32 frame = 0; frame < 3U; ++frame) {
+        volume.update(room.system);
+    }
+    CY_CHECK_NEAR(mean_over(volume.light(kNight), points).y, 0.25F * whole, 0.01F * whole);
+}
+
 CY_TEST_CASE("what no probe reaches is lit by rays of its own, as a probe there would be") {
     gi_rooms::LitRoom near_room(false, fine(kNight));
     (void)near_room.converge();

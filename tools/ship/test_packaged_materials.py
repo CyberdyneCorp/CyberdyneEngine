@@ -16,6 +16,8 @@ draws them.
   6. IN FOG      so is it with volumetric fog and a turned volume of it in the level, which is another
                  picture.
   7. EXPOSED     so is it with an automatic exposure in the level, which is another picture again.
+  8. LIT BY GI   so is it with that fog and Global Illumination in the level, which is another picture
+                 than the fog without it.
 
 `ctest -R smoke.packaged_materials` runs it. `--shots <directory>` keeps the pictures.
 """
@@ -75,6 +77,14 @@ EXPOSURE_NODES = """node {0} - "test" "Exposure"
     field {2} "automatic"
     field {3} 10
     field {4} 2
+"""
+#: And of one with Global Illumination.
+GI_TYPES = """type {0} runtime "GiSettings"
+  field {1} text "mode" ""
+"""
+GI_NODES = """node {0} - "test" "Global Illumination"
+  component {1}
+    field {2} "dynamic"
 """
 #: Each compiler: a program beside the game that holds it, and what its symbols look like.
 COMPILERS = {
@@ -261,6 +271,13 @@ def exposed(types: str, nodes: str) -> tuple[str, str]:
             nodes + EXPOSURE_NODES.format(following("node", nodes), kind, field, field + 1, field + 2))
 
 
+def bounced(types: str, nodes: str) -> tuple[str, str]:
+    types, nodes = fogged(types, nodes)
+    kind, field = following("type", types), following("field", types)
+    return (types + GI_TYPES.format(kind, field),
+            nodes + GI_NODES.format(following("node", nodes), kind, field))
+
+
 def act_as_authored(build: package.Build, cooked: Path, scratch: Path, report: Report,
                     shots: Path | None, name: str = "") -> Path | None:
     """The game's picture of `cooked`, once it is the viewport's. None on a machine that draws none."""
@@ -293,16 +310,19 @@ def act_as_authored(build: package.Build, cooked: Path, scratch: Path, report: R
     return packaged
 
 
-def act_with(name: str, change, build: package.Build, clear: Path, scratch: Path, report: Report,
-             shots: Path | None) -> None:
+def act_with(name: str, change, build: package.Build, before: Path, scratch: Path, report: Report,
+             shots: Path | None, more_than: int = 8) -> Path:
+    """The picture with `change` is the viewport's too, and half of it differs from the one `before` by
+    more than that."""
     from PIL import Image
     cooked = scratch / f"with-{name}"
     package.cook_world(build, with_text(WORLD.export, scratch / f"{name}.cyground", change), cooked,
                        package.host_target())
     drawn = act_as_authored(build, cooked, scratch, report, shots, name)
     expect(drawn is not None, f"a machine that drew the level did not draw it with {name}")
-    changed = differing(Image.open(clear).convert("RGB"), Image.open(drawn).convert("RGB"), 8)
+    changed = differing(Image.open(before).convert("RGB"), Image.open(drawn).convert("RGB"), more_than)
     expect(changed > SIZE[0] * SIZE[1] // 2, f"{name} changed {changed} pixels")
+    return drawn
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -322,8 +342,11 @@ def main(argv: list[str] | None = None) -> int:
             act_refused(build, cooked, scratch, report)
             clear = act_as_authored(build, cooked, scratch, report, arguments.shots)
             if clear is not None:
-                for name, change in (("fog", fogged), ("exposure", exposed)):
-                    act_with(name, change, build, clear, scratch, report, arguments.shots)
+                shots = arguments.shots
+                fog = act_with("fog", fogged, build, clear, scratch, report, shots)
+                act_with("exposure", exposed, build, clear, scratch, report, shots)
+                # A level in the open, by day: what its few walls throw back and keep out is little.
+                act_with("gi", bounced, build, fog, scratch, report, shots, 0)
     except (Failed, package.PackageError, subprocess.TimeoutExpired) as failure:
         print(f"\nFAILED  {failure}")
         report.failed(str(failure))

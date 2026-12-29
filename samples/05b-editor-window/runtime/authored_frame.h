@@ -440,6 +440,10 @@ private:
                                const Frustum& view) noexcept;
     /// This frame's fog stage, seen through `relative_view` from `eye`.
     /// Light the fog with the assembled frame's sky, sun and lamps. After the frame's upload.
+    /// Whether the frame's surfaces take the GI, and not only a view of it.
+    [[nodiscard]] bool gi_lights_surfaces() const noexcept;
+    /// The fog's grid of the GI's light, one frame on, or none where the surfaces take none.
+    [[nodiscard]] Status bounce_into_fog() noexcept;
     [[nodiscard]] Status light_fog(u32 shadow_light, bool editor_lighting) noexcept;
     [[nodiscard]] rendering::fog::FogLamps fog_lamps() const noexcept;
     [[nodiscard]] Status attach_fog(const Mat4& relative_view, f32 fov, Vec3 eye, u32 shadow_light,
@@ -613,6 +617,8 @@ private:
     std::unique_ptr<rendering::gi_gpu::GpuGiFrame> gi_frame_;
     rendering::gi::IlluminationSystem* gi_system_ = nullptr;
     u64 gi_generation_ = 0;
+    /// The box of what the GI holds.
+    Aabb gi_bounds_{};
     u64 gi_frame_index_ = 0;
     f32 gi_slice_height_ = 0.0F;
     bool gi_composite_ = false;

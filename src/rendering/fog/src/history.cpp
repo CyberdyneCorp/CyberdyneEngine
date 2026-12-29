@@ -152,7 +152,7 @@ Expected<u32, Error> FogLampMemory::take(Span<const GpuLight> lamps, Vec3 eye,
 f32 fog_surroundings_change(const FogSurroundings& before, const FogSurroundings& now) noexcept {
     const HeightFog& was = before.height;
     const HeightFog& is = now.height;
-    const bool another = before.shadowed != now.shadowed ||
+    const bool another = before.shadowed != now.shadowed || before.indirect != now.indirect ||
                          was.noise.strength != is.noise.strength ||
                          was.noise.scale != is.noise.scale ||
                          fog_history_thicker(is.extinction, was.extinction) <= 0.0F;

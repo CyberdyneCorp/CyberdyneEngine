@@ -86,6 +86,8 @@ private:
         f32 answers = 1.0F;
         /// How much of the sky it sees, 0 to 1.
         f32 open = 1.0F;
+        /// What the GI's volumes make of its light.
+        f32 intensity = 1.0F;
         /// On the grid's outside, where the light is the frame's.
         bool edge = false;
         /// In something solid. Its light is that of the points about it.
@@ -108,6 +110,7 @@ private:
     u32 dimensions_[3] = {0, 0, 0};
     u32 stride_ = 1;
     u32 next_ = 0;
+    u32 next_intensity_ = 0;
     /// Whole rounds of the points since `build`.
     u32 turn_ = 0;
     u32 rayed_ = 0;

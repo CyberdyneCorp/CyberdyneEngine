@@ -109,6 +109,9 @@ struct FogSurroundings {
     Vec3 ambient_radiance{0.0F, 0.0F, 0.0F};
     /// Whether the sun has a shadow map.
     bool shadowed = false;
+    /// Whether a grid of the radiance cache's light is there in the ambient's place. How that light
+    /// changes is seen froxel by froxel, and is none of this.
+    bool indirect = false;
     HeightFog height{};
 };
 

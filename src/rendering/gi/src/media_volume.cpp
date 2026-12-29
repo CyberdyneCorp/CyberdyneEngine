@@ -16,8 +16,11 @@ namespace {
 constexpr f32 kMostAnswers = 16.0F;
 /// How fast the two things that tell a change from that noise follow the answers, and from what
 /// quotient of them on it is a change. Noise is over it one time in fifteen.
-constexpr f32 kAstrayStep = 0.25F;
+constexpr f32 kAstrayStep = 0.35F;
 constexpr f32 kChanged = 0.8F;
+/// How many points a frame are asked what the GI's volumes make of their light: all of them in an
+/// eighth of a second.
+constexpr u32 kIntensities = 512;
 /// How much of the way to its answer the light goes in a frame.
 constexpr f32 kFrameStep = 0.0625F;
 /// A point whose light the probes know looks at the sky again once in so many turns.
@@ -127,6 +130,7 @@ Status MediaVolume::build(const IlluminationSystem& system, const Aabb& bounds,
         ++stride_;
     }
     next_ = 0;
+    next_intensity_ = 0;
     turn_ = 0;
     rayed_ = 0;
     for (u32 index = 0; index < count; ++index) {
@@ -136,6 +140,7 @@ Status MediaVolume::build(const IlluminationSystem& system, const Aabb& bounds,
             points_[index].edge =
                 points_[index].edge || at[axis] == 0U || at[axis] + 1U == dimensions[axis];
         }
+        points_[index].intensity = system.region_settings(position(index)).diffuse_intensity;
         (void)answer(system, index, true);
     }
     for (u32 index = 0; index < count; ++index) {
@@ -179,7 +184,6 @@ u32 MediaVolume::answer(const IlluminationSystem& system, u32 index, bool first)
         rayed_ += probed ? 0U : 1U;
         cost = kMediaRayPointCost;
     }
-    light = light * system.region_settings(at).diffuse_intensity;
     const f32 step = first ? 1.0F : step_for(point, light - point.answer);
     point.answer = lerp(point.answer, light, step);
     point.answer_sky = lerp(point.answer_sky, mean_sky(system.sky_term()), step);
@@ -239,6 +243,13 @@ void MediaVolume::update(const IlluminationSystem& system) noexcept {
         // The stride has no factor in common with the count: back at the first is a whole turn.
         turn_ += next_ == 0U ? 1U : 0U;
     }
+    // What a volume makes of the light is known and no noise, so it waits for no turn of the
+    // caches.
+    for (u32 asked = 0; asked < std::min(count, kIntensities); ++asked) {
+        next_intensity_ = (next_intensity_ + stride_) % count;
+        points_[next_intensity_].intensity =
+            system.region_settings(position(next_intensity_)).diffuse_intensity;
+    }
     for (Point& point : points_) {
         point.held = lerp(point.held, point.answer, kFrameStep);
         point.sky = lerp(point.sky, point.answer_sky, kFrameStep);
@@ -255,7 +266,8 @@ Span<const Vec3> MediaVolume::light(Vec3 ambient) noexcept {
         const Point& point = points_[index];
         radiance_[index] =
             point.edge ? ambient
-                       : cwise_max(point.held + ((ambient - point.sky) * point.open), Vec3{});
+                       : cwise_max(point.held + ((ambient - point.sky) * point.open), Vec3{}) *
+                             point.intensity;
     }
     return radiance_.span();
 }
