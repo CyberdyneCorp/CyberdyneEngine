@@ -18,6 +18,8 @@ draws them.
   7. EXPOSED     so is it with an automatic exposure in the level, which is another picture again.
   8. LIT BY GI   so is it with that fog and Global Illumination in the level, which is another picture
                  than the fog without it.
+  9. THE ABBEY   so is that of samples/17-authored-world/project's abbey, which has everything the
+                 editor puts in one: imported models, fog, spots and points, an exposure, plants.
 
 `ctest -R smoke.packaged_materials` runs it. `--shots <directory>` keeps the pictures.
 """
@@ -31,6 +33,7 @@ import struct
 import subprocess
 import sys
 import tempfile
+from dataclasses import dataclass
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -43,8 +46,22 @@ from artefact import Failed, Report, expect  # noqa: E402
 LEVEL = ROOT / "samples" / "17-authored-world" / "playable"
 WORLD = package.AuthoredWorld(LEVEL, LEVEL / "export" / "yard.cyground")
 SIZE = (640, 360)
+FOV, SECONDS = "1.0", "0.4"
+
+
+@dataclass(frozen=True)
+class Shot:
+    """A project, and where it is looked at from."""
+
+    project: Path
+    eye: str
+    look: str
+
+
 #: Over the crates, towards the button, the walls and the gate.
-EYE, LOOK, FOV, SECONDS = "26.5,3.4,39.5", "-0.18,-0.2,-1", "1.0", "0.4"
+YARD = Shot(LEVEL, "26.5,3.4,39.5", "-0.18,-0.2,-1")
+#: From the path, as abbey.cyscript's camera and docs/design/images/volumetric-fog-abbey.png.
+ABBEY = Shot(ROOT / "samples" / "17-authored-world" / "project", "29.6,1.55,48.5", "0.1,0.13,-1")
 #: What a level in fog says after its types, and after its nodes.
 FOG_TYPES = """type {0} runtime "VolumetricFog"
   field {1} float "visibility_metres" ""
@@ -279,9 +296,10 @@ def bounced(types: str, nodes: str) -> tuple[str, str]:
 
 
 def act_as_authored(build: package.Build, cooked: Path, scratch: Path, report: Report,
-                    shots: Path | None, name: str = "") -> Path | None:
+                    shots: Path | None, name: str = "", shot: Shot = YARD) -> Path | None:
     """The game's picture of `cooked`, once it is the viewport's. None on a machine that draws none."""
-    said = f"the game's picture{name and ' with ' + name} is the viewport's"
+    of = f" of the {name}" if shot is not YARD else name and f" with {name}"
+    said = f"the game's picture{of} is the viewport's"
     try:
         from PIL import Image
     except ImportError:
@@ -289,14 +307,14 @@ def act_as_authored(build: package.Build, cooked: Path, scratch: Path, report: R
         return None
     packaged, viewport = scratch / f"packaged{name}.png", scratch / f"viewport{name}.png"
     drawn = game(build, cooked, "--picture", str(packaged), "--size", f"{SIZE[0]}x{SIZE[1]}",
-                 "--at", EYE, "--look", LOOK, "--fov", FOV, "--seconds", SECONDS)
+                 "--at", shot.eye, "--look", shot.look, "--fov", FOV, "--seconds", SECONDS)
     if "no Vulkan device" in drawn.stderr:
         report.not_evaluated(said, "no Vulkan device")
         return None
     expect(drawn.returncode == 0, f"the game drew nothing: {drawn.stdout}{drawn.stderr}")
     package.run([build.directory / "samples/17-authored-world/cy_world_viewport_picture", cooked,
-                 LEVEL, build.directory / "samples/plants/vegetation.cyplants", EYE, LOOK, SECONDS,
-                 *SIZE, viewport])
+                 shot.project, build.directory / "samples/plants/vegetation.cyplants", shot.eye,
+                 shot.look, SECONDS, *SIZE, viewport])
     ours, theirs = (Image.open(path).convert("RGB") for path in (packaged, viewport))
     if shots is not None:
         shots.mkdir(parents=True, exist_ok=True)
@@ -325,6 +343,13 @@ def act_with(name: str, change, build: package.Build, before: Path, scratch: Pat
     return drawn
 
 
+def act_abbey(build: package.Build, scratch: Path, report: Report, shots: Path | None) -> None:
+    cooked = scratch / "abbey"
+    package.cook_world(build, package.AuthoredWorld(ABBEY.project, ABBEY.project / "export/abbey.cyground"),
+                       cooked, package.host_target())
+    act_as_authored(build, cooked, scratch, report, shots, "abbey", ABBEY)
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -347,6 +372,7 @@ def main(argv: list[str] | None = None) -> int:
                 act_with("exposure", exposed, build, clear, scratch, report, shots)
                 # A level in the open, by day: what its few walls throw back and keep out is little.
                 act_with("gi", bounced, build, fog, scratch, report, shots, 0)
+                act_abbey(build, scratch, report, shots)
     except (Failed, package.PackageError, subprocess.TimeoutExpired) as failure:
         print(f"\nFAILED  {failure}")
         report.failed(str(failure))

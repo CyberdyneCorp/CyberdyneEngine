@@ -63,6 +63,15 @@ author-sample-world *args:
     just build-editor --profile "${profile}"
     python3 tools/ship/test_packaged_world.py --profile "${profile}" --update
 
+# Draw README.md's and the fog guide's pictures of samples/17-authored-world's abbey, fog off and on
+photograph-abbey *args:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    cd "{{root}}"
+    IFS=$'\t' read -r profile _rest <<< "$(just _split --profile dev {{args}})"
+    just build-engine --profile "${profile}"
+    python3 tools/ship/photograph_abbey.py --build-dir "build/${profile}"
+
 # Rewrite samples/17-authored-world/playable's world and export from its script, with an editor built
 # first. Usage: just author-playable-world [--profile <name>]
 #
