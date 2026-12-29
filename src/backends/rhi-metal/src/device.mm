@@ -1868,6 +1868,11 @@ public:
         }
         NSString* entry = [NSString stringWithUTF8String:desc.entry_point];
         if ([library newFunctionWithName:entry] == nil) {
+            report_validation(ValidationSeverity::Error,
+                              [NSString stringWithFormat:@"%s: no function '%@' in the library, "
+                                                         @"which has %@",
+                                                         desc.name, entry, library.functionNames]
+                                  .UTF8String);
             return fail(ErrorCode::NotFound,
                         "the requested entry point is absent from the Metal shader module");
         }

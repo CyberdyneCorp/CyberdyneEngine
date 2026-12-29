@@ -317,8 +317,12 @@ std::vector<cy::u8> drawn(cy::rhi::Device& device, cy::Span<const cy::u8> source
     };
     const auto vertex = shader(cy::rhi::ShaderStage::Vertex, vertex_entry);
     const auto fragment = shader(cy::rhi::ShaderStage::Fragment, fragment_entry);
-    CY_REQUIRE(vertex);
-    CY_REQUIRE(fragment);
+    CY_CHECK(vertex);
+    CY_CHECK(fragment);
+    std::vector<cy::u8> pixels(cy::usize{width} * height * 4U);
+    if (!vertex || !fragment) {
+        return pixels;
+    }
     const auto layout = device.create_pipeline_layout({});
     CY_REQUIRE(layout);
     const cy::rhi::ColorAttachmentState color{.format = cy::rhi::Format::Rgba8Unorm};
@@ -345,7 +349,6 @@ std::vector<cy::u8> drawn(cy::rhi::Device& device, cy::Span<const cy::u8> source
     view_description.texture = *texture;
     const auto view = device.create_texture_view(view_description);
     CY_REQUIRE(view);
-    std::vector<cy::u8> pixels(cy::usize{width} * height * 4U);
     cy::rhi::BufferDescription readback_description;
     readback_description.name = vertex_entry;
     readback_description.size = pixels.size();
@@ -417,11 +420,12 @@ vertex float4 typed_vertex(uint vertex_id [[vertex_id]]) {
 fragment float4 typed_fragment() {
     return float4(curve == -3 ? 1.0 : 0.0, float(amount) / 255.0, share, shown ? 1.0 : 0.0);
 }
-kernel void typed_compute(uint index [[thread_position_in_grid]]) {
-    if (int(index) == curve) { return; }
+// They write what they read: Metal does not list a constant that a function has no use for.
+kernel void typed_compute(device int* output [[buffer(0)]]) {
+    output[0] = curve;
 }
-kernel void narrow_compute(uint index [[thread_position_in_grid]]) {
-    if (int(index) == int(narrow)) { return; }
+kernel void narrow_compute(device int* output [[buffer(0)]]) {
+    output[0] = int(narrow);
 }
 )msl";
     const cy::Span<const cy::u8> bytes(reinterpret_cast<const cy::u8*>(source), sizeof(source) - 1);
@@ -462,8 +466,12 @@ kernel void narrow_compute(uint index [[thread_position_in_grid]]) {
 
     const cy::u64 errors_before = device.statistics().validation_errors;
     const auto refused = compute("narrow_compute");
-    CY_REQUIRE_FALSE(refused);
-    CY_CHECK_EQ(refused.error().code, cy::ErrorCode::Unsupported);
+    CY_CHECK_FALSE(refused);
+    if (refused) {
+        device.destroy_compute_pipeline(*refused);
+    } else {
+        CY_CHECK_EQ(refused.error().code, cy::ErrorCode::Unsupported);
+    }
     CY_CHECK_EQ(device.statistics().validation_errors, errors_before + 1);
     device.destroy_pipeline_layout(*layout);
 }
