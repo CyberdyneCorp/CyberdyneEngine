@@ -520,6 +520,21 @@ the fields. Without one the picture is set for daylight, at EV 15.74, as it alwa
 [`samples/17-authored-world`](../17-authored-world/README.md)'s dusk world has one, with lamps of 600 to 9000 candela.
 `smoke.editor_exposure` draws it, and `CY_EXPOSURE_SHOTS=<directory>` keeps the pictures.
 
+## Bloom
+
+Create > Bloom, or `scene.create-bloom` over MCP, for lamps, flames and bright metal that glow. `runtime/authored_bloom.h` lists the
+fields, and the [fog guide](../../docs/guides/volumetric-fog.md#the-glow-of-a-lamp) says how to set them. A world without one draws
+the picture it always drew, byte for byte.
+
+- **`threshold_stops` counts from the picture's white**, and follows the exposure, manual or automatic. An automatic exposure is
+  metered without the glow.
+- **The glow has a history of its own**, so a small lamp's does not pulse while the camera moves. It is dropped when the view is of
+  another place, and nothing of it stays when the lamp is gone.
+- **What does not glow**: selection outlines, interfaces, the grid and handles, and the GI's and lightmaps' debug views.
+- The number fields have ranges: the inspector stops at them, and `scene.set-field` refuses a number outside.
+
+`smoke.editor_bloom` draws it. `CY_BLOOM_SHOTS=<directory>` keeps the pictures, and `CY_BLOOM_COST=1` prints what it costs.
+
 ## Spot light shadows
 
 A spot light with `casts_shadow` throws the shadow of what stands in its light: on the ground, the terrain, plants, grass,

@@ -57,6 +57,7 @@ cy_add_module(
     LAYER tools
     TYPE EXECUTABLE
     SOURCES
+        authored_bloom.cpp
         authored_components.cpp
         authored_exposure.cpp
         authored_fog.cpp

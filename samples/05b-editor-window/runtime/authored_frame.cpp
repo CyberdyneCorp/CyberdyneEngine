@@ -402,7 +402,8 @@ AuthoredFrame::AuthoredFrame(Allocator& allocator, rhi::Device& device) noexcept
       motion_texels_(allocator),
       terrain_detail_(allocator),
       fog_(allocator, device),
-      exposure_(allocator, device) {
+      exposure_(allocator, device),
+      bloom_(device) {
 }
 
 const ser::WorldValue* AuthoredFrame::ObjectParameters::override_of(
@@ -3145,6 +3146,10 @@ Status AuthoredFrame::render(const ser::World& world, const first_light::Camera&
     if (Status made = exposure_.prepare(kOutputFormat); !made) {
         return made;
     }
+    bloom_.read(world);
+    if (Status made = bloom_.prepare(pipelines_, width_, height_); !made) {
+        return made;
+    }
     const Vec3 eye{static_cast<f32>(camera.position[0]), static_cast<f32>(camera.position[1]),
                    static_cast<f32>(camera.position[2])};
     field_camera_ =
@@ -3540,6 +3545,12 @@ Status AuthoredFrame::capture(u32 slot, const ser::World& world, const first_lig
         shadow.format = rhi::Format::D32Sfloat;
         view.shadow_depth = graph_.import_texture(shadow, shadow_depth_, rhi::ImageUse::Undefined);
     }
+    // The GI's and the lightmaps' views are colours with a meaning, and no light of the scene's.
+    const bool shows_light =
+        gi_mode_ == render::DebugViewMode::Off && gi_device_mode_ == render::DebugViewMode::Off;
+    bloom_.attach(assembly_, recorder_, graph_, view, exposure_.stops_in_force(), shows_light);
+    // The glow has motion vectors to follow however fast the camera turns.
+    bloom_.follow(!history_.cuts_world());
     recorder_.set_black_background(exposure_.settings().authored);
     recorder_.set_shadow_targets(view.shadow_color, view.shadow_depth, kShadowExtent);
     if (Status status = recorder_.bind(assembly_); !status) {
@@ -3681,11 +3692,9 @@ Status AuthoredFrame::capture(u32 slot, const ser::World& world, const first_lig
         casters.sweep_distance = fit.radius * 4.0F;
         view.shadow_casters = &casters;
     }
-    // The GI's and the lightmaps' views are colours with a meaning, and no light of the scene's.
-    exposure_.attach(
-        graph_,
-        gi_mode_ == render::DebugViewMode::Off && gi_device_mode_ == render::DebugViewMode::Off,
-        sinks.passes[static_cast<usize>(FramePassKind::PostProcess)]);
+    exposure_.attach(graph_, shows_light,
+                     sinks.passes[static_cast<usize>(FramePassKind::PostProcess)]);
+    bloom_.time(sinks.passes[static_cast<usize>(FramePassKind::Bloom)]);
     AssemblyReport report;
     if (Status status = assembly_.assemble(index_, view, sinks, graph_, report); !status) {
         return status;
@@ -3994,6 +4003,9 @@ Status AuthoredFrame::execute_capture(AssemblyReport& report) noexcept {
     Status executed = assembly_.execute(executor, graph_, report);
     if (executed) {
         executed = device_->wait_idle();
+    }
+    if (executed) {
+        bloom_.executed();
     }
     if (executed && ocean_enabled_) {
         executed = ocean_->recorded;

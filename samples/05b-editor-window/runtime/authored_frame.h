@@ -25,6 +25,7 @@
 #endif
 
 #include "animated_node.h"
+#include "authored_bloom.h"
 #include "authored_exposure.h"
 #include "authored_fog.h"
 #include "authored_gi.h"
@@ -314,6 +315,8 @@ public:
     /// The last frame's fog: whether it had any, what the world says of it, and what it cost.
     [[nodiscard]] const AuthoredFog& fog() const noexcept { return fog_; }
     [[nodiscard]] const AuthoredExposure& exposure() const noexcept { return exposure_; }
+    /// The last frame's bloom: whether it had any, what the world says of it, and what it cost.
+    [[nodiscard]] const AuthoredBloom& bloom() const noexcept { return bloom_; }
     /// The flat ambient radiance the frame shades with where nothing replaces it: the sky's, and
     /// the Editor view's studio fill. What the GI's sky is set to, so the GI that replaces the
     /// ambient holds the same light for an open surface and the bounce and occlusion besides.
@@ -646,6 +649,7 @@ private:
     /// The world's fog, and where its volume is bound: the slot below the GI's.
     AuthoredFog fog_;
     AuthoredExposure exposure_;
+    AuthoredBloom bloom_;
     /// Whether the world has a light of its own, lit or not.
     bool world_lit_ = false;
     rhi::BindlessIndex fog_slot_ = rhi::kInvalidBindlessIndex;
