@@ -8,8 +8,8 @@ one a Development build stages at <build>/Development/bin/slangc.
     python3 src/rendering/fog/shaders/regenerate.py --slangc build/dev/Development/bin/slangc
 
 src/rendering/contact_shadows/shaders/regenerate.py is the same script for that module's dispatch.
-The #line directives in the MSL name repository-relative paths, because slangc is run from the
-repository root: the committed text is then the same on every machine that regenerates it.
+The MSL carries no #line directives: with them the march of a moving camera is longer than the string
+literal that MSVC and AppleClang take (`LITERAL_LIMIT` in tools/shaders/embedded_headers.py).
 """
 
 import argparse
@@ -56,8 +56,8 @@ def main() -> int:
                       stage]
             subprocess.run(common + ["-target", "spirv", "-profile", "spirv_1_5", "-o",
                                      str(out / f"{stem}.spv")], cwd=ROOT, check=True)
-            subprocess.run(common + ["-target", "metal", "-o", str(out / f"{stem}.metal")],
-                           cwd=ROOT, check=True)
+            subprocess.run(common + ["-target", "metal", "-line-directive-mode", "none", "-o",
+                                     str(out / f"{stem}.metal")], cwd=ROOT, check=True)
             spirv.append(f"{array}Spirv={out / f'{stem}.spv'}")
             msl.append(f"{array}Msl={out / f'{stem}.metal'}")
         spirv_header = HERE.parent / "src" / "fog_spirv.h"
