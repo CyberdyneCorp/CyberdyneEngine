@@ -23,6 +23,6 @@ it. In the open the edge of a shadow is the first thing that says how far away i
   (`soft_shadows.h`, `shadow_blocks`), `src/rendering/lighting/cascades`, a hook after the shadow pass in
   `src/rendering/forward`, the authored frame, the editor's light size.
 - The frame's view block grows from 2000 to 2032 bytes, appended. No ABI change.
-- Two more slots of the material texture table are taken in a world with such lights: 7 and 8 below the last.
-- Every lit pixel costs a little more in every world, since the programs are longer: 0.02 ms a frame in the abbey, 0.05 ms
-  in the RTS map, 0.05 to 0.06 ms with a bare room over the whole picture.
+- Two slots of the texture table that nothing else has in the frame are taken in a world with such lights.
+- A graphics pipeline of the RHI can have a second program with other constants. Every program that lights a surface is made
+  with and without the code for lights with a size, and a world without one draws at the cost it had.

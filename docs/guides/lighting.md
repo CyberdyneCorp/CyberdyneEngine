@@ -29,7 +29,7 @@ What it costs, at 1920 x 1080 on an RTX 5060, in a room of columns and crates:
 
 | Shadowed lamps, all in the picture | 0 | 1 | 4 | 8 | 32 |
 |---|---|---|---|---|---|
-| Opaque pass, ms, soft edges included | 0.78 | 0.86 | 0.90 | 0.97 | 1.87 |
+| Opaque pass, ms, soft edges included | 0.63 | 0.86 | 0.90 | 0.97 | 1.84 |
 | Memory, MB | 0 | 67 | 67 | 134 | 201 |
 
 A lamp in a room where nothing moves draws no map. A lamp that moves draws its six again each frame: 0.012 ms with a few
@@ -50,9 +50,9 @@ In a script `scene.create-light` takes the `size`, and without it the light has 
 
 | ms, 1920 x 1080, RTX 5060 | no size | with a size |
 |---|---|---|
-| The abbey of `samples/17-authored-world`, a sun of 0.5 degrees | 0.43 | 0.57 |
-| The RTS map, a sun of 0.5 degrees | 1.83 | 2.09 |
-| Edges all over the picture, a sun of 3 degrees | 0.34 | 0.87 |
+| The abbey of `samples/17-authored-world`, a sun of 0.5 degrees | 0.41 | 0.57 |
+| The RTS map, a sun of 0.5 degrees | 1.78 | 2.09 |
+| Edges all over the picture, a sun of 3 degrees | 0.29 | 0.87 |
 
 (The sun's maps and the opaque pass together.)
 

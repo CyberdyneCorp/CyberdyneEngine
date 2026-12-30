@@ -6,7 +6,7 @@ The shadow of a sun, a spot or a point light that has a size SHALL have an edge 
 between the caster and what is shadowed make it, up to a bound given in texels of its map: sharp where the caster touches,
 wider farther off. The edge SHALL follow from the map alone, with nothing that varies from pixel to pixel or from frame to
 frame. A sun or a spot without a size SHALL be drawn byte-identical to the frame without the feature, with no pass,
-texture or texture slot for it.
+texture or texture slot for it, and with programs that do not have its code where the backend can make two.
 
 #### Scenario: Against rays
 

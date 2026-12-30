@@ -13,4 +13,4 @@ the transparent sort key has the material above the distance, as before this cha
   unit.render_server: "a transparent draw's depth comes before what it is drawn with"
   smoke.editor_spot_shadows: "panes are drawn from the furthest to the nearest, however the world lists them"
 all of the fog added before the glass, though it is behind it too
-  smoke.editor_spot_shadows: "a pane with no alpha is not there and one with all of it is solid, in fog as well"
+  smoke.editor_spot_shadows: "a pane with no alpha is not there and one with all of it is solid, whatever else is"

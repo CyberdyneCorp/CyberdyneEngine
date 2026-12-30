@@ -42,6 +42,24 @@ An edge is as wide in metres in every cascade, and no wider than the finest can 
 every wide edge. Cascades follow the camera by sixteen texels at a time, so that the lattice and the blocks fall on the
 same places.
 
+## Nothing for who does not ask
+
+A branch that is never taken still costs a pixel: the program needs the registers of what is behind it, and fewer pixels are
+in flight. It was 15 to 20 per cent of the opaque pass in a bare room. So every program that lights a surface is made twice
+from the one module, with `kCySizedLights` one and zero, and the recorder binds the second when no light in the frame's
+block has a size. The two are under one handle (`GraphicsPipelineDescription::alternative_specialization`), so that nothing
+that hands pipelines about knows of it. The price is a second pipeline to make, 1.1 s at the very first start and 20 ms
+later. Metal has the one program and binds it always.
+
+slangc warns that the constant's id overlaps a binding (E39001). They are different numberings; the numbers are right.
+
+## Slots for the blocks
+
+The blocks take whichever of the texture table's slots nothing else has in this frame: those of the global illumination or
+the fog, when it draws none, or one that no material uses. A world that uses all 122 slots of its materials, and the global
+illumination and the fog, has none left. Then the lamps shine through what is in their way and the sun's edges stay
+hard, and the error output says so once.
+
 ## What it does not do
 
 - What is seen from a place is one layer: the nearest to the light. Behind a post that stands before a wall the edge is as

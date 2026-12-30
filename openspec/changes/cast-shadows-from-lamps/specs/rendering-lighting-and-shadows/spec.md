@@ -42,6 +42,11 @@ give the picture that one drawn afresh gives.
 - **WHEN** an object moves from one side of a lamp to the other
 - **THEN** the maps it left and the maps it came into SHALL be drawn again in that frame, and no others
 
+#### Scenario: What casts is edited in place
+
+- **WHEN** the terrain is sculpted, or a mesh or a material is imported again, beside a lamp that stands still
+- **THEN** the next frame SHALL have the shadow of the new one, as a frame with every map drawn afresh has
+
 ### Requirement: A frame holds a village's lights
 
 A frame SHALL be drawn with up to 256 lights.

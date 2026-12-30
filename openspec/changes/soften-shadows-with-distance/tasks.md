@@ -7,6 +7,7 @@
 ## 2. The frame and the editor
 
 - [x] The sun's blocks after its maps, the lamps' after theirs, nothing of it without a light with a size
+- [x] Programs without any of it for frames without a light with a size
 - [x] A sun's size in the Inspector and in `scene.set-light-size`, and in the suns the menus add
 
 ## 3. Tests and records

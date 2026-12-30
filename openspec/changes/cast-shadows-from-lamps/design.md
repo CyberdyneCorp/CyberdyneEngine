@@ -36,7 +36,8 @@ Across a cut, and in a first frame, nothing fades.
 
 A tile is stale when the lamp's place, range or cell is another, or when the box of something that changed meets its
 frustum. What changed is found by comparing the list of what casts, with its place, mesh, material and level of detail,
-with the last frame's: both the box it had and the box it has. A stale tile is drawn when it may be in the picture, and stays
+with the last frame's: both the box it had and the box it has. A mesh, a material or a terrain tile that is edited in place
+keeps its slot and often its box, so each also says which edit it is of. A stale tile is drawn when it may be in the picture, and stays
 stale until then. A tile nobody had for a frame is stale.
 
 Plants in the wind move all the time and a little. The tiles they are in are drawn in turns, 8 a frame, so a village among

@@ -6,6 +6,10 @@ the sun's maps move by a texel, not by a block of them
 the blocks not made again after the maps
   smoke.editor_spot_shadows: "a shadow's edge is as soft as a light of its size makes it", "a soft edge stands still while
   the camera moves", "a lamp's maps are kept, and what moves has only its own drawn again"
+the program for lights with a size bound in every frame
+  integration.render_pipeline: "a frame without a light that has a size draws with the programs that are without it"
+a pipeline's second program bound as its first
+  smoke.vulkan_frame: "a pipeline with other constants for a second program draws with either"
 eight by eight reads for every width
   smoke.editor_spot_shadows: "a shadow's edge is as soft as a light of its size makes it" (0.039 to 0.064 off the rays for a
   sun, of 0.03 allowed)
