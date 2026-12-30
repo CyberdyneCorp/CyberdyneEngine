@@ -38,7 +38,7 @@ pub const ENGINE_FIELDS: [EngineField; 3] = [
         minimum: -8.0,
         maximum: 8.0,
         tooltip: "How bright something must be to glow: stops above the picture's white, or below \
-                  it when negative.",
+                  it when negative. A faint glow starts a stop below that.",
     },
     EngineField {
         component: "Bloom",

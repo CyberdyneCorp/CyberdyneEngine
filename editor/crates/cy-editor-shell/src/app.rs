@@ -2012,6 +2012,30 @@ mod tests {
     }
 
     #[test]
+    fn the_windows_inspector_has_the_engines_ranges() {
+        let mut window = window();
+        window.editor.open_document("worlds/bloom.cyworld").unwrap();
+        window
+            .editor
+            .invoke(
+                &window.registry,
+                "scene.create-bloom",
+                &Scope::unrestricted(),
+                &Arguments::new(),
+            )
+            .unwrap();
+        window.describe();
+        window.shell.inspector.refresh(&window.editor);
+        let rows = window.shell.inspector.rows();
+        let stops = rows
+            .iter()
+            .find(|row| row.name == "threshold_stops")
+            .expect("the inspector shows the threshold");
+        let range = stops.range.expect("and what it takes");
+        assert_eq!((range.minimum, range.maximum), (-8.0, 8.0));
+    }
+
+    #[test]
     fn the_windows_own_bindings_do_not_conflict_with_the_registrys() {
         // Both sets go into one keymap on purpose, so that `Ctrl+S` meaning `file.save` and a view
         // action wanting the same key is caught at construction with both commands named. If this

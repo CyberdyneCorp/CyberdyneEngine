@@ -21,7 +21,7 @@ fn create_bloom() -> Command {
         "Scene",
         "Creates the world's bloom, the glow around what is very bright, or selects the existing \
          one. `intensity` is how much of that light is spread, from 0 to 1; `threshold_stops` is \
-         how many stops above the picture's white something must be to glow; `scatter` is how far \
+         how many stops above the picture's white something must be to glow, faintly from one stop below; `scatter` is how far \
          the glow reaches, from 0 to 1. Viewport, Play and packaged games draw with it.",
         EffectClass::ReversibleMutation,
     );
