@@ -230,14 +230,8 @@ Status GltfTextures::read_material(usize index) noexcept {
     }
     maps.normal.amount = bounded(*json_, json_->member(normal, "scale"), 1.0F);
     maps.occlusion.amount = bounded(*json_, json_->member(occlusion, "strength"), 1.0F);
-    if (json_->string_or(json_->member(material, "alphaMode"), "") == "BLEND") {
-        if (Status said = report("blend-not-carried",
-                                 "a blended material is drawn opaque: models have no transparent "
-                                 "pass. Use the MASK alpha mode for a cut-out",
-                                 name);
-            !said) {
-            return said;
-        }
+    if (Status read = read_transmission(material, name, maps); !read) {
+        return read;
     }
     if (Status said = report_extensions(material, name); !said) {
         return said;
@@ -245,12 +239,44 @@ Status GltfTextures::read_material(usize index) noexcept {
     return agree_on_transform(name, maps);
 }
 
+Status GltfTextures::read_transmission(JsonRef material, std::string_view name,
+                                       GltfMaterialMaps& maps) noexcept {
+    const JsonRef extension =
+        json_->member(json_->member(material, "extensions"), kTransmissionExtension);
+    const f32 factor = std::clamp(
+        bounded(*json_, json_->member(extension, "transmissionFactor"), 0.0F), 0.0F, 1.0F);
+    const JsonRef texture = json_->member(extension, "transmissionTexture");
+    if (factor <= 0.0F) {
+        return ok();
+    }
+    maps.transmission_factor = factor;
+    if (texture == JsonDocument::kNone) {
+        return ok();
+    }
+    // It is kept in the base colour's alpha, which is in use where the material has an alpha mode.
+    if (json_->string_or(json_->member(material, "alphaMode"), "OPAQUE") != "OPAQUE") {
+        return report("transmission-map-not-carried",
+                      "a transmission map beside an alpha mode is left out: all of the material "
+                      "lets through what its factor says",
+                      name);
+    }
+    if (Status read = read_map(texture, name, maps.transmission); !read) {
+        return read;
+    }
+    any_ = any_ || maps.transmission.present();
+    return ok();
+}
+
+f32 GltfTextures::transmission_of(usize index) const noexcept {
+    return materials_[index].transmission_factor;
+}
+
 Status GltfTextures::report_extensions(JsonRef material, std::string_view name) noexcept {
     const JsonRef extensions = json_->member(material, "extensions");
     std::string list;
     for (usize index = 0; index < json_->size(extensions); ++index) {
         const std::string_view key = json_->key_at(extensions, index);
-        if (key != kEmissiveStrengthExtension) {
+        if (key != kEmissiveStrengthExtension && key != kTransmissionExtension) {
             list.append(list.empty() ? "" : ", ").append(key);
         }
     }
@@ -314,8 +340,8 @@ Status GltfTextures::read_map(JsonRef reference, std::string_view material, Gltf
 
 Status GltfTextures::agree_on_transform(std::string_view material,
                                         GltfMaterialMaps& maps) noexcept {
-    const GltfMap* const all[] = {&maps.base_color, &maps.normal, &maps.metallic_roughness,
-                                  &maps.occlusion, &maps.emissive};
+    const GltfMap* const all[] = {&maps.base_color, &maps.normal,   &maps.metallic_roughness,
+                                  &maps.occlusion,  &maps.emissive, &maps.transmission};
     const auto* const first =
         std::ranges::find_if(all, [](const GltfMap* map) { return map->present(); });
     if (first == std::end(all)) {
@@ -416,12 +442,12 @@ Expected<const GltfTextures::Image*, Error> GltfTextures::image(i32 index) noexc
 
 Expected<std::string, Error> GltfTextures::add(const std::string& key, std::string_view name,
                                                i32 image, ImageData pixels, bool srgb,
-                                               bool cut_out) noexcept {
+                                               Alpha alpha) noexcept {
     TextureCook cook;
     cook.srgb = srgb;
-    cook.preserve_alpha_coverage = cut_out;
-    cook.format =
-        select_format(TextureUsage::Colour, cut_out, platform_family_of(request_->variant.view()));
+    cook.preserve_alpha_coverage = alpha == Alpha::CutOut;
+    cook.format = select_format(TextureUsage::Colour, alpha != Alpha::None,
+                                platform_family_of(request_->variant.view()));
     if (!can_encode(cook.format) && pixels.channels != 4) {
         // What has no encoder is kept as RGBA8, whatever the source had.
         Expected<ImageData, Error> wide = with_channels(pixels, 4);
@@ -462,12 +488,15 @@ Expected<std::string, Error> GltfTextures::missing_texture() noexcept {
         texel[1] = 0;
         texel[2] = lit ? 255U : 0U;
     }
-    return add(kKey, kKey, 0, std::move(checker.value()), true, false);
+    return add(kKey, kKey, 0, std::move(checker.value()), true, Alpha::None);
 }
 
 Expected<std::string, Error> GltfTextures::colour_texture(const GltfMap& map,
-                                                          bool cut_out) noexcept {
-    const std::string key = key_of(cut_out ? "cut-out" : "colour", map.image, -1, 1.0F);
+                                                          Alpha alpha) noexcept {
+    constexpr const char* kRoles[] = {"colour", "cut-out", "blend"};
+    constexpr const char* kSuffixes[] = {"", "-cutout", "-blend"};
+    const auto kind = static_cast<usize>(alpha);
+    const std::string key = key_of(kRoles[kind], map.image, -1, 1.0F);
     if (const auto found = cooked_.find(key); found != cooked_.end()) {
         return found->second;
     }
@@ -476,14 +505,59 @@ Expected<std::string, Error> GltfTextures::colour_texture(const GltfMap& map,
         return source ? Expected<std::string, Error>(std::string{})
                       : make_unexpected(source.error());
     }
-    Expected<ImageData, Error> pixels = with_channels(source.value()->pixels, cut_out ? 4U : 3U);
+    Expected<ImageData, Error> pixels =
+        with_channels(source.value()->pixels, alpha == Alpha::None ? 3U : 4U);
     if (!pixels) {
         return make_unexpected(pixels.error());
     }
-    const std::string name = source.value()->name.empty() || !cut_out
-                                 ? source.value()->name
-                                 : source.value()->name + "-cutout";
-    return add(key, name, map.image, std::move(pixels.value()), true, cut_out);
+    const std::string name =
+        source.value()->name.empty() ? std::string{} : source.value()->name + kSuffixes[kind];
+    return add(key, name, map.image, std::move(pixels.value()), true, alpha);
+}
+
+Expected<std::string, Error> GltfTextures::glass_texture(const GltfMap& colour,
+                                                         const GltfMap& through) noexcept {
+    const std::string key = key_of("glass", colour.image, through.image, 1.0F);
+    if (const auto found = cooked_.find(key); found != cooked_.end()) {
+        return found->second;
+    }
+    const Image* read[2] = {nullptr, nullptr};
+    const GltfMap* const maps[2] = {&colour, &through};
+    for (usize slot = 0; slot < 2; ++slot) {
+        if (!maps[slot]->present()) {
+            continue;
+        }
+        Expected<const Image*, Error> source = image(maps[slot]->image);
+        if (!source) {
+            return make_unexpected(source.error());
+        }
+        read[slot] = source.value();
+    }
+    if (read[1] == nullptr) {
+        // The map is refused, and that is reported: the colour alone, and the factor everywhere.
+        return colour.present() ? colour_texture(colour, Alpha::None)
+                                : Expected<std::string, Error>(std::string{});
+    }
+    Expected<ImageData, Error> pixels =
+        read[0] != nullptr ? with_channels(read[0]->pixels, 4)
+                           : blank(read[1]->pixels.width, read[1]->pixels.height, 4);
+    if (!pixels) {
+        return make_unexpected(pixels.error());
+    }
+    ImageData& glass = pixels.value();
+    u8* to = glass.pixels.data();
+    for (u32 y = 0; y < glass.height; ++y) {
+        for (u32 x = 0; x < glass.width; ++x, to += 4) {
+            if (read[0] == nullptr) {
+                std::fill_n(to, 3, u8{255});
+            }
+            to[3] = to_texel(sample(read[1]->pixels, x, y, glass.width, glass.height, 0));
+        }
+    }
+    const std::string& base = read[0] != nullptr ? read[0]->name : read[1]->name;
+    const std::string name = base.empty() ? std::string{} : base + "-glass";
+    return add(key, name, std::max(colour.image, through.image), std::move(glass), true,
+               Alpha::Blend);
 }
 
 Expected<std::string, Error> GltfTextures::normal_texture(const GltfMap& map) noexcept {
@@ -505,7 +579,7 @@ Expected<std::string, Error> GltfTextures::normal_texture(const GltfMap& map) no
     }
     const std::string name =
         source.value()->name.empty() ? std::string{} : source.value()->name + "-normal";
-    return add(key, name, map.image, std::move(pixels.value()), false, false);
+    return add(key, name, map.image, std::move(pixels.value()), false, Alpha::None);
 }
 
 Expected<std::string, Error> GltfTextures::packed_texture(const GltfMap& surface,
@@ -538,7 +612,7 @@ Expected<std::string, Error> GltfTextures::packed_texture(const GltfMap& surface
     }
     const std::string name = named->name.empty() ? std::string{} : named->name + "-orm";
     return add(key, name, std::max(surface.image, occlusion.image), std::move(pixels.value()),
-               false, false);
+               false, Alpha::None);
 }
 
 Status GltfTextures::link(usize index, StandardMaterial& record) noexcept {
@@ -557,9 +631,14 @@ Status GltfTextures::link(usize index, StandardMaterial& record) noexcept {
         return ok();
     };
     Status linked = ok();
-    if (maps.base_color.present()) {
+    if (maps.transmission.present()) {
+        const GltfMap& from = maps.base_color.present() ? maps.base_color : maps.transmission;
+        linked =
+            place(StandardMap::BaseColor, from, glass_texture(maps.base_color, maps.transmission));
+    } else if (maps.base_color.present()) {
+        constexpr Alpha kKept[] = {Alpha::None, Alpha::CutOut, Alpha::Blend};
         Expected<std::string, Error> texture =
-            colour_texture(maps.base_color, record.alpha_mode == 1);
+            colour_texture(maps.base_color, kKept[record.alpha_mode]);
         if (texture && texture.value().empty()) {
             texture = missing_texture();
         }
@@ -575,7 +654,8 @@ Status GltfTextures::link(usize index, StandardMaterial& record) noexcept {
                        packed_texture(maps.metallic_roughness, maps.occlusion));
     }
     if (linked && maps.emissive.present()) {
-        linked = place(StandardMap::Emissive, maps.emissive, colour_texture(maps.emissive, false));
+        linked =
+            place(StandardMap::Emissive, maps.emissive, colour_texture(maps.emissive, Alpha::None));
     }
     // An image is decoded again for the next material that uses it otherwise: a model's images
     // together are more memory than any one of its materials needs.

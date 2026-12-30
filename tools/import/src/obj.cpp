@@ -888,6 +888,10 @@ Expected<std::vector<ObjMaterial>, Error> parse_mtl(std::string_view text) noexc
         parse_mtl_statement(materials.back(), keyword, line, explicit_roughness);
     }
     for (ObjMaterial& material : materials) {
+        // As in the FBX importer: nothing at all of it is transparency written where dissolve goes.
+        if (material.standard.base_colour[3] <= 0.0f) {
+            material.standard.base_colour[3] = 1.0f;
+        }
         material.standard.alpha_mode = material.standard.base_colour[3] < 1.0f ? 2U : 0U;
     }
     return materials;
@@ -903,7 +907,8 @@ OptionsSchema obj_options() noexcept {
 ImporterInfo ObjImporter::info() const noexcept {
     ImporterInfo info;
     info.name = "obj";
-    info.version = 1;
+    // 2: a material with a dissolve below one is drawn see-through.
+    info.version = 2;
     info.extensions = Span<const std::string_view>(kExtensions);
     info.produces = Span<const assets::AssetKind>(kProduces);
     info.description =

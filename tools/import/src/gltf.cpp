@@ -555,7 +555,8 @@ ImporterInfo GltfImporter::info() const noexcept {
     // and the cooked mesh record moved to version 2. Every glTF re-cooks, which is what a version
     // is for.
     // 4: the images a material names cook to textures, and their transforms move the coordinates.
-    info.version = 4;
+    // 5: BLEND and KHR_materials_transmission are carried, and drawn see-through.
+    info.version = 5;
     info.extensions = Span<const std::string_view>(kExtensions);
     info.produces = Span<const assets::AssetKind>(kProduces);
     info.description =
@@ -1579,6 +1580,7 @@ Status GltfImporter::import(const ImportRequest& request, ImportResult& out) noe
         record.alpha_cutoff =
             static_cast<f32>(json.number_or(json.member(material, "alphaCutoff"), 0.5));
         record.double_sided = json.bool_or(json.member(material, "doubleSided"), false);
+        record.transmission = textures.transmission_of(index);
         if (Status linked = textures.link(index, record); !linked) {
             return linked;
         }

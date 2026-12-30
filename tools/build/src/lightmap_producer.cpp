@@ -250,6 +250,7 @@ constexpr u64 kMaxVolumeProbes = 65536;
     if (material.alpha_mode == kBlended) {
         out.opacity = material.base_colour[3];
     }
+    out.opacity *= 1.0F - material.transmission;
     return ok();
 }
 
