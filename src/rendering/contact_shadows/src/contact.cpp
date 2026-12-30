@@ -39,6 +39,56 @@ namespace {
     return inputs.depth[(static_cast<usize>(y) * inputs.width) + x];
 }
 
+/// contact_shadows.slang's `weakened`.
+[[nodiscard]] f32 weakened(const ContactShadowConstants& constants, f32 visibility,
+                           f32 distance) noexcept {
+    const f32 left = (constants.control[2] - distance) * constants.jitter[3];
+    const f32 share =
+        constants.jitter[2] * (constants.jitter[3] > 0.0F ? math::saturate(left) : 1.0F);
+    return share >= 1.0F ? visibility : 1.0F - ((1.0F - visibility) * share);
+}
+
+/// contact_shadows.slang's `viewPositionAt`: the pixel centre, jitter undone.
+[[nodiscard]] Vec3 view_position(const ContactShadowConstants& constants, u32 x, u32 y,
+                                 f32 distance) noexcept {
+    const f32 u = (static_cast<f32>(x) + 0.5F + constants.jitter[0]) * constants.extent[2];
+    const f32 v = (static_cast<f32>(y) + 0.5F + constants.jitter[1]) * constants.extent[3];
+    return Vec3{((u * 2.0F) - 1.0F) * distance / constants.projection[0],
+                (1.0F - (v * 2.0F)) * distance / constants.projection[1], -distance};
+}
+
+/// contact_shadows.slang's `surfaceStep`, across the picture or down it.
+[[nodiscard]] Vec3 surface_step(const ContactShadowInputs& inputs,
+                                const ContactShadowConstants& constants, u32 x, u32 y,
+                                Vec3 position, bool down) noexcept {
+    const u32 at = down ? y : x;
+    const u32 ahead = math::min(at + 1U, (down ? inputs.height : inputs.width) - 1U);
+    const u32 back = at > 0U ? at - 1U : 0U;
+    const auto place = [&](u32 along) noexcept {
+        const u32 column = down ? x : along;
+        const u32 row = down ? along : y;
+        return view_position(constants, column, row,
+                             view_depth(constants.projection, depth_at(inputs, column, row)));
+    };
+    const Vec3 forward = place(ahead) - position;
+    const Vec3 backward = position - place(back);
+    const bool use_forward =
+        ahead != at && (back == at || std::abs(forward.z) <= std::abs(backward.z));
+    return use_forward ? forward : backward;
+}
+
+/// contact_shadows.slang's `seenFromBehind`.
+[[nodiscard]] bool seen_from_behind(const ContactShadowInputs& inputs,
+                                    const ContactShadowConstants& constants, u32 x, u32 y,
+                                    Vec3 position) noexcept {
+    const Vec3 across = surface_step(inputs, constants, x, y, position, false);
+    const Vec3 down = surface_step(inputs, constants, x, y, position, true);
+    const Vec3 face = cross(down, across);
+    const Vec3 towards_viewer = dot(face, position) > 0.0F ? face * -1.0F : face;
+    return dot(towards_viewer, Vec3{constants.light[0], constants.light[1], constants.light[2]}) <=
+           0.0F;
+}
+
 }  // namespace
 
 Vec3 decode_octahedral(Vec2 encoded) noexcept {
@@ -85,6 +135,7 @@ Expected<ContactShadowConstants, Error> make_contact_constants(
         constants.view_rows[row][1] = view.relative_to_view.columns[1][row];
         constants.view_rows[row][2] = view.relative_to_view.columns[2][row];
     }
+    constants.view_rows[0][3] = settings.skip_seen_from_behind ? 1.0F : 0.0F;
     constants.projection[0] = view.projection.columns[0].x;
     constants.projection[1] = view.projection.columns[1].y;
     constants.projection[2] = view.projection.columns[2].z;
@@ -105,6 +156,9 @@ Expected<ContactShadowConstants, Error> make_contact_constants(
     // GtaoConstants' convention: the jittered image shows the unjittered point at (x - jx, y + jy).
     constants.jitter[0] = -view.jitter.x;
     constants.jitter[1] = view.jitter.y;
+    constants.jitter[2] = math::saturate(settings.strength);
+    const f32 band = settings.max_distance * math::saturate(settings.distance_fade);
+    constants.jitter[3] = band > 0.0F ? 1.0F / band : 0.0F;
     return constants;
 }
 
@@ -125,11 +179,10 @@ f32 contact_shadow_reference_at(const ContactShadowInputs& inputs,
     if (dot(normal, light) <= 0.0F) {
         return 1.0F;
     }
-    // contact_shadows.slang's `viewPositionAt`: the pixel centre, jitter undone.
-    const f32 u = (static_cast<f32>(x) + 0.5F + constants.jitter[0]) * constants.extent[2];
-    const f32 v = (static_cast<f32>(y) + 0.5F + constants.jitter[1]) * constants.extent[3];
-    const Vec3 position{((u * 2.0F) - 1.0F) * distance / projection[0],
-                        (1.0F - (v * 2.0F)) * distance / projection[1], -distance};
+    const Vec3 position = view_position(constants, x, y, distance);
+    if (constants.view_rows[0][3] > 0.0F && seen_from_behind(inputs, constants, x, y, position)) {
+        return 1.0F;
+    }
     const f32 footprint = 2.0F * distance / (projection[1] * constants.extent[1]);
     const Vec3 start = position + (normal * (constants.control[3] * footprint));
 
@@ -158,7 +211,7 @@ f32 contact_shadow_reference_at(const ContactShadowInputs& inputs,
         if (behind > 0.0F && behind < constants.control[1]) {
             // Full shadow for an occluder in the first half of the trace, fading to none at its
             // end, so the term has no edge at `length`.
-            return math::saturate((t - 0.5F) * 2.0F);
+            return weakened(constants, math::saturate((t - 0.5F) * 2.0F), distance);
         }
     }
     return 1.0F;

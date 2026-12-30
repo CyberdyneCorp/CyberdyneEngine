@@ -58,6 +58,14 @@ struct ContactShadowSettings {
     f32 max_distance = 40.0F;
     /// The start's lift along the normal, in pixel footprints. See the header comment.
     f32 normal_offset_pixels = 1.0F;
+    /// How dark the shadow is: 1 takes all of the light, 0 none.
+    f32 strength = 1.0F;
+    /// The last part of `max_distance` over which it fades away, so that no line is drawn there.
+    f32 distance_fade = 0.0F;
+    /// Leave out a surface that is seen from the side the light does not reach, by the depths
+    /// around it and whatever its normal says. A leaf's normal is its crown's, so that light shines
+    /// through it; without this the leaf stands in the way of that light itself.
+    bool skip_seen_from_behind = false;
 };
 
 /// `ShadowLever::Refinement`'s value applied: `max_distance` scaled by it, clamped to [0, 1]. At
@@ -83,6 +91,7 @@ struct ContactShadowView {
 
 /// `CyContactConstants` in contact_shadows.slang, word for word.
 struct alignas(16) ContactShadowConstants {
+    /// The rotation's rows. The first's fourth: `skip_seen_from_behind`.
     f32 view_rows[3][4] = {};
     /// x: P00, y: P11, z: m22, w: m32.
     f32 projection[4] = {};
@@ -92,7 +101,8 @@ struct alignas(16) ContactShadowConstants {
     f32 light[4] = {};
     /// x: steps, y: thickness, z: the largest traced view depth, w: normal offset in footprints.
     f32 control[4] = {};
-    /// xy: the jitter undone, as `GtaoConstants::jitter`. zw: unused.
+    /// xy: the jitter undone, as `GtaoConstants::jitter`. z: strength. w: what the metres left to
+    /// the largest traced depth are multiplied by to fade the shadow, 0 for a hard end.
     f32 jitter[4] = {};
 };
 static_assert(sizeof(ContactShadowConstants) == 128, "CyContactConstants is eight float4");
