@@ -14,10 +14,10 @@
 164  mouse right up
 166  key leftControl up
 # The garrison has fallen. A right click on the keep: everybody at it, and once it is down at the towers beside it.
-2400 mouse to 700 235
-2402 mouse right down
-2404 mouse right up
-2406 mouse to 640 360
+2200 mouse to 700 235
+2202 mouse right down
+2204 mouse right up
+2206 mouse to 640 360
 # A right click behind where the keep was: the straight way is over it.
 3520 mouse to 807 209
 3522 mouse right down

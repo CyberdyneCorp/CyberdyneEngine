@@ -51,6 +51,8 @@ final class Worker: Behaviour, Keeper {
     private var task = Task.none
     private var place: (source: Source, seat: Int)?
     private var worked = 0
+    /// What it was seen at in this step.
+    private var doing = Doing.nothing
     /// Where it was last sent, and the fixed steps since.
     private var goal: Vec3?
     private var walked = 0
@@ -73,7 +75,7 @@ final class Worker: Behaviour, Keeper {
     }
 
     override func onReady() throws {
-        gait = try Gait(entity, in: world, speed: speed)
+        gait = try Gait(entity, as: .worker, in: world, speed: speed)
         try Combatant(entity).arm(.init(side: UInt32(side), health: UInt32(health)))
         try FogOfWar.setVision(
             .init(team: Realm.team(side), revealRadius: Fixed(Worker.eyes)), of: entity)
@@ -167,11 +169,13 @@ final class Worker: Behaviour, Keeper {
         guard state.isAlive else {
             Soundscape.hear(.fall, at: position, of: side)
             Realm.of(side).bury(self)
+            if let gait { try Fallen.leave(.worker, of: side, at: gait.pose, beside: entity) }
             try Spawn.destroy(entity)
             return
         }
+        doing = .nothing
         let facing = try work()
-        try gait?.step(delta, facing: facing)
+        try gait?.step(delta, facing: facing, doing)
     }
 
     /// One step of its task, and what it faces while it stands at it.
@@ -207,7 +211,7 @@ final class Worker: Behaviour, Keeper {
         let seat = source.seat(place.seat + tries)
         guard try arrive(at: source.ground, within: Worker.reach, by: seat) else { return nil }
         worked += 1
-        strike(wanted == .gold ? .dig : .chop)
+        strike(wanted == .gold ? .dig : .chop, wanted == .gold ? .dig : .chop)
         if worked >= Worker.labour {
             worked = 0
             tries = 0
@@ -254,12 +258,13 @@ final class Worker: Behaviour, Keeper {
         guard try arrive(at: site.ground, within: Worker.reach, by: way) else { return nil }
         site.labour()
         worked += 1
-        strike(.hammer)
+        strike(.hammer, .hammer)
         return site.ground.centre
     }
 
-    /// Once in every few steps of its work.
-    private func strike(_ noise: Noise) {
+    /// Once in every few steps of its work, and heard as the tool comes down: in the middle.
+    private func strike(_ act: Act, _ noise: Noise) {
+        doing = .strokes(act, begins: worked % Worker.stroke == 1)
         if worked % Worker.stroke == Worker.stroke / 2 { Soundscape.hear(noise, at: position, of: side) }
     }
 

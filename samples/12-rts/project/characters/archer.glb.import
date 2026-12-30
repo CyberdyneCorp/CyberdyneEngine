@@ -1,0 +1,20 @@
+# CyberdyneEngine import record. Committed beside its source.
+# The ids below survive re-import: a sub-asset keeps the id its name already had.
+import_version = 1
+importer = "gltf"
+importer_version = 4
+source_hash = "cbfe5ba8d9f3ccf0ff55c371d74bd3cdc46b7e321ad041c41bc8f65007cec03c"
+sub_asset."texture/blue" = "824b49e97b55772f354d5948c60d9fab"
+sub_asset."texture/orm-orm" = "cfbf27928bc888e86d66c2dfe4db31cc"
+sub_asset."material/blue" = "29ad30470e5fcbef2ee67b28c1776067"
+sub_asset."texture/red" = "7465161fd390cc333ac99ed1c25097c8"
+sub_asset."material/red" = "dc196c4db5b584f2603ae8a5aee538e4"
+sub_asset."mesh/archer" = "b80d37648c47bfd7c4e0e6f34b3d257b"
+sub_asset."skeleton/archer_rig" = "fa422cb677e0a5d7a459380398f70157"
+sub_asset."animation/idle" = "981cea5d6bbc769456a6fcf1eb8d76e9"
+sub_asset."animation/guard" = "99a412bcb5667ba4050f749b8f4a0d1e"
+sub_asset."animation/strike" = "07e8366a32d4535471ad6a1a8d1abdfd"
+sub_asset."animation/fall" = "fac6da06ee06884b1420e7ead36db0cf"
+sub_asset."animation/run" = "ec1fad02057742cceaf234fb36dc614f"
+sub_asset."prefab" = "40ed09d6ab5a5a4ce836ba792280e5bc"
+sub_asset."animation/lying" = "b9d7486ce1c693b635f21d2f7f1887c7"

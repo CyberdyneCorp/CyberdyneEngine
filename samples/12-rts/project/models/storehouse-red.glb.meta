@@ -1,8 +1,0 @@
-# CyberdyneEngine asset sidecar. Committed beside its source; the id is assigned once and
-# never changes, so moving or renaming the source does not break a reference to it.
-meta_version = 1
-id = "c57b8c915dd7076458e7810ccdefd969"
-kind = "prefab"
-source = "models/storehouse-red.glb"
-source_hash = "1c23540b2398c8d767f8f3bdc353866822fb4791ef8f477d65338a7414e27355"
-cooked_hash = "810d0fb5157eef9a21f7b46f3ffd1045d9a6ef43b26e7a8c1c18ba7374a4f1fa"

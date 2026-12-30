@@ -3,7 +3,7 @@
 import_version = 1
 importer = "gltf"
 importer_version = 4
-source_hash = "deef7adce1dbd347b14503028893be30e0778ecdd9390be3547064a59f83aed3"
+source_hash = "e048bcddb399d2b93ad9f5ec59bb93df7d87edfb11105d03bc9e9b81b60d6277"
 sub_asset."material/allowed" = "f99d52021068c5e635762d33dd44c9dc"
 sub_asset."mesh/plan-storehouse" = "7851ae8ec006d29ca98fb63432a0f34f"
 sub_asset."prefab" = "501271a0e1c653f28e632bddd8013f6b"

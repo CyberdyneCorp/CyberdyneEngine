@@ -1,0 +1,12 @@
+cyrig 1
+rig "swordsman"
+model "characters/swordsman.glb"
+skeleton "1582b135628ac9ce77fd282de99717d7"
+mesh "6f0182ca84d9bd439b1320252bc8e0e6"
+program "program.cyasset"
+clip "idle" "clips/0.cyasset"
+clip "fall" "clips/1.cyasset"
+clip "guard" "clips/2.cyasset"
+clip "lying" "clips/3.cyasset"
+clip "run" "clips/4.cyasset"
+clip "strike" "clips/5.cyasset"

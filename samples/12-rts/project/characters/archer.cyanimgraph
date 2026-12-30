@@ -1,0 +1,82 @@
+cygraph 1
+graph "archer" version 1
+capability
+deterministic true
+node 1 "pose.clip" v1 {
+    prop "clip" : "name" = "idle"
+    prop "duration" : "float" = (2.5, 0, 0, 0, 0)
+    prop "events" : "name" = ""
+    prop "loop" : "bool" = (0, 0, 0, 0, 1)
+    prop "time_parameter" : "name" = (0, 0, 0, 0, 0)
+}
+node 2 "pose.state" v1 {
+    prop "name" : "name" = "idle"
+}
+node 3 "pose.clip" v1 {
+    prop "clip" : "name" = "fall"
+    prop "duration" : "float" = (0.9, 0, 0, 0, 0)
+    prop "events" : "name" = ""
+    prop "loop" : "bool" = (0, 0, 0, 0, 0)
+    prop "time_parameter" : "name" = (0, 0, 0, 0, 0)
+}
+node 4 "pose.state" v1 {
+    prop "name" : "name" = "fall"
+}
+node 5 "pose.clip" v1 {
+    prop "clip" : "name" = "guard"
+    prop "duration" : "float" = (2, 0, 0, 0, 0)
+    prop "events" : "name" = ""
+    prop "loop" : "bool" = (0, 0, 0, 0, 1)
+    prop "time_parameter" : "name" = (0, 0, 0, 0, 0)
+}
+node 6 "pose.state" v1 {
+    prop "name" : "name" = "guard"
+}
+node 7 "pose.clip" v1 {
+    prop "clip" : "name" = "lying"
+    prop "duration" : "float" = (0.2, 0, 0, 0, 0)
+    prop "events" : "name" = ""
+    prop "loop" : "bool" = (0, 0, 0, 0, 0)
+    prop "time_parameter" : "name" = (0, 0, 0, 0, 0)
+}
+node 8 "pose.state" v1 {
+    prop "name" : "name" = "lying"
+}
+node 9 "pose.clip" v1 {
+    prop "clip" : "name" = "run"
+    prop "duration" : "float" = (0.8333333, 0, 0, 0, 0)
+    prop "events" : "name" = ""
+    prop "loop" : "bool" = (0, 0, 0, 0, 1)
+    prop "time_parameter" : "name" = (0, 0, 0, 0, 0)
+}
+node 10 "pose.state" v1 {
+    prop "name" : "name" = "run"
+}
+node 11 "pose.clip" v1 {
+    prop "clip" : "name" = "strike"
+    prop "duration" : "float" = (1.5, 0, 0, 0, 0)
+    prop "events" : "name" = ""
+    prop "loop" : "bool" = (0, 0, 0, 0, 1)
+    prop "time_parameter" : "name" = (0, 0, 0, 0, 0)
+}
+node 12 "pose.state" v1 {
+    prop "name" : "name" = "strike"
+}
+link 1 "pose" -> 2 "pose"
+link 3 "pose" -> 4 "pose"
+link 5 "pose" -> 6 "pose"
+link 7 "pose" -> 8 "pose"
+link 9 "pose" -> 10 "pose"
+link 11 "pose" -> 12 "pose"
+layout 1 at 16 16
+layout 2 at 230 16
+layout 3 at 16 260
+layout 4 at 230 260
+layout 5 at 16 504
+layout 6 at 230 504
+layout 7 at 16 748
+layout 8 at 230 748
+layout 9 at 16 992
+layout 10 at 230 992
+layout 11 at 16 1236
+layout 12 at 230 1236

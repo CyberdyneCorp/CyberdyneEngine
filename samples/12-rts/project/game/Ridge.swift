@@ -109,6 +109,6 @@ enum Spread {
 enum RidgeGame: GameModule {
     static let behaviours: [any BehaviourClass.Type] = [
         Commander.self, Soldier.self, Worker.self, Source.self, Building.self, Match.self, Opponent.self,
-        Temper.self, Soundscape.self, Menu.self,
+        Temper.self, Soundscape.self, Menu.self, Fallen.self,
     ]
 }
