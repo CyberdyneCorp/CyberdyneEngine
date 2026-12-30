@@ -42,6 +42,10 @@ type 5 runtime "ColourGrading"
   field 36 float "vignette" "The authored vignette value."
   field 37 float "vignette_softness" "The authored vignette_softness value."
   field 38 float "grain" "The authored grain value."
+type 6 runtime "Upscaling"
+  field 39 bool "enabled" "The authored enabled value."
+  field 40 float "scale" "The authored scale value."
+  field 41 float "sharpness" "The authored sharpness value."
 node 0 - "" "Ambient Occlusion"
   component 1
     field 1 true
@@ -89,3 +93,8 @@ node 3 - "" "Colour Grading"
     field 36 0.5
     field 37 0.75
     field 38 0.5
+node 4 - "" "Upscaling"
+  component 6
+    field 39 true
+    field 40 0.625
+    field 41 0.75

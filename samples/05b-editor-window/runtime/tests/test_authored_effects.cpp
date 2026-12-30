@@ -48,6 +48,10 @@ type 5 runtime "ColourGrading"
   field 20 text "look" ""
   field 21 float "vignette" ""
   field 22 float "grain" ""
+type 6 runtime "Upscaling"
+  field 23 bool "enabled" ""
+  field 24 float "scale" ""
+  field 25 float "sharpness" ""
 )";
 
 template <class Read>
@@ -285,4 +289,21 @@ CY_TEST_CASE("the grain is another 24 times a second, and the same at the same m
     CY_CHECK_EQ(grade.film_at(0.05F).picture, 1U);
     CY_CHECK_EQ(grade.film_at(10.0F).picture, 240U);
     CY_CHECK_EQ(grade.film_at(-5.0F).picture, 0U);
+}
+
+CY_TEST_CASE("a world's upscaling is read as it was set, and a player's choice goes before it") {
+    const AuthoredUpscaleSettings saved = read_text(saved_world(), read_upscale);
+    CY_CHECK_EQ(saved.scale, 0.625F);
+    CY_CHECK_EQ(saved.sharpness, 0.75F);
+    CY_CHECK_EQ(read_text(kSchema, read_upscale).scale, 1.0F);
+    CY_CHECK_EQ(read_one(6, "    field 23 false\n    field 24 0.5\n", read_upscale).scale, 1.0F);
+    const auto wide = read_one(6, "    field 24 0.1\n    field 25 9\n", read_upscale);
+    CY_CHECK_EQ(wide.scale, kLeastScale);
+    CY_CHECK_EQ(wide.sharpness, 1.0F);
+
+    CY_CHECK(chosen(saved, {}) == saved);
+    CY_CHECK(chosen(saved, {.scale = 1.0F, .sharpness = {}}) ==
+             AuthoredUpscaleSettings{.scale = 1.0F, .sharpness = 0.75F});
+    CY_CHECK(chosen(saved, {.scale = 0.0F, .sharpness = 0.0F}) ==
+             AuthoredUpscaleSettings{.scale = kLeastScale, .sharpness = 0.0F});
 }

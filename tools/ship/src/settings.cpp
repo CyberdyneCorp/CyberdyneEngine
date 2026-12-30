@@ -17,6 +17,8 @@ namespace fs = std::filesystem;
 
 namespace {
 
+constexpr const char* kAuto = "auto";
+
 [[nodiscard]] std::string trimmed(const std::string& text) {
     const usize first = text.find_first_not_of(" \t\r");
     if (first == std::string::npos) {
@@ -112,6 +114,9 @@ bool valid_setting(SettingKind kind, const std::string& value) noexcept {
             return x != std::string::npos && digits(value, 0, x) &&
                    digits(value, x + 1, value.size());
         }
+        case SettingKind::Percent:
+            return value == kAuto || value == "0" || value == "100" ||
+                   (value.size() < 3 && digits(value, 0, value.size()));
     }
     return false;
 }
@@ -206,7 +211,7 @@ void settings_arguments(const Setting* table, usize count, Settings& settings,
         } else if (!valid_setting(setting.kind, value)) {
             settings.warnings.push_back(std::string(setting.key) + " = " + value +
                                         " is not a value it can take, so it is ignored");
-        } else {
+        } else if (setting.kind != SettingKind::Percent || value != kAuto) {
             out.emplace_back(setting.on_flag);
             out.push_back(value);
         }

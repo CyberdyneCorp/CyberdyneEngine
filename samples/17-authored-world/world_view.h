@@ -48,6 +48,10 @@ public:
     /// `world` is read for as long as the view is. `directory` holds the files beside its package.
     [[nodiscard]] cy::Status start(const AuthoredWorld& world, const std::string& directory,
                                    cy::u32 width, cy::u32 height) noexcept;
+    /// What the player set of the scale and the sharpness, in place of the world's.
+    void prefer_upscaling(const cy::sample::effects::UpscaleChoice& choice) noexcept {
+        frame_.prefer_upscaling(choice);
+    }
     /// `presence` is what the world's play shows beyond its nodes, and `play` is where its bodies
     /// are.
     [[nodiscard]] cy::Status draw(const Eye& eye, cy::f32 seconds, WorldPresence& presence,

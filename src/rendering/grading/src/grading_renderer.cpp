@@ -729,9 +729,11 @@ Status GradingRenderer::declare_metering(RenderGraph& graph, const FrameResource
     }
     // Step 6 meters the scene-referred colour BEFORE bloom: the temporal history when the frame
     // resolved one, and otherwise the shading target (single-sample: MSAA resolves into it).
-    const ResourceId source = resources.temporal_history != kInvalidResource
-                                  ? resources.temporal_history
-                                  : resources.color;
+    // An upscaler's reconstruction stands where the history does, and is of the output's extent.
+    ResourceId source = resources.color;
+    for (const ResourceId resolved : {resources.upscaled, resources.temporal_history}) {
+        source = resolved != kInvalidResource ? resolved : source;
+    }
     return declare_metering_of(graph, source, width, height);
 }
 

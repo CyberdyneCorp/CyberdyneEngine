@@ -13,6 +13,8 @@ samples written by hand draw with them: nothing that an author can set in the ed
   them (`asset.assign`). A playing game places more with the interface it already had, in the looks of the world's own.
 - A world can carry `ColourGrading`: warmth, tint, contrast, saturation, lift, gamma, gain and a look file, and two effects the
   engine did not have, a vignette and film grain.
+- A world can carry `Upscaling`: the scene is drawn smaller and the picture rebuilt from several frames. A packaged world's player can
+  choose the scale and the sharpness too.
 - The viewport, Play and packaged games draw with them through one library, `samples/effects`. A world without them, or with them
   off, draws the same bytes as before.
 - A contact shadow can be weaker than the light it takes and can fade out with the distance from the camera. A caller that asks

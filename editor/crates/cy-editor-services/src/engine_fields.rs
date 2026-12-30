@@ -190,6 +190,20 @@ pub const ENGINE_FIELDS: &[EngineField] = &[
         tooltip: "How strong the film's noise is.",
     },
     EngineField {
+        component: "Upscaling",
+        field: "scale",
+        minimum: 0.5,
+        maximum: 1.0,
+        tooltip: "How much of each side of the picture is drawn: 1 is all of it, and no upscaling.",
+    },
+    EngineField {
+        component: "Upscaling",
+        field: "sharpness",
+        minimum: 0.0,
+        maximum: 1.0,
+        tooltip: "How much the rebuilt picture is sharpened.",
+    },
+    EngineField {
         component: "Decal",
         field: "colour.r",
         minimum: 0.0,

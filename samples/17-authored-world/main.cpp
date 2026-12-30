@@ -8,6 +8,9 @@
 //   --moving <x,y,z>     with --picture: the eye arrives at it at so many metres a second
 //   --cost <frames>      with --picture: draw that many more, say how long each took with the
 //                        device's work, and write no file
+//   --render-scale <n>   draw n percent of each side of the picture, 50 to 100, and upscale it, in
+//                        place of what the world says
+//   --sharpness <n>      sharpen an upscaled picture by n percent
 //   --play               play it in a window (samples/play): its behaviours' camera, or one that
 //   flies
 //   --module <file>      the project's Swift module; a packaged game has its own
@@ -37,6 +40,7 @@
 #include <cstring>
 #include <fstream>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -44,9 +48,9 @@
 #include "golden.h"
 #include "painted_plants.h"
 #include "play_arguments.h"
-#include "ship_settings.h"
 #include "world_game.h"
 #include "world_package.h"
+#include "world_settings.h"
 #include "world_view.h"
 
 namespace {
@@ -83,6 +87,8 @@ struct Arguments {
     u32 cost = 0;
     bool placed = false;
     Eye eye;
+    /// The player's, in place of the world's.
+    cy::sample::effects::UpscaleChoice upscaling;
     cy::play::PlayArguments play;
 };
 
@@ -147,6 +153,16 @@ struct Arguments {
     return true;
 }
 
+/// A whole number of hundredths.
+[[nodiscard]] bool read_percent(const char* text, std::optional<cy::f32>& out) noexcept {
+    u32 hundredths = 0;
+    if (!read_count(text, hundredths) || hundredths > 100U) {
+        return false;
+    }
+    out = static_cast<cy::f32>(hundredths) / 100.0F;
+    return true;
+}
+
 /// A flag and its value; false when it is neither known nor well formed.
 [[nodiscard]] bool read_flag(const char* flag, const char* value, Arguments& out) noexcept {
     const auto is = [flag](const char* name) { return std::strcmp(flag, name) == 0; };
@@ -174,6 +190,10 @@ struct Arguments {
         return read_count(value, out.cost);
     } else if (is("--moving")) {
         return read_vector(value, out.moving);
+    } else if (is("--render-scale")) {
+        return read_percent(value, out.upscaling.scale);
+    } else if (is("--sharpness")) {
+        return read_percent(value, out.upscaling.sharpness);
     } else if (is("--fov")) {
         return read_scalar(value, out.eye.fov_y);
     } else if (is("--at")) {
@@ -318,6 +338,7 @@ struct Arguments {
     cy::u64 errors = 0;
     {
         const auto view = std::make_unique<WorldView>(allocator, **device);
+        view->prefer_upscaling(arguments.upscaling);
         drawn = view->start(world, arguments.world, arguments.width, arguments.height);
         const Eye eye = arguments.placed ? arguments.eye : view->first_eye();
         drawn = drawn ? draw_settled(*view, eye, arguments, play) : drawn;
@@ -451,6 +472,7 @@ void print_window(const cy::play::PlayHost& host, const cy::play::PlayOptions& o
     Eye eye = arguments.eye;
     if (host.device() != nullptr) {
         view = std::make_unique<WorldView>(allocator, *host.device());
+        view->prefer_upscaling(arguments.upscaling);
         ready = view->start(world, arguments.world, width, height);
         view->keep_pixels(false);
         eye = arguments.placed ? eye : view->first_eye();
@@ -516,8 +538,7 @@ void take_identity(cy::ship::Launch& launch, sample::authored::GameIcon& icon,
 
 int main(int process_argc, char** process_argv) {
     cy::ship::Launch launch;
-    if (!cy::ship::start(process_argc, process_argv, cy::play::ship_spec("world", "CyberdyneWorld"),
-                         launch)) {
+    if (!cy::ship::start(process_argc, process_argv, sample::authored::world_ship_spec(), launch)) {
         return cy::ship::kRefusedExit;
     }
     Arguments arguments;

@@ -239,8 +239,9 @@ Status OceanPreview::setup_pictures() noexcept {
 }
 
 Status OceanPreview::initialize(const assembly::AssemblyDescription& desc) noexcept {
-    width_ = desc.width;
-    height_ = desc.height;
+    // The scene's extent, which an upscaled frame gives apart from its own.
+    width_ = desc.render_width == 0U ? desc.width : desc.render_width;
+    height_ = desc.render_height == 0U ? desc.height : desc.render_height;
     if (auto status = setup_atmosphere(); !status) {
         return status;
     }

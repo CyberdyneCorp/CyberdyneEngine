@@ -53,3 +53,24 @@ middle tones and nothing in black and white, and a pixel large at 1080 lines: la
 
 **Its pattern is a hash of the pixel and of the world's clock**, in whole numbers, so that it is the same on every device and in
 every capture of one moment. The specification's grain needs no more; a texture of noise would need a slot.
+
+**The upscaler stands where temporal anti-aliasing does**, and everything after that stage was at the output's extent already. So the
+interface, outlines, gizmos, fog of war, bloom, vignette and grain need nothing. What runs before it and holds images of its own
+extent, the global illumination's resolve and the sea, is made again when the extent changes.
+
+**A new extent keeps the global illumination's scene.** `GpuGiFrame::resize` makes only the resolve again. Making all of it again put
+its host-visible buffers where the old ones still held the card's window, in system memory, and the probes' rays took four times as
+long: 45 ms for a frame that takes 9.6.
+
+**A frame that is upscaled drops its history at a cut of the world, not where a surface's light is no longer trusted.** Temporal
+anti-aliasing does without a history for a frame and is a little rougher. A frame of half the size is then all there is. The upscaler
+finds revealed surfaces and changed light by itself.
+
+**The clouds' noise turns from frame to frame while a picture is rebuilt from several.** It is fixed to the pixel, for a still picture,
+and enlarged it was stripes across the sky. Turned, it averages out. Not upscaled, the clouds are the ones they were.
+
+**A marked surface is hidden only where the whole of the scene's texel is nearer.** The outlines compare depths of the picture's
+extent with ones up to a texel away, and a slanted box hid itself in stripes.
+
+**The player's setting is a scale and a sharpness in percent, or `auto` for the world's.** It goes through the settings file that a
+packaged game has. The editor's viewport shows the world's.

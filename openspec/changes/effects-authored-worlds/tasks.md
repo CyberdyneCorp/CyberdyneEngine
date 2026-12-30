@@ -30,6 +30,15 @@
 - [x] `scene.create-colour-grading`, the Create menu, ranges in the inspector
 - [x] `smoke.editor_effects`, `render.grading`, `unit.rendering_grading`, `integration.authored_world`
 
+## 5. Upscaling
+
+- [x] `Upscaling` read from the world, a player's choice before it; the engine's temporal upscaler at the frame's temporal stage
+- [x] The global illumination resized in place; the sea, the motion readback, metering and outlines at two extents
+- [x] The clouds' noise turned while a picture is rebuilt
+- [x] `render_scale` and `sharpness` in a packaged world's settings file and on its command line
+- [x] `scene.create-upscaling`, the Create menu, ranges in the inspector
+- [x] `smoke.editor_effects`, `smoke.gi_gpu_live`, `unit.rendering_selection`, `integration.render_assembly`, `integration.ship_manifest`
+
 ## Not done here
 
 - [ ] Run on Metal, on Windows and on arm64

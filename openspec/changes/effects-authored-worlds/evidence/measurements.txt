@@ -31,3 +31,15 @@ COLOUR GRADING. The abbey's own camera, device time and the whole frame, millise
                                       device            frame
     none                              3.709   3.727     6.29   6.51
     colours, vignette and grain       3.776   3.777     6.63   6.57
+
+UPSCALING. Device time, milliseconds, median of 120 frames, with global illumination and fog.
+
+                                      whole     0.67      0.5
+    abbey, 2560x1440                  14.163    10.209    7.970
+    RTS map, 240 soldiers, 2560x1440  13.431     9.554    7.355
+    abbey, 3840x2160                  29.179    18.555    13.853
+    RTS map, 3840x2160                26.181    22.191    13.211
+
+Without global illumination the RTS map takes 4.271 whole and 4.613 at 0.67, at 2560x1440: the upscaler costs what it saves.
+
+Before the global illumination was resized in place, and made again as a whole instead, the RTS map took 45.6 at 0.67.

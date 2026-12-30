@@ -24,13 +24,31 @@ namespace {
     return (static_cast<usize>(y) * inputs.width) + static_cast<usize>(x);
 }
 
+/// `sceneAt` in selection_outline.slang.
+[[nodiscard]] f32 scene_at(const OutlineInputs& inputs, const OutlineConstants& constants, i32 x,
+                           i32 y) noexcept {
+    f32 scene = inputs.scene_depth[index_of(inputs, x, y)];
+    const auto reach = static_cast<i32>(constants.flags >> 8U);
+    if (reach == 0) {
+        return scene;
+    }
+    for (i32 dy = -reach; dy <= reach; dy += reach) {
+        for (i32 dx = -reach; dx <= reach; dx += reach) {
+            const i32 column = std::clamp(x + dx, 0, static_cast<i32>(inputs.width) - 1);
+            const i32 row = std::clamp(y + dy, 0, static_cast<i32>(inputs.height) - 1);
+            scene = std::min(scene, inputs.scene_depth[index_of(inputs, column, row)]);
+        }
+    }
+    return scene;
+}
+
 /// `hidden` in selection_outline.slang: the scene is nearer than the marked surface — reversed-Z,
 /// so a larger depth — by more than the tolerance allows.
 [[nodiscard]] bool hidden(const OutlineInputs& inputs, const OutlineConstants& constants, i32 x,
                           i32 y) noexcept {
     const usize index = index_of(inputs, x, y);
     const f32 marked = inputs.mask_depth[index];
-    const f32 scene = inputs.scene_depth[index];
+    const f32 scene = scene_at(inputs, constants, x, y);
     return scene > marked + (marked * constants.depth_tolerance);
 }
 

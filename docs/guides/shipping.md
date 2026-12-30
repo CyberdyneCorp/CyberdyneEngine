@@ -311,6 +311,7 @@ a build tree it finds no manifest beside the executable and changes nothing. Fro
    |---|---|
    | RTS | `vsync = on`, `width = 1920` (the height follows at 16:9), `validation = off`, `fast_cores = on` |
    | first- and third-person | `window = 1280x720`, `fullscreen = off`, `vsync = on`, `fast_cores = on` |
+   | a world made in the editor | the same, and `render_scale = auto`, `sharpness = auto` ([upscaling](world-effects.md#upscaling)) |
 
 6. **No arguments — a double-click — plays.** The RTS and the first- and third-person games start
    with `--play`; samples/11-ship's card opens its window.

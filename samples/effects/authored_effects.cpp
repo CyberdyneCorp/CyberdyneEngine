@@ -7,8 +7,14 @@ namespace cy::sample::effects {
 
 using rendering::pipeline::kNoMaterialTexture;
 
-Status AuthoredEffects::update(const scene::serialization::World& world, EffectExtent extent,
-                               const DecalImages& images, const std::string& project) noexcept {
+Status AuthoredEffects::update(const scene::serialization::World& world,
+                               rendering::assembly::FrameAssembly& assembly,
+                               const rhi::SamplerDescription& material, const DecalImages& images,
+                               const std::string& project) noexcept {
+    upscale_.read(world);
+    if (Status scaled = upscale_.prepare(assembly, material); !scaled) {
+        return scaled;
+    }
     shade_.read(world);
     decals_.read(world);
     said_.clear();
@@ -21,7 +27,7 @@ Status AuthoredEffects::update(const scene::serialization::World& world, EffectE
     if (Status baked = grade_.prepare(project); !baked) {
         return baked;
     }
-    return shade_.prepare(extent);
+    return shade_.prepare({assembly.render_width(), assembly.render_height()});
 }
 
 usize AuthoredEffects::bind(Span<rendering::pipeline::MaterialTextureSlot> table,

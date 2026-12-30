@@ -649,6 +649,10 @@ public:
     /// levels. One sampler for both would either tile the scene colour or read a wrapped surface
     /// at level 0 and alias.
     [[nodiscard]] rhi::SamplerHandle material_sampler() const noexcept { return material_sampler_; }
+    /// What `material_sampler` was made from, for a caller that wants one like it.
+    [[nodiscard]] const rhi::SamplerDescription& material_sampler_description() const noexcept {
+        return material_sampler_description_;
+    }
 
     /// How many pipeline states were created. The number that separates "the layer is wired up"
     /// from "the layer exists": temporal resolve is retained even when a frame leaves it unused.
@@ -701,6 +705,7 @@ private:
     rhi::PipelineLayoutHandle layout_;
     rhi::SamplerHandle sampler_;
     rhi::SamplerHandle material_sampler_;
+    rhi::SamplerDescription material_sampler_description_;
     rhi::GraphicsPipelineHandle pipelines_[kFramePipelineKindCount];
     /// Indexed by `FramePipelineKind`; only depth, opaque and transparent are ever filled.
     rhi::GraphicsPipelineHandle skinned_[kFramePipelineKindCount];

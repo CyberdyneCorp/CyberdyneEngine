@@ -768,6 +768,9 @@ struct AuthoredFrame::CloudPreview {
                std::clamp((settings.coverage - 0.55F) / 0.35F, 0.0F, 1.0F);
     }
 
+    /// `AuthoredUpscale::noise_turn` of the frame.
+    f32 noise_turn = 0.0F;
+
     /// The fragment's camera basis, sun, step budget, styles and projection.
     void write_push(const CloudActorSettings& settings, const sky::CloudRenderProfile& preset,
                     const rendering::assembly::FrameAssembly& assembly,
@@ -781,7 +784,8 @@ struct AuthoredFrame::CloudPreview {
         const f32 tangent = std::tan(fov * 0.5F);
         const f32 aspect =
             static_cast<f32>(assembly.render_width()) / static_cast<f32>(assembly.render_height());
-        push = Push{{forward.x, forward.y, forward.z, static_cast<f32>(preset.max_view_steps)},
+        const f32 steps = static_cast<f32>(preset.max_view_steps) + noise_turn;
+        push = Push{{forward.x, forward.y, forward.z, steps},
                     {right.x, right.y, right.z, static_cast<f32>(settings.self_shadow)},
                     {up.x, up.y, up.z, diffuse},
                     {to_sun.x, to_sun.y, to_sun.z, kSkyRadiance * sky_scale},
@@ -969,6 +973,8 @@ Status AuthoredFrame::initialize(u32 width, u32 height, const char* project, boo
     description.max_instances = kRows;
     description.gpu_culling = false;
     description.post.temporal_antialiasing = temporal;
+    // Read only by an upscaled frame.
+    description.reactive_mask = temporal;
     // THE PREPASS NORMALS IN EVERY FRAME, so the device GI can be switched on and off from one
     // frame to the next over one set of depth pipelines; they change no colour.
     description.normal_prepass = true;
@@ -2188,6 +2194,33 @@ bool AuthoredFrame::global_illumination_supported() const noexcept {
            rendering::gi_gpu::GpuGiFrame::supported(*device_);
 }
 
+Status AuthoredFrame::make_gi_frame(rendering::gi::IlluminationSystem& system) noexcept {
+    auto made = std::make_unique<rendering::gi_gpu::GpuGiFrame>();
+    rendering::gi_gpu::GpuGiFrameDescription description;
+    description.width = assembly_.render_width();
+    description.height = assembly_.render_height();
+    if (Status created = made->create(*allocator_, *device_, system, description); !created) {
+        gi_system_ = nullptr;
+        return created;
+    }
+    gi_frame_ = std::move(made);
+    history_.cut();
+    return ok();
+}
+
+Status AuthoredFrame::fit_global_illumination() noexcept {
+    if (gi_frame_ == nullptr || gi_system_ == nullptr ||
+        gi_frame_->fits(assembly_.render_width(), assembly_.render_height())) {
+        return ok();
+    }
+    if (Status made = gi_frame_->resize(assembly_.render_width(), assembly_.render_height());
+        !made) {
+        return made;
+    }
+    history_.cut();
+    return set_device_gi_view(gi_device_mode_);
+}
+
 Status AuthoredFrame::set_global_illumination(const AuthoredGi* gi) noexcept {
     if (gi == nullptr || gi->system == nullptr) {
         if (gi_frame_ != nullptr) {
@@ -2215,17 +2248,9 @@ Status AuthoredFrame::set_global_illumination(const AuthoredGi* gi) noexcept {
         gi_frame_.reset();
     }
     if (gi_frame_ == nullptr) {
-        auto made = std::make_unique<rendering::gi_gpu::GpuGiFrame>();
-        rendering::gi_gpu::GpuGiFrameDescription description;
-        description.width = width_;
-        description.height = height_;
-        if (Status created = made->create(*allocator_, *device_, *gi->system, description);
-            !created) {
-            gi_system_ = nullptr;
-            return created;
+        if (Status made = make_gi_frame(*gi->system); !made) {
+            return made;
         }
-        gi_frame_ = std::move(made);
-        history_.cut();
     }
     gi_system_ = gi->system;
     gi_generation_ = gi->generation;
@@ -3108,7 +3133,7 @@ Status AuthoredFrame::update_ocean(const ser::World& world, Vec3 eye) noexcept {
     if (!ocean_enabled_) {
         return ok();
     }
-    if (!ocean_) {
+    if (!ocean_ || !ocean_->fits(assembly_.render_width(), assembly_.render_height())) {
         auto preview = std::make_unique<OceanPreview>(*allocator_, *device_);
         if (auto status = preview->initialize(assembly_.description()); !status) {
             return status;
@@ -3163,8 +3188,14 @@ Status AuthoredFrame::render(const ser::World& world, const first_light::Camera&
             return slot ? *slot : rendering::pipeline::kNoMaterialTexture;
         },
         this};
-    if (Status made = effects_.update(world, {width_, height_}, images, project_); !made) {
+    if (Status made = effects_.update(world, assembly_, pipelines_.material_sampler_description(),
+                                      images, project_);
+        !made) {
         return made;
+    }
+    bindings_.set_material_sampler(effects_.upscale().material_sampler());
+    if (Status fitted = fit_global_illumination(); !fitted) {
+        return fitted;
     }
     if (Status made = exposure_.grade(effects_.grade(), kOutputFormat); !made) {
         return made;
@@ -3555,8 +3586,11 @@ Status AuthoredFrame::capture(u32 slot, const ser::World& world, const first_lig
     view.lights = lights_.span();
     view.sun_direction = Vec3{0.28F, 0.82F, 0.50F};
     view.atmosphere.stellar_illuminance *= exposure_.settings().sky_scale();
-    view.cut_surfaces = history_.settle({view_identity_, eye, forward});
+    const bool cut_surfaces = history_.settle({view_identity_, eye, forward});
     view.cut = history_.cuts_world();
+    // A frame drawn small is all it has without a history, and the upscaler finds for itself what
+    // of its own is another surface or lit another way.
+    view.cut_surfaces = effects_.upscale().active() ? view.cut : cut_surfaces;
     TextureRequest output;
     output.name = "editor authored output";
     output.format = kOutputFormat;
@@ -3695,6 +3729,7 @@ Status AuthoredFrame::capture(u32 slot, const ser::World& world, const first_lig
         }
         const f32 seconds = time_seconds.value_or(
             std::chrono::duration<f32>(std::chrono::steady_clock::now() - time_origin_).count());
+        cloud_preview_->noise_turn = effects_.upscale().noise_turn();
         if (Status prepared =
                 cloud_preview_->prepare(*clouds, graph_, assembly_, camera, seconds, fov, to_sun,
                                         exposure_.settings().sky_scale());
@@ -3729,7 +3764,7 @@ Status AuthoredFrame::capture(u32 slot, const ser::World& world, const first_lig
     exposure_.attach(graph_, shows_light,
                      sinks.passes[static_cast<usize>(FramePassKind::PostProcess)]);
     bloom_.time(sinks.passes[static_cast<usize>(FramePassKind::Bloom)]);
-    effects_.declare(sinks);
+    effects_.declare(sinks, exposure_.stops_in_force());
     AssemblyReport report;
     if (Status status = assembly_.assemble(index_, view, sinks, graph_, report); !status) {
         return status;
@@ -4110,8 +4145,8 @@ Status AuthoredFrame::copy_pixels() noexcept {
 Status AuthoredFrame::execute_capture(AssemblyReport& report) noexcept {
     Readback read{assembly_.resources().output, readback_, width_, height_, 0};
     record_pixel_capture(read);
-    Readback motion{assembly_.resources().velocity, motion_readback_, width_, height_,
-                    motion_row_length_};
+    Readback motion{assembly_.resources().velocity, motion_readback_, assembly_.render_width(),
+                    assembly_.render_height(), motion_row_length_};
     record_motion_capture(motion);
     if (frame_timer_.created()) {
         graph_.add_pass("frame timer end", rhi::QueueKind::Graphics)

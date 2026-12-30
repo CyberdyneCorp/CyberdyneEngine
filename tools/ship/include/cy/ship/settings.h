@@ -28,6 +28,9 @@ enum class SettingKind : u8 {
     Count,
     /// `<width>x<height>`, passed after `on_flag`.
     Size,
+    /// A whole number from 0 to 100, passed after `on_flag`, or `auto`, which adds nothing: the
+    /// game goes by its own.
+    Percent,
 };
 
 struct Setting {

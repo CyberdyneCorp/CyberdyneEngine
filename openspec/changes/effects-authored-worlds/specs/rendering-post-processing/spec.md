@@ -61,3 +61,27 @@ brightness of the picture unchanged, and SHALL be a function of the pixel and of
 
 - **WHEN** a playing world is drawn a tenth of a second later
 - **THEN** the grain SHALL be another
+
+### Requirement: A world draws its scene smaller
+
+A world SHALL be able to carry one upscaling, with a scale of each side from a half to one and a sharpness, that the editor's
+viewport, Play and a packaged game draw it with. A player's own scale and sharpness SHALL go before the world's in a packaged game.
+A world without one, with one that is off, or with a scale of one SHALL be drawn byte for byte as without the feature.
+
+The interface, text, outlines and what the editor draws over the world SHALL be drawn at the picture's own extent, and picking SHALL
+NOT depend on the scale. An automatic exposure SHALL meter the whole picture.
+
+#### Scenario: Half the size
+
+- **WHEN** a world is drawn at half its size and the camera rests
+- **THEN** the picture SHALL come within one level of 255, in the mean, of the one that is drawn whole
+
+#### Scenario: A player's choice
+
+- **WHEN** a packaged world whose own scale is a half is started with a render scale of 100 percent
+- **THEN** its scene SHALL be drawn at the picture's extent
+
+#### Scenario: An outline
+
+- **WHEN** a selected object is drawn in an upscaled picture
+- **THEN** its outline SHALL be as wide as in one that is not, and what is in sight of it SHALL NOT be shown as hidden

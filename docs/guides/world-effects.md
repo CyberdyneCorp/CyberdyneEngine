@@ -11,6 +11,7 @@ A world without an effect, or with its `enabled` off, draws the picture it alway
 | [Contact shadows](#contact-shadows) | Contact Shadows, `scene.create-contact-shadows` | `ContactShadows` |
 | [Decals](#decals) | Decal, `scene.create-decal` | `Decal`, as many as you like |
 | [Colour grading](#colour-grading), vignette and film grain | Colour Grading, `scene.create-colour-grading` | `ColourGrading` |
+| [Upscaling](#upscaling) | Upscaling, `scene.create-upscaling` | `Upscaling` |
 
 [Bloom](volumetric-fog.md#the-glow-of-a-lamp) and `Exposure` work the same way.
 
@@ -119,6 +120,25 @@ The colours of the finished picture, and the film it seems to be taken on.
   again at once. One that cannot be read is named in the viewport's log and left out, and a game is not packaged with it.
 - Grain changes 24 times a second with the world's clock. Paused, it stands still, and so it does in a picture taken of one moment.
 
+## Upscaling
+
+Draws the scene smaller and rebuilds the picture from several frames of it. It is the setting to reach for when a frame takes too
+long, and above all on a large screen.
+
+![Soldiers' field and trees, drawn whole, at two thirds and at half](../design/images/effects-upscaling.png)
+*Whole, at 0.67 and at 0.5 of each side, at 2560x1440.*
+
+| Field | Default | What it does |
+|---|---|---|
+| `scale` | 0.67 | How much of each side is drawn, 0.5 to 1. At 1 the object does nothing. |
+| `sharpness` | 0.3 | 0 to 1. Sharpens the rebuilt picture. |
+
+- **Text, the interface, outlines, gizmos, the vignette and the grain stay at the picture's own size.** Picking is as exact as before.
+- The first picture after a cut is a little soft, and sharp a few frames later.
+- At 0.5, distant grass sparkles a little while the camera moves. 0.67 is hard to tell from the whole picture.
+- **A player can choose too.** A packaged world's `settings.cfg` has `render_scale` and `sharpness`, in percent or `auto`, which is what
+  the world says. So has the command line: `--render-scale 67 --sharpness 30`. See [shipping](shipping.md).
+
 ## What they cost
 
 Device time of the whole frame at 1920x1080 on an RTX 5060, the same camera, 300 frames.
@@ -134,6 +154,18 @@ development build.
 
 Colour grading costs 0.05 ms, however many of its fields are used.
 
+Upscaling wins time back. The same worlds with global illumination and fog on:
+
+| | whole | 0.67 | 0.5 |
+|---|---|---|---|
+| Abbey, 2560x1440 | 14.2 ms | 10.2 ms | 8.0 ms |
+| RTS map, 2560x1440 | 13.4 ms | 9.6 ms | 7.4 ms |
+| Abbey, 3840x2160 | 29.2 ms | 18.6 ms | 13.9 ms |
+| RTS map, 3840x2160 | 26.2 ms | 22.2 ms | 13.2 ms |
+
+Where a frame is cheap it wins nothing: the RTS map without global illumination takes 4.3 ms at 2560x1440, and 4.6 ms at 0.67.
+
 ## Limits
 
-- Tried on Vulkan and NVIDIA. The Metal shaders are generated and checked, and were not run.
+- Tried on Vulkan and NVIDIA. The Metal shaders are generated and checked, and were not run. On Metal, textures of an upscaled
+  picture are softer: its samplers take no level-of-detail bias.

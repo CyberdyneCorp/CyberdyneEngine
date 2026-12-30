@@ -91,3 +91,15 @@ the grain has no clock
 the cook forgets the table a look names
     integration.authored_world: red
         the look of a world's colours is carried with its table, and refused when it is wrong
+
+the exposure is metered on the small picture
+    smoke.editor_effects: red
+        an automatic exposure meters the whole of an upscaled picture (189.6 for 79.7)
+
+an upscaled frame drops its history where temporal anti-aliasing does
+    smoke.editor_effects: red
+        a camera that turns keeps what an upscaled picture was rebuilt from
+
+the outlines compare one texel of the scene's depth
+    smoke.editor_effects: red
+        an outline is drawn over an upscaled picture at the picture's own size (710 pixels for 964)

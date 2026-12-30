@@ -161,6 +161,11 @@ public:
     /// has not asked for one, and of every frame before this task.
     [[nodiscard]] u32 material_textures() const noexcept { return material_texture_count_; }
 
+    /// Sample the materials' textures with `sampler` from the next upload on, or with
+    /// `FramePipelines::material_sampler` where it is null. The caller keeps it alive. A frame that
+    /// a temporal upscaler reconstructs wants the mips of its output.
+    void set_material_sampler(rhi::SamplerHandle sampler) noexcept { material_sampler_ = sampler; }
+
     /// Name packed Engine field images reachable by `cyFieldSampleScene` in this frame.
     /// The caller keeps each buffer alive until the frame has finished using its descriptors.
     /// Empty is valid for frames without field materials; a missing or out-of-range slot is
@@ -248,6 +253,7 @@ private:
     /// The material textures set 0 names, held across frames because the set is not.
     MaterialTextureSlot material_textures_[kMaterialTextureSlots];
     u32 material_texture_count_ = 0;
+    rhi::SamplerHandle material_sampler_;
     EnvironmentFieldSlot environment_fields_[kEnvironmentFieldSlots];
     u32 environment_field_count_ = 0;
     u32 current_slot_ = 0;

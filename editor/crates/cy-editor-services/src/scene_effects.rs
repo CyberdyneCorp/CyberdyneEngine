@@ -40,7 +40,7 @@ struct WorldEffect {
     fields: &'static [(&'static str, Starts)],
 }
 
-const WORLD_EFFECTS: [WorldEffect; 3] = [
+const WORLD_EFFECTS: [WorldEffect; 4] = [
     WorldEffect {
         command: "scene.create-ambient-occlusion",
         label: "Create or Select Ambient Occlusion",
@@ -105,6 +105,23 @@ const WORLD_EFFECTS: [WorldEffect; 3] = [
             ("vignette", Starts::Float(0.0)),
             ("vignette_softness", Starts::Float(0.6)),
             ("grain", Starts::Float(0.0)),
+        ],
+    },
+    WorldEffect {
+        command: "scene.create-upscaling",
+        label: "Create or Select Upscaling",
+        name: "Upscaling",
+        component: "Upscaling",
+        description: "Creates the world's upscaling, which draws the scene smaller than the picture \
+                      and rebuilds the picture from several frames, for a faster frame, or selects \
+                      the existing one. `scale` is how much of each side is drawn, from 0.5 to 1; \
+                      1 is no upscaling. `sharpness` sharpens the rebuilt picture, from 0 to 1. \
+                      Interfaces, outlines and text stay at the size of the picture. Viewport, Play \
+                      and packaged games draw with it, and a packaged game's player may set both.",
+        fields: &[
+            ("enabled", Starts::Bool(true)),
+            ("scale", Starts::Float(0.67)),
+            ("sharpness", Starts::Float(0.3)),
         ],
     },
 ];

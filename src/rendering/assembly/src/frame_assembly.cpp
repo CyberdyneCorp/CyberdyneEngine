@@ -318,6 +318,20 @@ Status FrameAssembly::set_render_extent(u32 width, u32 height) noexcept {
     return ok();
 }
 
+Status FrameAssembly::set_temporal_producer(bool produced, const JitterConfig& jitter) noexcept {
+    if (!initialized_) {
+        return fail(ErrorCode::InvalidArgument, "set the temporal producer after initialize()");
+    }
+    if (!description_.post.temporal_antialiasing) {
+        return fail(ErrorCode::InvalidArgument,
+                    "a temporal producer can stand in for temporal anti-aliasing alone");
+    }
+    description_.produced_temporal_stage = produced;
+    temporal_.configure_jitter(jitter);
+    temporal_.signal_cut(TemporalInvalidation::Explicit);
+    return produced ? ok() : set_render_extent(description_.width, description_.height);
+}
+
 Status FrameAssembly::attach_virtual_texture(const vt::VirtualTextureDesc& desc,
                                              const vt::FeedbackSettings& settings) noexcept {
     if (device_ == nullptr) {
@@ -1135,7 +1149,8 @@ Status FrameAssembly::declare_frame(const AssemblyView& view, const FrameFeature
         many_lights_producer_ = sinks.many_lights;
     }
     description.cluster_queue = description_.cluster_queue;
-    const bool temporal_images = features.temporal && temporal_images_ready_;
+    const bool temporal_images =
+        features.temporal && temporal_images_ready_ && !description_.produced_temporal_stage;
     temporal_declared_ =
         temporal_images &&
         sinks.passes[static_cast<usize>(FramePassKind::Temporal)].record != nullptr;

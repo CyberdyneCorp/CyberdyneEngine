@@ -577,6 +577,9 @@ Decals: Create menu, or `scene.create-decal` over MCP with `image`, `at` and `si
 Colour grading: Create menu, or `scene.create-colour-grading`. Its `look` is a `.cygrade` or `.cube` file of the project, which the
 viewport reads again when it is saved. One that cannot be read is named like a decal's image.
 
+Upscaling: Create menu, or `scene.create-upscaling`. The scene is drawn at `scale` of each side and rebuilt; `runtime/authored_frame.h`
+has both extents (`scene_width` and `scene_height`). The global illumination and the sea are made for the smaller one.
+
 `smoke.editor_effects` draws them, and with `CY_EFFECT_SHOTS=<directory>` keeps the pictures.
 
 ## Spot light shadows

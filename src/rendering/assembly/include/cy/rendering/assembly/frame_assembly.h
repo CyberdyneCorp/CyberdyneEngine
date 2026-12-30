@@ -687,6 +687,14 @@ public:
     /// resolution a lever an arbiter can move every period rather than a cut.
     [[nodiscard]] Status set_render_extent(u32 width, u32 height) noexcept;
 
+    /// Hand the frame's `Temporal` stage to a producer from the next `assemble`, or take it back:
+    /// what `AssemblyDescription::produced_temporal_stage` set at `initialize`, for a frame that
+    /// was made with temporal anti-aliasing. `jitter` is the sequence of the stage in force. Taken
+    /// back, the scene is rendered at the output's extent again and the frame is the one it was.
+    /// Either way no history of the other stage is read. While a producer has it, the sinks must
+    /// carry one.
+    [[nodiscard]] Status set_temporal_producer(bool produced, const JitterConfig& jitter) noexcept;
+
     /// Turn the frame's `ScreenSpaceGi` stage on or off from the next `assemble`: what
     /// `AssemblyDescription::global_illumination` set at `initialize`, frame by frame. Off is the
     /// frame it always was — no pass, no target. Nothing `initialize` or `attach_device` created

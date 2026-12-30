@@ -338,6 +338,13 @@ public:
     [[nodiscard]] const AuthoredExposure& exposure() const noexcept { return exposure_; }
     /// The last frame's bloom: whether it had any, what the world says of it, and what it cost.
     [[nodiscard]] const AuthoredBloom& bloom() const noexcept { return bloom_; }
+    /// The scale and sharpness a player set, in place of the world's, from the next frame on.
+    void prefer_upscaling(const effects::UpscaleChoice& choice) noexcept {
+        effects_.prefer(choice);
+    }
+    /// The size the last frame's scene was drawn at: the picture's, unless it was upscaled.
+    [[nodiscard]] u32 scene_width() const noexcept { return assembly_.render_width(); }
+    [[nodiscard]] u32 scene_height() const noexcept { return assembly_.render_height(); }
     /// The last frame's other effects (samples/effects): which of them it had.
     [[nodiscard]] const effects::AuthoredEffects& effects() const noexcept { return effects_; }
     /// The flat ambient radiance the frame shades with where nothing replaces it: the sky's, and
@@ -462,6 +469,9 @@ private:
     [[nodiscard]] Status capture(u32 slot, const scene::serialization::World& world,
                                  const first_light::Camera& camera, bool editor_lighting,
                                  std::optional<f32> time_seconds) noexcept;
+    [[nodiscard]] Status make_gi_frame(rendering::gi::IlluminationSystem& system) noexcept;
+    /// Make the device GI again when the scene is drawn at another extent than it was made for.
+    [[nodiscard]] Status fit_global_illumination() noexcept;
     void record_motion_capture(Readback& motion) noexcept;
     void record_pixel_capture(Readback& read) noexcept;
     [[nodiscard]] Status copy_pixels() noexcept;

@@ -283,6 +283,7 @@ function(cy_editor_window_runtime_declare_tests)
                 "${tests_dir}/test_editor_shade.cpp"
                 "${tests_dir}/test_editor_decals.cpp"
                 "${tests_dir}/test_editor_grade.cpp"
+                "${tests_dir}/test_editor_upscale.cpp"
                 "${tests_dir}/../authored_bloom.cpp"
                 "${tests_dir}/../authored_components.cpp"
                 "${tests_dir}/../authored_exposure.cpp"
@@ -305,6 +306,7 @@ function(cy_editor_window_runtime_declare_tests)
                 "${tests_dir}/../scene_program.cpp"
                 "${tests_dir}/../wind_field_preview.cpp"
                 "${tests_dir}/../world_view.cpp"
+                "${tests_dir}/../selection_overlay.cpp"
                 "${CMAKE_SOURCE_DIR}/tests/render/golden.cpp"
             DEPENDENCIES
                 cy::rendering-layered-ground cy::rendering-layered-surface cy::terrain
@@ -314,6 +316,7 @@ function(cy_editor_window_runtime_declare_tests)
                 cy::import cy::core-assets cy::graph-material cy::sample-first-light
                 cy::scene-serialization cy::scene cy::editor-backend cy::rendering-material-slang
                 cy::shader cy::rendering-lightmaps cy::rendering-fog cy_sample_authored_effects cy::rendering-grading cy::rendering-gi-gpu
+                cy::rendering-selection
                 cy::game-backend-illumination cy::gameplay-play cy::weather
                 cy::rhi-null ${cloud_test_backend}
             DEFINITIONS
