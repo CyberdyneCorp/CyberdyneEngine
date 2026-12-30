@@ -191,6 +191,19 @@ class CheckTest(unittest.TestCase):
         return self.sandbox.check(*extra)
 
 
+class LiteralTest(unittest.TestCase):
+    """GCC takes a literal of any length, so only a Mac's or Windows' build would refuse it."""
+
+    def test_adjacent_literals_count_as_the_one_they_become(self) -> None:
+        text = 'a[] =\n R"m(12345)m"\n    R"m(678)m";\nb[] = R"m(1234)m";'
+        self.assertEqual(embedded_headers.longest_literal(text), 8)
+
+    def test_no_committed_header_holds_more_than_compilers_take(self) -> None:
+        manifest = embedded_headers.load_manifest(embedded_headers.ROOT)
+        self.assertEqual(
+            embedded_headers.overlong_literals(manifest.groups, embedded_headers.ROOT), [])
+
+
 class ManifestTest(unittest.TestCase):
     """The real manifest, read without a compiler."""
 

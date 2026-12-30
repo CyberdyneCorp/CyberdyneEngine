@@ -104,6 +104,9 @@ output with clang-format, and compares bytes. It fails on a stale header, on a d
 that is missing, and on a header that matches the name patterns but is not declared. A header that
 is deliberately not regenerated has an `[[excluded]]` entry with the reason: the DXIL header (DXC,
 checked by its own Windows workflow) and the three render-test fixtures pinned to old commits.
+It also refuses a string literal longer than 65,535 bytes, which MSVC and AppleClang do and GCC does not. Compile
+MSL with `-line-directive-mode none`, or split the array, when one grows past it.
+
 `just quality-shader-headers` runs the check's own negative cases, then the check. It is the
 permanent gate `shader-headers`, and CI's `quality` job runs it after building the dev tree.
 
