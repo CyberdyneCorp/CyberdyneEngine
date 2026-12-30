@@ -11,6 +11,7 @@
 #include <cy/scene/serialization/authoring_schema.h>
 #include <cy/scene/serialization/resolve.h>
 #include <cy/scene/serialization/worldfile.h>
+#include <cy/terrain/region.h>
 #include <cy/test/test.h>
 #include <cy_features.h>
 #include <cy_reflect_generated_scene.h>
@@ -84,10 +85,17 @@ public:
 
     Scene& mesh(const char* mesh, Vec3 at, Vec3 scale, Quat turn = Quat{0.0F, 0.0F, 0.0F, 1.0F}) {
         node("Mesh", at, scale, turn);
-        text_ += R"(  component 2
-    field 4 "content/beauty/meshes/)" +
-                 std::string(mesh) + R"(.cyprim"
-)";
+        return shown_by("content/beauty/meshes/" + std::string(mesh) + ".cyprim");
+    }
+    /// A mesh that the project cooked.
+    Scene& cooked(const char* mesh, Vec3 at) {
+        node("Mesh", at, Vec3{1.0F, 1.0F, 1.0F}, Quat{0.0F, 0.0F, 0.0F, 1.0F});
+        return shown_by(mesh);
+    }
+    /// Where `Studio::ground` is drawn.
+    Scene& terrain() {
+        node("Terrain", Vec3{}, Vec3{1.0F, 1.0F, 1.0F}, Quat{0.0F, 0.0F, 0.0F, 1.0F});
+        text_ += "  component 5\n    field 15 \"\"\n";
         return *this;
     }
     /// A box about its middle, `size` metres long each way.
@@ -104,6 +112,17 @@ public:
     Scene& fog(f32 visibility) {
         node("Fog", Vec3{}, Vec3{1.0F, 1.0F, 1.0F}, Quat{0.0F, 0.0F, 0.0F, 1.0F});
         text_ += "  component 4\n    field 13 true\n    field 14 " + number(visibility) + "\n";
+        return *this;
+    }
+    Scene& exposure(const char* mode, f32 ev100) {
+        node("Exposure", Vec3{}, Vec3{1.0F, 1.0F, 1.0F}, Quat{0.0F, 0.0F, 0.0F, 1.0F});
+        text_ += std::string("  component 6\n    field 16 \"") + mode + "\"\n    field 17 " +
+                 number(ev100) + "\n";
+        return *this;
+    }
+    Scene& bloom(f32 intensity) {
+        node("Bloom", Vec3{}, Vec3{1.0F, 1.0F, 1.0F}, Quat{0.0F, 0.0F, 0.0F, 1.0F});
+        text_ += "  component 7\n    field 18 true\n    field 19 " + number(intensity) + "\n";
         return *this;
     }
     /// Its top at zero.
@@ -140,6 +159,10 @@ public:
     [[nodiscard]] const std::string& text() const { return text_; }
 
 private:
+    Scene& shown_by(const std::string& mesh) {
+        text_ += "  component 2\n    field 4 \"" + mesh + "\"\n";
+        return *this;
+    }
     [[nodiscard]] static std::string sized(f32 size) {
         return size > 0.0F ? "    field 11 " + number(size) + "\n" : std::string();
     }
@@ -171,6 +194,14 @@ type 3 runtime "LightSource"
 type 4 runtime "VolumetricFog"
   field 13 bool "enabled" ""
   field 14 float "visibility_metres" ""
+type 5 runtime "TerrainAuthoring"
+  field 15 text "source" ""
+type 6 runtime "Exposure"
+  field 16 text "mode" ""
+  field 17 float "ev100" ""
+type 7 runtime "Bloom"
+  field 18 bool "enabled" ""
+  field 19 float "intensity" ""
 )";
 };
 
@@ -219,7 +250,7 @@ inline void count_errors(rhi::ValidationSeverity severity, const char* message,
 class Studio {
 public:
     /// `project` is where the meshes and the materials are.
-    explicit Studio(const std::string& project = CY_TEST_PROJECT)
+    explicit Studio(const std::string& project = CY_TEST_PROJECT, bool temporal = false)
         : allocator_(system_allocator(MemoryDomain::Gpu)), schema_(allocator_) {
         CY_REQUIRE(reflect::register_scene_types(types_).has_value());
         CY_REQUIRE(ser::build_authoring_schema(types_, schema_).has_value());
@@ -243,7 +274,7 @@ public:
         device_ = *made;
         device_->set_validation_callback(&count_errors, &errors_);
         frame_ = std::make_unique<AuthoredFrame>(allocator_, *device_);
-        CY_REQUIRE(frame_->initialize(kWidth, kHeight, project.c_str(), false).has_value());
+        CY_REQUIRE(frame_->initialize(kWidth, kHeight, project.c_str(), temporal).has_value());
     }
     ~Studio() {
         CY_CHECK_EQ(errors_, 0U);
@@ -260,6 +291,17 @@ public:
 
     [[nodiscard]] Status add_overlay(cy::sample::editor_window::FrameOverlay& overlay) {
         return frame_->add_overlay(overlay);
+    }
+    /// Take up what a project's files hold now, as the editor does twice a second.
+    void take_up_imports() { CY_REQUIRE(frame_->take_up_imports().has_value()); }
+    void ground(const terrain::RegionSnapshot& snapshot, f32 metres) {
+        CY_REQUIRE(frame_->set_terrain(&snapshot, metres, snapshot.revision).has_value());
+    }
+    void plant(const foliage::PaintedFoliage& painted, Span<const std::string> keys) {
+        CY_REQUIRE(frame_->set_foliage(&painted, keys).has_value());
+    }
+    void pose(const cy::sample::editor_window::SkinnedPreview* character) {
+        CY_REQUIRE(frame_->set_skinned_preview(character).has_value());
     }
     /// How the frame knows a node of a scene.
     [[nodiscard]] static u64 identity(const Scene& scene, usize node) {

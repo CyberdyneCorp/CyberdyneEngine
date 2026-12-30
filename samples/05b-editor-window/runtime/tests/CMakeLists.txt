@@ -279,6 +279,7 @@ function(cy_editor_window_runtime_declare_tests)
             SOURCES
                 "${tests_dir}/test_editor_spot_shadows.cpp"
                 "${tests_dir}/test_editor_lamp_shadows.cpp"
+                "${tests_dir}/test_editor_lamp_casters.cpp"
                 "${tests_dir}/test_editor_soft_shadows.cpp"
                 "${tests_dir}/test_editor_glass.cpp"
                 "${tests_dir}/../selection_overlay.cpp"
@@ -304,6 +305,7 @@ function(cy_editor_window_runtime_declare_tests)
                 "${tests_dir}/../overlay.cpp"
                 "${tests_dir}/../material_runtime.cpp"
                 "${tests_dir}/../scene_program.cpp"
+                "${tests_dir}/../war_fog.cpp"
                 "${tests_dir}/../wind_field_preview.cpp"
                 "${tests_dir}/../world_view.cpp"
                 "${CMAKE_SOURCE_DIR}/tests/render/golden.cpp"
@@ -316,6 +318,7 @@ function(cy_editor_window_runtime_declare_tests)
                 cy::scene-serialization cy::scene cy::editor-backend cy::rendering-material-slang
                 cy::shader cy::rendering-lightmaps cy::rendering-fog cy::rendering-grading cy::rendering-gi-gpu
                 cy::game-backend-illumination cy::gameplay-play cy::weather cy::rendering-selection
+                cy::rendering-fog-of-war cy::gameplay-fog
                 cy::rhi-null ${cloud_test_backend}
             DEFINITIONS
                 "CY_TEST_PROJECT=\"${CMAKE_SOURCE_DIR}\""

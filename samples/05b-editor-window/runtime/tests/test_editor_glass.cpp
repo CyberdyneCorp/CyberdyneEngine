@@ -1,18 +1,19 @@
 // SPDX-License-Identifier: MIT
 // What see-through materials do in an authored world: what is before, inside and behind them, in
-// fog, under a selection, and what a material cooked before they were carried does.
-// `smoke.editor_spot_shadows`, whose frame it shares. `render.model_surface` holds the material.
+// fog, exposure, bloom, temporal smoothing and the fog of war, under a selection and a click, and
+// what a material cooked before they were carried does. `smoke.editor_spot_shadows`, whose frame it
+// shares. `render.model_surface` holds the material.
 #include "selection_overlay.h"
+#include "shadow_project.h"
 #include "shadow_studio.h"
+#include "war_fog.h"
 
-#include <cy/core/assets/cooked.h>
-#include <cy/core/assets/file.h>
-#include <cy/import/model.h>
+#include <cy/gameplay/fog/fog_of_war.h>
+#include <cy/servers/render/picking.h>
 
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
-#include <filesystem>
 #include <string>
 #include <vector>
 
@@ -20,94 +21,6 @@ using namespace cy;
 using namespace cy::sample::shadow_studio;
 
 namespace {
-
-Allocator& allocator() {
-    return system_allocator(MemoryDomain::Renderer);
-}
-
-/// A folder with the two shapes that the scenes stand and the materials that a test gives it.
-class Project {
-public:
-    Project() {
-        static u32 counter = 0;
-        root_ = std::filesystem::temp_directory_path() /
-                ("cy-glass-" +
-                 std::to_string(
-                     std::filesystem::file_time_type::clock::now().time_since_epoch().count()) +
-                 "-" + std::to_string(counter++));
-        const std::filesystem::path meshes = std::filesystem::path("content") / "beauty" / "meshes";
-        std::filesystem::create_directories(root_ / ".cy" / "cooked");
-        std::filesystem::create_directories(root_ / meshes);
-        for (const char* mesh : {"block.cyprim", "sphere.cyprim"}) {
-            std::filesystem::copy_file(std::filesystem::path(CY_TEST_PROJECT) / meshes / mesh,
-                                       root_ / meshes / mesh);
-        }
-    }
-    ~Project() {
-        std::error_code ignored;
-        std::filesystem::remove_all(root_, ignored);
-    }
-    Project(const Project&) = delete;
-    Project& operator=(const Project&) = delete;
-
-    [[nodiscard]] std::string path() const { return root_.string(); }
-
-    void cook(const char* name, const import::StandardMaterial& material) const {
-        Array<u8> record(allocator());
-        CY_REQUIRE(import::write_cooked_material(material, record).has_value());
-        write(name, {record.data(), record.size()});
-    }
-    /// The record a version 3 cook wrote for it: without the transmission, a word after the header.
-    void cook_as_before(const char* name, const import::StandardMaterial& material) const {
-        constexpr usize kHeaderBytes = 52;
-        Array<u8> record(allocator());
-        CY_REQUIRE(import::write_cooked_material(material, record).has_value());
-        CY_REQUIRE(record.size() > kHeaderBytes + 4U);
-        CY_REQUIRE_EQ(record[0], 4U);
-        std::vector<u8> before;
-        for (usize at = 0; at < record.size(); ++at) {
-            if (at < kHeaderBytes || at >= kHeaderBytes + 4U) {
-                before.push_back(at == 0 ? u8{3} : record[at]);
-            }
-        }
-        write(name, {before.data(), before.size()});
-    }
-
-private:
-    void write(const char* name, Span<const u8> record) const {
-        Array<u8> cooked(allocator());
-        CY_REQUIRE(assets::write_cooked_asset(assets::AssetKind::Material, assets::VariantKey{},
-                                              record, cooked)
-                       .has_value());
-        const std::string file = (root_ / ".cy" / "cooked" / name).string() + ".cyasset";
-        CY_REQUIRE(
-            assets::fs::write_atomic(file.c_str(), cooked.data(), cooked.size()).has_value());
-    }
-
-    std::filesystem::path root_;
-};
-
-import::StandardMaterial coloured(Vec3 colour) {
-    import::StandardMaterial material;
-    material.base_colour[0] = colour.x;
-    material.base_colour[1] = colour.y;
-    material.base_colour[2] = colour.z;
-    material.metallic = 0.0F;
-    material.roughness = 0.6F;
-    return material;
-}
-import::StandardMaterial blended(Vec3 colour, f32 alpha) {
-    import::StandardMaterial material = coloured(colour);
-    material.alpha_mode = 2;
-    material.base_colour[3] = alpha;
-    return material;
-}
-import::StandardMaterial glass(Vec3 colour) {
-    import::StandardMaterial material = coloured(colour);
-    material.roughness = 0.0F;
-    material.transmission = 1.0F;
-    return material;
-}
 
 constexpr Vec3 kWhite{0.8F, 0.8F, 0.8F};
 constexpr Vec3 kRed{0.9F, 0.05F, 0.05F};
@@ -127,19 +40,6 @@ Scene& pane(Scene& scene, f32 z, const char* material) {
     return scene.box(Vec3{0.0F, 1.2F, z}, kPane).made_of(material);
 }
 
-i32 lane(u32 texel, u32 index) {
-    return static_cast<i32>((texel >> (8U * index)) & 0xFFU);
-}
-/// The largest difference of a channel in any pixel.
-i32 apart(const Picture& a, const Picture& b) {
-    i32 worst = 0;
-    for (usize at = 0; at < a.size(); ++at) {
-        for (u32 index = 0; index < 3U; ++index) {
-            worst = std::max(worst, std::abs(lane(a[at], index) - lane(b[at], index)));
-        }
-    }
-    return worst;
-}
 u32 texel(const Picture& picture, Vec3 at) {
     const Pixel pixel = pixel_of(kFromAhead, at);
     return picture[(static_cast<usize>(pixel.y) * kWidth) + pixel.x];
@@ -208,41 +108,164 @@ CY_TEST_CASE(
     CY_CHECK(studio.draw(balls(false), kFromAhead) == without);
 }
 
-CY_TEST_CASE("a pane with no alpha is not there and one with all of it is solid, in fog as well") {
-    const Project project;
+namespace {
+
+/// What else a world may ask of its picture, over the same yard.
+struct Around {
+    const char* name;
+    void (*add)(Scene& scene);
+    /// How far alpha one may be from solid, levels. A bloom carries what the occlusion takes at the
+    /// edges of a solid one into its middle.
+    i32 off = 3;
+};
+constexpr Around kAround[] = {
+    {"nothing", [](Scene&) {}},
+    {"fog", [](Scene& scene) { scene.fog(60.0F); }},
+    {"its own exposure", [](Scene& scene) { scene.exposure("automatic", 0.0F); }},
+    {"bloom", [](Scene& scene) { scene.exposure("manual", 15.0F).bloom(0.4F); }, 5},
+};
+
+/// A pane of no alpha is as nothing in `studio`, and one of all of it as the solid one.
+void check_ends(Studio& studio, const Around& around) {
+    const auto draw = [&](const char* material, const char* name = nullptr) {
+        Scene scene = yard();
+        if (material != nullptr) {
+            pane(scene, 0.0F, material);
+        }
+        around.add(scene);
+        // An exposure of its own is what the frame before it was found to need.
+        (void)studio.draw(scene, kFromAhead);
+        (void)studio.draw(scene, kFromAhead);
+        return studio.draw(scene, kFromAhead, name);
+    };
+    const Picture without = draw(nullptr);
+    CY_CHECK_LE(apart(draw("nothing"), without), 1);
+    const Picture solid = draw("solid");
+    CY_CHECK_GT(apart(solid, without), 20);
+    const Picture all = draw("all", "glass-solid");
+    CY_TEST_MESSAGE("in ", std::string(around.name), " alpha one is ", apart(all, solid),
+                    " from solid");
+    // Its middle: at an edge the occlusion of the solid one reaches the wall behind it.
+    for (const Vec3 at : {Vec3{0.0F, 1.2F, 0.0F}, Vec3{0.7F, 1.8F, 0.0F}}) {
+        for (u32 index = 0; index < 3U; ++index) {
+            CY_CHECK_LE(std::abs(lane(texel(all, at), index) - lane(texel(solid, at), index)),
+                        around.off);
+        }
+    }
+}
+
+void cook_ends(const Project& project) {
     project.cook("nothing", blended(kRed, 0.0F));
     project.cook("all", blended(kRed, 1.0F));
     project.cook("solid", coloured(kRed));
+}
+
+}  // namespace
+
+CY_TEST_CASE(
+    "a pane with no alpha is not there and one with all of it is solid, whatever else is") {
+    const Project project;
+    cook_ends(project);
     Studio studio(project.path());
     if (!studio.usable()) {
         return;
     }
-    for (const f32 visibility : {0.0F, 60.0F}) {
-        const auto with = [visibility](const char* material) {
-            Scene scene = yard();
-            if (material != nullptr) {
-                pane(scene, 0.0F, material);
-            }
-            if (visibility > 0.0F) {
-                scene.fog(visibility);
-            }
-            return scene;
-        };
-        const Picture without = studio.draw(with(nullptr), kFromAhead);
-        CY_CHECK_LE(apart(studio.draw(with("nothing"), kFromAhead), without), 1);
-        const Picture solid = studio.draw(with("solid"), kFromAhead);
-        CY_CHECK_GT(apart(solid, without), 20);
-        const Picture all = studio.draw(with("all"), kFromAhead, "glass-solid");
-        CY_TEST_MESSAGE("visibility ", visibility, ": alpha one is ", apart(all, solid),
-                        " from solid");
-        // Its middle: at an edge the occlusion of the solid one reaches the wall behind it.
-        for (const Vec3 at : {Vec3{0.0F, 1.2F, 0.0F}, Vec3{0.7F, 1.8F, 0.0F}}) {
-            for (u32 index = 0; index < 3U; ++index) {
-                CY_CHECK_LE(std::abs(lane(texel(all, at), index) - lane(texel(solid, at), index)),
-                            3);
-            }
-        }
+    for (const Around& around : kAround) {
+        check_ends(studio, around);
     }
+}
+
+CY_TEST_CASE("the fog of war lies over glass as it lies over what is behind it") {
+    const Project project;
+    cook_ends(project);
+    project.cook("blue", blended(kBlue, 0.6F));
+    Studio studio(project.path());
+    if (!studio.usable()) {
+        return;
+    }
+    // A team that sees nothing but the ground at one side, and one that has seen nothing.
+    gameplay::fog::FogOfWar known(allocator());
+    gameplay::fog::FogGridDescription grid;
+    grid.width = 32;
+    grid.height = 32;
+    grid.origin_x_raw = -16 * gameplay::fog::kOneMetreRaw;
+    grid.origin_z_raw = -16 * gameplay::fog::kOneMetreRaw;
+    CY_REQUIRE(known.create(grid).has_value());
+    cy::sample::editor_window::WarFog fog(allocator());
+    CY_REQUIRE(studio.add_overlay(fog).has_value());
+    Scene scene = yard();
+    pane(scene, 0.0F, "blue");
+    const Picture open = studio.draw(scene, kFromAhead);
+    fog.show(&known, 1);
+    const Picture hidden = studio.draw(scene, kFromAhead, "glass-war-fog");
+    CY_REQUIRE(fog.drawn());
+    const Vec3 in_pane{0.3F, 1.5F, 0.0F};
+    for (u32 index = 0; index < 3U; ++index) {
+        CY_CHECK_LT(lane(texel(hidden, in_pane), index) * 2, lane(texel(open, in_pane), index));
+    }
+    check_ends(studio, kAround[0]);
+}
+
+CY_TEST_CASE("temporal smoothing leaves glass and what is behind it where they are") {
+    const Project project;
+    cook_ends(project);
+    project.cook("green", glass(Vec3{0.1F, 1.0F, 0.1F}));
+    Studio smoothed(project.path(), true);
+    Studio plain(project.path());
+    if (!plain.usable()) {
+        return;
+    }
+    Scene scene = yard();
+    scene.mesh("sphere", Vec3{0.6F, 1.0F, -1.5F}, Vec3{0.5F, 0.5F, 0.5F});
+    pane(scene, 0.0F, "green");
+    // The camera goes by, and stops where the plain picture is taken from.
+    const auto from = [](f32 aside) {
+        return look(Vec3{aside, 1.4F, 6.0F}, Vec3{aside, 1.2F, 0.0F});
+    };
+    constexpr u32 kFrames = 24;
+    Picture passing;
+    for (u32 frame = 0; frame <= kFrames; ++frame) {
+        passing = smoothed.draw(scene, from(0.03F * (static_cast<f32>(frame) - kFrames)),
+                                "glass-smoothed");
+    }
+    const Picture still = plain.draw(scene, from(0.0F));
+    u32 away = 0;
+    for (usize at = 0; at < still.size(); ++at) {
+        away += std::abs(lane(passing[at], 0) - lane(still[at], 0)) > 24 ? 1U : 0U;
+    }
+    std::printf("smoothed while passing: %u pixels are far from the plain picture\n", away);
+    // The rims of the ball, the pane and the wall, and no trail behind any of them.
+    CY_CHECK_LT(away, 1500U);
+}
+
+CY_TEST_CASE("a click finds glass as it finds a solid thing") {
+    const Project project;
+    project.cook("green", glass(Vec3{0.1F, 1.0F, 0.1F}));
+    project.cook("solid", coloured(kWhite));
+    Studio studio(project.path());
+    if (!studio.usable()) {
+        return;
+    }
+    std::vector<u64> found[2];
+    for (const bool solid : {false, true}) {
+        Scene scene = yard();
+        scene.mesh("sphere", Vec3{0.0F, 0.8F, -1.5F}, Vec3{0.5F, 0.5F, 0.5F});
+        pane(scene, 0.0F, solid ? "solid" : "green");
+        (void)studio.draw(scene, kFromAhead);
+        Array<render::GpuInstance> instances(allocator());
+        Array<render::DrawItem> draws(allocator());
+        CY_REQUIRE(studio.frame().publish(kFromAhead, instances, draws).has_value());
+        Array<render::PickCandidate> under(allocator());
+        const Vec3 eye{0.0F, 1.4F, 6.0F};
+        CY_REQUIRE(render::pick_ray(instances.span(), draws.span(),
+                                    Ray{eye, normalize(Vec3{0.0F, 1.0F, 0.0F} - eye)}, {}, under)
+                       .has_value());
+        for (const render::PickCandidate& candidate : under) {
+            found[solid ? 1 : 0].push_back(candidate.stable_id);
+        }
+        CY_CHECK(std::ranges::count(found[solid ? 1 : 0], Studio::identity(scene, 4)) == 1);
+    }
+    CY_CHECK(found[0] == found[1]);
 }
 
 CY_TEST_CASE("a blended material that was cooked before is drawn solid, as it was") {

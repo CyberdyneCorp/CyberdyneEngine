@@ -12,7 +12,7 @@
 //     lamps.plan(lights, spots, moment, view);      // the views of the assembly
 //     map = lamps.declare(graph, recorder, reads);  // instead of the spots' own atlas
 //     lamps.apply(slot, assembly, upload);          // after the frame is assembled
-//     lamps.drawn(whether it was);
+//     lamps.ended(whether it was drawn);
 
 #include <cy/core/memory/allocator.h>
 #include <cy/rendering/assembly/frame_assembly.h>

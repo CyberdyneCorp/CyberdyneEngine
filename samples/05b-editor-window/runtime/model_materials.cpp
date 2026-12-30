@@ -188,6 +188,7 @@ Status AuthoredFrame::take_up_imports() noexcept {
     }
     (void)device_->wait_idle();
     history_.cut();
+    ++imports_taken_;
     cooked_looks_.clear();
     textures_full_ = false;
     // One that cannot be taken up does not stop the others: their old textures are gone.

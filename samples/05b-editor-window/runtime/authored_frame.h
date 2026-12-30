@@ -523,6 +523,9 @@ private:
     [[nodiscard]] rendering::ResourceId attach_lamp_shadows(
         const scene::serialization::World& world, rendering::assembly::AssemblyView& view,
         f32 seconds) noexcept;
+    /// What throws a shadow from entry `slot` of `index_`, and all that its shadow depends on.
+    [[nodiscard]] rendering::pipeline::Caster caster_of(const rendering::SpatialEntry& entry,
+                                                        u32 slot) const noexcept;
     /// Tell the lamps' maps of everything in `index_` that casts.
     [[nodiscard]] Status watch_casters() noexcept;
     void name_unshadowed(const scene::serialization::World& world, Span<const u32> lights,
@@ -624,6 +627,9 @@ private:
     std::vector<u64> hidden_;
     std::vector<FlownNode> flown_;
     u64 terrain_generation_ = 0;
+    /// How many meshes were ever loaded, and how many times imported files were taken up.
+    u64 meshes_loaded_ = 0;
+    u64 imports_taken_ = 0;
     /// The terrain the layers shade: its row in the world and in `instances_`, and its corner.
     struct TerrainPlace {
         usize node = 0;

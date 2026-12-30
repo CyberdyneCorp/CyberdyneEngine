@@ -243,6 +243,43 @@ CY_TEST_CASE("a soft edge stands still while the camera moves") {
     CY_CHECK_LT(most, 0.04F);
 }
 
+CY_TEST_CASE("a soft edge is as wide in one map of the sun as in the next, with no line between") {
+    Studio studio;
+    if (!studio.usable()) {
+        return;
+    }
+    // A beam eighty metres long and three up, from under the camera into the distance.
+    constexpr Vec3 kDown{0.6F, -1.0F, 0.0F};
+    const auto beam = [&](Lamp lamp) {
+        Scene scene(lamp);
+        scene.box(Vec3{0.0F, -0.5F, -30.0F}, Vec3{30.0F, 1.0F, 100.0F})
+            .box(Vec3{-1.0F, 3.0F, -35.0F}, Vec3{1.4F, 0.1F, 80.0F})
+            .sun(Sun{.towards = kDown, .size = 3.0F, .intensity = 6.0e4F});
+        return scene;
+    };
+    const Camera camera = look(Vec3{1.5F, 1.6F, 5.0F}, Vec3{1.5F, 0.6F, -2.0F});
+    const Reached light = reached(studio, beam, camera, "soft-cascades");
+    CY_REQUIRE(studio.frame().sun_shadow_bytes() > 0U);
+    // Along lines on the ground that run with the edge, from its dark side to its light one.
+    f32 most = 0.0F;
+    f32 between = 0.0F;
+    for (u32 line = 0; line < 7U; ++line) {
+        const f32 x = 1.35F + (0.05F * static_cast<f32>(line));
+        f32 before = -1.0F;
+        for (u32 step = 0; step < 56U; ++step) {
+            const f32 part = between_pixels(
+                light, place_of(camera, Vec3{x, 0.0F, 1.0F - (0.25F * static_cast<f32>(step))}));
+            most = before < 0.0F ? most : std::max(most, std::fabs(part - before));
+            between += part > 0.1F && part < 0.9F ? 1.0F : 0.0F;
+            before = part;
+        }
+    }
+    std::printf("along a soft edge the light changes by %.3f in 25 cm at most, in %.0f places\n",
+                static_cast<double>(most), static_cast<double>(between));
+    CY_CHECK_GT(between, 150.0F);
+    CY_CHECK_LT(most, 0.06F);
+}
+
 CY_TEST_CASE("a sun and a spot without a size are drawn as they were, and pay for nothing") {
     Studio studio;
     if (!studio.usable()) {

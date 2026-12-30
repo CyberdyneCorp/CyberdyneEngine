@@ -310,6 +310,9 @@ struct AuthoredFrame::Mesh {
     usize index_room = 0;
     /// The vertices of a terrain's full-detail tiles, which come before the coarser ones'.
     usize terrain_vertices = 0;
+    /// Which of all the meshes that were loaded it is: one imported again is another, in the row
+    /// and with the reference of the one before.
+    u64 revision = 0;
 };
 
 struct AuthoredFrame::Instance {
@@ -1692,6 +1695,7 @@ Status AuthoredFrame::load_mesh(const std::string& reference) noexcept {
         return status;
     }
     mesh->bounds = mesh->data.bounds();
+    mesh->revision = ++meshes_loaded_;
     meshes_.push_back(std::move(mesh));
     cooked_files_.note(project_, reference);
     return ok();
@@ -3933,42 +3937,52 @@ void AuthoredFrame::name_unshadowed(const ser::World& world, Span<const u32> lig
     }
 }
 
+Caster AuthoredFrame::caster_of(const SpatialEntry& entry, u32 slot) const noexcept {
+    Caster caster;
+    caster.key = entry.stable_id;
+    caster.bounds = entry.bounds;
+    caster.content = hash_bytes(&entry.bounds, sizeof(entry.bounds), 1U);
+    if (plants_->owns(entry.gpu_slot)) {
+        caster.restless = true;
+        return caster;
+    }
+    const auto add = [&caster](u64 part) { caster.content = hash_combine(caster.content, part); };
+    const Instance& placed = instances_[entry.gpu_slot];
+    const Mat4& matrix = current_models_[entry.gpu_slot].second;
+    add(hash_bytes(&matrix, sizeof(matrix), 1U));
+    // By what was loaded and not by the row it is in: an import and a sculpted tile are written
+    // over what was there.
+    add(meshes_[placed.mesh]->revision);
+    add(imports_taken_);
+    for (const u32 material : placed.materials) {
+        add(material);
+        const MaterialVariant* variant = variant_of(material);
+        if (variant != nullptr && variant->program) {
+            add(reinterpret_cast<uintptr_t>(variant->program.get()));
+            // Only a graph that moves its vertices has a shadow pipeline of its own.
+            caster.restless = caster.restless || !variant->program->shadow_pipeline.is_null();
+        }
+    }
+    if (const TerrainPatch* patch = patch_at(slot); patch != nullptr) {
+        caster.key = hash_combine(caster.key, patch->first_index);
+        add(patch->index_count);
+        add(patch->revision);
+    }
+    if ((entry.flags & kSpatialSkinned) != 0U) {
+        // Its vertices are this frame's own.
+        add(bindings_.uploads());
+    }
+    return caster;
+}
+
 Status AuthoredFrame::watch_casters() noexcept {
     lamp_shadows_.begin();
     const Span<const SpatialEntry> entries = index_.entries();
     for (u32 slot = 0; slot < entries.size(); ++slot) {
-        const SpatialEntry& entry = entries[slot];
-        if ((entry.flags & kSpatialCastsShadow) == 0U) {
+        if ((entries[slot].flags & kSpatialCastsShadow) == 0U) {
             continue;
         }
-        Caster caster;
-        caster.key = entry.stable_id;
-        caster.bounds = entry.bounds;
-        caster.content = hash_bytes(&entry.bounds, sizeof(entry.bounds), 1U);
-        if (plants_->owns(entry.gpu_slot)) {
-            caster.restless = true;
-        } else {
-            const Instance& placed = instances_[entry.gpu_slot];
-            const Mat4& matrix = current_models_[entry.gpu_slot].second;
-            caster.content = hash_combine(caster.content, hash_bytes(&matrix, sizeof(matrix), 1U));
-            caster.content = hash_combine(caster.content, placed.mesh);
-            for (const u32 material : placed.materials) {
-                caster.content = hash_combine(caster.content, material);
-                const MaterialVariant* variant = variant_of(material);
-                // Only a graph that moves its vertices has a shadow pipeline of its own.
-                caster.restless = caster.restless || (variant != nullptr && variant->program &&
-                                                      !variant->program->shadow_pipeline.is_null());
-            }
-            if (const TerrainPatch* patch = patch_at(slot); patch != nullptr) {
-                caster.key = hash_combine(caster.key, patch->first_index);
-                caster.content = hash_combine(caster.content, patch->index_count);
-            }
-            if ((entry.flags & kSpatialSkinned) != 0U) {
-                // Its vertices are this frame's own.
-                caster.content = hash_combine(caster.content, bindings_.uploads());
-            }
-        }
-        if (Status watched = lamp_shadows_.watch(caster); !watched) {
+        if (Status watched = lamp_shadows_.watch(caster_of(entries[slot], slot)); !watched) {
             return watched;
         }
     }
