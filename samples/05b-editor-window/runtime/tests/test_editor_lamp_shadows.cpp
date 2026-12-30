@@ -219,8 +219,9 @@ CY_TEST_CASE("thirty-two lamps have maps, and one more is named and lights witho
     Scene scene(Lamp::Casting);
     scene.ground();
     for (u32 index = 0; index < 33U; ++index) {
+        const u32 row = index / 8U;
         const Vec3 at{(static_cast<f32>(index % 8U) - 3.5F) * 2.0F, 1.5F,
-                      (static_cast<f32>(index / 8U) - 2.0F) * 2.0F};
+                      (static_cast<f32>(row) - 2.0F) * 2.0F};
         // The fifth is the dimmest.
         scene.lantern(Lantern{.name = "Lantern " + std::to_string(index),
                               .at = at,

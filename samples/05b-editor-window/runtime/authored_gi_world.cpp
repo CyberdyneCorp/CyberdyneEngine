@@ -297,7 +297,7 @@ std::optional<AuthoredGiWorld::Solid> AuthoredGiWorld::solid_part(
     }
     const ComponentReader slots(*world_, node, kSlotsType);
     const auto material_of = [&](u32 slot) {
-        const std::string named = slots.text(("slot_" + std::to_string(slot)).c_str());
+        const std::string named = slots.text("slot_" + std::to_string(slot));
         return named.empty() ? primary : named;
     };
     // One material an object, the first that is not see-through.

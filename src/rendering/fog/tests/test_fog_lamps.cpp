@@ -134,7 +134,7 @@ CY_TEST_CASE("a spot's shadow is read from its own tile, and no slot is no shado
 CY_TEST_CASE("a point lamp's shadow is read from the face the place is on") {
     // Six tiles of sixteen texels. Two metres from the lamp, towards +x and towards -z, a screen.
     constexpr u32 kSide = 16;
-    std::vector<f32> atlas(usize{3U * kSide} * (2U * kSide), 0.0F);
+    std::vector<f32> atlas(usize{6} * kSide * kSide, 0.0F);
     GpuLight lamp{};
     lamp.kind = kGpuLightPoint;
     lamp.position_relative_to_camera[1] = 4.0F;

@@ -65,6 +65,7 @@ CY_TEST_CASE("every tile of the lamps' atlas is inside it and none covers anothe
         const u32 cells = lamp_cells_for(lamps);
         CY_CHECK(cells >= lamps);
         std::vector<rhi::Rect2D> tiles;
+        tiles.reserve(kMaxSpotShadows + (usize{cells} * kLampShadowFaces));
         for (u32 spot = 0; spot < kMaxSpotShadows; ++spot) {
             tiles.push_back(spot_shadow_tile(spot));
         }
@@ -225,6 +226,7 @@ CY_TEST_CASE("with more lamps than maps the ones that matter have them, and keep
     LampShadowMaps maps(allocator());
     maps.set_cells(4);
     std::vector<render::LightDescription> lights;
+    lights.reserve(6);
     for (u32 index = 0; index < 6U; ++index) {
         lights.push_back(lamp_at(Vec3{static_cast<f32>(index), 0.0F, 0.0F}, index + 1U,
                                  index < 4U ? 5000.0F : 1000.0F));

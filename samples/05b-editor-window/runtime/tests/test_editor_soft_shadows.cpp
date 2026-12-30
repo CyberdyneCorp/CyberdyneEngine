@@ -210,8 +210,9 @@ CY_TEST_CASE("a soft edge stands still while the camera moves") {
         const Reached light = measured(studio, Kind::Sun, 6.0F, camera);
         std::vector<f32> seen;
         for (u32 index = 0; index < 400U; ++index) {
+            const u32 row = index / 20U;
             const Vec3 place{0.6F + (0.06F * static_cast<f32>(index % 20U)), 0.0F,
-                             0.6F + (0.04F * static_cast<f32>(index / 20U))};
+                             0.6F + (0.04F * static_cast<f32>(row))};
             seen.push_back(between_pixels(light, place_of(camera, place)));
         }
         return seen;

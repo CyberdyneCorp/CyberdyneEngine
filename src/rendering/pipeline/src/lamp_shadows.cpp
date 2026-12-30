@@ -215,7 +215,7 @@ void LampShadowMaps::keep_owners(Span<const render::LightDescription> lights) no
         if (!owner.taken) {
             continue;
         }
-        const auto found = std::ranges::find_if(ranked_, [&](const Ranked& lamp) {
+        auto* const found = std::ranges::find_if(ranked_, [&](const Ranked& lamp) {
             return !lamp.placed && lights[lamp.light].stable_id == owner.light;
         });
         if (found == ranked_.end()) {
@@ -425,9 +425,9 @@ Status LampShadowMaps::draw_stale(Span<const Aabb> changed, Span<const Aabb> res
 
 Status LampShadowMaps::draw_restless() noexcept {
     // From the tile after the last one that had its turn, round to it again.
-    const auto from =
+    const auto* const from =
         std::ranges::find_if(views_, [this](const View& view) { return view.tile >= turn_; });
-    const usize first = static_cast<usize>(from - views_.begin());
+    const auto first = static_cast<usize>(from - views_.begin());
     u32 left = kRestlessTiles;
     for (usize step = 0; step < views_.size() && left > 0U; ++step) {
         const View& view = views_[(first + step) % views_.size()];
