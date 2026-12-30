@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: MIT
 // StrategyCamera.swift — the camera over the map: a point on the ground it looks at, a heading round
 // that point and a distance from it. Keys and the screen's edges pan, the wheel zooms, and Q, E or a
-// drag of the middle button turns.
+// drag of the middle button turns. It never rises so high that a corner of the picture sees past the end of the
+// ground.
 
 import CyberdyneKit
 
@@ -26,6 +27,9 @@ struct StrategyCamera {
     private static let pace: Float = 0.75
     /// Metres it keeps from the map's edge.
     private static let margin: Float = 6
+    /// Metres that a corner of the picture keeps from the end of the ground, which is lower in places than
+    /// where it is looked at.
+    private static let spare: Float = 5
     /// How near an edge of the screen the pointer pans, in pixels.
     private static let edge: Float = 6
 
@@ -34,12 +38,14 @@ struct StrategyCamera {
     private(set) var distance: Float = 34
     private var heading: Float = 0
     private var extent: Float = 0
+    private var surroundings: Float = 0
 
     init() {}
 
-    init(over point: Vec3, extent: Float) {
+    init(over point: Vec3, extent: Float, surroundings: Float) {
         focus = point
         self.extent = extent
+        self.surroundings = surroundings
     }
 
     /// Looks at `point` from now on.
@@ -49,9 +55,9 @@ struct StrategyCamera {
 
     /// One frame of the player's hand. The screen's edges do not pan while the pointer is `busy`.
     mutating func steer(
-        pan keys: Vec2, turn: Float, pointer: Pointer, viewport: Vec4, busy: Bool, delta: Float
+        pan keys: Vec2, turn: Float, pointer: Pointer, view: CameraView, busy: Bool, delta: Float
     ) {
-        let edges = busy ? Vec2() : StrategyCamera.edges(pointer, viewport)
+        let edges = busy ? Vec2() : StrategyCamera.edges(pointer, view.viewport)
         let across = min(max(keys.x + edges.x, -1), 1) * StrategyCamera.pace * distance * delta
         let ahead = min(max(keys.y + edges.y, -1), 1) * StrategyCamera.pace * distance * delta
         heading -= turn * StrategyCamera.radiansPerSecond * delta
@@ -63,7 +69,22 @@ struct StrategyCamera {
         focus.x = clamped(focus.x + cosine * across - sine * ahead)
         focus.z = clamped(focus.z - sine * across - cosine * ahead)
         let zoomed = distance * (1 - StrategyCamera.zoomStep * pointer.wheel.y)
-        distance = min(max(zoomed, StrategyCamera.nearest), StrategyCamera.farthest)
+        distance = min(max(zoomed, StrategyCamera.nearest), farthest(in: view))
+    }
+
+    /// How far it may be: as far as the ground past the map's edge is enough for the farthest corner of the
+    /// picture, which a wide window has further out.
+    private func farthest(in view: CameraView) -> Float {
+        let half = tanf(view.verticalFieldOfView * 0.5)
+        let (sine, cosine) = (sinf(StrategyCamera.pitch), cosf(StrategyCamera.pitch))
+        // The upper corners' ray, for each metre of distance: how steep it is, and where it meets the ground.
+        let steep = sine - cosine * half
+        guard steep > 0.01, view.viewport.w > 0 else { return StrategyCamera.farthest }
+        let length = sine / steep
+        let ahead = length * (cosine + sine * half) - cosine
+        let aside = length * half * view.viewport.z / view.viewport.w
+        let enough = surroundings + StrategyCamera.margin - StrategyCamera.spare
+        return min(StrategyCamera.farthest, max(enough / hypotf(ahead, aside), StrategyCamera.nearest))
     }
 
     /// The eye, looking down at the focus: the heading about the vertical, then the pitch.

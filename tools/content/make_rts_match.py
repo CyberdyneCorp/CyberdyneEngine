@@ -238,7 +238,7 @@ def without_units(lines: list[str], barren: bool) -> tuple[list[str], list[str]]
     patterns = between(lines, "# The buildings a player", "# Where a building would stand")
     workers = between(lines, "# The workers", "# A light haze")
     guards = between(lines, "# Who guards", "# What every archer")
-    standing = between(lines, "# And two buildings", None)
+    standing = between(lines, "# And two buildings", "# Round the played ground")
     kept = []
     for index, line in enumerate(lines):
         if any(start <= index < end for start, end in (army, workers, guards, standing)):
