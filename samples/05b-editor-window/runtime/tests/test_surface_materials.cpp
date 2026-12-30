@@ -144,12 +144,13 @@ struct Object {
     const char* mesh = kMesh;
 };
 
-/// `SpotThrough` is the spot without a shadow of its own.
-enum class Light : u8 { Sun, Spot, SpotThrough };
+/// `SpotThrough` is the spot without a shadow of its own; the last two have a size.
+enum class Light : u8 { Sun, Spot, SpotThrough, SoftSun, SoftSpot };
 
 /// The node of the light, which shines from the same side whichever it is.
 std::string light_node(Light light) {
-    const bool sun = light == Light::Sun;
+    const bool sun = light == Light::Sun || light == Light::SoftSun;
+    const bool soft = light == Light::SoftSun || light == Light::SoftSpot;
     return std::string(R"(node 1 - "test" "Light"
   component 1
     field 1 -0.2705981 0.2705981 0.0761205 0.9207
@@ -165,7 +166,7 @@ std::string light_node(Light light) {
     field 11 30
     field 12 0.4
     field 13 0.5
-)";
+)" + (soft ? std::string("    field 14 ") + (sun ? "3" : "0.4") + "\n" : std::string());
 }
 
 /// The objects over a ground, under a light that throws their shadows on it.
@@ -187,6 +188,7 @@ type 3 runtime "LightSource"
   field 11 float "range" ""
   field 12 float "inner_cone" ""
   field 13 float "outer_cone" ""
+  field 14 float "source_width" ""
 )";
     std::string nodes = R"(node 0 - "test" "Ground"
   component 1
@@ -670,11 +672,11 @@ CY_TEST_CASE("a graph with an image too many for the frame is refused, and the f
     };
     add_graph(8);
     add_graph(8);
-    add_graph(3);
+    add_graph(5);
     CY_REQUIRE(stage.render(objects, Light::Spot).has_value());
     CY_REQUIRE(stage.frame().material_problems().empty());
 
-    // The frame keeps the last eight slots, and the lamps' nearest depths have the first of them.
+    // The frame keeps the last six slots, and the spots' is the first of them.
     while (stage.frame().material_problems().empty() &&
            made < rendering::pipeline::kMaterialTextureSlots) {
         add_graph(1);
@@ -684,7 +686,7 @@ CY_TEST_CASE("a graph with an image too many for the frame is refused, and the f
     for (const MaterialProblem& problem : stage.frame().material_problems()) {
         std::printf("%s: %s\n", problem.material.c_str(), std::string(problem.reason).c_str());
     }
-    CY_CHECK_EQ(made, rendering::pipeline::kMaterialTextureSlots - 7U);
+    CY_CHECK_EQ(made, rendering::pipeline::kMaterialTextureSlots - 5U);
     CY_REQUIRE_EQ(stage.frame().material_problems().size(), 1U);
     CY_CHECK_NE(std::string_view(stage.frame().material_problems()[0].reason).find("no room"),
                 std::string_view::npos);
@@ -960,10 +962,16 @@ CY_TEST_CASE("more textures than the frame holds cost the objects beyond, and no
     if (!stage.ready()) {
         return;
     }
-    // A spot that casts takes the last slot the frame may need.
-    const auto alone = stage.draw(plainly, nullptr, Light::Spot);
-    const auto crowded = stage.draw(objects, nullptr, Light::Spot);
-    CY_CHECK_EQ(differing(crowded, alone), 0U);
+    // A spot that casts takes the last slot the frame may need, and a soft light takes one of those
+    // that the frame has no need of.
+    for (const Light light : {Light::Spot, Light::SoftSun, Light::SoftSpot}) {
+        const auto alone = stage.draw(plainly, nullptr, light);
+        const auto crowded = stage.draw(objects, nullptr, light);
+        CY_CHECK_EQ(differing(crowded, alone), 0U);
+    }
+    CY_CHECK_GT(differing(stage.draw(objects, nullptr, Light::SoftSpot),
+                          stage.draw(objects, nullptr, Light::Spot)),
+                100U);
     const auto& problems = stage.frame().material_problems();
     CY_REQUIRE(!problems.empty());
     CY_CHECK_LT(problems.size(), 10U);
@@ -975,7 +983,7 @@ CY_TEST_CASE("more textures than the frame holds cost the objects beyond, and no
 CY_TEST_CASE("an import that no longer fits costs its own object, and the rest is taken up") {
     const Project project;
     // Every slot a material may have is held, two of the materials in one by their bytes.
-    constexpr u64 kHeld = rendering::pipeline::kMaterialTextureSlots - 8U;
+    constexpr u64 kHeld = rendering::pipeline::kMaterialTextureSlots - 6U;
     const AssetId specks = project.specks(kHeld - 1U);
     std::vector<Object> objects;
     const auto add = [&](const std::string& name, AssetId texture, AssetId glow, f32 x) {

@@ -1103,10 +1103,8 @@ Status AuthoredFrame::initialize(u32 width, u32 height, const char* project, boo
     gi_specular_slot_ = kMaterialTextureSlots - 4U;
     fog_slot_ = kMaterialTextureSlots - 5U;
     spot_shadow_slot_ = kMaterialTextureSlots - 6U;
-    sun_blocks_slot_ = kMaterialTextureSlots - 7U;
-    lamp_blocks_slot_ = kMaterialTextureSlots - 8U;
     terrain_ground_ = std::make_unique<TerrainGround>(
-        *allocator_, *device_, texture_server_, texture_table_, pipelines_, lamp_blocks_slot_);
+        *allocator_, *device_, texture_server_, texture_table_, pipelines_, spot_shadow_slot_);
     PlantTables tables;
     tables.server = &texture_server_;
     tables.textures = &texture_table_;
@@ -1115,7 +1113,7 @@ Status AuthoredFrame::initialize(u32 width, u32 height, const char* project, boo
     tables.pipelines = &pipelines_;
     tables.first_material = kFirstPlantMaterial;
     tables.material_count = kPlantMaterials;
-    tables.texture_limit = lamp_blocks_slot_;
+    tables.texture_limit = spot_shadow_slot_;
     plants_ = std::make_unique<PaintedPlants>(*allocator_, *device_, tables);
     if (ground_materials_) {
         terrain_ground_->set_content_root(ground_materials_->root());
@@ -1125,6 +1123,32 @@ Status AuthoredFrame::initialize(u32 width, u32 height, const char* project, boo
 
     initialized_ = true;
     return ok();
+}
+
+usize AuthoredFrame::bind_shadow_blocks(Span<MaterialTextureSlot> resident, usize bound) noexcept {
+    const auto bind = [&](rhi::TextureViewHandle view) {
+        for (u32 slot = kMaterialTextureSlots; slot-- > 0U;) {
+            if (std::none_of(
+                    resident.begin(), resident.begin() + bound,
+                    [slot](const MaterialTextureSlot& taken) { return taken.slot == slot; })) {
+                resident[bound++] = MaterialTextureSlot{slot, view};
+                return rhi::BindlessIndex{slot};
+            }
+        }
+        return rhi::BindlessIndex{kNoMaterialTexture};
+    };
+    lamp_blocks_slot_ =
+        lamp_shadows_.active() ? bind(lamp_shadows_.blocks_view()) : kNoMaterialTexture;
+    // The sun has its shadow without it, only not a soft one.
+    sun_blocks_slot_ = sun_softness_ > 0.0F ? bind(sun_blocks_.view()) : kNoMaterialTexture;
+    const bool without = (lamp_shadows_.active() && lamp_blocks_slot_ == kNoMaterialTexture) ||
+                         (sun_softness_ > 0.0F && sun_blocks_slot_ == kNoMaterialTexture);
+    if (without && !blocks_left_out_) {
+        std::fprintf(stderr,
+                     "authored frame: the materials' textures leave no room for soft shadows\n");
+    }
+    blocks_left_out_ = without;
+    return bound;
 }
 
 Status AuthoredFrame::bind_scene_textures() noexcept {
@@ -1145,10 +1169,8 @@ Status AuthoredFrame::bind_scene_textures() noexcept {
     const bool gi_overlay = gi_mode_ != render::DebugViewMode::Off && !device_view;
     sign_shading(gi_attached);
     const bool spot_maps = reads_spot_atlas();
-    const bool soft_sun = sun_softness_ > 0.0F;
     const usize extra = 1U + (gi_overlay || device_view ? 1U : 0U) + (gi_attached ? 2U : 0U) +
-                        (fog_.active() ? 1U : 0U) + (spot_maps ? 1U : 0U) + (soft_sun ? 1U : 0U) +
-                        (lamp_shadows_.active() ? 1U : 0U);
+                        (fog_.active() ? 1U : 0U) + (spot_maps ? 1U : 0U);
     if (count + extra > kMaterialTextureSlots) {
         return fail(ErrorCode::OutOfRange,
                     "authored frame: no room for the shadow, GI, fog and spot shadow textures");
@@ -1157,9 +1179,7 @@ Status AuthoredFrame::bind_scene_textures() noexcept {
         const rhi::BindlessIndex slot = resident[index].slot;
         if (slot == shadow_slot_ || ((gi_overlay || device_view) && slot == gi_overlay_slot_) ||
             (gi_attached && (slot == gi_diffuse_slot_ || slot == gi_specular_slot_)) ||
-            (fog_.active() && slot == fog_slot_) || (spot_maps && slot == spot_shadow_slot_) ||
-            (soft_sun && slot == sun_blocks_slot_) ||
-            (lamp_shadows_.active() && slot == lamp_blocks_slot_)) {
+            (fog_.active() && slot == fog_slot_) || (spot_maps && slot == spot_shadow_slot_)) {
             return fail(
                 ErrorCode::OutOfRange,
                 "authored frame: shadow, GI, fog or spot shadow slot conflicts with a material");
@@ -1188,12 +1208,7 @@ Status AuthoredFrame::bind_scene_textures() noexcept {
         resident[bound++] = MaterialTextureSlot{
             spot_shadow_slot_, lamp_shadows_.active() ? lamp_shadows_.view() : spot_atlas_.view()};
     }
-    if (soft_sun) {
-        resident[bound++] = MaterialTextureSlot{sun_blocks_slot_, sun_blocks_.view()};
-    }
-    if (lamp_shadows_.active()) {
-        resident[bound++] = MaterialTextureSlot{lamp_blocks_slot_, lamp_shadows_.blocks_view()};
-    }
+    bound = bind_shadow_blocks({resident, kMaterialTextureSlots}, bound);
     assembly_.set_volumetric_fog(fog_.active());
     assembly_.set_global_illumination(gi_attached);
     return bindings_.set_material_textures(Span<const MaterialTextureSlot>(resident, bound));
@@ -1646,8 +1661,8 @@ Expected<rhi::BindlessIndex, Error> AuthoredFrame::texture_slot(AssetId identity
         texture_server_.destroy_texture(*handle);
         return make_unexpected(status.error());
     }
-    if (texture_table_.slot_of(*handle) >= lamp_blocks_slot_) {
-        // The slots from the lamps' blocks on are the frame's own.
+    if (texture_table_.slot_of(*handle) >= spot_shadow_slot_) {
+        // The slots from the spots' maps on are the frame's own.
         (void)texture_table_.release(texture_server_, *handle);
         texture_server_.destroy_texture(*handle);
         textures_full_ = true;
@@ -4108,7 +4123,9 @@ void AuthoredFrame::apply_lighting(FrameUpload& data, bool editor_lighting,
     }
     if (sun_shadows_) {
         write_sun_shadows(shadow_slot_, sun_light_, sun_fit_, sun_cascade_settings().blend,
-                          sun_atlas_.grown(), data.view, sun_softness_, sun_blocks_slot_);
+                          sun_atlas_.grown(), data.view,
+                          sun_blocks_slot_ != kNoMaterialTexture ? sun_softness_ : 0.0F,
+                          sun_blocks_slot_);
         data.sun_cascades = {sun_clips_, sun_fit_.cascade_count};
     }
     if (fog_.active()) {
@@ -4121,8 +4138,8 @@ void AuthoredFrame::apply_lighting(FrameUpload& data, bool editor_lighting,
     }
     data.spot_shadows = {spot_clips_, spot_shadow_count_};
     write_spot_shadows(spot_shadow_slot_, {spot_shadows_, spot_shadow_count_}, data.view,
-                       lamp_shadows_.active() ? lamp_blocks_slot_ : kNoMaterialTexture);
-    if (lamp_shadows_.active()) {
+                       lamp_blocks_slot_);
+    if (lamp_blocks_slot_ != kNoMaterialTexture) {
         lamp_shadows_.apply(spot_shadow_slot_, assembly_, data);
     }
     if (gi_attached) {

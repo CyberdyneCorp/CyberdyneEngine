@@ -490,6 +490,10 @@ private:
 #endif
     [[nodiscard]] Status update_ocean(const scene::serialization::World& world, Vec3 eye) noexcept;
     [[nodiscard]] Status bind_scene_textures() noexcept;
+    /// Put what soft shadows read beside their maps in slots that nothing else has this frame. How
+    /// many are bound with them.
+    [[nodiscard]] usize bind_shadow_blocks(Span<rendering::pipeline::MaterialTextureSlot> resident,
+                                           usize bound) noexcept;
     void apply_lighting(rendering::pipeline::FrameUpload& data, bool editor_lighting,
                         bool gi_attached) noexcept;
     /// Fit the sun's shadow maps to what `camera` sees of the frame's instances. Before their
@@ -744,9 +748,11 @@ private:
     /// Where the spot shadow maps are bound: the slot below the fog's, and the first the frame
     /// keeps for itself.
     rhi::BindlessIndex spot_shadow_slot_ = rhi::kInvalidBindlessIndex;
-    /// The blocks of the sun's maps and of the lamps', below it. Lights with a size only.
-    rhi::BindlessIndex sun_blocks_slot_ = rhi::kInvalidBindlessIndex;
-    rhi::BindlessIndex lamp_blocks_slot_ = rhi::kInvalidBindlessIndex;
+    /// The blocks of the sun's maps and of the lamps', in whichever slots the frame leaves free:
+    /// `bind_shadow_blocks`. None while no light has a size.
+    rhi::BindlessIndex sun_blocks_slot_ = rendering::pipeline::kNoMaterialTexture;
+    rhi::BindlessIndex lamp_blocks_slot_ = rendering::pipeline::kNoMaterialTexture;
+    bool blocks_left_out_ = false;
     /// The mean radiance of the sky this frame draws. Zero for one that draws none.
     Vec3 drawn_sky_;
     /// And overhead and at the horizon.
