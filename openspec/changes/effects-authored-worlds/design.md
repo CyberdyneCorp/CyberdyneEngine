@@ -42,3 +42,14 @@ There are 256 at a time, the least important and oldest go first, and no saved s
 **Which decals reach a cluster is found in steps**: of the slice, of the row, of eight tiles, then of the cluster. The first test of
 each element was the distance to the cluster's box, which is never less than to a box around it, so what is left out was left out
 before. 256 decals went from 75 ms to 7 ms, and a frame with none saves the 2 ms it paid.
+
+**One resolve does exposure, colours and film.** The metered exposure already had one, `GradingRenderer`, and a graded world with a
+manual exposure uses the same with its stops given. There is no pass more. Controls and look are baked into one table of 33 cubed
+when they change, which takes 5 to 10 ms in a development build.
+
+**The vignette and the grain work on the sRGB-encoded colour**, which is the display space of the chain's step 13, so that a strength
+looks the same in a dark picture and a bright one. The vignette is a circle in every aspect. Grain is monochrome, strongest in the
+middle tones and nothing in black and white, and a pixel large at 1080 lines: larger pictures have larger grains and look alike.
+
+**Its pattern is a hash of the pixel and of the world's clock**, in whole numbers, so that it is the same on every device and in
+every capture of one moment. The specification's grain needs no more; a texture of noise would need a slot.

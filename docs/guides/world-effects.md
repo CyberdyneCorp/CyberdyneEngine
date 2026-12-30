@@ -10,6 +10,7 @@ A world without an effect, or with its `enabled` off, draws the picture it alway
 | [Ambient occlusion](#ambient-occlusion) | Ambient Occlusion, `scene.create-ambient-occlusion` | `AmbientOcclusion` |
 | [Contact shadows](#contact-shadows) | Contact Shadows, `scene.create-contact-shadows` | `ContactShadows` |
 | [Decals](#decals) | Decal, `scene.create-decal` | `Decal`, as many as you like |
+| [Colour grading](#colour-grading), vignette and film grain | Colour Grading, `scene.create-colour-grading` | `ColourGrading` |
 
 [Bloom](volumetric-fog.md#the-glow-of-a-lamp) and `Exposure` work the same way.
 
@@ -91,6 +92,33 @@ try Decal.spawn(.mark(scorch, at: point, normal: normal, radius: 0.75, depth: 0.
 - `fadeStart` and `fadeEnd` are 20 and 40 metres unless given. A camera high above the ground needs more.
 - Place them in a frame's update. In a fixed step it is refused.
 
+## Colour grading
+
+The colours of the finished picture, and the film it seems to be taken on.
+
+![The abbey at night, as it is and warmer, with darker corners](../design/images/effects-grade-off-on.png)
+
+| Field | Default | What it does |
+|---|---|---|
+| `warmth` | 0 | -1 to 1. Above zero is warmer, below is colder. |
+| `tint` | 0 | -1 to 1. Above zero is greener, below is more magenta. |
+| `contrast` | 1 | 0 to 2. |
+| `saturation` | 1 | 0 to 2. 0 is black and white. |
+| `lift.r`, `.g`, `.b` | 0 | -0.5 to 0.5. Added to the dark tones. |
+| `gamma.r`, `.g`, `.b` | 1 | 0.2 to 5. More brightens the middle tones. |
+| `gain.r`, `.g`, `.b` | 1 | 0 to 4. Multiplies, the bright tones the most. |
+| `look` | none | A look file of the project, applied after the rest. |
+| `vignette` | 0 | 0 to 1. How much darker the corners are. |
+| `vignette_softness` | 0.6 | How far from the corners that begins: 1 is in the middle. |
+| `grain` | 0 | 0 to 1. The film's noise. |
+
+- It works on the picture as it is shown, after exposure and bloom. For a picture that is too dark, set the exposure
+  first. What the editor draws over the world keeps its colours.
+- **A look file** is a `.cube` table, as colour tools export them, or a `.cygrade` text with the same controls and more: see
+  `content/beauty/looks`. Put it in the project and give its path, like `looks/night.cube`. The viewport shows a file that is saved
+  again at once. One that cannot be read is named in the viewport's log and left out, and a game is not packaged with it.
+- Grain changes 24 times a second with the world's clock. Paused, it stands still, and so it does in a picture taken of one moment.
+
 ## What they cost
 
 Device time of the whole frame at 1920x1080 on an RTX 5060, the same camera, 300 frames.
@@ -103,6 +131,8 @@ Device time of the whole frame at 1920x1080 on an RTX 5060, the same camera, 300
 
 Three decals near the camera cost 0.2 ms, and 256 marks of a metre and a half around it 0.6 ms and 2.6 ms of the processor in a
 development build.
+
+Colour grading costs 0.05 ms, however many of its fields are used.
 
 ## Limits
 

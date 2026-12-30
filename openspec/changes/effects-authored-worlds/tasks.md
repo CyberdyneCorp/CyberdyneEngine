@@ -21,6 +21,15 @@
 - [x] Fewer elements tried on each cluster
 - [x] `smoke.editor_effects`, `smoke.gltf_textures`, `integration.authored_play`, `unit.render_forward`, the editor's tests
 
+## 4. Colour grading, vignette and film grain
+
+- [x] Vignette and grain in the graded resolve, after the table and before the dither
+- [x] `ColourGrading` read and baked into one table, again only when it changes; manual and automatic exposure
+- [x] A `.cygrade` or `.cube` of the project: seen when it is saved, named when it cannot be read
+- [x] The look and the table it names carried by the cook, or refused
+- [x] `scene.create-colour-grading`, the Create menu, ranges in the inspector
+- [x] `smoke.editor_effects`, `render.grading`, `unit.rendering_grading`, `integration.authored_world`
+
 ## Not done here
 
 - [ ] Run on Metal, on Windows and on arm64

@@ -10,7 +10,7 @@ use cy_editor_reflection::Catalogue;
 use cy_editor_services::{Editor, builtin, worldfile};
 
 /// Each effect's command, and what the inspector then sets.
-const EFFECTS: [(&str, &[(&str, f32)]); 3] = [
+const EFFECTS: [(&str, &[(&str, f32)]); 4] = [
     (
         "scene.create-ambient-occlusion",
         &[("radius", 0.75), ("strength", 1.5)],
@@ -29,6 +29,21 @@ const EFFECTS: [(&str, &[(&str, f32)]); 3] = [
             ("opacity", 0.75),
             ("fade_angle", 45.0),
             ("distance_metres", 60.0),
+        ],
+    ),
+    (
+        "scene.create-colour-grading",
+        &[
+            ("warmth", 0.25),
+            ("tint", -0.125),
+            ("contrast", 1.25),
+            ("saturation", 0.75),
+            ("lift.b", 0.0625),
+            ("gamma.g", 1.5),
+            ("gain.r", 1.125),
+            ("vignette", 0.5),
+            ("vignette_softness", 0.75),
+            ("grain", 0.5),
         ],
     ),
 ];

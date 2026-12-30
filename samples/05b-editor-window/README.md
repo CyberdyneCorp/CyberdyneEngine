@@ -574,6 +574,9 @@ Decals: Create menu, or `scene.create-decal` over MCP with `image`, `at` and `si
   not drawn, and is named on the error output: `material: 'Stain' cannot be drawn with ...`.
 - In Play, a behaviour's `decal_spawn` finds its material by the name of a `Decal` of the world (`src/game_backend/play`).
 
+Colour grading: Create menu, or `scene.create-colour-grading`. Its `look` is a `.cygrade` or `.cube` file of the project, which the
+viewport reads again when it is saved. One that cannot be read is named like a decal's image.
+
 `smoke.editor_effects` draws them, and with `CY_EFFECT_SHOTS=<directory>` keeps the pictures.
 
 ## Spot light shadows

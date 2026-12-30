@@ -8,7 +8,7 @@ namespace cy::sample::effects {
 using rendering::pipeline::kNoMaterialTexture;
 
 Status AuthoredEffects::update(const scene::serialization::World& world, EffectExtent extent,
-                               const DecalImages& images) noexcept {
+                               const DecalImages& images, const std::string& project) noexcept {
     shade_.read(world);
     decals_.read(world);
     said_.clear();
@@ -16,6 +16,10 @@ Status AuthoredEffects::update(const scene::serialization::World& world, EffectE
     decals_.append_to(said_);
     if (Status made = decals_.prepare(images); !made) {
         return made;
+    }
+    grade_.read(world);
+    if (Status baked = grade_.prepare(project); !baked) {
+        return baked;
     }
     return shade_.prepare(extent);
 }

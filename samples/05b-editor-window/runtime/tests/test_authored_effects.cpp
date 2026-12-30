@@ -40,6 +40,14 @@ type 4 runtime "Decal"
   field 13 float "distance_metres" ""
   field 14 int "order" ""
   field 15 bool "on_characters" ""
+type 5 runtime "ColourGrading"
+  field 16 bool "enabled" ""
+  field 17 float "warmth" ""
+  field 18 float "contrast" ""
+  field 19 float "gamma.g" ""
+  field 20 text "look" ""
+  field 21 float "vignette" ""
+  field 22 float "grain" ""
 )";
 
 template <class Read>
@@ -206,4 +214,75 @@ CY_TEST_CASE("an effect takes the highest free slot below the frame's own, or no
     CY_CHECK_EQ(slots.bound(), 3U);
     FrameSlots full(Span<MaterialTextureSlot>(table.data(), 3), 3);
     CY_CHECK_EQ(full.put({}), rendering::pipeline::kNoMaterialTexture);
+}
+
+CY_TEST_CASE("a world's colours are read as they were set, and held to what can be") {
+    const AuthoredGradeSettings saved = read_text(saved_world(), read_grade);
+    CY_CHECK(saved.grades());
+    CY_CHECK_EQ(saved.controls.temperature, 6500.0F * 0.75F);
+    CY_CHECK_EQ(saved.controls.tint, -0.125F);
+    CY_CHECK_EQ(saved.controls.contrast, 1.25F);
+    CY_CHECK_EQ(saved.controls.saturation, 0.75F);
+    CY_CHECK_EQ(saved.controls.lift.z, 0.0625F);
+    CY_CHECK_EQ(saved.controls.gamma.y, 1.5F);
+    CY_CHECK_EQ(saved.controls.gain.x, 1.125F);
+    CY_CHECK_EQ(saved.film.vignette, 0.5F);
+    CY_CHECK_EQ(saved.film.vignette_start, 0.25F);
+    CY_CHECK_EQ(saved.film.grain, 0.08F);
+
+    for (const char* nothing : {"", "    field 16 false\n    field 17 1\n    field 22 1\n"}) {
+        const AuthoredGradeSettings none = read_one(5, nothing, read_grade);
+        CY_CHECK_FALSE(none.grades());
+        CY_CHECK_FALSE(none.has_film());
+    }
+    const AuthoredGradeSettings wide = read_one(
+        5, "    field 17 9\n    field 18 -1\n    field 19 0\n    field 21 7\n    field 22 7\n",
+        read_grade);
+    CY_CHECK_EQ(wide.controls.temperature, 0.0F);
+    CY_CHECK_EQ(wide.controls.contrast, 0.0F);
+    CY_CHECK_EQ(wide.controls.gamma.y, 0.2F);
+    CY_CHECK_EQ(wide.film.vignette, 1.0F);
+    CY_CHECK_EQ(wide.film.grain, 0.16F);
+}
+
+CY_TEST_CASE("a look is a file inside the project") {
+    CY_CHECK(is_look_path("looks/day.cygrade"));
+    CY_CHECK(is_look_path("day.cube"));
+    for (const char* path :
+         {"", "/looks/day.cube", "../day.cube", "looks/../../day.cube", "C:/day.cube", "day.png"}) {
+        CY_CHECK_FALSE(is_look_path(path));
+    }
+}
+
+CY_TEST_CASE("the table of a world's colours is baked when they change and not in each frame") {
+    AuthoredGrade grade(system_allocator(MemoryDomain::Gpu));
+    const auto show = [&grade](const std::string& fields) {
+        read_one(5, fields, [&grade](const ser::World& world) {
+            grade.read(world);
+            return 0;
+        });
+        CY_REQUIRE(grade.prepare("no-such-project").has_value());
+    };
+    show("");
+    CY_CHECK_FALSE(grade.wanted());
+    CY_CHECK_EQ(grade.revision(), 0U);
+    show("    field 21 0.5\n");
+    CY_CHECK(grade.wanted());
+    CY_CHECK_FALSE(grade.graded());
+    CY_CHECK_EQ(grade.revision(), 0U);
+    // A look that is not there is said, once read, and leaves the picture as it was.
+    show("    field 20 \"looks/day.cygrade\"\n");
+    CY_CHECK_FALSE(grade.wanted());
+    CY_CHECK(grade.problem() != nullptr);
+    show("");
+    CY_CHECK(grade.problem() == nullptr);
+}
+
+CY_TEST_CASE("the grain is another 24 times a second, and the same at the same moment") {
+    AuthoredGrade grade(system_allocator(MemoryDomain::Gpu));
+    CY_CHECK_EQ(grade.film_at(0.0F).picture, 0U);
+    CY_CHECK_EQ(grade.film_at(0.04F).picture, 0U);
+    CY_CHECK_EQ(grade.film_at(0.05F).picture, 1U);
+    CY_CHECK_EQ(grade.film_at(10.0F).picture, 240U);
+    CY_CHECK_EQ(grade.film_at(-5.0F).picture, 0U);
 }

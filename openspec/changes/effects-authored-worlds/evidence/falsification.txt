@@ -63,3 +63,31 @@ a row's search is as wide as its first tile
 a picture is taken for a mask
     unit.rendering_decals: red
         a record carries its decal and its material, relative to the origin
+
+a grading that is off colours the picture
+    smoke.editor_effects: red
+        a world whose colours are not graded is drawn as before, byte for byte
+
+the table stays when the grading goes
+    smoke.editor_effects: red
+        warmth, saturation and a look's file colour the picture, at any exposure
+
+a manual exposure is not given to the graded resolve
+    smoke.editor_effects: red
+        a vignette darkens the corners alike and leaves the middle as it was
+
+a look is read once
+    smoke.editor_effects: red
+        a look that is written again is seen in the next picture
+
+the vignette is an ellipse
+    smoke.editor_effects: red
+        a vignette darkens the corners alike and leaves the middle as it was
+
+the grain has no clock
+    smoke.editor_effects: red
+        grain is even, stands still in a moment that is held, and is another in the next
+
+the cook forgets the table a look names
+    integration.authored_world: red
+        the look of a world's colours is carried with its table, and refused when it is wrong

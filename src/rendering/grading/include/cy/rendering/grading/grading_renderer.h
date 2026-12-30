@@ -98,9 +98,32 @@ struct alignas(16) GradedResolvePush {
     f32 exposure[4] = {};
     /// 1 when the table is applied, its edge, unused, unused.
     f32 lut[4] = {};
+    /// The vignette's strength, where it begins, and the way from the middle to a corner.
+    f32 vignette[4] = {};
+    /// The grain's strength, its size in pixels, the picture's number, unused.
+    f32 grain[4] = {};
 };
 
-static_assert(sizeof(GradedResolvePush) == 32, "graded_resolve.slang's push block is 32 bytes");
+static_assert(sizeof(GradedResolvePush) == 64, "graded_resolve.slang's push block is 64 bytes");
+
+/// The film the graded picture is shown on, in the display's own space — step 13. All zeros is
+/// none, and draws the picture without it, byte for byte.
+struct FilmSettings {
+    /// How much darker a corner is, 0 to 1.
+    f32 vignette = 0.0F;
+    /// Where the darkening begins, from 0 in the middle of the picture to 1 in its corners.
+    f32 vignette_start = 0.4F;
+    /// The most a grain moves a middle grey, of the display's range.
+    f32 grain = 0.0F;
+    /// Another number is another pattern. A picture that is held keeps its own.
+    u32 picture = 0;
+
+    friend bool operator==(const FilmSettings&, const FilmSettings&) = default;
+};
+
+/// Put `film` into the push block of a picture of this size. A grain is a pixel of a picture 1080
+/// high, and as large a part of any other, but never less than a pixel.
+void push_film(const FilmSettings& film, u32 width, u32 height, GradedResolvePush& push) noexcept;
 
 /// The push block of one metering frame. A free function so the arithmetic that turns settings into
 /// shader numbers is checkable without a device. The histogram spans the settings' own EV clamps.
@@ -192,6 +215,9 @@ public:
     /// `FrameViewConstants::temporal_feedback`'s third asks of the frame's own. Zero is none.
     void set_dither(f32 steps) noexcept { dither_steps_ = steps; }
 
+    /// The vignette and the grain of the next frame's resolve.
+    void set_film(const FilmSettings& film) noexcept { film_ = film; }
+
     // --- One frame ----------------------------------------------------------------------------
 
     /// Import the exposure state into this frame's graph. Before `assemble`.
@@ -268,6 +294,7 @@ private:
     bool restart_pending_ = false;
     f32 delta_seconds_ = 1.0F / 60.0F;
     f32 dither_steps_ = 0.0F;
+    FilmSettings film_;
 
     // This frame.
     ResourceId state_resource_ = kInvalidResource;

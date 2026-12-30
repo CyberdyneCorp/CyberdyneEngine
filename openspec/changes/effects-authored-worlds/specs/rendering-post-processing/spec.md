@@ -24,3 +24,40 @@ global illumination lights the surfaces, its search SHALL reach no farther than 
 
 - **WHEN** a world's ambient occlusion is off, of no strength, or taken away
 - **THEN** the picture SHALL be the one of the world without it, byte for byte
+
+### Requirement: A world's colours are graded
+
+A world SHALL be able to carry one colour grading: warmth, tint, contrast, saturation, lift, gamma, gain, and a look file of the
+project. It SHALL be applied to the display-referred picture after the exposure, bloom and the tone curve, and alike by the editor's
+viewport, by Play and by a packaged game. A world without one, or with one that changes nothing, SHALL be drawn byte for byte as
+without the feature. What the editor draws over the world SHALL keep its colours.
+
+A look that cannot be read SHALL be named and left out by the viewport, and SHALL stop the packaging of a game.
+
+#### Scenario: With either exposure
+
+- **WHEN** a world with a manual or an automatic exposure is given a warmer grade
+- **THEN** its picture SHALL be warmer and SHALL keep the exposure it had
+
+#### Scenario: A look is saved again
+
+- **WHEN** the look file a world names is written while the viewport shows the world
+- **THEN** the next picture SHALL be drawn with it
+
+### Requirement: Vignette and film grain
+
+The engine SHALL be able to darken a picture towards its corners, and to add film grain to it. Both SHALL work in the display space,
+after the colour grading and before the dither.
+
+The vignette SHALL be round in every aspect ratio. Grain SHALL be monochrome, SHALL leave black and white as they are and the mean
+brightness of the picture unchanged, and SHALL be a function of the pixel and of the world's clock alone.
+
+#### Scenario: A frame that is held
+
+- **WHEN** a paused world is drawn twice, or a picture is taken of it
+- **THEN** the grain SHALL be the same in both
+
+#### Scenario: Time goes on
+
+- **WHEN** a playing world is drawn a tenth of a second later
+- **THEN** the grain SHALL be another

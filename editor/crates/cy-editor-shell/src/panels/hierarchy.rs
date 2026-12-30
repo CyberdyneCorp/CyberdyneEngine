@@ -239,6 +239,7 @@ const WORLD_SETTINGS: &[(&str, &str)] = &[
     ("Bloom", "scene.create-bloom"),
     ("Ambient Occlusion", "scene.create-ambient-occlusion"),
     ("Contact Shadows", "scene.create-contact-shadows"),
+    ("Colour Grading", "scene.create-colour-grading"),
     ("Volumetric Fog", "scene.create-fog"),
 ];
 

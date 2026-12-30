@@ -877,8 +877,9 @@ mod tests {
         let exposure = 1;
         // The world's bloom, in `crate::scene_bloom`.
         let bloom = 1;
-        // Its other effects, in `crate::scene_effects`: ambient occlusion and contact shadows.
-        let effects = 2;
+        // Its other effects, in `crate::scene_effects`: ambient occlusion, contact
+        // shadows and colour grading.
+        let effects = 3;
         // Decals, in `crate::scene_decals`.
         let decals = 1;
         // The switch that hands the viewport's left drag to the terrain brush.

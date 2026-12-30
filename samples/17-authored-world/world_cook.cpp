@@ -24,6 +24,7 @@
 #include "authored_components.h"
 #include "ground_cook.h"
 #include "ground_images.h"
+#include "look_cook.h"
 #include "material_cook.h"
 #include "plant_set.h"
 #include "plant_trunks.h"
@@ -171,6 +172,12 @@ public:
         return made ? store(std::string(kProjectName) + "/" + path, written.span()) : made;
     }
 
+    /// `why`, said of the file `name`.
+    [[nodiscard]] Status refuse(const std::string& name, Status why) {
+        *detail_ = name;
+        return why;
+    }
+
     /// A file the cook made, below the output.
     [[nodiscard]] Status store(const std::string& to, Span<const u8> bytes) {
         carried_.insert(to);
@@ -266,6 +273,22 @@ private:
     return material.empty() || is_graph(material) ? cy::ok() : out.carry_material(material);
 }
 
+[[nodiscard]] Status carry_looks(const CookRequest& request, const std::string& look,
+                                 Carrier& out) {
+    std::vector<std::string> looks;
+    if (Status checked = files_of_look(request.project, look, looks); !checked) {
+        return out.refuse(look, checked);
+    }
+    for (const std::string& each : looks) {
+        if (Status carried = out.carry(files::path(request.project) / each,
+                                       std::string(kProjectName) + "/" + each);
+            !carried) {
+            return carried;
+        }
+    }
+    return cy::ok();
+}
+
 [[nodiscard]] Status carry_object(const CookRequest& request, const ser::World& world,
                                   const ser::WorldNode& node, Carrier& out) {
     const std::string mesh = text_field(world, node, "MeshRenderer", "mesh");
@@ -282,6 +305,11 @@ private:
         if (Status carried = out.carry_cooked(image); !carried) {
             return carried;
         }
+    }
+    if (Status carried =
+            carry_looks(request, text_field(world, node, "ColourGrading", "look"), out);
+        !carried) {
+        return carried;
     }
     std::vector<std::string> materials = {text_field(world, node, "MeshRenderer", "material")};
     for (const ser::WorldComponent& component : node.components()) {

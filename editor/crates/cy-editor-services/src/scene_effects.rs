@@ -15,6 +15,8 @@ use crate::scene_actors::{active, add_fields, select_created, the_one_with};
 enum Starts {
     Bool(bool),
     Float(f32),
+    /// A text that is empty.
+    Nothing,
 }
 
 impl From<Starts> for Value {
@@ -22,6 +24,7 @@ impl From<Starts> for Value {
         match starts {
             Starts::Bool(value) => Self::Bool(value),
             Starts::Float(value) => Self::Float(value),
+            Starts::Nothing => Self::Text(String::new()),
         }
     }
 }
@@ -37,7 +40,7 @@ struct WorldEffect {
     fields: &'static [(&'static str, Starts)],
 }
 
-const WORLD_EFFECTS: [WorldEffect; 2] = [
+const WORLD_EFFECTS: [WorldEffect; 3] = [
     WorldEffect {
         command: "scene.create-ambient-occlusion",
         label: "Create or Select Ambient Occlusion",
@@ -69,6 +72,39 @@ const WORLD_EFFECTS: [WorldEffect; 2] = [
             ("enabled", Starts::Bool(true)),
             ("length", Starts::Float(0.3)),
             ("strength", Starts::Float(1.0)),
+        ],
+    },
+    WorldEffect {
+        command: "scene.create-colour-grading",
+        label: "Create or Select Colour Grading",
+        name: "Colour Grading",
+        component: "ColourGrading",
+        description: "Creates the world's colour grading, the colours of the finished picture, or \
+                      selects the existing one. `warmth` and `tint` go from -1 to 1 about 0; \
+                      `contrast` and `saturation` from 0 to 2 about 1; `lift`, `gamma` and `gain` \
+                      colour the dark, the middle and the bright tones. `look` names a .cygrade or \
+                      a .cube file of the project. `vignette` darkens the corners and `grain` adds \
+                      a film's noise, each from 0 to 1. As created it changes nothing. Viewport, \
+                      Play and packaged games draw with it.",
+        fields: &[
+            ("enabled", Starts::Bool(true)),
+            ("warmth", Starts::Float(0.0)),
+            ("tint", Starts::Float(0.0)),
+            ("contrast", Starts::Float(1.0)),
+            ("saturation", Starts::Float(1.0)),
+            ("lift.r", Starts::Float(0.0)),
+            ("lift.g", Starts::Float(0.0)),
+            ("lift.b", Starts::Float(0.0)),
+            ("gamma.r", Starts::Float(1.0)),
+            ("gamma.g", Starts::Float(1.0)),
+            ("gamma.b", Starts::Float(1.0)),
+            ("gain.r", Starts::Float(1.0)),
+            ("gain.g", Starts::Float(1.0)),
+            ("gain.b", Starts::Float(1.0)),
+            ("look", Starts::Nothing),
+            ("vignette", Starts::Float(0.0)),
+            ("vignette_softness", Starts::Float(0.6)),
+            ("grain", Starts::Float(0.0)),
         ],
     },
 ];

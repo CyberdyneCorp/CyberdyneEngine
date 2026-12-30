@@ -480,7 +480,7 @@ private:
     /// Those maps, as the fog's march reads them.
     [[nodiscard]] rendering::fog::FogShadow fog_shadow() const noexcept;
     /// What the frame's effects need to know of it.
-    void note_decals_without_image(const scene::serialization::World& world);
+    void note_effects_without_file(const scene::serialization::World& world);
     [[nodiscard]] effects::EffectView effect_view(const Mat4& projection,
                                                   const Mat4& relative_view) const noexcept;
     /// The light the fog is in: the surfaces' own sun, and the light of the sky behind it.

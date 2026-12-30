@@ -3163,7 +3163,10 @@ Status AuthoredFrame::render(const ser::World& world, const first_light::Camera&
             return slot ? *slot : rendering::pipeline::kNoMaterialTexture;
         },
         this};
-    if (Status made = effects_.update(world, {width_, height_}, images); !made) {
+    if (Status made = effects_.update(world, {width_, height_}, images, project_); !made) {
+        return made;
+    }
+    if (Status made = exposure_.grade(effects_.grade(), kOutputFormat); !made) {
         return made;
     }
     const Vec3 eye{static_cast<f32>(camera.position[0]), static_cast<f32>(camera.position[1]),
@@ -3178,7 +3181,7 @@ Status AuthoredFrame::render(const ser::World& world, const first_light::Camera&
     if (Status status = build_instances(world, eye, editor_lighting); !status) {
         return status;
     }
-    note_decals_without_image(world);
+    note_effects_without_file(world);
     if (Status status =
             place_terrain(eye, terrain::pixels_per_radian(height_, field_of_view(camera)));
         !status) {
@@ -3815,8 +3818,16 @@ void AuthoredFrame::fit_sun(const first_light::Camera& camera) noexcept {
     }
 }
 
-void AuthoredFrame::note_decals_without_image(const ser::World& world) {
+void AuthoredFrame::note_effects_without_file(const ser::World& world) {
     const Span<const ser::WorldNode> nodes = world.nodes().span();
+    const effects::AuthoredGrade& grade = effects_.grade();
+    if (const auto node =
+            std::ranges::find(nodes, grade.settings().identity, &ser::WorldNode::identity);
+        grade.problem() != nullptr && node != nodes.end()) {
+        material_problems_.push_back(MaterialProblem{node->identity,
+                                                     std::string(world.text(node->name)),
+                                                     grade.settings().look, grade.problem()});
+    }
     for (const u64 identity : effects_.decals().without_image()) {
         const auto node = std::ranges::find(nodes, identity, &ser::WorldNode::identity);
         if (node != nodes.end()) {

@@ -22,6 +22,8 @@
 //
 // A world without one, or with one that is off, draws the frame it always drew, byte for byte.
 
+#include "authored_grade.h"
+
 #include <cy/backends/rhi/device.h>
 #include <cy/core/base/expected.h>
 #include <cy/core/math/vec.h>
@@ -91,14 +93,17 @@ public:
     void read(const scene::serialization::World& world) { settings_ = read_exposure(world); }
     /// Make what an automatic exposure needs of the device. Outside a frame.
     [[nodiscard]] Status prepare(rhi::Format output) noexcept;
+    /// Give the picture the world's colours too, which one resolve does with the exposure. After
+    /// `prepare`, outside a frame.
+    [[nodiscard]] Status grade(const effects::AuthoredGrade& grade, rhi::Format output) noexcept;
     [[nodiscard]] const AuthoredExposureSettings& settings() const noexcept { return settings_; }
 
     /// The stops the next frame is drawn at: the setting's, or what the last frame metered. That
     /// frame has completed, as each of `AuthoredFrame`'s has. Before `attach`.
     [[nodiscard]] f32 stops_in_force() const noexcept;
 
-    /// Give an automatic frame its resolve. `metered` is false for a frame that shows something
-    /// other than the scene's light, which is resolved at the exposure's `ev100`.
+    /// Give an automatic or a graded frame its resolve. `metered` is false for a frame that shows
+    /// something other than the scene's light, which is resolved at the exposure's `ev100`.
     void attach(rendering::RenderGraph& graph, bool metered,
                 rendering::FramePassCallback& resolve) noexcept;
     /// Meter the assembled frame for the next one, where `attach` gave it its resolve. That one
@@ -108,8 +113,14 @@ public:
                                const ExposureMoment& moment, f32 dither_steps) noexcept;
 
 private:
+    [[nodiscard]] Status make_renderer(rhi::Format output) noexcept;
+
     Allocator* allocator_;
     rhi::Device* device_;
+    /// The world's grade, where it has one.
+    const effects::AuthoredGrade* grade_ = nullptr;
+    /// The table the renderer holds.
+    u32 table_revision_ = 0;
     AuthoredExposureSettings settings_;
     std::unique_ptr<rendering::grading::GradingRenderer> renderer_;
     ExposureClock clock_;

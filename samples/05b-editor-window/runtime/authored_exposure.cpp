@@ -97,11 +97,15 @@ Status AuthoredExposure::prepare(rhi::Format output) noexcept {
         metering_ = false;
         return ok();
     }
+    return make_renderer(output);
+}
+
+Status AuthoredExposure::make_renderer(rhi::Format output) noexcept {
     if (renderer_ == nullptr) {
         auto made = std::unique_ptr<rendering::grading::GradingRenderer>(
             new (std::nothrow) rendering::grading::GradingRenderer());
         if (made == nullptr) {
-            return fail(ErrorCode::OutOfMemory, "cannot allocate the automatic exposure");
+            return fail(ErrorCode::OutOfMemory, "cannot allocate the exposure's resolve");
         }
         rendering::grading::GradingRendererDescription description;
         description.output_format = output;
@@ -115,6 +119,29 @@ Status AuthoredExposure::prepare(rhi::Format output) noexcept {
     return ok();
 }
 
+Status AuthoredExposure::grade(const effects::AuthoredGrade& grade, rhi::Format output) noexcept {
+    grade_ = grade.wanted() ? &grade : nullptr;
+    if (grade_ != nullptr) {
+        if (Status made = make_renderer(output); !made) {
+            return made;
+        }
+    }
+    if (renderer_ == nullptr) {
+        return ok();
+    }
+    if (grade_ == nullptr || !grade.graded()) {
+        renderer_->clear_lut();
+        table_revision_ = 0;
+        return ok();
+    }
+    if (table_revision_ == grade.revision()) {
+        return ok();
+    }
+    table_revision_ = grade.revision();
+    bool applied = false;
+    return renderer_->set_lut(grade.table(), rendering::kDisplayLutSize, applied);
+}
+
 f32 AuthoredExposure::stops_in_force() const noexcept {
     rendering::grading::ExposureReadback metered;
     const bool automatic = metering_ && renderer_ != nullptr;
@@ -125,12 +152,16 @@ f32 AuthoredExposure::stops_in_force() const noexcept {
 
 void AuthoredExposure::attach(rendering::RenderGraph& graph, bool metered,
                               rendering::FramePassCallback& resolve) noexcept {
-    attached_ = metered && settings_.authored && settings_.automatic && renderer_ != nullptr;
+    const bool automatic = settings_.authored && settings_.automatic;
+    attached_ = metered && renderer_ != nullptr && (automatic || grade_ != nullptr);
     if (!attached_) {
         metering_ = false;
         return;
     }
-    if (metering_) {
+    if (!automatic) {
+        renderer_->set_manual_stops(settings_.stops());
+        metering_ = false;
+    } else if (metering_) {
         renderer_->adjust_automatic(settings_.metering);
     } else {
         renderer_->set_automatic(settings_.metering, settings_.ev100);
@@ -149,6 +180,8 @@ Status AuthoredExposure::meter(rendering::RenderGraph& graph,
     }
     renderer_->set_delta_seconds(clock_.step(moment));
     renderer_->set_dither(dither_steps);
+    renderer_->set_film(grade_ != nullptr ? grade_->film_at(moment.seconds)
+                                          : rendering::grading::FilmSettings{});
     return renderer_->declare_metering(graph, resources, width, height);
 }
 

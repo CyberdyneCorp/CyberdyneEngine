@@ -4,6 +4,7 @@
 // once.
 
 #include "authored_decals.h"
+#include "authored_grade.h"
 #include "authored_shade.h"
 #include "frame_slots.h"
 
@@ -17,11 +18,11 @@ namespace cy::sample::effects {
 class AuthoredEffects {
 public:
     AuthoredEffects(Allocator& allocator, rhi::Device& device) noexcept
-        : shade_(allocator, device), decals_(allocator, device) {}
+        : shade_(allocator, device), decals_(allocator, device), grade_(allocator) {}
 
     /// What the world asks for, and what that needs of the device. Outside a frame.
     [[nodiscard]] Status update(const scene::serialization::World& world, EffectExtent extent,
-                                const DecalImages& images) noexcept;
+                                const DecalImages& images, const std::string& project) noexcept;
     /// The decals a game has placed, until it says otherwise.
     void place_decals(Span<const PlacedDecal> placed) { decals_.place(placed); }
     /// What changes the picture when it changes. Nothing for a world that asks for nothing.
@@ -47,10 +48,12 @@ public:
 
     [[nodiscard]] const AuthoredShade& shade() const noexcept { return shade_; }
     [[nodiscard]] const AuthoredDecals& decals() const noexcept { return decals_; }
+    [[nodiscard]] const AuthoredGrade& grade() const noexcept { return grade_; }
 
 private:
     AuthoredShade shade_;
     AuthoredDecals decals_;
+    AuthoredGrade grade_;
     std::vector<f32> said_;
 };
 

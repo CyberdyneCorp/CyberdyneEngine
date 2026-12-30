@@ -55,7 +55,8 @@ function(cy_editor_window_runtime_declare_tests)
         SOURCES
             "${tests_dir}/test_authored_exposure.cpp"
             "${tests_dir}/../authored_exposure.cpp"
-        DEPENDENCIES cy::rendering-grading cy::rendering-post cy::scene cy::scene-serialization
+        DEPENDENCIES cy::rendering-grading cy::rendering-post cy::sample-authored-effects
+                     cy::scene cy::scene-serialization
         DEFINITIONS "CY_EXPOSURE_WORLD=\"${tests_dir}/data/exposure_object.cyworld\"")
     target_include_directories(cy_test_unit_editor_exposure_settings PRIVATE "${tests_dir}/..")
 
@@ -281,6 +282,7 @@ function(cy_editor_window_runtime_declare_tests)
             SOURCES
                 "${tests_dir}/test_editor_shade.cpp"
                 "${tests_dir}/test_editor_decals.cpp"
+                "${tests_dir}/test_editor_grade.cpp"
                 "${tests_dir}/../authored_bloom.cpp"
                 "${tests_dir}/../authored_components.cpp"
                 "${tests_dir}/../authored_exposure.cpp"
@@ -315,6 +317,7 @@ function(cy_editor_window_runtime_declare_tests)
                 cy::game-backend-illumination cy::gameplay-play cy::weather
                 cy::rhi-null ${cloud_test_backend}
             DEFINITIONS
+                "CY_TEST_BINARY_DIR=\"${CMAKE_CURRENT_BINARY_DIR}\""
                 "CY_GI_TEST_DATA=\"${tests_dir}/data\""
                 "CY_TEST_PROJECT=\"${CMAKE_SOURCE_DIR}\""
                 "CY_COOKED_PLANTS=\"${cooked_plants}\""

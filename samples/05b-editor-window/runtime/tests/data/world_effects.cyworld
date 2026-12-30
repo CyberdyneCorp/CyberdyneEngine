@@ -23,6 +23,25 @@ type 4 runtime "Decal"
   field 18 float "distance_metres" "The authored distance_metres value."
   field 19 int "order" "The authored order value."
   field 20 bool "on_characters" "The authored on_characters value."
+type 5 runtime "ColourGrading"
+  field 21 bool "enabled" "The authored enabled value."
+  field 22 float "warmth" "The authored warmth value."
+  field 23 float "tint" "The authored tint value."
+  field 24 float "contrast" "The authored contrast value."
+  field 25 float "saturation" "The authored saturation value."
+  field 26 float "lift.r" "The authored lift.r value."
+  field 27 float "lift.g" "The authored lift.g value."
+  field 28 float "lift.b" "The authored lift.b value."
+  field 29 float "gamma.r" "The authored gamma.r value."
+  field 30 float "gamma.g" "The authored gamma.g value."
+  field 31 float "gamma.b" "The authored gamma.b value."
+  field 32 float "gain.r" "The authored gain.r value."
+  field 33 float "gain.g" "The authored gain.g value."
+  field 34 float "gain.b" "The authored gain.b value."
+  field 35 text "look" "The authored look value."
+  field 36 float "vignette" "The authored vignette value."
+  field 37 float "vignette_softness" "The authored vignette_softness value."
+  field 38 float "grain" "The authored grain value."
 node 0 - "" "Ambient Occlusion"
   component 1
     field 1 true
@@ -50,3 +69,23 @@ node 2 - "" "Decal"
     field 18 60
     field 19 0
     field 20 false
+node 3 - "" "Colour Grading"
+  component 5
+    field 21 true
+    field 22 0.25
+    field 23 -0.125
+    field 24 1.25
+    field 25 0.75
+    field 26 0
+    field 27 0
+    field 28 0.0625
+    field 29 1
+    field 30 1.5
+    field 31 1
+    field 32 1.125
+    field 33 1
+    field 34 1
+    field 35 ""
+    field 36 0.5
+    field 37 0.75
+    field 38 0.5
