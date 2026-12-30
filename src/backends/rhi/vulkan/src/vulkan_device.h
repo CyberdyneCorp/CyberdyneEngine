@@ -74,6 +74,7 @@ struct VulkanTextureView {
     VkImageView view = VK_NULL_HANDLE;
     TextureHandle texture;
     SubresourceRange range{};
+    TextureDimension dimension = TextureDimension::Texture2D;
 };
 
 struct VulkanSampler {
@@ -91,6 +92,7 @@ struct VulkanShaderModule {
 struct VulkanDescriptorSetLayout {
     VkDescriptorSetLayout layout = VK_NULL_HANDLE;
     u32 binding_count = 0;
+    DescriptorDimensions dimensions{};
 };
 
 struct VulkanPipelineLayout {
@@ -101,6 +103,7 @@ struct VulkanDescriptorSet {
     VkDescriptorSet set = VK_NULL_HANDLE;
     bool per_frame = false;
     u32 frame_slot = 0;
+    DescriptorDimensions dimensions{};
 };
 
 struct VulkanPipeline {

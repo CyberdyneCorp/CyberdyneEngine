@@ -143,7 +143,10 @@ Renaming a game that people already have gives it a new folder: their settings s
 **Material graphs are compiled when you package**, and the game carries the shaders and no compiler. A
 release build has no compiler either, so packaging one runs the cook of a development build: have one with
 `just build-engine --profile dev`, or packaging says so and writes nothing. It says the same when that build is
-older than the release's shader sources. The cook refuses, naming the object, a graph the viewport cannot draw
+older than the release's shader sources. **Package your worlds again after any update that touches the engine's shader
+sources**, a comment in one included: a package holds the shaders it was cooked with and a digest of the sources they came
+from, and a game built from other sources refuses it by name, `its stored shaders were compiled from other shader sources
+than this game's; package the world again`. A package that was shipped carries its own game and keeps working. The cook refuses, naming the object, a graph the viewport cannot draw
 (cut-out or see-through) and a world with a missing file. It refuses, by its number, a navigation world whose
 mesh was never baked, is stale, is missing or is damaged
 ([navigation](navigation.md#what-is-baked-and-what-walks-on-it)). At start the

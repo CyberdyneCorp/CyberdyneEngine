@@ -89,6 +89,12 @@ template <usize N>
     return entry;
 }
 
+[[nodiscard]] rhi::DescriptorBinding volume_binding(u32 index, rhi::ShaderStage stages) noexcept {
+    rhi::DescriptorBinding entry = binding(index, rhi::DescriptorKind::SampledTexture, stages);
+    entry.dimension = rhi::TextureDimension::Texture3D;
+    return entry;
+}
+
 [[nodiscard]] rhi::DescriptorWrite sampled(u32 index, rhi::TextureViewHandle view) noexcept {
     rhi::DescriptorWrite write;
     write.binding = index;
@@ -283,7 +289,7 @@ Status GradingRenderer::create_layouts() noexcept {
     const rhi::DescriptorBinding resolve[] = {
         binding(0, rhi::DescriptorKind::SampledTexture, kFragment),
         binding(1, rhi::DescriptorKind::Sampler, kFragment),
-        binding(2, rhi::DescriptorKind::SampledTexture, kFragment),
+        volume_binding(2, kFragment),
         binding(3, rhi::DescriptorKind::StorageBuffer, kFragment),
     };
     const rhi::DescriptorBinding clear[] = {
@@ -650,8 +656,12 @@ void GradingRenderer::set_manual_ev100(f32 ev100) noexcept {
 void GradingRenderer::set_automatic(const AutoExposureSettings& settings,
                                     f32 starting_ev100) noexcept {
     automatic_ = true;
-    settings_constants_ = exposure_constants(settings, 0.0F, false, 0.0F, 0, 0);
+    adjust_automatic(settings);
     restart(starting_ev100);
+}
+
+void GradingRenderer::adjust_automatic(const AutoExposureSettings& settings) noexcept {
+    settings_constants_ = exposure_constants(settings, 0.0F, false, 0.0F, 0, 0);
 }
 
 void GradingRenderer::restart(f32 ev100) noexcept {
@@ -781,9 +791,11 @@ Status GradingRenderer::write_set(rhi::DescriptorSetLayoutHandle layout,
     // and the scene colour's view exists only once the graph has realised the frame's transients.
     Expected<rhi::DescriptorSetHandle, Error> set = device_->allocate_descriptor_set(layout, true);
     if (!set.has_value()) {
+        ++report_.refused;
         return make_unexpected(set.error());
     }
     if (Status written = device_->update_descriptor_set(*set, writes); !written) {
+        ++report_.refused;
         return written;
     }
     out = *set;

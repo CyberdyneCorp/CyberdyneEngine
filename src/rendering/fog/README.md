@@ -71,8 +71,7 @@ three spot shadow maps.
 
 ![a floodlight shining through a slatted roof, and two lamp posts, in the fog](../../../docs/design/images/volumetric-fog-lamps.png)
 
-*`samples/17-authored-world`'s dusk world. The shafts are the fog's. The ground under the roof is lit as if the roof were
-not there, because surfaces do not read the spots' maps.*
+*`samples/17-authored-world`'s dusk world. The shafts are the fog's, and the shadows on the ground come from the same maps.*
 
 - **A froxel takes the lights of its cluster**, from the lists and the records its surfaces are shaded from, so a light
   costs only the froxels it reaches. The loop's bound is a constant, 64, and the grid's own maximum (16 in the authored

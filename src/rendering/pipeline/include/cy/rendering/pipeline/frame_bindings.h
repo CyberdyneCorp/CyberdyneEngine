@@ -106,10 +106,6 @@ struct FrameUpload {
     Span<const Mat4> spot_shadows;
 };
 
-/// The ring of per-frame buffers, and the descriptor sets that name them.
-/// How many spot shadow maps one frame draws (`spot_shadows.h`).
-inline constexpr u32 kMaxSpotShadows = 8;
-
 /// The buffers a frame's lights and cluster lists are uploaded to, for a pass that reads
 /// them in a set of its own.
 struct LightBuffers {
@@ -118,6 +114,7 @@ struct LightBuffers {
     rhi::BufferHandle cluster_indices;
 };
 
+/// The ring of per-frame buffers, and the descriptor sets that name them.
 class FrameBindings {
 public:
     FrameBindings() noexcept = default;

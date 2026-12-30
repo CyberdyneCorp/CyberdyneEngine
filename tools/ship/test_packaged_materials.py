@@ -15,6 +15,7 @@ draws them.
                  project's graphs itself.
   6. IN FOG      so is it with volumetric fog and a turned volume of it in the level, which is another
                  picture.
+  7. EXPOSED     so is it with an automatic exposure in the level, which is another picture again.
 
 `ctest -R smoke.packaged_materials` runs it. `--shots <directory>` keeps the pictures.
 """
@@ -62,6 +63,18 @@ node {1} - "test" "Mist"
   component {6}
     field {7} "box"
     field {11} 4
+"""
+#: The same of a level that is metered, and shown two stops brighter than that.
+EXPOSURE_TYPES = """type {0} runtime "Exposure"
+  field {1} text "mode" ""
+  field {2} float "ev100" ""
+  field {3} float "compensation_stops" ""
+"""
+EXPOSURE_NODES = """node {0} - "test" "Exposure"
+  component {1}
+    field {2} "automatic"
+    field {3} 10
+    field {4} 2
 """
 #: Each compiler: a program beside the game that holds it, and what its symbols look like.
 COMPILERS = {
@@ -213,16 +226,23 @@ def differing(first, second, more_than: int) -> int:
     return sum(worst.histogram()[more_than + 1:])
 
 
-def in_fog(export: Path, out: Path) -> package.AuthoredWorld:
-    """The level of `export` with fog in it: the header's third word is how long the world's text is."""
+def following(line: str, among: str) -> int:
+    """The first number no `line` in `among` has."""
+    return max(int(number) for number in re.findall(rf"^ *{line} (\d+)", among, re.M)) + 1
+
+
+def with_text(export: Path, out: Path, change) -> package.AuthoredWorld:
+    """The level of `export` with what `change` makes of its types and nodes. The header's third word is
+    how long the world's text is."""
     whole = export.read_bytes()
     size = struct.unpack_from("<I", whole, 8)[0]
     text = whole[12:12 + size].decode()
-    types, nodes = text[:text.index("\nnode ") + 1], text[text.index("\nnode ") + 1:]
+    told = "".join(change(text[:text.index("\nnode ") + 1], text[text.index("\nnode ") + 1:])).encode()
+    out.write_bytes(whole[:8] + struct.pack("<I", len(told)) + told + whole[12 + size:])
+    return package.AuthoredWorld(LEVEL, out)
 
-    def following(line: str, among: str) -> int:
-        return max(int(number) for number in re.findall(rf"^ *{line} (\d+)", among, re.M)) + 1
 
+def fogged(types: str, nodes: str) -> tuple[str, str]:
     def placed(name: str) -> str:
         transform = types[types.index('runtime "Transform"'):]
         return re.search(rf'field (\d+) \w+ "{name}"', transform).group(1)
@@ -232,15 +252,19 @@ def in_fog(export: Path, out: Path) -> package.AuthoredWorld:
     types += FOG_TYPES.format(kind, field, field + 1, kind + 1, field + 2, field + 3)
     nodes += FOG_NODES.format(node, node + 1, kind, field, field + 1, transform, kind + 1, field + 2,
                               placed("rotation"), placed("translation"), placed("scale"), field + 3)
-    told = (types + nodes).encode()
-    out.write_bytes(whole[:8] + struct.pack("<I", len(told)) + told + whole[12 + size:])
-    return package.AuthoredWorld(LEVEL, out)
+    return types, nodes
+
+
+def exposed(types: str, nodes: str) -> tuple[str, str]:
+    kind, field = following("type", types), following("field", types)
+    return (types + EXPOSURE_TYPES.format(kind, field, field + 1, field + 2),
+            nodes + EXPOSURE_NODES.format(following("node", nodes), kind, field, field + 1, field + 2))
 
 
 def act_as_authored(build: package.Build, cooked: Path, scratch: Path, report: Report,
                     shots: Path | None, name: str = "") -> Path | None:
     """The game's picture of `cooked`, once it is the viewport's. None on a machine that draws none."""
-    said = f"the game's picture{name and ' in ' + name} is the viewport's"
+    said = f"the game's picture{name and ' with ' + name} is the viewport's"
     try:
         from PIL import Image
     except ImportError:
@@ -269,15 +293,16 @@ def act_as_authored(build: package.Build, cooked: Path, scratch: Path, report: R
     return packaged
 
 
-def act_in_fog(build: package.Build, clear: Path, scratch: Path, report: Report,
-               shots: Path | None) -> None:
+def act_with(name: str, change, build: package.Build, clear: Path, scratch: Path, report: Report,
+             shots: Path | None) -> None:
     from PIL import Image
-    cooked = scratch / "in-fog"
-    package.cook_world(build, in_fog(WORLD.export, scratch / "fog.cyground"), cooked, package.host_target())
-    fogged = act_as_authored(build, cooked, scratch, report, shots, "fog")
-    expect(fogged is not None, "a machine that drew the level did not draw it in fog")
-    changed = differing(Image.open(clear).convert("RGB"), Image.open(fogged).convert("RGB"), 8)
-    expect(changed > SIZE[0] * SIZE[1] // 2, f"fog changed {changed} pixels")
+    cooked = scratch / f"with-{name}"
+    package.cook_world(build, with_text(WORLD.export, scratch / f"{name}.cyground", change), cooked,
+                       package.host_target())
+    drawn = act_as_authored(build, cooked, scratch, report, shots, name)
+    expect(drawn is not None, f"a machine that drew the level did not draw it with {name}")
+    changed = differing(Image.open(clear).convert("RGB"), Image.open(drawn).convert("RGB"), 8)
+    expect(changed > SIZE[0] * SIZE[1] // 2, f"{name} changed {changed} pixels")
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -297,7 +322,8 @@ def main(argv: list[str] | None = None) -> int:
             act_refused(build, cooked, scratch, report)
             clear = act_as_authored(build, cooked, scratch, report, arguments.shots)
             if clear is not None:
-                act_in_fog(build, clear, scratch, report, arguments.shots)
+                for name, change in (("fog", fogged), ("exposure", exposed)):
+                    act_with(name, change, build, clear, scratch, report, arguments.shots)
     except (Failed, package.PackageError, subprocess.TimeoutExpired) as failure:
         print(f"\nFAILED  {failure}")
         report.failed(str(failure))

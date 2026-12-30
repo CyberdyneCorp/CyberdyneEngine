@@ -4,16 +4,11 @@
 //! `VolumetricFog` is one to a world: creating it again selects it. `FogVolume` is any number of
 //! them, each placed, turned and sized by its own `Transform`.
 
-use cy_editor_commands::{
-    Command, CommandContext, EffectClass, Metadata, Outcome, ParameterSpec, Registry,
-};
-use cy_editor_core::ids::NodeId;
+use cy_editor_commands::{Command, EffectClass, Metadata, ParameterSpec, Registry};
 use cy_editor_core::problem::{Problem, Result};
 use cy_editor_core::value::{Value, ValueKind};
-use cy_editor_documents::document::Document;
-use cy_editor_documents::selection::Selection;
 
-use crate::scene_actors::{active, add_fields, at, place_sized};
+use crate::scene_actors::{active, add_fields, at, place_sized, select_created, the_one_with};
 
 const FOG: &str = "VolumetricFog";
 const FOG_VOLUME: &str = "FogVolume";
@@ -37,21 +32,6 @@ pub fn register(registry: &mut Registry) -> Result<()> {
     Ok(())
 }
 
-fn select(context: &mut dyn CommandContext, node: NodeId, said: &str) -> Outcome {
-    let mut selection = Selection::new();
-    selection.add_node(node);
-    context.set_selection(selection);
-    Outcome::new(said).with("entity", Value::Text(node.to_string()))
-}
-
-fn existing_fog(document: &Document) -> Option<NodeId> {
-    let component = document.schema().type_named(FOG)?.id;
-    document
-        .content()
-        .nodes()
-        .find(|node| document.content().has_component(*node, component))
-}
-
 fn create_fog() -> Command {
     let metadata = Metadata::new(
         "scene.create-fog",
@@ -68,7 +48,7 @@ fn create_fog() -> Command {
         let document = context
             .document_mut(id)
             .ok_or_else(|| Problem::not_found("the world"))?;
-        let node = if let Some(node) = existing_fog(document) {
+        let node = if let Some(node) = the_one_with(document, FOG) {
             node
         } else {
             document.with_transaction("Create Volumetric Fog", actor, |document| {
@@ -94,7 +74,7 @@ fn create_fog() -> Command {
                 Ok(node)
             })?
         };
-        Ok(select(context, node, "Volumetric Fog selected"))
+        Ok(select_created(context, node, "Volumetric Fog selected"))
     })
 }
 
@@ -184,13 +164,15 @@ fn create_fog_volume() -> Command {
             )?;
             Ok(node)
         })?;
-        Ok(select(context, node, &format!("Created {label}")))
+        Ok(select_created(context, node, &format!("Created {label}")))
     })
 }
 
 #[cfg(test)]
 mod tests {
     use cy_editor_commands::{Arguments, Scope};
+
+    use cy_editor_documents::document::Document;
 
     use super::*;
     use crate::editor::Editor;
@@ -229,13 +211,13 @@ mod tests {
             assert_eq!(world(&editor).content().node_count(), 1);
             assert_eq!(
                 editor.selection.get().nodes().next(),
-                existing_fog(world(&editor))
+                the_one_with(world(&editor), FOG)
             );
         }
         run(&mut editor, &registry, "edit.undo", &Arguments::new());
         assert_eq!(world(&editor).content().node_count(), 0);
         run(&mut editor, &registry, "edit.redo", &Arguments::new());
-        assert!(existing_fog(world(&editor)).is_some());
+        assert!(the_one_with(world(&editor), FOG).is_some());
     }
 
     #[test]

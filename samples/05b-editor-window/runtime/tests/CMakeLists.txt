@@ -47,6 +47,17 @@ function(cy_editor_window_runtime_declare_tests)
         DEFINITIONS "CY_FOG_WORLD=\"${tests_dir}/data/fog_objects.cyworld\"")
     target_include_directories(cy_test_unit_editor_fog_settings PRIVATE "${tests_dir}/..")
 
+    # What a world says of its exposure. The pictures are smoke.editor_exposure's.
+    cy_add_test(
+        NAME editor_exposure_settings
+        KIND unit
+        SOURCES
+            "${tests_dir}/test_authored_exposure.cpp"
+            "${tests_dir}/../authored_exposure.cpp"
+        DEPENDENCIES cy::rendering-grading cy::rendering-post cy::scene cy::scene-serialization
+        DEFINITIONS "CY_EXPOSURE_WORLD=\"${tests_dir}/data/exposure_object.cyworld\"")
+    target_include_directories(cy_test_unit_editor_exposure_settings PRIVATE "${tests_dir}/..")
+
     # The physics debug layers and the joint gizmo, rasterised into a frame from the reference
     # solver's own debug output and an authored world. No device, like the gizmo's case above.
     # INTEGRATION, NOT UNIT: each case builds a reference physics server and rasterises 320x180
@@ -101,6 +112,7 @@ function(cy_editor_window_runtime_declare_tests)
             SOURCES
                 "${tests_dir}/test_editor_clouds.cpp"
                 "${tests_dir}/../authored_components.cpp"
+                "${tests_dir}/../authored_exposure.cpp"
                 "${tests_dir}/../authored_fog.cpp"
                 "${tests_dir}/../authored_frame.cpp"
                 "${tests_dir}/../skinned_characters.cpp"
@@ -125,7 +137,7 @@ function(cy_editor_window_runtime_declare_tests)
                 cy::rendering-pipeline cy::rendering-sky-gpu cy::rendering-skinning
                 cy::import cy::core-assets cy::graph-material cy::sample-first-light
                 cy::scene-serialization cy::scene cy::editor-backend cy::rendering-material-slang
-                cy::shader cy::rendering-lightmaps cy::rendering-fog cy::rendering-gi-gpu
+                cy::shader cy::rendering-lightmaps cy::rendering-fog cy::rendering-grading cy::rendering-gi-gpu
                 cy::game-backend-illumination cy::gameplay-play cy::weather
                 cy::rhi-null ${cloud_test_backend}
             DEFINITIONS
@@ -146,6 +158,7 @@ function(cy_editor_window_runtime_declare_tests)
             SOURCES
                 "${tests_dir}/test_editor_fog.cpp"
                 "${tests_dir}/../authored_components.cpp"
+                "${tests_dir}/../authored_exposure.cpp"
                 "${tests_dir}/../authored_fog.cpp"
                 "${tests_dir}/../authored_frame.cpp"
                 "${tests_dir}/../skinned_characters.cpp"
@@ -170,7 +183,7 @@ function(cy_editor_window_runtime_declare_tests)
                 cy::rendering-pipeline cy::rendering-sky-gpu cy::rendering-skinning
                 cy::import cy::core-assets cy::graph-material cy::sample-first-light
                 cy::scene-serialization cy::scene cy::editor-backend cy::rendering-material-slang
-                cy::shader cy::rendering-lightmaps cy::rendering-fog cy::rendering-gi-gpu
+                cy::shader cy::rendering-lightmaps cy::rendering-fog cy::rendering-grading cy::rendering-gi-gpu
                 cy::game-backend-illumination cy::gameplay-play cy::weather
                 cy::rhi-null ${cloud_test_backend}
             DEFINITIONS
@@ -181,6 +194,96 @@ function(cy_editor_window_runtime_declare_tests)
         target_include_directories(cy_test_smoke_editor_volumetric_fog PRIVATE
                                    "${tests_dir}/.." "${CMAKE_SOURCE_DIR}/tests/render")
         set_tests_properties(smoke.editor_volumetric_fog PROPERTIES
+            SKIP_REGULAR_EXPRESSION "no requested graphics device on this machine")
+
+        # What spot shadow maps do to surfaces: measured in the same frame.
+        cy_add_test(
+            NAME editor_spot_shadows
+            KIND smoke
+            SOURCES
+                "${tests_dir}/test_editor_spot_shadows.cpp"
+                "${tests_dir}/../authored_components.cpp"
+                "${tests_dir}/../authored_exposure.cpp"
+                "${tests_dir}/../authored_fog.cpp"
+                "${tests_dir}/../authored_frame.cpp"
+                "${tests_dir}/../skinned_characters.cpp"
+                "${tests_dir}/../graph_surface.cpp"
+                "${tests_dir}/../surface_programs.cpp"
+                "${tests_dir}/../ground_materials.cpp"
+                "${tests_dir}/../painted_plants.cpp"
+                "${tests_dir}/../terrain_detail.cpp"
+                "${tests_dir}/../ground_images.cpp"
+                "${tests_dir}/../ground_images_source.cpp"
+                "${tests_dir}/../terrain_ground.cpp"
+                "${tests_dir}/../gi_runtime.cpp"
+                "${tests_dir}/../overlay.cpp"
+                "${tests_dir}/../material_runtime.cpp"
+                "${tests_dir}/../scene_program.cpp"
+                "${tests_dir}/../wind_field_preview.cpp"
+                "${tests_dir}/../world_view.cpp"
+                "${CMAKE_SOURCE_DIR}/tests/render/golden.cpp"
+            DEPENDENCIES
+                cy::rendering-layered-ground cy::rendering-layered-surface cy::terrain
+                cy::foliage cy::foliage-grass cy::rendering-foliage-surface cy_sample_plants
+                cy::rendering-pipeline cy::rendering-sky-gpu cy::rendering-skinning
+                cy::import cy::core-assets cy::graph-material cy::sample-first-light
+                cy::scene-serialization cy::scene cy::editor-backend cy::rendering-material-slang
+                cy::shader cy::rendering-lightmaps cy::rendering-fog cy::rendering-grading cy::rendering-gi-gpu
+                cy::game-backend-illumination cy::gameplay-play cy::weather
+                cy::rhi-null ${cloud_test_backend}
+            DEFINITIONS
+                "CY_TEST_PROJECT=\"${CMAKE_SOURCE_DIR}\""
+                "CY_COOKED_PLANTS=\"${cooked_plants}\""
+                "CY_EDITOR_ENGINE_ROOT=\"${CMAKE_SOURCE_DIR}\""
+                "CY_SHADER_STAGE_PARENT=\"${CMAKE_SOURCE_DIR}/src/rendering\"")
+        target_include_directories(cy_test_smoke_editor_spot_shadows PRIVATE
+                                   "${tests_dir}/.." "${CMAKE_SOURCE_DIR}/tests/render")
+        set_tests_properties(smoke.editor_spot_shadows PROPERTIES
+            SKIP_REGULAR_EXPRESSION "no requested graphics device on this machine")
+
+        # The exposure of a world, in the same frame.
+        cy_add_test(
+            NAME editor_exposure
+            KIND smoke
+            SOURCES
+                "${tests_dir}/test_editor_exposure.cpp"
+                "${tests_dir}/../authored_components.cpp"
+                "${tests_dir}/../authored_exposure.cpp"
+                "${tests_dir}/../authored_fog.cpp"
+                "${tests_dir}/../authored_frame.cpp"
+                "${tests_dir}/../skinned_characters.cpp"
+                "${tests_dir}/../graph_surface.cpp"
+                "${tests_dir}/../surface_programs.cpp"
+                "${tests_dir}/../ground_materials.cpp"
+                "${tests_dir}/../painted_plants.cpp"
+                "${tests_dir}/../terrain_detail.cpp"
+                "${tests_dir}/../ground_images.cpp"
+                "${tests_dir}/../ground_images_source.cpp"
+                "${tests_dir}/../terrain_ground.cpp"
+                "${tests_dir}/../gi_runtime.cpp"
+                "${tests_dir}/../overlay.cpp"
+                "${tests_dir}/../material_runtime.cpp"
+                "${tests_dir}/../scene_program.cpp"
+                "${tests_dir}/../wind_field_preview.cpp"
+                "${tests_dir}/../world_view.cpp"
+                "${CMAKE_SOURCE_DIR}/tests/render/golden.cpp"
+            DEPENDENCIES
+                cy::rendering-layered-ground cy::rendering-layered-surface cy::terrain
+                cy::foliage cy::foliage-grass cy::rendering-foliage-surface cy_sample_plants
+                cy::rendering-pipeline cy::rendering-sky-gpu cy::rendering-skinning
+                cy::import cy::core-assets cy::graph-material cy::sample-first-light
+                cy::scene-serialization cy::scene cy::editor-backend cy::rendering-material-slang
+                cy::shader cy::rendering-lightmaps cy::rendering-fog cy::rendering-grading cy::rendering-gi-gpu
+                cy::game-backend-illumination cy::gameplay-play cy::weather
+                cy::rhi-null ${cloud_test_backend}
+            DEFINITIONS
+                "CY_TEST_PROJECT=\"${CMAKE_SOURCE_DIR}\""
+                "CY_COOKED_PLANTS=\"${cooked_plants}\""
+                "CY_EDITOR_ENGINE_ROOT=\"${CMAKE_SOURCE_DIR}\""
+                "CY_SHADER_STAGE_PARENT=\"${CMAKE_SOURCE_DIR}/src/rendering\"")
+        target_include_directories(cy_test_smoke_editor_exposure PRIVATE
+                                   "${tests_dir}/.." "${CMAKE_SOURCE_DIR}/tests/render")
+        set_tests_properties(smoke.editor_exposure PROPERTIES
             SKIP_REGULAR_EXPRESSION "no requested graphics device on this machine")
     endif()
 
@@ -194,6 +297,7 @@ function(cy_editor_window_runtime_declare_tests)
             SOURCES
                 "${tests_dir}/test_authored_frame.cpp"
                 "${tests_dir}/../authored_components.cpp"
+                "${tests_dir}/../authored_exposure.cpp"
                 "${tests_dir}/../authored_fog.cpp"
                 "${tests_dir}/../authored_frame.cpp"
                 "${tests_dir}/../skinned_characters.cpp"
@@ -217,7 +321,7 @@ function(cy_editor_window_runtime_declare_tests)
                 cy::foliage cy::foliage-grass cy::rendering-foliage-surface cy_sample_plants
                 cy::rendering-pipeline cy::rendering-sky-gpu cy::rendering-skinning cy::import cy::core-assets cy::graph-material
                 cy::sample-first-light cy::scene-serialization cy::scene cy::editor-backend
-                cy::rendering-material-slang cy::shader cy::rendering-lightmaps cy::rendering-fog cy::rendering-gi-gpu
+                cy::rendering-material-slang cy::shader cy::rendering-lightmaps cy::rendering-fog cy::rendering-grading cy::rendering-gi-gpu
                 cy::rendering-fog-of-war cy::gameplay-fog
                 cy::game-backend-illumination cy::gameplay-play
                 cy::weather cy::physics-reference
@@ -265,6 +369,7 @@ function(cy_editor_window_runtime_declare_tests)
             SOURCES
                 "${tests_dir}/test_terrain_layers.cpp"
                 "${tests_dir}/../authored_components.cpp"
+                "${tests_dir}/../authored_exposure.cpp"
                 "${tests_dir}/../authored_fog.cpp"
                 "${tests_dir}/../authored_frame.cpp"
                 "${tests_dir}/../skinned_characters.cpp"
@@ -289,7 +394,7 @@ function(cy_editor_window_runtime_declare_tests)
                 cy::rendering-pipeline cy::rendering-sky-gpu cy::rendering-skinning cy::import
                 cy::core-assets cy::graph-material cy::sample-first-light cy::scene-serialization
                 cy::scene cy::editor-backend cy::rendering-material-slang cy::shader
-                cy::rendering-lightmaps cy::rendering-fog cy::rendering-gi-gpu cy::game-backend-illumination
+                cy::rendering-lightmaps cy::rendering-fog cy::rendering-grading cy::rendering-gi-gpu cy::game-backend-illumination
                 cy::gameplay-play cy::weather cy::rhi-vulkan cy::rhi-null
             DEFINITIONS
                 "CY_TEST_PROJECT=\"${CMAKE_SOURCE_DIR}\""
@@ -306,6 +411,7 @@ function(cy_editor_window_runtime_declare_tests)
             SOURCES
                 "${tests_dir}/test_terrain_detail.cpp"
                 "${tests_dir}/../authored_components.cpp"
+                "${tests_dir}/../authored_exposure.cpp"
                 "${tests_dir}/../authored_fog.cpp"
                 "${tests_dir}/../authored_frame.cpp"
                 "${tests_dir}/../skinned_characters.cpp"
@@ -330,7 +436,7 @@ function(cy_editor_window_runtime_declare_tests)
                 cy::rendering-pipeline cy::rendering-sky-gpu cy::rendering-skinning cy::import
                 cy::core-assets cy::graph-material cy::sample-first-light cy::scene-serialization
                 cy::scene cy::editor-backend cy::rendering-material-slang cy::shader
-                cy::rendering-lightmaps cy::rendering-fog cy::rendering-gi-gpu cy::game-backend-illumination
+                cy::rendering-lightmaps cy::rendering-fog cy::rendering-grading cy::rendering-gi-gpu cy::game-backend-illumination
                 cy::gameplay-play cy::weather cy::rhi-vulkan cy::rhi-null
             DEFINITIONS
                 "CY_TEST_PROJECT=\"${CMAKE_SOURCE_DIR}\""
@@ -347,6 +453,7 @@ function(cy_editor_window_runtime_declare_tests)
             SOURCES
                 "${tests_dir}/test_foliage.cpp"
                 "${tests_dir}/../authored_components.cpp"
+                "${tests_dir}/../authored_exposure.cpp"
                 "${tests_dir}/../authored_fog.cpp"
                 "${tests_dir}/../authored_frame.cpp"
                 "${tests_dir}/../skinned_characters.cpp"
@@ -371,7 +478,7 @@ function(cy_editor_window_runtime_declare_tests)
                 cy::rendering-pipeline cy::rendering-sky-gpu cy::rendering-skinning cy::import
                 cy::core-assets cy::graph-material cy::sample-first-light cy::scene-serialization
                 cy::scene cy::editor-backend cy::rendering-material-slang cy::shader
-                cy::rendering-lightmaps cy::rendering-fog cy::rendering-gi-gpu cy::game-backend-illumination
+                cy::rendering-lightmaps cy::rendering-fog cy::rendering-grading cy::rendering-gi-gpu cy::game-backend-illumination
                 cy::gameplay-play cy::weather cy::rhi-vulkan cy::rhi-null
             DEFINITIONS
                 "CY_TEST_PROJECT=\"${CMAKE_SOURCE_DIR}\""
@@ -393,6 +500,7 @@ function(cy_editor_window_runtime_declare_tests)
             SOURCES
                 "${tests_dir}/test_surface_materials.cpp"
                 "${tests_dir}/../authored_components.cpp"
+                "${tests_dir}/../authored_exposure.cpp"
                 "${tests_dir}/../authored_fog.cpp"
                 "${tests_dir}/../authored_frame.cpp"
                 "${tests_dir}/../skinned_characters.cpp"
@@ -417,7 +525,7 @@ function(cy_editor_window_runtime_declare_tests)
                 cy::rendering-pipeline cy::rendering-sky-gpu cy::rendering-skinning cy::import
                 cy::core-assets cy::graph-material cy::sample-first-light cy::scene-serialization
                 cy::scene cy::editor-backend cy::rendering-material-slang cy::shader
-                cy::rendering-lightmaps cy::rendering-fog cy::rendering-gi-gpu cy::game-backend-illumination
+                cy::rendering-lightmaps cy::rendering-fog cy::rendering-grading cy::rendering-gi-gpu cy::game-backend-illumination
                 cy::gameplay-play cy::weather cy::rhi-vulkan cy::rhi-null
             DEFINITIONS
                 "CY_TEST_PROJECT=\"${CMAKE_SOURCE_DIR}\""
@@ -442,6 +550,7 @@ function(cy_editor_window_runtime_declare_tests)
             SOURCES
                 "${tests_dir}/test_authored_frame.cpp"
                 "${tests_dir}/../authored_components.cpp"
+                "${tests_dir}/../authored_exposure.cpp"
                 "${tests_dir}/../authored_fog.cpp"
                 "${tests_dir}/../authored_frame.cpp"
                 "${tests_dir}/../skinned_characters.cpp"
@@ -465,7 +574,7 @@ function(cy_editor_window_runtime_declare_tests)
                 cy::foliage cy::foliage-grass cy::rendering-foliage-surface cy_sample_plants
                 cy::rendering-pipeline cy::rendering-sky-gpu cy::rendering-skinning cy::import cy::core-assets cy::graph-material
                 cy::sample-first-light cy::scene-serialization cy::scene cy::editor-backend
-                cy::rendering-material-slang cy::shader cy::shader-slang cy::rendering-lightmaps cy::rendering-fog cy::rendering-gi-gpu
+                cy::rendering-material-slang cy::shader cy::shader-slang cy::rendering-lightmaps cy::rendering-fog cy::rendering-grading cy::rendering-gi-gpu
                 cy::rendering-fog-of-war cy::gameplay-fog
                 cy::game-backend-illumination cy::gameplay-play
                 cy::weather cy::physics-reference
@@ -521,6 +630,7 @@ function(cy_editor_window_runtime_declare_tests)
             SOURCES
                 "${tests_dir}/test_editor_ocean.cpp"
                 "${tests_dir}/../authored_components.cpp"
+                "${tests_dir}/../authored_exposure.cpp"
                 "${tests_dir}/../authored_fog.cpp"
                 "${tests_dir}/../authored_frame.cpp"
                 "${tests_dir}/../skinned_characters.cpp"
@@ -544,7 +654,7 @@ function(cy_editor_window_runtime_declare_tests)
                 cy::foliage cy::foliage-grass cy::rendering-foliage-surface cy_sample_plants
                 cy::rendering-pipeline cy::rendering-skinning cy::import cy::core-assets cy::graph-material
                 cy::sample-first-light cy::scene-serialization cy::scene cy::editor-backend
-                cy::rendering-material-slang cy::shader cy::rendering-lightmaps cy::rendering-fog cy::rendering-gi-gpu
+                cy::rendering-material-slang cy::shader cy::rendering-lightmaps cy::rendering-fog cy::rendering-grading cy::rendering-gi-gpu
                 cy::game-backend-illumination cy::gameplay-play
                 cy::weather
                 ${ocean_backend} cy::rhi-null
@@ -886,7 +996,8 @@ function(cy_editor_window_runtime_declare_tests)
                    cy_test_smoke_editor_terrain_detail cy_test_smoke_editor_foliage
                    cy_test_smoke_editor_surface_materials
                    cy_test_smoke_editor_volumetric_clouds
-                   cy_test_smoke_editor_volumetric_fog
+                   cy_test_smoke_editor_volumetric_fog cy_test_smoke_editor_spot_shadows
+                   cy_test_smoke_editor_exposure
                    cy_test_smoke_editor_authored_frame_metal
                    cy_test_smoke_editor_authored_frame_vulkan)
         if(TARGET ${target})

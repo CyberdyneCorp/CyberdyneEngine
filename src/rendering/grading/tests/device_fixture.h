@@ -1,16 +1,34 @@
 // SPDX-License-Identifier: MIT
 #pragma once
-// The Vulkan device render.grading's two sources share: validation and synchronisation validation
-// on, and every validation error counted.
+// The device render.grading's two sources share, and render.grading_metal's one: validation and
+// synchronisation validation on, and every validation error counted.
 
 #include <cy/backends/rhi/backend.h>
 #include <cy/backends/rhi/null/null_device.h>
-#include <cy/backends/rhi/vulkan/vulkan_backend.h>
+#if defined(CY_TEST_GRADING_METAL)
+#    include <cy/backends/rhi-metal/backend.h>
+#else
+#    include <cy/backends/rhi/vulkan/vulkan_backend.h>
+#endif
 #include <cy/core/memory/system_allocator.h>
 
 #include <cstdio>
 
 namespace cy::grading_test {
+
+#if defined(CY_TEST_GRADING_METAL)
+inline constexpr const char* kBackend = rhi::metal::kMetalBackendName;
+inline constexpr rhi::BackendKind kBackendKind = rhi::BackendKind::Metal;
+[[nodiscard]] inline Status register_backend() noexcept {
+    return rhi::metal::register_metal_backend();
+}
+#else
+inline constexpr const char* kBackend = "vulkan";
+inline constexpr rhi::BackendKind kBackendKind = rhi::BackendKind::Vulkan;
+[[nodiscard]] inline Status register_backend() noexcept {
+    return rhi::vulkan::register_vulkan_backend();
+}
+#endif
 
 inline Allocator& allocator() noexcept {
     return system_allocator(MemoryDomain::Renderer);
@@ -29,13 +47,13 @@ inline void count_validation(rhi::ValidationSeverity severity, const char* messa
 class DeviceFixture {
 public:
     DeviceFixture() noexcept : allocator_(system_allocator(MemoryDomain::Gpu)) {
-        (void)rhi::vulkan::register_vulkan_backend();
+        (void)register_backend();
         (void)rhi::null::register_null_backend();
         rhi::DeviceDescription description;
         description.application_name = "cy_test_render_grading";
         description.enable_validation = true;
         description.enable_synchronisation_validation = true;
-        device_ = rhi::create_device(allocator_, "vulkan", description, selection_);
+        device_ = rhi::create_device(allocator_, kBackend, description, selection_);
         if (device_.has_value()) {
             device_.value()->set_validation_callback(&count_validation, &errors_);
         }
@@ -50,8 +68,7 @@ public:
     DeviceFixture& operator=(const DeviceFixture&) = delete;
 
     [[nodiscard]] bool has_gpu() const noexcept {
-        return device_.has_value() &&
-               device_.value()->capabilities().backend() == rhi::BackendKind::Vulkan;
+        return device_.has_value() && device_.value()->capabilities().backend() == kBackendKind;
     }
     [[nodiscard]] rhi::Device& device() const noexcept { return *device_.value(); }
     [[nodiscard]] u32 validation_errors() const noexcept { return errors_; }

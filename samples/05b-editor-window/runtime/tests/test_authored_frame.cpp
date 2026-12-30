@@ -2630,6 +2630,100 @@ CY_TEST_CASE("authored native frame draws each animated node in its own pose") {
     rhi::destroy_device(allocator(), native);
 }
 
+#    if !defined(CY_RENDERER_METAL)
+// A character in a spot's light, with and without a board between the lamp and it.
+CY_TEST_CASE("authored native frame shades a posed character with a spot's shadow map") {
+    register_backend();
+    rhi::Device* native = native_frame_device(kSuite);
+    if (native == nullptr) {
+        return;
+    }
+    {
+        const std::filesystem::path project =
+            cy::sample::editor_window::testing::baked_project("viewport-spot-character");
+        const std::filesystem::path block = "content/beauty/meshes/block.cyprim";
+        std::filesystem::create_directories((project / block).parent_path());
+        std::filesystem::copy_file(std::filesystem::path(CY_TEST_PROJECT) / block, project / block);
+        char mesh[AssetId::kTextLength + 1] = {};
+        (void)cy::sample::editor_window::testing::kMeshId.format(mesh);
+        const auto lit = [&mesh](const char* casts) {
+            return two_characters(mesh, "") + R"(type 3 runtime "LightSource"
+  field 6 int "kind" ""
+  field 7 float "intensity" ""
+  field 8 float "range" ""
+  field 9 float "inner_cone" ""
+  field 10 float "outer_cone" ""
+  field 11 bool "casts_shadow" ""
+node 2 - "test" "Lamp"
+  component 1
+    field 1 0 0 0 1
+    field 2 0 1.2 6
+    field 3 1 1 1
+  component 3
+    field 6 2
+    field 7 20000000
+    field 8 30
+    field 9 0.5
+    field 10 0.55
+    field 11 )" + casts +
+                   R"(
+node 3 - "test" "Board"
+  component 1
+    field 1 0 0 0 1
+    field 2 -1 0 4
+    field 3 0.95 4 0.05
+  component 2
+    field 4 "content/beauty/meshes/block.cyprim"
+    field 5 ""
+)";
+        };
+        AuthoredFrame frame(allocator(), *native);
+        CY_REQUIRE(frame.initialize(kAnimationShotWidth, kAnimationShotHeight,
+                                    project.string().c_str(), /*temporal=*/false));
+        reflect::TypeRegistry registry;
+        CY_REQUIRE(reflect::register_scene_types(registry));
+        ser::AuthoringSchema schema(allocator());
+        CY_REQUIRE(ser::build_authoring_schema(registry, schema));
+        const std::vector<Mat4> pose = hero_pose(project, 1.0F);
+        first_light::Camera view = camera();
+        view.position[0] = 0.0;
+        view.position[1] = 1.2;
+        view.position[2] = 3.0;
+        view.forward = Vec3{0.0F, 0.0F, -1.0F};
+        const auto draw = [&](const char* casts, std::vector<u32>& pixels) {
+            ser::World world(allocator());
+            read_resolved(lit(casts), schema, world);
+            const AnimatedNode both[] = {
+                {world.nodes()[0].identity, mesh, {pose.data(), pose.size()}},
+                {world.nodes()[1].identity, mesh, {pose.data(), pose.size()}}};
+            frame.set_animated_nodes(both);
+            CY_REQUIRE(frame.render(world, view, false));
+            CY_REQUIRE_EQ(frame.characters(), 2U);
+            pixels.assign(frame.pixels().begin(), frame.pixels().end());
+        };
+        std::vector<u32> through;
+        draw("false", through);
+        write_animation_shot(frame, "editor-spot-character-through.png");
+        std::vector<u32> cast;
+        draw("true", cast);
+        write_animation_shot(frame, "editor-spot-character.png");
+        // The one behind the board goes dark, and the one beside it stays as it was.
+        const auto green = [](const std::vector<u32>& pixels, bool right) {
+            u64 sum = 0;
+            for (usize at = 0; at < pixels.size(); ++at) {
+                const bool there = (at % kAnimationShotWidth >= kAnimationShotWidth / 2) == right;
+                sum += there ? (pixels[at] >> 8U) & 0xFFU : 0U;
+            }
+            return sum;
+        };
+        CY_CHECK(green(through, false) > 100000U);
+        CY_CHECK(green(cast, false) * 2U < green(through, false));
+        CY_CHECK(differing_half(through, cast, true) < 50);
+    }
+    rhi::destroy_device(allocator(), native);
+}
+#    endif
+
 // What a side of a played game sees: whom it does not see is left out, what flies is drawn where it
 // is, and ground it never saw is dark (`PlayPicture`).
 CY_TEST_CASE("authored native frame leaves out the hidden, draws the flown and darkens the fog") {

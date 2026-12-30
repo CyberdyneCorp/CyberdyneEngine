@@ -18,14 +18,16 @@
 //     view.spot_shadow_casters = ...one `spot_shadow_casters(chosen[i])` each...
 //     assembly.assemble(...); assembly.set_light_shadow_slot(chosen[i].light, i);
 //     upload.spot_shadows = ...one `chosen[i].relative_to_clip` each...
+//     write_spot_shadows(slot, {chosen, count}, upload.view);  // `atlas.view()` is bound at `slot`
 //
-// READERS: volumetric fog (`fog/lamps.h`). The forward pass does not read them yet: a surface in a
-// spot's light is lit through what stands in its way, as it was before these maps existed.
+// READERS: the forward pass (`spotShadowVisibility` in cy/frame.slang) and volumetric fog
+// (`fog/lamps.h`). A pass that reads the map declares it.
 
 #include <cy/backends/rhi/device.h>
 #include <cy/core/base/expected.h>
 #include <cy/core/base/types.h>
 #include <cy/core/math/matrix.h>
+#include <cy/core/memory/array.h>
 #include <cy/rendering/culling/cull.h>
 #include <cy/rendering/forward/frame.h>
 #include <cy/rendering/graph/frame_timestamps.h>
@@ -37,6 +39,7 @@ namespace cy::rendering::pipeline {
 
 class FrameRecorder;
 
+/// `cy/frame.slang`'s `kCySpotShadowTile` and `kCySpotShadowColumns`.
 inline constexpr u32 kSpotShadowTile = 512;
 inline constexpr u32 kSpotShadowColumns = 4;
 inline constexpr u32 kSpotShadowAtlasWidth = kSpotShadowTile * kSpotShadowColumns;
@@ -67,6 +70,16 @@ struct SpotShadow {
 [[nodiscard]] u32 choose_spot_shadows(Span<const render::LightDescription> lights, Vec3 eye,
                                       const Frustum& view, Span<SpotShadow> out) noexcept;
 
+/// The spots that cast and reach into the picture as the chosen ones do, and got no map: indices
+/// into `lights`, in its order. They shine through what stands in their way.
+[[nodiscard]] Status spots_without_map(Span<const render::LightDescription> lights,
+                                       const Frustum& view, Span<const SpotShadow> chosen,
+                                       Array<u32>& out) noexcept;
+
+/// Have the forward pass read the maps `chosen` got, from the atlas bound at `texture_slot`.
+void write_spot_shadows(rhi::BindlessIndex texture_slot, Span<const SpotShadow> chosen,
+                        FrameViewData& view) noexcept;
+
 /// What a map takes: everything in the cone, whether or not the camera sees it.
 [[nodiscard]] ShadowCullView spot_shadow_casters(const SpotShadow& shadow) noexcept;
 
@@ -82,6 +95,8 @@ public:
     [[nodiscard]] Status create(rhi::Device& device) noexcept;
     void destroy() noexcept;
     [[nodiscard]] bool created() const noexcept { return device_ != nullptr; }
+    /// The atlas as a shader samples it.
+    [[nodiscard]] rhi::TextureViewHandle view() const noexcept { return view_; }
 
     /// Declare the pass that draws `count` maps, and give the atlas to read. Before the frame is
     /// assembled; the recorder draws what the assembled frame holds. `vertex_reads` are the buffers
@@ -98,6 +113,7 @@ private:
     rhi::Device* device_ = nullptr;
     rhi::TextureHandle color_;
     rhi::TextureHandle depth_;
+    rhi::TextureViewHandle view_;
     FrameTimestamps timer_;
     FrameRecorder* recorder_ = nullptr;
     ResourceId color_target_ = kInvalidResource;
