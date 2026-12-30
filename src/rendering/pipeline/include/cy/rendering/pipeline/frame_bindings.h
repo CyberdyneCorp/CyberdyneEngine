@@ -199,6 +199,18 @@ public:
     /// The bytes the last upload actually wrote into each, which is what a copy region is sized by.
     [[nodiscard]] u64 staged_light_bytes() const noexcept { return staged_light_bytes_; }
     [[nodiscard]] u64 staged_draw_bytes() const noexcept { return staged_draw_bytes_; }
+    /// Whether a light of the last upload has a shadow as soft as its size makes it. The other
+    /// program of a pipeline that lights surfaces is for a frame without one: `kUnsizedLights`.
+    [[nodiscard]] bool sized_lights() const noexcept { return sized_lights_; }
+    /// `pipeline`, in the program that is for this frame.
+    void bind_lit(rhi::CommandBuffer& commands,
+                  rhi::GraphicsPipelineHandle pipeline) const noexcept {
+        if (sized_lights_) {
+            commands.bind_graphics_pipeline(pipeline);
+        } else {
+            commands.bind_graphics_pipeline_alternative(pipeline);
+        }
+    }
     /// How many frames have been uploaded. What a many-frame case reads to know the ring turned.
     [[nodiscard]] u64 uploads() const noexcept { return uploads_; }
     /// What the last upload derived about per-object motion.
@@ -266,6 +278,7 @@ private:
     u64 staged_light_bytes_ = 0;
     u64 staged_draw_bytes_ = 0;
     u64 uploads_ = 0;
+    bool sized_lights_ = false;
     bool ready_ = false;
 };
 

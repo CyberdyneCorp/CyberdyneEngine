@@ -152,6 +152,11 @@ struct EnvironmentFieldSlot {
 /// cannot do the job, since zero is a perfectly good slot of the table.
 inline constexpr u32 kNoMaterialTexture = rhi::kInvalidBindlessIndex;
 
+/// `cy/frame.slang`'s `kCySizedLights`: what every program that lights a surface is made a second
+/// time with, for `CommandBuffer::bind_graphics_pipeline_alternative` in a frame whose lights have
+/// no size (`FrameBindings::sized_lights`).
+inline constexpr rhi::SpecializationConstant kUnsizedLights{40, 0};
+
 /// Bindings within the view set. The same numbers `cy/frame.slang` declares, and the reason they
 /// are named here is that the two files are the only places they appear.
 inline constexpr u32 kViewBindingFrame = 0;

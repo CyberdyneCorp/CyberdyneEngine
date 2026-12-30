@@ -2,6 +2,7 @@
 
 #include <cy/rendering/pipeline/frame_bindings.h>
 
+#include <algorithm>
 #include <cstring>
 
 namespace cy::rendering::pipeline {
@@ -340,6 +341,9 @@ Status FrameBindings::upload(u32 frame_slot, const FrameUpload& upload) noexcept
     }
     FrameViewData view = upload.view;
     view.motion_control[0] = *previous_rows;
+    sized_lights_ =
+        view.sun_cascade_blend[2] > 0.0F || view.lamp_shadow_control[1] != 0U ||
+        std::ranges::any_of(view.spot_shadow_sizes, [](f32 size) { return size > 0.0F; });
 
     if (Status written = copy_value(device, slot.globals, upload.globals); !written) {
         return written;

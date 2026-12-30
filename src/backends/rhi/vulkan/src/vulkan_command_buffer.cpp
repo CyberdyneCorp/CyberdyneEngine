@@ -101,6 +101,18 @@ void VulkanCommandBuffer::bind_graphics_pipeline(GraphicsPipelineHandle pipeline
     }
 }
 
+void VulkanCommandBuffer::bind_graphics_pipeline_alternative(
+    GraphicsPipelineHandle pipeline) noexcept {
+    VulkanPipeline* stored = device_->graphics_pipeline(pipeline);
+    if (stored == nullptr || stored->alternative == VK_NULL_HANDLE) {
+        bind_graphics_pipeline(pipeline);
+        return;
+    }
+    mark_pipeline(stored->journal);
+    vkCmdBindPipeline(commands_, VK_PIPELINE_BIND_POINT_GRAPHICS, stored->alternative);
+    bind_point_ = VK_PIPELINE_BIND_POINT_GRAPHICS;
+}
+
 void VulkanCommandBuffer::bind_compute_pipeline(ComputePipelineHandle pipeline) noexcept {
     if (VulkanPipeline* stored = device_->compute_pipeline(pipeline); stored != nullptr) {
         mark_pipeline(stored->journal);

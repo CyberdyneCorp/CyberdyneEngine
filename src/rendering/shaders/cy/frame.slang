@@ -844,6 +844,19 @@ float contactShadowVisibility(float2 fragmentCentre)
 
 /// The half width of the narrowest edge, texels: the tent's below.
 static const float kCySoftShadowNarrowest = 1.83;
+/// `pipeline::kUnsizedLights`. Zero is the program of a frame whose lights have no size, which
+/// is without all of this: a branch that is never taken still costs every pixel its registers. The
+/// recorder binds that one by what the frame's block says, and it draws the same picture.
+[[vk::constant_id(40)]] const uint kCySizedLights = 1u;
+bool cySizedLights()
+{
+    __target_switch
+    {
+    case spirv: return kCySizedLights != 0u;
+    default: return true;
+    }
+}
+
 /// The most half an edge is wide, texels, and how wide a block of `shadowBlocks` is.
 static const float kCySoftShadowWidest = 22.4;
 static const int kCySoftShadowBlock = 16;
@@ -1107,7 +1120,7 @@ float sunMapVisibility(uint map, float3 relativePosition)
     {
         return 1.0;
     }
-    if (cyFrame.sunCascadeBlend.z > 0.0)
+    if (cySizedLights() && cyFrame.sunCascadeBlend.z > 0.0)
     {
         CySoftMap soft;
         soft.slot = cyFrame.shadowControl.x;
@@ -1312,7 +1325,7 @@ float spotShadowVisibility(uint map, float3 relativePosition, CySpotReceiver rec
     }
     let at = float2(ndc.x * 0.5 + 0.5, 0.5 - ndc.y * 0.5) * side - 0.5;
     let size = cyFrame.spotShadowSizes[map / 4u][map % 4u];
-    if (size > 0.0)
+    if (cySizedLights() && size > 0.0)
     {
         // A perspective map's depth is `far + rest / w`, and `far` is what its rows agree in.
         let far = dot(row2.xyz, row3.xyz) / max(dot(row3.xyz, row3.xyz), 1e-12);
@@ -1380,7 +1393,8 @@ public float4 cyLampFace(float3 from)
 float lampShadowVisibility(Light lamp, float3 relativePosition, CySpotReceiver receiver,
                            float3 towards)
 {
-    if (lamp.shapeWord >= min(cyFrame.lampShadowControl.y, kCyMaxLampShadows) ||
+    if (!cySizedLights() ||
+        lamp.shapeWord >= min(cyFrame.lampShadowControl.y, kCyMaxLampShadows) ||
         cyFrame.lampShadowControl.x == kCyNoMaterialTexture)
     {
         return 1.0;
@@ -1455,7 +1469,8 @@ float bakedLightFactor(uint index, float4 mask)
 CySpotReceiver spotReceiverOf(uint instanceFlags, float3 relativePosition, float3 normal)
 {
     CySpotReceiver receiver;
-    receiver.active = (cyFrame.spotShadowControl.y != 0u || cyFrame.lampShadowControl.y != 0u) &&
+    receiver.active = (cyFrame.spotShadowControl.y != 0u ||
+                       (cySizedLights() && cyFrame.lampShadowControl.y != 0u)) &&
                       (instanceFlags & kCyInstanceReceivesShadow) != 0u;
     receiver.plane = normal;
     receiver.normal = normal;

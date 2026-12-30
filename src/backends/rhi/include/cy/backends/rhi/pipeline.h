@@ -293,6 +293,10 @@ struct GraphicsPipelineDescription {
     ShaderModuleHandle vertex_shader;
     ShaderModuleHandle fragment_shader;
     Span<const SpecializationConstant> specialization;
+    /// Other values for the same constants, for a second program under the one handle, which
+    /// `CommandBuffer::bind_graphics_pipeline_alternative` binds. Both must draw the same picture
+    /// wherever the second is bound: a backend that does not make it binds the first. Vulkan does.
+    Span<const SpecializationConstant> alternative_specialization;
     Span<const VertexBinding> vertex_bindings;
     /// At most kMaxVertexAttributes.
     Span<const VertexAttribute> vertex_attributes;

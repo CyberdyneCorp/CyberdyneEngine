@@ -622,6 +622,9 @@ Expected<rhi::GraphicsPipelineHandle, Error> FramePipelines::make_geometry_pipel
     if (fragment.is_null()) {
         description.fragment_shader = depth_only ? depth_fragment_ : forward_fragment_;
     }
+    if (!depth_only) {
+        description.alternative_specialization = {&kUnsizedLights, 1};
+    }
     description.vertex_bindings = Span<const rhi::VertexBinding>(bindings, stream_count);
     description.vertex_attributes = Span<const rhi::VertexAttribute>(attributes, stream_count);
     usize color_count = 1U;

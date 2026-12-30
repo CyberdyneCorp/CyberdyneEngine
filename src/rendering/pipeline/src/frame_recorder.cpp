@@ -86,7 +86,7 @@ void set_full_viewport(rhi::CommandBuffer& commands, u32 width, u32 height) noex
 /// control, and a Vulkan validation error and a crash in `samples/12-beauty --motion-blur`).
 void bind_frame_sets(rhi::CommandBuffer& commands, const FramePipelines& pipelines,
                      const FrameBindings& bindings, FramePipelineKind kind) noexcept {
-    commands.bind_graphics_pipeline(pipelines.pipeline(kind));
+    bindings.bind_lit(commands, pipelines.pipeline(kind));
     commands.bind_descriptor_sets(pipelines.layout(), 0, bindings.sets());
 }
 
@@ -163,7 +163,7 @@ struct DrawBindingState {
 void bind_draw_pipeline(FrameRecorder& recorder, rhi::CommandBuffer& commands,
                         const DrawPipelineSelection& selected, DrawBindingState& bound) noexcept {
     if (!(selected.pipeline == bound.pipeline)) {
-        commands.bind_graphics_pipeline(selected.pipeline);
+        recorder.bindings()->bind_lit(commands, selected.pipeline);
         bound.pipeline = selected.pipeline;
     }
     if (!(selected.layout == bound.layout)) {
@@ -440,7 +440,7 @@ void draw_items(FrameRecorder& recorder, const PassContext& context, FramePipeli
     }
     rhi::CommandBuffer& commands = *context.commands;
     const rhi::GraphicsPipelineHandle pass_pipeline = recorder.pipelines()->pipeline(pipeline);
-    commands.bind_graphics_pipeline(pass_pipeline);
+    recorder.bindings()->bind_lit(commands, pass_pipeline);
     DrawBindingState bound{pass_pipeline, recorder.pipelines()->layout(), {}};
 
     // THREE STREAMS FOR THE DEPTH PASS, NOT ONE — position, the packed normal, and the previous

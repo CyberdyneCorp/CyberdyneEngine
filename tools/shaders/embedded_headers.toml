@@ -413,6 +413,24 @@ run = [
 ]
 
 [[group]]
+name = "graph_test_two_programs"
+headers = ["src/rendering/graph/tests/shaders/two_programs_spirv.h"]
+cwd = "src/rendering/graph/tests/shaders"
+source = "two_programs.slang"
+compile = [
+    ["spirv", "vertex", "twoProgramsVertex", "two_programs_vertex.spv"],
+    ["spirv", "fragment", "twoProgramsFragment", "two_programs_fragment.spv"],
+]
+spirv_args = ["-fvk-use-entrypoint-name"]
+run = [
+    ["{python}", "tests/render/shaders/embed_spirv.py",
+     "--source", "../../../src/rendering/graph/tests/shaders/two_programs.slang",
+     "src/rendering/graph/tests/shaders/two_programs_spirv.h",
+     "kTwoProgramsVertexSpirv={scratch}/two_programs_vertex.spv",
+     "kTwoProgramsFragmentSpirv={scratch}/two_programs_fragment.spv"],
+]
+
+[[group]]
 name = "render_test_field_probe"
 headers = ["tests/render/shaders/field_probe_spirv.h"]
 cwd = "tests/render/shaders"
