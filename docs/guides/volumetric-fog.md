@@ -82,16 +82,17 @@ The fog glows where light passes through it. The lamp itself, a flame or a brigh
 | Field | Default | What it does |
 |---|---|---|
 | `intensity` | 0.3 | How much of the light above the threshold is spread, 0 to 1. It is moved and not added: the lamp gives what glows. |
-| `threshold_stops` | 0 | How many stops above the picture's white something must be to glow, -8 to 8. |
+| `threshold_stops` | 0 | How bright something must be to glow, in stops above the picture's white, -8 to 8. It is a soft line: the glow starts a stop below it, faintly. |
 | `scatter` | 0.7 | How far the glow reaches, 0 to 1. |
 
-- **Nothing glows?** It is not brighter than white. Give the flame's material more emission, or lower `threshold_stops`; at -1 what is
-  half as bright as white glows a little too, and a pale sky with it.
+- **Nothing glows?** It is less than half as bright as white. Give the flame's material more emission, or lower `threshold_stops`; at
+  -1 what is a quarter as bright as white glows a little too, and a pale sky with it.
 - **By day, give the world an exposure or a threshold below 0.** At the exposure of a world without one, white is the brightest light the
-  picture can hold.
+  picture can hold, so even the brightest lamp gives only the faint glow of what is at the threshold.
 - **It follows the exposure**, also an automatic one, and does not change what is metered.
-- **It holds still.** The glow of a far, small lamp does not pulse as the camera moves.
-- It costs 0.3 ms at 1920x1080 on an RTX 5060. A world without a bloom, or with `enabled` off, costs nothing and is the picture it was.
+- **It holds still.** The glow of a far, small lamp does not pulse as the camera moves. A lamp that is switched on, a flash or a lamp
+  that comes out from behind a wall glows from its first frame.
+- It costs 0.34 ms at 1920x1080 on an RTX 5060. A world without a bloom, or with `enabled` off, costs nothing and is the picture it was.
 - Selection outlines, menus and the editor's grid do not glow.
 
 ## 4. Mist that drifts

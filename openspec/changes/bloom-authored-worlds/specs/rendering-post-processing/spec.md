@@ -33,13 +33,18 @@ the picture without its glow. Selection outlines, interfaces and debug views SHA
 ### Requirement: A glow does not pulse
 
 A bloom chain SHALL be able to keep the glow of a light a few texels across steady while the camera moves, by blending its first
-level with the last frame's along the motion vectors. What it keeps SHALL NOT outlast the light, and SHALL be dropped when the view
-is of another place. A caller that asks for no history SHALL have the chain without it.
+level with the last frame's along the motion vectors. What it keeps SHALL NOT outlast the light nor hold back the glow of one that
+appears, and SHALL be dropped when the view is of another place. A caller that asks for no history SHALL have the chain without it.
 
 #### Scenario: A far lamp before the night sky
 
 - **WHEN** the camera turns past a lamp three texels across
 - **THEN** its glow SHALL NOT change by more than an eighth of itself from one frame to the next
+
+#### Scenario: A lamp is switched on
+
+- **WHEN** a lamp is switched on, or what hid it is gone, from one frame to the next
+- **THEN** its glow in that frame SHALL be at least three quarters of what it settles at
 
 #### Scenario: The lamp leaves the picture
 

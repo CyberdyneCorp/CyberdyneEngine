@@ -529,7 +529,7 @@ the picture it always drew, byte for byte.
 - **`threshold_stops` counts from the picture's white**, and follows the exposure, manual or automatic. An automatic exposure is
   metered without the glow.
 - **The glow has a history of its own**, so a small lamp's does not pulse while the camera moves. It is dropped when the view is of
-  another place, and nothing of it stays when the lamp is gone.
+  another place, nothing of it stays when the lamp is gone, and a lamp that appears glows at once.
 - **What does not glow**: selection outlines, interfaces, the grid and handles, and the GI's and lightmaps' debug views.
 - The number fields have ranges: the inspector stops at them, and `scene.set-field` refuses a number outside.
 

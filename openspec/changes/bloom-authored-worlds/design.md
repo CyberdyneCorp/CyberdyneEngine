@@ -31,8 +31,16 @@ So the chain's first level, at half resolution, keeps nine tenths of the last fr
   the light moves with the lamp. Texels with no surface are not asked: they hold the clear colour and not a motion.
 - **Held to four times what is there now**, so that a light that went out or left the picture leaves nothing. Holding it to
   exactly what is there would keep the pulse.
+- **Let go where light arrives.** Nine tenths of a dark frame would leave a lamp that is switched on, or comes out from behind a wall,
+  a tenth of its glow in the first frame and most of it only after twenty, and a flash of a few frames next to none. So the step
+  adds up the light about a texel now and in what was kept. A small light that covers a texel more is under twice as much of it; from
+  there on less is kept, and at four times nothing.
 - **Dropped only for another camera or place.** The picture's own history is dropped when the camera turns by more than half a degree a
   frame, as it hides less than it shows then. The glow has nothing to show through.
+
+What is left is a lag of a light that changes by less than that: one that doubles, or dims to more than a quarter, takes some twenty
+frames to have its new glow. The share is of a frame, as the picture's own temporal resolve's is, so at 30 frames a second
+that is twice as long as at 60.
 
 It is a step of `BloomChain` and two images of `BloomRenderer`, for a caller that calls `keep_history`. Any other chain declares the
 passes it did.
@@ -47,7 +55,9 @@ passes it did.
 
 A half holds 65504. What is brighter is stored as infinity on some devices, and infinity over infinity in the prefilter is no number,
 which the chain then spreads over all of the picture. The prefilter takes it as 65504. In a world at the daylight exposure white itself is
-65536, so nothing there is brighter than white: a daylit world needs a `threshold_stops` below 0 or an exposure of its own.
+65536, so nothing there is brighter than white. The chain's knee is soft and starts a stop below the threshold, so the brightest things
+still glow faintly at a `threshold_stops` of 0; more needs one below 0, or an exposure of the world's own. `bloom_prefilter`, the
+processor's twin of the shader's, holds the same colours to the same number.
 
 ## Not in the glow
 

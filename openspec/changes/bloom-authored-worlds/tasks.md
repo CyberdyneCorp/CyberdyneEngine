@@ -7,7 +7,8 @@
 ## 2. The chain
 
 - [x] The first level steadied by a history along the motion vectors
-- [x] Infinite and invalid colour held to what a half can hold
+- [x] A light that appears glows in its first frame
+- [x] Infinite and invalid colour held to what a half can hold, in the shader and in `bloom_prefilter`
 - [x] SPIR-V and Metal modules regenerated
 
 ## 3. The editor
@@ -25,6 +26,6 @@
 
 ## 5. Not done here
 
-- [ ] Run on Metal, and on D3D12, which has no modules of the chain
+- [ ] Run on Metal, on Windows and arm64, and on D3D12, which has no modules of the chain
 - [ ] Lens dirt and the anamorphic streak in authored worlds
 - [ ] Ranges for the fields of other components

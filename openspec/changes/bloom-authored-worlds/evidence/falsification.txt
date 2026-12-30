@@ -13,6 +13,7 @@ the threshold keeps the daylight exposure
         what is brighter than the frame can hold glows, and leaves no hole
         a picture of any size has it
         a small lamp's glow holds still while the camera moves
+        a light that appears glows at once
     unit.editor_bloom_settings: red
         the threshold is stops above the white of the exposure a picture is drawn at
 
@@ -40,6 +41,24 @@ motion read where no surface was drawn
     smoke.editor_bloom: red
         a small lamp's glow holds still while the camera moves
 
+a light that appears is not told from one that moved
+    smoke.editor_bloom: red
+        a light that appears glows at once
+
+no bloom while a world is played
+    smoke.editor_bloom: red
+        a world that is played glows as it does in the editor, where its lamps are now
+
+the frame declares the outline's stage before the bloom too
+    smoke.editor_bloom: red
+        a selection's outline does not glow
+        (the outline's pass is not made for that target, which validation refuses, and the picture is broken)
+
+the interface drawn on the scene's colour before the bloom, by a renderer made for it
+    smoke.editor_bloom: red
+        a game's interface does not glow
+        (43400 texels changed beyond the panel)
+
 exposure metered from the bloomed colour
     smoke.editor_bloom: red
         automatic exposure meters the scene without its glow, and the glow follows it
@@ -56,6 +75,10 @@ the prefilter takes infinity as it is (what the chain did before this change)
         a light the colour cannot hold glows, and spreads nothing that is no number
         (one infinite texel left 65535 of 65536 texels no number)
 
+bloom_prefilter takes infinity as it is
+    unit.render_post: red
+        bloom takes a light no half can hold as the most one does
+
 `check` takes any number
     cy-editor-services: red
         engine_fields: a_number_outside_a_field_s_range_is_refused_with_the_range
@@ -69,5 +92,10 @@ the command names a field the runtime does not read
     cy-editor-interface: red
         bloom_object: the_inspector_saves_the_bloom_the_viewport_reads
 
-NOT TRIED. That the outline is drawn after the chain is checked by what the picture shows, and no change was made that draws it before.
-The application's one line that gives the inspector the ranges has no test of its own.
+the window gives its inspector no ranges
+    cy-editor-shell: red
+        app: the_windows_inspector_has_the_engines_ranges
+
+the Create menu's Bloom runs another command
+    cy-editor-shell: red
+        hierarchy: each_world_setting_of_the_create_menu_makes_one_object_of_its_name
