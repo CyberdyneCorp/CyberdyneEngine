@@ -3,8 +3,8 @@
 """smoke.rts_sound — what samples/12-rts lets the player hear, as it ships.
 
   1. PACKAGED    the committed ridge, which smoke.rts_game holds to its script, with its sounds.
-  2. HEARD       the recorded hands storm the red base and run the economy: every kind of noise is heard, and
-                 never more voices at once than the kinds may have.
+  2. HEARD       the recorded hand storms the red base, and what a battle sounds like is heard, with few voices at
+                 once. `smoke.rts_game_economy` hears the work, and `smoke.rts_game_battle` the buildings that fall.
   3. THE SAME    the battle with a sound device is the battle without one, in every value.
   4. IN THE DARK the camera looks at the red base of the match, where red's workers dig and nobody of blue's
                  has been: that is noticed, and neither heard nor on the minimap. With its base out of the picture
@@ -45,14 +45,14 @@ import package  # noqa: E402
 from artefact import Failed, Report, expect  # noqa: E402
 from authored_level import act_package, floats, packageable, played, whole  # noqa: E402
 from test_rts_game import ARMY, LEVEL, MATCH, SAMPLE, Game, place, together  # noqa: E402
-from test_rts_match import HARD, LEVEL_HARD, NORMAL, Matches, click  # noqa: E402
+from test_rts_match import HARD, LEVEL_HARD, NORMAL, Matches, Moment, click  # noqa: E402
 from test_ship_games import clean_environment  # noqa: E402
 
 STORM, FOUND = (SAMPLE / "play" / f"{name}.input" for name in ("storm-the-keep", "found-a-barracks"))
-#: Frames of the storm by which the army fights, and of the other hand by which three units were trained.
-FIGHT, TRAINED = 1500, 2300
+#: Frames of the storm by which the army has fought for some seconds.
+FIGHT = 1250
 #: Frames of the other hand by which somebody digs.
-DUG = 500
+DUG = 350
 #: The kinds a battle has and those that work has, by what the state calls them.
 OF_WAR, OF_WORK = ("swords", "bows", "arrows", "falls"), ("digs", "chops", "hammers", "finished", "trained", "orders")
 #: How many voices each kind on the map may have at once, as `Noise.manner` says, and how many a crowd gets it to:
@@ -103,11 +103,10 @@ def looks_at(state: str) -> tuple[float, float]:
 # --- smoke.rts_sound ---------------------------------------------------------------------------------
 
 
-def act_heard(battle: str, work: str, report: Report) -> None:
-    for kinds, state, what in ((OF_WAR, battle, "the battle"), (OF_WORK, work, "the economy")):
-        counts = {kind: heard(state, kind) for kind in kinds}
-        expect(all(counts.values()), f"of {what} was heard: {counts}")
-        report.did(f"{what} is heard", ", ".join(f"{count} {kind}" for kind, count in counts.items()))
+def act_heard(battle: str, report: Report) -> None:
+    counts = {kind: heard(battle, kind) for kind in OF_WAR}
+    expect(all(counts.values()), f"of the battle was heard: {counts}")
+    report.did("the battle is heard", ", ".join(f"{count} {kind}" for kind, count in counts.items()))
     most = heard(battle, "voices")
     expect(1 < most <= sum(VOICES.values()), f"{most} voices at once")
     expect(heard(battle, "tune") == 1, "there is no music")
@@ -150,22 +149,23 @@ def peak(game: Game, name: str, sfx: int, music: int) -> float:
     return float(found.group(1))
 
 
-def act_turned_down(game: Game, report: Report) -> None:
-    neither, music, effects = together(lambda: peak(game, "neither", 0, 0), lambda: peak(game, "music", 0, 1),
-                                       lambda: peak(game, "effects", 1, 0))
+def act_turned_down(neither: float, music: float, effects: float, report: Report) -> None:
     expect(neither == 0, f"with both volumes at zero the device was given {neither}")
     expect(music > 0 and effects > 0, f"music alone is {music}, effects alone are {effects}")
     report.did("the player's volumes hold for effects and for music", f"{effects:.2f} and {music:.2f} at the loudest")
 
 
-def act_pressed(matches: Matches, world: package.AuthoredWorld, report: Report) -> None:
+def play_pressed(matches: Matches, world: package.AuthoredWorld) -> list[Moment]:
     """A button, and a barracks that is refused where nobody sees the ground and founded where somebody does: the
     places are those of `smoke.rts_match`."""
     dark, seen = (1000, 330), (702, 262)
     hand = [*click(3, LEVEL_HARD), "12 mouse to 560 500", "13 mouse left down", "16 mouse to 645 595",
             "18 mouse left up", f"24 mouse to {dark[0]} {dark[1]}", "25 key b down", "26 key b up", *click(30, dark),
             *click(50, seen)]
-    clicked, refused, given = matches.play("pressed-buttons", world, 70, hand, (9, 48))
+    return matches.play("pressed-buttons", world, 70, hand, (9, 48))
+
+
+def act_pressed(clicked: Moment, refused: Moment, given: Moment, report: Report) -> None:
     expect(clicked.one("Soundscape.clicks") == 1, "a button makes no sound")
     expect((refused.one("Commander.told"), refused.one("Soundscape.orders")) == (1, 0),
            f"{refused.one('Soundscape.orders')} orders were confirmed, and the one given was refused")
@@ -214,9 +214,7 @@ def crowded(matches: Matches) -> Path:
     return matches.compiled(game, 1, matches.scratch / "crowded-module")
 
 
-def act_crowded(matches: Matches, world: package.AuthoredWorld, report: Report) -> None:
-    hand = ["2 mouse to 640 360", *press(10, PASS)]
-    before, after, end = matches.play("crowded-played", world, 500, hand, (58, 66), module=crowded(matches))
+def act_crowded(before: Moment, after: Moment, end: Moment, report: Report) -> None:
     for kind, whose in (("digs", "one of blue's"), ("chops", "one of red's in sight")):
         count = after.one(f"Soundscape.{kind}") - before.one(f"Soundscape.{kind}")
         expect(count == 1, f"with twenty hidden and nearer, {whose} was heard {count} times")
@@ -237,20 +235,25 @@ def play_sound(build: package.Build, scratch: Path, report: Report) -> None:
     storm = [line for line in STORM.read_text().splitlines() if re.match(r"\d", line) and int(line.split()[0]) < 200]
     matches = Matches(Path(), build, scratch, report)
     environment = clean_environment(scratch / "users" / "sounding", traced=False)
-    (battle, _), (sounding, _), (work, _), away, (dark,) = together(
+    (battle, _), (sounding, _), away, (dark,), module = together(
         lambda: game.play("silent", STORM, FIGHT),
         lambda: played(game.command, scratch, "sounding", STORM, None, environment, audio="simulated", frames=FIGHT),
-        lambda: game.play("work", FOUND, TRAINED),
         lambda: game.hand("away", [*storm, *press(200, CORNER_OF_BLUE)], FIGHT),
         lambda: matches.play("dark", package.AuthoredWorld(MATCH.sample, MATCH.export), IN_THE_DARK,
-                             ["2 mouse to 640 360", *press(10, RED_CAMP)]))
-    act_heard(battle, work, report)
+                             ["2 mouse to 640 360", *press(10, RED_CAMP)]),
+        lambda: crowded(matches))
+    act_heard(battle, report)
     act_same(battle, sounding, report)
     act_in_the_dark(dark.state, away, report)
-    act_turned_down(game, report)
     match = package.AuthoredWorld(MATCH.sample, MATCH.export)
-    act_pressed(matches, match, report)
-    act_crowded(matches, match, report)
+    *peaks, pressed, crowd = together(
+        lambda: peak(game, "neither", 0, 0), lambda: peak(game, "music", 0, 1), lambda: peak(game, "effects", 1, 0),
+        lambda: play_pressed(matches, match),
+        lambda: matches.play("crowded-played", match, 320, ["2 mouse to 640 360", *press(10, PASS)], (58, 66),
+                             module=module))
+    act_turned_down(*peaks, report)
+    act_pressed(*pressed, report)
+    act_crowded(*crowd, report)
 
 
 # --- smoke.rts_minimap -------------------------------------------------------------------------------
@@ -270,7 +273,8 @@ def act_drawn(state: str, report: Report) -> None:
     """At the start nobody of red's is in sight, and all of blue's stands by its keep."""
     marks = {what: commands(state, what) for what in ("friends", "foes", "sources", "outline")}
     buildings = commands(state, "buildings")
-    expect(marks["friends"] > buildings and marks["foes"] == 0, f"on the minimap are {marks}, with {buildings} buildings")
+    expect(marks["friends"] > buildings and marks["foes"] == 0,
+           f"on the minimap are {marks}, with {buildings} buildings")
     expect(marks["sources"] > 0, "neither gold nor timber is on the minimap")
     expect(marks["outline"] > 0, "what the camera sees is not outlined")
     report.did("the player's own, what there is to gather and what the camera sees are on it",
