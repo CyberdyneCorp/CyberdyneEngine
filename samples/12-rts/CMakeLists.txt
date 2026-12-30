@@ -11,7 +11,8 @@
 # tools/ship/test_rts_sound.py.
 # smoke.rts_menu and _saves: the menu and the pause, and a match saved and gone on with.
 # tools/ship/test_rts_saves.py.
-# Eleven entries, each inside the smoke tier's time on a hosted runner.
+# smoke.rts_looks: what the soldiers, workers and buildings are seen to do. tools/ship/test_rts_looks.py.
+# Twelve entries, each inside the smoke tier's time on a hosted runner.
 get_property(rts_profile GLOBAL PROPERTY CY_PLAYABLE_WORLD_PROFILE)
 if(NOT rts_profile)
     message(STATUS "samples/12-rts: smoke.rts_game needs what smoke.playable_world does; "
@@ -64,6 +65,11 @@ foreach(rts_act IN ITEMS menu saves)
              WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}")
     list(APPEND rts_smokes smoke.rts_${rts_act})
 endforeach()
+add_test(NAME smoke.rts_looks
+         COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tools/ship/test_rts_looks.py"
+                 --build-dir "${CMAKE_BINARY_DIR}" --profile "${rts_profile}"
+         WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}")
+list(APPEND rts_smokes smoke.rts_looks)
 # They compile into the directory the other project's module does, so all take turns.
 set_tests_properties(${rts_smokes} PROPERTIES
                      LABELS "smoke" TIMEOUT "${rts_smoke_timeout}" RESOURCE_LOCK cy_world_module)

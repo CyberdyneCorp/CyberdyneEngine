@@ -375,7 +375,7 @@ def act_goes_on(game: Game, report: Report) -> bytes:
     content = first.file("slot-1").read_bytes()
     save, again = Save.of(content), Save.of(first.file("slot-2").read_bytes())
     expect(save.sealed() == content, "the save is not what SaveFile.swift says")
-    expect(save.fields[VERSION] == 1 and save.fields[LEVEL] == NORMAL and save.fields[SECONDS] == SAVED // 60
+    expect(save.fields[VERSION] == 2 and save.fields[LEVEL] == NORMAL and save.fields[SECONDS] == SAVED // 60
            and began <= save.fields[DATE] <= time.time(), f"the head of the save says {save.fields}")
 
     closed_and_saved(first.file("autosave"), end, end.tick // OFTEN * AUTOSAVE, said)
@@ -384,9 +384,11 @@ def act_goes_on(game: Game, report: Report) -> bytes:
     loaded, second = gone_on(game, "loads", content, end.tick)
     same(loaded, end, "the match that was saved and gone on with, and the one that was never left")
     # Its counts begin anew. The fight that goes on is heard, and there is music.
-    swords, tune = loaded.one("Soundscape.swords"), loaded.one("Soundscape.tune")
-    expect(0 < swords < end.one("Soundscape.swords") and tune == 1,
-           f"after a load {swords} swords are heard, and tune {tune}")
+    # Of a few swords and bows, whose blows come sooner or later from one kind of processor to the next.
+    blows, all_blows = (moment.one("Soundscape.swords") + moment.one("Soundscape.bows") for moment in (loaded, end))
+    tune = loaded.one("Soundscape.tune")
+    expect(0 < blows < all_blows and tune == 1,
+           f"after a load {blows} blows of {all_blows} are heard, and tune {tune}")
     ours = Save.of(second)
     expect(ours.game == again.game, "what the game keeps of the two is not the same")
     apart = sum(a != b for a, b in zip(ours.engine[ENGINE_BODY:], again.engine[ENGINE_BODY:]))
@@ -429,7 +431,7 @@ def act_refused(game: Game, content: bytes, report: Report) -> None:
     listed = {
         "autosave": (b"\x89PNG\r\n\x1a\n" + bytes(200), "Autosave is not a save of this game"),
         "slot_1": (content[:len(content) // 2], "Slot 1 is damaged"),
-        "slot_2": (save.but({VERSION: 2}), "Slot 2 was made by a newer version of the game"),
+        "slot_2": (save.but({VERSION: 3}), "Slot 2 was made by a newer version of the game"),
         "slot_3": (save.but({VERSION: 0}), "Slot 3 was made by an older version of the game"),
         "slot_4": (b"", "Slot 4 is damaged"),
     }
