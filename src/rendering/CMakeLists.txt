@@ -225,6 +225,10 @@ add_subdirectory(layered_ground)
 # plants pays for. It draws through the pipeline layer, so it is read after pipeline/.
 add_subdirectory(foliage_surface)
 
+# AN IMPORTED MODEL'S SURFACE, for what the frame's own shaders do not draw: cut out by its alpha,
+# seen from both sides, or with textures that do not repeat. Pipelines a draw selects, as plants are.
+add_subdirectory(model_surface)
+
 # EXPOSURE AND COLOUR GRADING ON THE DEVICE. `rendering-post-processing`'s steps 6, 10, 11 and 12:
 # the luminance histogram and its adaptation as compute dispatches, and the graded resolve — exposure,
 # the tone curve and one lookup into a baked grading table — as the frame's post-process callback.

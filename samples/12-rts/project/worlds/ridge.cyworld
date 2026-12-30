@@ -4885,10 +4885,10 @@ node 305 - "" "Navigation World 1"
     field 103 -1
     field 104 1
     field 105 0
-    field 106 7658048429306982849
-    field 107 -995683177471546014
+    field 106 8537668081387049593
+    field 107 -809624001470988231
     field 108 36
-    field 109 "navigation/6a46da78ed94b1c1.cynavmesh"
+    field 109 "navigation/767be3e2b1441279.cynavmesh"
 node 306 - "" "Nav Mesh Surface"
   component 23
     field 110 1
@@ -10879,3 +10879,10 @@ node 588 - "" "Red Storehouse"
     field 117 1
     field 118 3.6 3 3.2
     field 119 63
+node 589 - "" "Soundscape"
+  component 3
+    field 3 0 0 0 1
+    field 4 48 0 48
+    field 5 1 1 1
+  component 18
+    field 55 "Soundscape"

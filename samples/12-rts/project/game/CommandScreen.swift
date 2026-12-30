@@ -31,6 +31,8 @@ final class CommandScreen {
         var word = ""
         var told = 0
         var post: Post?
+        /// How many units each control group has.
+        var groups: [Int] = []
     }
 
     enum Button {
@@ -72,9 +74,12 @@ final class CommandScreen {
             Label("", colour: CommandScreen.text, scale: 2, name: "army-line")
                 .layout(.at(x: 24, y: 64, width: 700, height: 20))
                 .id("line")
-            Label("", colour: CommandScreen.faint, scale: 2, name: "orders-line")
+            Label("", colour: CommandScreen.text, scale: 2, name: "orders-line")
                 .layout(.at(x: 24, y: 88, width: 900, height: 20))
                 .id("orders")
+            Label("", colour: CommandScreen.text, scale: 2, name: "groups-line")
+                .layout(.at(x: 24, y: 142, width: 900, height: 20))
+                .id("groups")
             Panel("word") {
                 Label("", colour: CommandScreen.warning, scale: 2, name: "word-line").id("word")
             }
@@ -186,7 +191,8 @@ final class CommandScreen {
         let fights = contents.selected > contents.hands
         try tree["orders"].setText(
             fights ? "Right click: go, or attack. With Ctrl: go and fight. X: stop. C: hold" : "",
-            colour: CommandScreen.faint, scale: 2)
+            colour: CommandScreen.text, scale: 2)
+        try write("groups", groupsLine(contents))
         try showPanels(contents)
         if let box = contents.box {
             try tree["box"].setLayout(
@@ -232,6 +238,13 @@ final class CommandScreen {
 
     private func write(_ id: String, _ text: String, _ colour: UIColour = CommandScreen.text) throws {
         try tree[id].setText(text, colour: colour, scale: 2)
+    }
+
+    /// The control groups there are, or how to make one.
+    private func groupsLine(_ contents: Contents) -> String {
+        let groups = contents.groups.enumerated().filter { $0.element > 0 }.map { "\($0.offset + 1): \($0.element)" }
+        if !groups.isEmpty { return "Groups  " + groups.joined(separator: "   ") }
+        return contents.selected > 0 ? "Ctrl and 1 to 9: a group of them. The number: that group" : ""
     }
 
     private func hint(_ contents: Contents) -> String {

@@ -385,6 +385,7 @@ fn stage_declared_companions(source: &Path, target: &Path) -> Result<()> {
     let mut companions = match extension.as_str() {
         "obj" => obj_companions(source)?,
         "fbx" => fbx_companions(source, target)?,
+        "gltf" | "glb" => crate::gltf_companions::gltf_companions(source)?,
         _ => Vec::new(),
     };
     companions.sort();
@@ -1822,6 +1823,35 @@ mod tests {
             .expect("stage the declared companion set");
         assert_eq!(staged, "Models/chair.obj");
         assert!(root.join("Models/chair.mtl").is_file());
+        assert_eq!(
+            std::fs::read(root.join("Models/textures/oak.png")).unwrap(),
+            b"png"
+        );
+
+        std::fs::remove_dir_all(outside).ok();
+        std::fs::remove_dir_all(root).ok();
+    }
+
+    #[test]
+    fn gltf_staging_copies_its_buffer_and_textures() {
+        let root = temporary_project("gltf-companions");
+        let outside = temporary_project("gltf-source");
+        std::fs::create_dir_all(outside.join("textures")).unwrap();
+        std::fs::write(
+            outside.join("chair.gltf"),
+            r#"{"buffers":[{"uri":"chair.bin"}],"images":[{"uri":"textures/oak.png"}]}"#,
+        )
+        .unwrap();
+        std::fs::write(outside.join("chair.bin"), b"bin").unwrap();
+        std::fs::write(outside.join("textures/oak.png"), b"png").unwrap();
+
+        let staged = stage_external_source(&root, &outside.join("chair.gltf"), "Models")
+            .expect("stage the declared companion set");
+        assert_eq!(staged, "Models/chair.gltf");
+        assert_eq!(
+            std::fs::read(root.join("Models/chair.bin")).unwrap(),
+            b"bin"
+        );
         assert_eq!(
             std::fs::read(root.join("Models/textures/oak.png")).unwrap(),
             b"png"

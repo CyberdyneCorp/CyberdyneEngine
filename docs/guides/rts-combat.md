@@ -291,4 +291,10 @@ keep it honest and the replay exact:
 - Never go through a `Set` or a `Dictionary` in its own order, and take chance from a generator you seed: Swift's own
   orders and `random` differ from run to run.
 
+**Sound and a minimap** have to ask the fog as well. A noise is heard where the player's side sees the place it comes
+from, or when it is the side's own; and ask for the place, as whoever died there is gone. Let the units say in the fixed
+step what they do, choose in the frame what is played of it, and keep your own count of who sounds: whether a voice still
+plays depends on the device. [`Soundscape.swift`](../../samples/12-rts/project/game/Soundscape.swift) and
+[`Minimap.swift`](../../samples/12-rts/project/game/Minimap.swift) do.
+
 `Play.restart()` begins the match again ([the Swift guide](swift.md#starting-over-and-ending-abi-127)).

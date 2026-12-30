@@ -1,0 +1,8 @@
+cycue 1
+clip game/audio/clips/hammer-3.wav
+bus World
+volume 1.4
+pitch 1
+volume_variation 0.2
+pitch_variation 0.1
+looping 0

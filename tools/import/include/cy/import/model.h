@@ -127,7 +127,7 @@ private:
 // --- The standard material record ---------------------------------------------------------------
 
 /// The cooked material payload's format version. Moved when the layout changes.
-inline constexpr u32 kCookedMaterialVersion = 2;
+inline constexpr u32 kCookedMaterialVersion = 3;
 
 /// The standard material's parameters, as every model importer writes them.
 ///
@@ -139,6 +139,35 @@ inline constexpr u32 kCookedMaterialVersion = 2;
 ///
 /// A texture sub-asset is named while importing and receives its stable id when the import is
 /// published. The cooked material carries that id so the runtime never searches source paths.
+/// How a map is read outside 0 to 1, along one axis.
+enum class TextureWrap : u8 { Repeat = 0, Clamp = 1, Mirror = 2 };
+
+/// The maps a standard material may have, in the order its record keeps them.
+enum class StandardMap : u8 {
+    /// sRGB, with a cut-out in its alpha.
+    BaseColor = 0,
+    /// Tangent space, green up.
+    Normal = 1,
+    /// Occlusion in red, roughness in green, metallic in blue.
+    OcclusionRoughnessMetallic = 2,
+    /// sRGB.
+    Emissive = 3,
+};
+constexpr usize kStandardMapCount = 4;
+
+/// One map: the cooked texture, and how it wraps.
+struct StandardMapLink {
+    AssetId texture;
+    /// Import-time link to a sub-asset in the same source. Kept in the cached payload so publishing
+    /// can resolve it after stable ids are bound; the runtime uses `texture` instead.
+    std::string name;
+    TextureWrap wrap[2] = {TextureWrap::Repeat, TextureWrap::Repeat};
+
+    [[nodiscard]] bool repeats() const noexcept {
+        return wrap[0] == TextureWrap::Repeat && wrap[1] == TextureWrap::Repeat;
+    }
+};
+
 struct StandardMaterial {
     f32 base_colour[4] = {1.0f, 1.0f, 1.0f, 1.0f};
     f32 metallic = 1.0f;
@@ -148,10 +177,14 @@ struct StandardMaterial {
     u32 alpha_mode = 0;
     f32 alpha_cutoff = 0.5f;
     bool double_sided = false;
-    AssetId base_color_texture;
-    /// Import-time link to a sub-asset in the same source. Kept in the cached payload so publishing
-    /// can resolve it after stable ids are bound; the runtime uses `base_color_texture` instead.
-    std::string base_color_texture_name;
+    StandardMapLink maps[kStandardMapCount];
+
+    [[nodiscard]] StandardMapLink& map(StandardMap which) noexcept {
+        return maps[static_cast<usize>(which)];
+    }
+    [[nodiscard]] const StandardMapLink& map(StandardMap which) const noexcept {
+        return maps[static_cast<usize>(which)];
+    }
 };
 
 /// Write the record, little-endian, as a pure function of the parameters.

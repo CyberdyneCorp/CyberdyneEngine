@@ -48,6 +48,7 @@ pub mod foliage;
 pub mod foliage_engine;
 pub mod foliage_plants;
 pub mod gizmo;
+mod gltf_companions;
 pub mod ground_images;
 pub mod ground_materials;
 pub mod illumination;

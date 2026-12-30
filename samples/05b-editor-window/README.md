@@ -58,16 +58,20 @@ shadows and aerial volumes are outside this preview.
 See the [matched Metal captures](../../openspec/changes/preview-authored-ocean/evidence/README.md)
 and the `smoke.editor_ocean` device test.
 
-## Authoring an empty scene with an FBX
+## Authoring an empty scene with an FBX or a glTF
 
-Open or create a `.cyworld` in the editor. Drop an FBX from Finder or the file manager into the
-editor window. The external import stages the FBX and companion textures in the project, cooks the
-mesh, and adds its mesh instance to the open world. Select the instance in the hierarchy or viewport,
+Open or create a `.cyworld` in the editor. Drop an FBX, a `.gltf` or a `.glb` from Finder or the file
+manager into the editor window. The external import stages the model and its companion textures in the
+project, cooks the mesh, its materials and their textures, and adds its mesh instance to the open world. Select the instance in the hierarchy or viewport,
 use the Move, Rotate, and Scale gizmo modes, then save the world. The runtime reads the same world
 transactions and shows the cooked geometry with its full node transform on the next frame.
 For a new empty world, the editor sends the current unsaved world when import first adds component
 declarations. The runtime can therefore resolve the new mesh and material fields immediately;
 subsequent transforms continue through the ordinary transaction stream.
+
+An import of a model that is already on screen is taken up within a second: `take_up_imports` looks at the
+cooked files of what is resident, and reads the materials, textures and geometry an import has replaced. A
+skinned mesh keeps its old geometry until the world is opened again.
 The runtime counts the nodes such a snapshot adds and removes with the ones transactions create and
 delete, so its `world` report line still says how many entities the editor made; `smoke.authoring`
 reads that line, and `editor_window_one_world` holds the count.

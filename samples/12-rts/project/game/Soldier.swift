@@ -28,6 +28,7 @@ final class Soldier: Behaviour {
     private static let margin: Float = 3
 
     private var gait: Gait?
+    private var wounds = Wounds()
 
     override func onReady() throws {
         gait = try Gait(entity, in: world, speed: speed)
@@ -46,7 +47,11 @@ final class Soldier: Behaviour {
 
     override func onFixedUpdate(_ delta: Double) throws {
         let state = try Combatant(entity).state
+        let place = gait?.position ?? Vec3()
+        Soundscape.strike(state, shooting: arrowSpeed > 0, at: place, of: side)
+        wounds.feel(state, of: entity, at: place, side: side)
         guard state.isAlive else {
+            Soundscape.hear(.fall, at: place, of: side)
             Realm.of(side).bury(entity)
             try Spawn.destroy(entity)
             return

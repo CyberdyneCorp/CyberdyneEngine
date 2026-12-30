@@ -767,3 +767,55 @@ CY_TEST_CASE("encoder: the blocks are the same bytes on every machine") {
     CY_REQUIRE(encode_mip_chain(levels.span(), 16, 16, mips, 4, TextureFormat::BC5, normal));
     CY_CHECK_EQ(fnv(normal.span()), 0x288D'88DA'9FAE'0F97U);
 }
+
+/// The fixture with one byte of the first segment that `marker` begins changed, `offset` bytes past
+/// the segment's length.
+static std::string refusal_of(u8 marker, usize offset, u8 value) {
+    std::vector<u8> bytes(kFixtureJpeg, kFixtureJpeg + sizeof(kFixtureJpeg));
+    for (usize at = 2; at + 4 < bytes.size();
+         at += 2 + ((usize{bytes[at + 2]} << 8U) | bytes[at + 3])) {
+        if (bytes[at + 1] == marker) {
+            bytes[at + 4 + offset] = value;
+            break;
+        }
+    }
+    const auto image = decode_jpeg({bytes.data(), bytes.size()});
+    return image.has_value() ? "decoded" : image.error().message;
+}
+
+CY_TEST_CASE("codec: a JPEG that names a table there is no room for is refused") {
+    // Each was an index past a four-entry array: the frame's table, the scan's, and a table whose
+    // 16-bit values go on past its segment.
+    CY_CHECK(refusal_of(0xC0, 8, 9) == "a JPEG quantisation table index above three");
+    CY_CHECK(refusal_of(0xDA, 2, 0x90) == "a JPEG Huffman table index above three");
+    CY_CHECK(refusal_of(0xDB, 0, 0x10).find("quantisation") != std::string::npos);
+    // All but the last half of the last value: the read that went past the end was the only one.
+    std::vector<u8> cut = {0xFF, 0xD8, 0xFF, 0xDB, 0x00, 2 + 128, 0x10};
+    cut.resize(6 + 128, 0x01);
+    const auto image = decode_jpeg({cut.data(), cut.size()});
+    CY_REQUIRE_FALSE(image.has_value());
+    CY_CHECK(std::string(image.error().message) == "a truncated JPEG quantisation table");
+}
+
+CY_TEST_CASE("codec: an image too large, or larger than its bytes could hold, is refused") {
+    CY_CHECK(refusal_of(0xC0, 1, 0x80) == "a JPEG larger than 16384 texels a side");
+    CY_CHECK(refusal_of(0xC0, 1, 0x3F) == "a JPEG too short for the size it declares");
+    std::vector<u8> bytes(kFixturePng, kFixturePng + sizeof(kFixturePng));
+    bytes[18] = 0x40;
+    bytes[19] = 0x01;
+    const auto image = decode_png({bytes.data(), bytes.size()});
+    CY_REQUIRE_FALSE(image.has_value());
+    CY_CHECK(std::string(image.error().message) == "a PNG larger than 16384 texels a side");
+}
+
+CY_TEST_CASE("codec: a zlib stream is stopped where it passes what it is for") {
+    std::vector<u8> bytes(kFixturePng, kFixturePng + sizeof(kFixturePng));
+    const u32 length =
+        (u32{bytes[33]} << 24U) | (u32{bytes[34]} << 16U) | (u32{bytes[35]} << 8U) | bytes[36];
+    cy::Array<u8> out;
+    CY_CHECK(inflate_zlib({bytes.data() + 41, length}, out).has_value());
+    const usize whole = out.size();
+    out.clear();
+    CY_CHECK_FALSE(inflate_zlib({bytes.data() + 41, length}, out, whole / 2).has_value());
+    CY_CHECK(out.size() < whole);
+}

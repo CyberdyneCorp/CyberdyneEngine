@@ -4,13 +4,19 @@
 // compiler in it, reading the graphs of the project and not what the package stored.
 //
 //   cy_world_viewport_picture <package dir> <project dir> <plants> <eye> <direction> <seconds>
-//                             <width> <height> <out.png>
+//                             <width> <height> <out.png> [--play]
+//
+// `--play` presses Play first: a session over the world, a tick before each frame, and the frame
+// told. No script runs; cy_world_play_reference is what runs those.
 
 #include <cy/backends/rhi/vulkan/vulkan_backend.h>
 #include <cy/core/memory/system_allocator.h>
+#include <cy/gameplay/play/session.h>
+#include <cy/servers/physics/reference/server.h>
 
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <memory>
 #include <string>
 
@@ -35,6 +41,42 @@ struct Shot {
     u32 width = 0;
     u32 height = 0;
     std::string out;
+    bool play = false;
+};
+
+/// The editor's Play mode over a world, as main.cpp of the editor's window enters and ticks it.
+class Play {
+public:
+    explicit Play(cy::scene::serialization::World& world) noexcept : session_(allocator(), world) {}
+    ~Play() {
+        if (solver_ != nullptr) {
+            (void)session_.stop();
+            solver_->shutdown();
+            cy::physics::reference::destroy_server(solver_, allocator());
+        }
+    }
+    Play(const Play&) = delete;
+    Play& operator=(const Play&) = delete;
+
+    [[nodiscard]] Status enter() noexcept {
+        const auto made = cy::physics::reference::create_server(allocator());
+        if (!made) {
+            return cy::make_unexpected(made.error());
+        }
+        solver_ = *made;
+        cy::gameplay::PlayConfiguration configuration;
+        configuration.physics = solver_;
+        const Status ready = solver_->initialize();
+        return ready ? session_.enter(configuration) : ready;
+    }
+    [[nodiscard]] Status tick() noexcept { return session_.tick(); }
+
+private:
+    [[nodiscard]] static cy::Allocator& allocator() noexcept {
+        return cy::system_allocator(cy::MemoryDomain::Engine);
+    }
+    cy::gameplay::PlaySession session_;
+    cy::physics::PhysicsServer* solver_ = nullptr;
 };
 
 [[nodiscard]] bool read_vector(const char* text, cy::f32 (&out)[3]) noexcept {
@@ -49,7 +91,7 @@ struct Shot {
     return true;
 }
 
-[[nodiscard]] Status draw(AuthoredFrame& frame, const sample::authored::AuthoredWorld& world,
+[[nodiscard]] Status draw(AuthoredFrame& frame, sample::authored::AuthoredWorld& world,
                           const std::string& project, const std::string& plants, const Shot& shot) {
     frame.use_engine_content(CY_ENGINE_ROOT, plants);
     Status drawn = frame.initialize(shot.width, shot.height, project.c_str());
@@ -62,12 +104,22 @@ struct Shot {
     drawn =
         drawn ? frame.set_terrain(&world.ground.snapshot, world.ground.region.extent, 1) : drawn;
     drawn = drawn ? frame.set_foliage(&world.foliage.painted, world.foliage.keys.span()) : drawn;
+    Play play(world.world);
+    if (drawn && shot.play) {
+        drawn = play.enter();
+        frame.set_playing(true);
+    }
     for (u32 index = 0; drawn && index < kSettle; ++index) {
+        if (Status ticked = shot.play ? play.tick() : cy::ok(); !ticked) {
+            return ticked;
+        }
         drawn = frame.render(world.world, shot.camera, false, nullptr, shot.seconds);
     }
     if (!drawn) {
         return drawn;
     }
+    std::printf("opaque pass %.3f ms, %zu material textures\n", frame.opaque_device_ms(),
+                frame.resident_textures());
     cy::render_test::Image image(cy::system_allocator(cy::MemoryDomain::Gpu));
     image.width = shot.width;
     image.height = shot.height;
@@ -81,8 +133,11 @@ int main(int argc, char** argv) {
     Shot shot;
     cy::f32 eye[3] = {};
     cy::f32 direction[3] = {};
-    if (argc != 10 || !read_vector(argv[4], eye) || !read_vector(argv[5], direction)) {
-        std::fprintf(stderr, "cy_world_viewport_picture: nine arguments; see its source\n");
+    shot.play = argc == 11 && std::strcmp(argv[10], "--play") == 0;
+    if ((argc != 10 && !shot.play) || !read_vector(argv[4], eye) ||
+        !read_vector(argv[5], direction)) {
+        std::fprintf(
+            stderr, "cy_world_viewport_picture: nine arguments and maybe --play; see its source\n");
         return 2;
     }
     for (int lane = 0; lane < 3; ++lane) {

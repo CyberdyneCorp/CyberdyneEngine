@@ -107,3 +107,13 @@ CY_TEST_CASE("json: a document outlives the text it was parsed from") {
     }
     CY_CHECK(document.string_or(document.member(document.root(), "name"), "") == "Chair");
 }
+
+CY_TEST_CASE("json: a number no integer holds is not converted to one") {
+    const JsonDocument document = parse(R"({"a": 1e300, "b": -1e19, "c": 4503599627370497})");
+    const auto integer = [&](const char* name) {
+        return document.integer_or(document.member(document.root(), name), -7);
+    };
+    CY_CHECK(integer("a") == -7);
+    CY_CHECK(integer("b") == -7);
+    CY_CHECK(integer("c") == 4503599627370497);
+}

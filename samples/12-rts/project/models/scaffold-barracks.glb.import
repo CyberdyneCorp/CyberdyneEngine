@@ -2,9 +2,10 @@
 # The ids below survive re-import: a sub-asset keeps the id its name already had.
 import_version = 1
 importer = "gltf"
-importer_version = 3
+importer_version = 4
 source_hash = "71b449c0bde3e3f1371b0f426f16f027ff052da0ab5608ba8088ba47cf5f2348"
 sub_asset."material/cut" = "196520f2cab9e525b6ea03f2861da524"
 sub_asset."material/boards" = "5333bd46adcc23825300a75e98e30b3b"
 sub_asset."mesh/scaffold-barracks" = "2c6fafea4fb9268c0b720bf293049771"
 sub_asset."prefab" = "73cce0f1cb4713b1363a0c88949be7dd"
+sub_asset."texture/planks" = "85db67ec4c2d5f7d6b39ff8bb23118ed"

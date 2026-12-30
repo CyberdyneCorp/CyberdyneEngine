@@ -223,8 +223,11 @@ void build_fixed_tables(Huffman& literals, Huffman& distances) noexcept {
 }
 
 [[nodiscard]] Status inflate_block(BitReader& reader, const Huffman& literals,
-                                   const Huffman& distances, Array<u8>& out) noexcept {
+                                   const Huffman& distances, Array<u8>& out, usize most) noexcept {
     for (;;) {
+        if (out.size() > most) {
+            return fail(ErrorCode::OutOfRange, "a DEFLATE stream longer than what it is for");
+        }
         const i32 symbol = literals.decode(reader);
         if (symbol < 0) {
             return fail(ErrorCode::InvalidArgument, "a DEFLATE symbol that is not in its table");
@@ -524,7 +527,7 @@ struct PngPalette {
 
 }  // namespace
 
-Status inflate_zlib(Span<const u8> bytes, Array<u8>& out) noexcept {
+Status inflate_zlib(Span<const u8> bytes, Array<u8>& out, usize most) noexcept {
     if (bytes.size() < 6) {
         return fail(ErrorCode::InvalidArgument, "shorter than a zlib stream");
     }
@@ -538,6 +541,7 @@ Status inflate_zlib(Span<const u8> bytes, Array<u8>& out) noexcept {
     }
 
     const usize produced_before = out.size();
+    most = most > kAnyLength - produced_before ? kAnyLength : most + produced_before;
     BitReader reader(Span<const u8>(bytes.data() + 2, bytes.size() - 2));
     for (;;) {
         const u32 final_block = reader.read(1);
@@ -552,14 +556,14 @@ Status inflate_zlib(Span<const u8> bytes, Array<u8>& out) noexcept {
             Huffman literals;
             Huffman distances;
             build_fixed_tables(literals, distances);
-            block = inflate_block(reader, literals, distances, out);
+            block = inflate_block(reader, literals, distances, out, most);
         } else if (kind == 2) {
             Huffman literals;
             Huffman distances;
             if (Status tables = read_dynamic_tables(reader, literals, distances); !tables) {
                 return tables;
             }
-            block = inflate_block(reader, literals, distances, out);
+            block = inflate_block(reader, literals, distances, out, most);
         } else {
             return fail(ErrorCode::InvalidArgument, "a reserved DEFLATE block type");
         }
@@ -652,6 +656,9 @@ Expected<ImageData, Error> decode_png(Span<const u8> bytes) noexcept {
     if (header.width == 0 || header.height == 0) {
         return fail(ErrorCode::InvalidArgument, "a PNG with a zero dimension");
     }
+    if (header.width > kMaxImageEdge || header.height > kMaxImageEdge) {
+        return fail(ErrorCode::OutOfRange, "a PNG larger than 16384 texels a side");
+    }
     if (header.interlace != 0) {
         return fail(ErrorCode::Unsupported,
                     "an interlaced (Adam7) PNG; re-export it without interlacing");
@@ -670,8 +677,11 @@ Expected<ImageData, Error> decode_png(Span<const u8> bytes) noexcept {
     }
 
     Array<u8> raw;
-    if (!inflate_known(compressed.span(), inflated_size(header, channels), raw)) {
-        if (Status inflated = inflate_zlib(compressed.span(), raw); !inflated) {
+    const usize expected = inflated_size(header, channels);
+    if (!inflate_known(compressed.span(), expected, raw)) {
+        // Some writers leave a little behind the last row, and nobody leaves this much.
+        constexpr usize kSpare = usize{64} * 1024;
+        if (Status inflated = inflate_zlib(compressed.span(), raw, expected + kSpare); !inflated) {
             return make_unexpected(inflated.error());
         }
     }
@@ -899,6 +909,9 @@ struct JpegState {
             }
             u16 value = segment[cursor++];
             if (precision != 0) {
+                if (cursor >= segment.size()) {
+                    return fail(ErrorCode::InvalidArgument, "a truncated JPEG quantisation table");
+                }
                 value = static_cast<u16>((value << 8U) | segment[cursor++]);
             }
             state.quantisation[slot][zig_zag] = value;
@@ -960,6 +973,9 @@ struct JpegState {
         if (component.horizontal == 0 || component.vertical == 0 || component.horizontal > 4 ||
             component.vertical > 4) {
             return fail(ErrorCode::InvalidArgument, "a JPEG sampling factor outside one to four");
+        }
+        if (component.quantisation >= 4) {
+            return fail(ErrorCode::InvalidArgument, "a JPEG quantisation table index above three");
         }
         state.max_horizontal = state.max_horizontal > component.horizontal ? state.max_horizontal
                                                                            : component.horizontal;
@@ -1126,6 +1142,9 @@ struct JpegState {
     for (u32 index = 0; index < state.component_count; ++index) {
         const u8 id = segment[1U + (index * 2U)];
         const u8 tables = segment[2U + (index * 2U)];
+        if ((tables >> 4U) >= 4 || (tables & 0x0FU) >= 4) {
+            return fail(ErrorCode::InvalidArgument, "a JPEG Huffman table index above three");
+        }
         for (u32 slot = 0; slot < state.component_count; ++slot) {
             if (state.components[slot].id == id) {
                 state.components[slot].dc_table = static_cast<u8>(tables >> 4U);
@@ -1202,10 +1221,18 @@ Expected<ImageData, Error> decode_jpeg(Span<const u8> bytes) noexcept {
         if (state.width == 0 || state.height == 0) {
             return fail(ErrorCode::InvalidArgument, "a JPEG scan before its frame header");
         }
+        if (state.width > kMaxImageEdge || state.height > kMaxImageEdge) {
+            return fail(ErrorCode::OutOfRange, "a JPEG larger than 16384 texels a side");
+        }
         const u32 mcu_width = state.max_horizontal * 8U;
         const u32 mcu_height = state.max_vertical * 8U;
         const u32 mcus_wide = (state.width + mcu_width - 1U) / mcu_width;
         const u32 mcus_high = (state.height + mcu_height - 1U) / mcu_height;
+        // A block is two bits at the least, so a header that claims more is not believed with an
+        // allocation.
+        if (static_cast<u64>(mcus_wide) * mcus_high > static_cast<u64>(bytes.size()) * 4U) {
+            return fail(ErrorCode::InvalidArgument, "a JPEG too short for the size it declares");
+        }
         if (Status allocated = allocate_planes(state, mcus_wide, mcus_high); !allocated) {
             return make_unexpected(allocated.error());
         }

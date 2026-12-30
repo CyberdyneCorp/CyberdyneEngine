@@ -776,10 +776,10 @@ node 45 - "" "Navigation World 1"
     field 78 -1
     field 79 1
     field 80 0
-    field 81 5694503473232478759
-    field 82 7757425836402502949
+    field 81 4335858000203637823
+    field 82 5317413752555584410
     field 83 36
-    field 84 "navigation/4f06f0bcf6400227.cynavmesh"
+    field 84 "navigation/3c2c0fe0faac643f.cynavmesh"
 node 46 - "" "Nav Mesh Surface"
   component 22
     field 85 1
@@ -3552,3 +3552,10 @@ node 167 - "" "Red Opponent"
     field 133 1
     field 158 1
     field 159 1
+node 168 - "" "Soundscape"
+  component 3
+    field 3 0 0 0 1
+    field 4 48 0 48
+    field 5 1 1 1
+  component 18
+    field 55 "Soundscape"

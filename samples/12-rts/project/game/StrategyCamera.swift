@@ -29,9 +29,10 @@ struct StrategyCamera {
     /// How near an edge of the screen the pointer pans, in pixels.
     private static let edge: Float = 6
 
-    private var focus = Vec3()
+    /// The point on the ground it looks at, and how far from there it is.
+    private(set) var focus = Vec3()
+    private(set) var distance: Float = 34
     private var heading: Float = 0
-    private var distance: Float = 34
     private var extent: Float = 0
 
     init() {}
@@ -41,11 +42,16 @@ struct StrategyCamera {
         self.extent = extent
     }
 
-    /// One frame of the player's hand.
+    /// Looks at `point` from now on.
+    mutating func look(at point: Vec3) {
+        focus = Vec3(x: clamped(point.x), y: focus.y, z: clamped(point.z))
+    }
+
+    /// One frame of the player's hand. The screen's edges do not pan while the pointer is `busy`.
     mutating func steer(
-        pan keys: Vec2, turn: Float, pointer: Pointer, viewport: Vec4, delta: Float
+        pan keys: Vec2, turn: Float, pointer: Pointer, viewport: Vec4, busy: Bool, delta: Float
     ) {
-        let edges = StrategyCamera.edges(pointer, viewport)
+        let edges = busy ? Vec2() : StrategyCamera.edges(pointer, viewport)
         let across = min(max(keys.x + edges.x, -1), 1) * StrategyCamera.pace * distance * delta
         let ahead = min(max(keys.y + edges.y, -1), 1) * StrategyCamera.pace * distance * delta
         heading -= turn * StrategyCamera.radiansPerSecond * delta
@@ -74,6 +80,23 @@ struct StrategyCamera {
             rotation: Quat(
                 x: yaw.cosine * down.sine, y: yaw.sine * down.cosine, z: -yaw.sine * down.sine,
                 w: yaw.cosine * down.cosine))
+    }
+
+    /// The corners of the picture, one after another round it.
+    static func corners(of viewport: Vec4) -> [Vec2] {
+        let (right, bottom) = (viewport.x + viewport.z, viewport.y + viewport.w)
+        return [
+            Vec2(x: viewport.x, y: viewport.y), Vec2(x: right, y: viewport.y), Vec2(x: right, y: bottom),
+            Vec2(x: viewport.x, y: bottom),
+        ]
+    }
+
+    /// Where `ray` meets the level that it looks at, or far along it when it looks over that.
+    func ground(along ray: Ray) -> Vec3 {
+        let steep = -ray.direction.y
+        let metres = steep > 0.01 ? (ray.origin.y - focus.y) / steep : 1000
+        return Vec3(
+            x: ray.origin.x + ray.direction.x * metres, y: focus.y, z: ray.origin.z + ray.direction.z * metres)
     }
 
     private func clamped(_ place: Float) -> Float {

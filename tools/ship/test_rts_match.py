@@ -52,6 +52,9 @@ EASY, NORMAL, HARD = range(3)
 #: `Match.winner`, and what `Match.shown` calls it for the player of the blue side.
 BLUE, RED = 1, 2
 VICTORY, DEFEAT, DRAW = 1, 2, 3
+#: `Soundscape.tune` while they play, and by what the screen shows.
+THEME = 1
+TUNES = {0: THEME, VICTORY: 2, DEFEAT: 3, DRAW: 0}
 #: A few soldiers and a crowd of them, as columns and rows of which the first is only a pattern.
 FEW, MANY = (5, 1), (8, 5)
 
@@ -135,12 +138,15 @@ class Matches:
 
     def compile(self, world: package.AuthoredWorld) -> None:
         """The project's module, as packaging compiles it and to the same place."""
-        work = self.build.directory / "world-module"
-        made = run([sys.executable, ROOT / "bindings" / "swift" / "tools" / "cy_swift_module.py", "--work", work,
-                    "--out", work / "out", "--generation", f"0={world.project / 'game'}", "--configuration",
-                    "release", "--static-stdlib"], self.scratch)
+        self.module = self.compiled(world.project / "game", 0, self.build.directory / "world-module" / "out")
+
+    def compiled(self, game: Path, generation: int, out: Path) -> Path:
+        """The module of the sources in `game`. Another `generation` than the project's 0 leaves that one alone."""
+        made = run([sys.executable, ROOT / "bindings" / "swift" / "tools" / "cy_swift_module.py", "--work",
+                    self.build.directory / "world-module", "--out", out, "--generation", f"{generation}={game}",
+                    "--configuration", "release", "--static-stdlib"], self.scratch)
         expect(made.returncode == 0, f"the game does not compile:\n{made.stdout[-1500:]}{made.stderr[-1500:]}")
-        self.module = work / "out" / package.MODULE
+        return out / package.MODULE.replace("_g0", f"_g{generation}")
 
     def world(self, name: str, setup: Setup) -> package.AuthoredWorld:
         apart = self.scratch / name
@@ -153,15 +159,15 @@ class Matches:
         return self.play(name, world, within, hand, until="Match.ended")[-1]
 
     def play(self, name: str, world: package.AuthoredWorld, frames: int, hand: list[str] | None = None,
-             at: tuple[int, ...] = (), until: str | None = None) -> list[Moment]:
-        """The moments `at`, and the last one."""
+             at: tuple[int, ...] = (), until: str | None = None, module: Path | None = None) -> list[Moment]:
+        """The moments `at`, and the last one. `module` is another than the project's own."""
         script = None
         if hand is not None:
             script = self.scratch / f"{name}.input"
             script.write_text("\n".join(hand) + "\n")
         looks = ["--state-at", ",".join(map(str, at))] if at else []
         looks += ["--until", until] if until else []
-        module = self.build.directory / "world-module" / "out" / package.MODULE
+        module = module or self.build.directory / "world-module" / "out" / package.MODULE
         end, _ = played([play_reference(self.build), "--source", world.export, "--project", world.project,
                          "--module", module, *looks], self.scratch, name, script, frames=frames)
         return [Moment((self.scratch / f"{name}.state.{tick}").read_text()) for tick in at] + [Moment(end)]
@@ -221,6 +227,7 @@ def act_lost(game: Game, over: int, as_play, report: Report) -> list[tuple[Momen
     expect((winner, shown) == (RED, DEFEAT), f"at tick {press} the match is {lost.result()}")
     expect(ended == over, f"the match ended at tick {ended}, and in Play mode at {over}")
     expect(" relative_mouse=0 " in said, "the game took the cursor")
+    expect(lost.one("Soundscape.tune") == TUNES[DEFEAT], "the defeat has not its tune")
     report.did("the opponent wins against a player who does nothing, and the screen says so", f"at tick {ended}")
 
     expect(second.tick in early, f"{second.tick} ticks after the restart, not one of {early}")
@@ -371,6 +378,7 @@ def act_counts(matches: Matches, report: Report) -> None:
         shown = {BLUE: VICTORY, RED: DEFEAT, 0: 0}[winner]
         expect((now.one("Match.winner"), now.one("Match.shown")) == (winner, shown),
                f"with {what} for a keep the match says {now.result()}, and not that {winner} has won")
+        expect(now.one("Soundscape.tune") == TUNES[shown], f"with {what} tune {now.one('Soundscape.tune')} plays")
         expect(len(now.of_side(0, "side")) == len(now.of_side(1, "side")) == BUILDINGS,
                f"{what}: a building is missing")
         expect(now.one("Match.left") == (BUILDINGS if winner else 0), f"{what}: {now.one('Match.left')} buildings left")
