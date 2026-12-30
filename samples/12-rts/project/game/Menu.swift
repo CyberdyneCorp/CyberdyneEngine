@@ -35,6 +35,12 @@ final class Menu: Behaviour {
     /// The step of the match that the next autosave is due in, and whether there is anywhere to save.
     private var due: Int?
     private var areKept: Bool?
+    /// An autosave on its way to its file, which takes three frames so that none of them is a long one.
+    private enum Errand {
+        case seal(SaveFile)
+        case write([UInt8])
+    }
+    private var errand: Errand?
 
     override func onReady() throws {
         Session.open(beside: entity)
@@ -56,6 +62,7 @@ final class Menu: Behaviour {
     // --- The frame -------------------------------------------------------------------------------
 
     override func onUpdate(_ delta: Double) throws {
+        if try Time.now.isClosing { return saveAtTheEnd() }
         let now: MenuScreen.Page =
             try Session.isReturning
             ? .returning : Session.isMenu ? .title : Time.now.isPaused ? .pause : .none
@@ -247,19 +254,43 @@ final class Menu: Behaviour {
 
     /// Whether the match is in `slot` now. What was there stays otherwise.
     private func save(to slot: Saves.Slot) -> Bool {
-        guard let match = Match.current else { return false }
-        do {
-            let head = SaveFile.Head(date: Saves.now, level: match.level, seconds: match.now / 60)
-            try Saves.write(try Session.file(head), to: slot)
+        // What is on its way there is older.
+        if slot == Saves.auto { errand = nil }
+        return attempt(slot) {
+            guard let file = try take() else { return false }
+            try Saves.write(try file.bytes(), to: slot)
             written += 1
             return true
-        } catch {
+        }
+    }
+
+    /// The match as it stands, if there is one.
+    private func take() throws -> SaveFile? {
+        try Match.current.map { match in
+            try Session.file(.init(date: Saves.now, level: match.level, seconds: match.now / 60))
+        }
+    }
+
+    private func attempt(_ slot: Saves.Slot, _ step: () throws -> Bool) -> Bool {
+        do { return try step() } catch {
             Log.warning("\(slot.name) was not saved: \(error)")
             return false
         }
     }
 
+    /// The window is being closed, and there is nobody left to ask. A match that is on its way out already is not
+    /// kept again, nor is one on its way in.
+    private func saveAtTheEnd() {
+        guard !Session.isMenu, !Session.isReturning, !Session.isEnding, !Match.isOver, Saves.areKept else { return }
+        _ = save(to: Saves.auto)
+    }
+
     private func saveNowAndThen() throws {
+        if let errand {
+            self.errand = nil
+            _ = attempt(Saves.auto) { try run(errand) }
+            return
+        }
         guard autosaves > 0, home == .none, let match = Match.current, !Match.isOver else { return }
         let areKept = areKept ?? Saves.areKept
         self.areKept = areKept
@@ -268,6 +299,19 @@ final class Menu: Behaviour {
         self.due = due
         guard match.now >= due else { return }
         self.due = match.now + autosaves * 60
-        _ = save(to: Saves.auto)
+        _ = attempt(Saves.auto) {
+            errand = try take().map(Errand.seal)
+            return true
+        }
+    }
+
+    private func run(_ errand: Errand) throws -> Bool {
+        switch errand {
+        case .seal(let file): self.errand = .write(try file.bytes())
+        case .write(let bytes):
+            try Saves.write(bytes, to: Saves.auto)
+            written += 1
+        }
+        return true
     }
 }

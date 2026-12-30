@@ -65,8 +65,8 @@ enum Saves {
     }
 
     /// In the place of what was there, which stays when this is cut short.
-    static func write(_ file: SaveFile, to slot: Slot) throws {
-        try UserData.write(slot.file, bytes: try file.bytes())
+    static func write(_ bytes: [UInt8], to slot: Slot) throws {
+        try UserData.write(slot.file, bytes: bytes)
     }
 
     // --- In words --------------------------------------------------------------------------------

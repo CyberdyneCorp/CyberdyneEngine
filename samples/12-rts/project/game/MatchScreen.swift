@@ -54,7 +54,8 @@ final class MatchScreen {
     private var level: Int?
     private var shown: Summary?
 
-    init(for owner: Behaviour) throws {
+    /// The way to the menu is there where the map has one.
+    init(for owner: Behaviour, hasMenu: Bool) throws {
         let presses = Presses()
         self.presses = presses
         tree = try owner.mountUI {
@@ -68,6 +69,7 @@ final class MatchScreen {
                 .visibility(.collapsed)
                 .id("end")
         }
+        if !hasMenu { try tree["home"].setShown(false) }
     }
 
     /// The button pressed since this was last asked.

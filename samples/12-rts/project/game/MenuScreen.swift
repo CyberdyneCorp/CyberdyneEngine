@@ -164,7 +164,7 @@ final class MenuScreen {
     private static let pages = """
         cyui 1
         panel #menu anchor=[0, 0, 1, 1]
-          column #page-title .card anchor=[0, 0.5, 0, 0.5] offset=[64, -265, 504, 265]
+          column #page-title .card anchor=[0, 0.5, 0, 0.5] offset=[64, -265, 564, 265]
             label .name text="RIDGE"
             label .faint text="Take the red camp before it takes yours"
             button #menu-go .primary .wide text="Continue"

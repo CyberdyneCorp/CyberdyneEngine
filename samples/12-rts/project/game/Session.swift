@@ -49,10 +49,14 @@ enum Session {
     nonisolated(unsafe) private static var isOpen = false
     nonisolated(unsafe) private static var back: Return?
     nonisolated(unsafe) private static var keepers: [Entity: any Keeper] = [:]
+    /// Whether the map has one. An author's own need not.
+    nonisolated(unsafe) private(set) static var hasMenu = false
     /// Whether this world is what is behind the menu.
     nonisolated(unsafe) private(set) static var isMenu = false
     /// The level that was asked for with this match.
     nonisolated(unsafe) private(set) static var level: Int?
+    /// Whether another world is about to begin.
+    static var isEnding: Bool { next != nil }
     /// Why the last match could not be gone on with, for the menu to say.
     nonisolated(unsafe) static var word: String?
 
@@ -63,27 +67,28 @@ enum Session {
 
     /// Asked by whoever needs to know as they are ready, each in their turn. A map without a menu is a match.
     static func open(beside entity: Entity) {
-        guard !isOpen, SceneTree.find("../Menu", from: entity) != nil else { return }
+        guard !isOpen else { return }
         isOpen = true
-        switch next
-            ?? (getenv(variable).map { String(cString: $0) } == "match"
-                ? .match(level: nil) : .menu)
-        {
-        case .menu: isMenu = true
+        hasMenu = SceneTree.find("../Menu", from: entity) != nil
+        let isMatch =
+            getenv(variable).map { String(cString: $0) } == "match"
+            || !hasMenu
+        switch next ?? (isMatch ? .match(level: nil) : .menu) {
+        case .menu: isMenu = hasMenu
         case .match(let level): self.level = level
         case .save(let file, let name): back = Return(file: file, name: name)
         }
         next = nil
     }
 
-    /// The world is over.
+    /// The world is over: said by everybody who opens it, as a map need not have them all.
     static func close() {
         if let back, next == nil {
             // The engine gave it up at the end of the second step, and had the world start over.
             word = "\(back.name) \(SaveFile.Refusal.damaged.words)"
             next = .menu
         }
-        (isOpen, isMenu, level, back) = (false, false, nil, nil)
+        (isOpen, hasMenu, isMenu, level, back) = (false, false, false, nil, nil)
     }
 
     /// Has the world start over as `beginning`. Where it cannot, nothing has changed.

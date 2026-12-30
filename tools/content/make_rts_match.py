@@ -73,6 +73,8 @@ class Setup:
     easiest: tuple[tuple[str, int], ...] = ()
     #: Seconds from one autosave to the next, where they are not the menu's own.
     autosaves: int | None = None
+    #: Whether there is a menu. An author's own map need not have one.
+    menu: bool = True
 
 
 # --- Its numbers --------------------------------------------------------------------------------------
@@ -220,6 +222,8 @@ def game(setup: Setup) -> list[str]:
             lines += behaviour(node, "Opponent", side=side, level=player.level, seed=player.seed)
     lines += ["# What the player hears of it."]
     lines += entity("<sound>", "Soundscape", "48 0 48") + behaviour("<sound>", "Soundscape")
+    if not setup.menu:
+        return lines
     # The last, so that everybody else is ready when it is.
     lines += ["# The way into a match and out of it."]
     often = {} if setup.autosaves is None else {"autosaves": setup.autosaves}

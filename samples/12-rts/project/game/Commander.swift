@@ -103,6 +103,7 @@ final class Commander: Behaviour, Keeper {
 
     override func onDestroy() throws {
         Session.leave(self)
+        Session.close()
         Realm.disband()
     }
 

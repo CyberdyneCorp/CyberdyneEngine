@@ -39,12 +39,13 @@ final class Match: Behaviour, Keeper {
         Session.enter(self)
         Session.open(beside: entity)
         asked = Session.level
-        if !Session.isMenu { screen = try MatchScreen(for: self) }
+        if !Session.isMenu { screen = try MatchScreen(for: self, hasMenu: Session.hasMenu) }
     }
 
     override func onDestroy() throws {
         Session.leave(self)
         if Match.current === self { Match.current = nil }
+        Session.close()
     }
 
     func keep(in archive: inout Archive) throws {
