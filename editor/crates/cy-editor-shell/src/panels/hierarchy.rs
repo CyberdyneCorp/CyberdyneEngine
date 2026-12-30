@@ -234,9 +234,11 @@ pub(super) fn show(panels: &mut Panels<'_>, ui: &mut egui::Ui) {
 }
 
 /// What a world has one of, and which has nothing to ask for: the menu's words and the command.
-const WORLD_SETTINGS: [(&str, &str); 3] = [
+const WORLD_SETTINGS: &[(&str, &str)] = &[
     ("Exposure", "scene.create-exposure"),
     ("Bloom", "scene.create-bloom"),
+    ("Ambient Occlusion", "scene.create-ambient-occlusion"),
+    ("Contact Shadows", "scene.create-contact-shadows"),
     ("Volumetric Fog", "scene.create-fog"),
 ];
 
@@ -296,7 +298,7 @@ fn show_create_menu(panels: &mut Panels<'_>, ui: &mut egui::Ui) {
                 }
             }
         });
-        for (label, command) in WORLD_SETTINGS {
+        for (label, command) in WORLD_SETTINGS.iter().copied() {
             if ui.button(label).clicked() {
                 panels
                     .intents
@@ -477,7 +479,7 @@ mod tests {
     fn each_world_setting_of_the_create_menu_makes_one_object_of_its_name() {
         let mut commands = Registry::new();
         builtin::register(&mut commands).unwrap();
-        for (label, command) in WORLD_SETTINGS {
+        for (label, command) in WORLD_SETTINGS.iter().copied() {
             let mut editor = Editor::default();
             let id = editor.open_document("worlds/menu.cyworld").unwrap();
             for _ in 0..2 {

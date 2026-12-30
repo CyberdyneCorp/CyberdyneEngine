@@ -715,6 +715,14 @@ public:
     /// was. Nothing `initialize` created depends on it.
     void set_fog_of_war(bool enabled) noexcept { description_.fog_of_war = enabled; }
 
+    /// Whether the next frame has an ambient occlusion stage, and a contact shadow one, for a
+    /// caller that attaches them from one frame to the next. Set the description's `normal_prepass`
+    /// too, so that the depth pipelines stand whatever this frame has.
+    void set_ambient_occlusion(bool enabled) noexcept {
+        description_.post.ambient_occlusion = enabled;
+    }
+    void set_contact_shadows(bool enabled) noexcept { description_.contact_shadows = enabled; }
+
     /// Turn the frame's `SelectionOutlines` stage on or off from the next `assemble`: a frame with
     /// nothing marked is the frame it always was. Nothing `initialize` created depends on it.
     void set_selection_outlines(bool enabled) noexcept {

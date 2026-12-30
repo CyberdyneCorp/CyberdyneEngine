@@ -114,6 +114,7 @@ cy_add_module(
         cy::editor-backend
         cy::rendering-lightmaps
         cy::rendering-fog
+        cy_sample_authored_effects
         cy::rendering-grading
         cy::rendering-fog-of-war
         cy::rendering-gi-gpu

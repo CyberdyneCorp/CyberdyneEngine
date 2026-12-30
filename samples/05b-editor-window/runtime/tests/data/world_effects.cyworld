@@ -1,0 +1,19 @@
+cyworld 1
+type 1 runtime "AmbientOcclusion"
+  field 1 bool "enabled" "The authored enabled value."
+  field 2 float "radius" "The authored radius value."
+  field 3 float "strength" "The authored strength value."
+type 2 runtime "ContactShadows"
+  field 4 bool "enabled" "The authored enabled value."
+  field 5 float "length" "The authored length value."
+  field 6 float "strength" "The authored strength value."
+node 0 - "" "Ambient Occlusion"
+  component 1
+    field 1 true
+    field 2 0.75
+    field 3 1.5
+node 1 - "" "Contact Shadows"
+  component 2
+    field 4 true
+    field 5 0.25
+    field 6 0.5

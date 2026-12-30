@@ -55,6 +55,8 @@ public:
 
     /// Whether `frame().pixels()` holds each picture drawn, as it does by default.
     void keep_pixels(bool kept) noexcept { frame_.keep_pixels(kept); }
+    /// See `AuthoredFrame::time_frames`.
+    void time_frames(bool timed) noexcept { frame_.time_frames(timed); }
 
     /// The next `draw` shows what `game` does beyond the world's nodes.
     void show(cy::game_backend::AuthoredPlay& game) { played_.show(game, frame_, true); }

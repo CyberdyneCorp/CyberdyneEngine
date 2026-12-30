@@ -23,8 +23,9 @@ pub struct EngineField {
     pub tooltip: &'static str,
 }
 
-/// The fields with a range. `samples/05b-editor-window/runtime/authored_bloom.h` reads these.
-pub const ENGINE_FIELDS: [EngineField; 3] = [
+/// The fields with a range. `samples/05b-editor-window/runtime/authored_bloom.h` and `samples/effects`
+/// read these.
+pub const ENGINE_FIELDS: &[EngineField] = &[
     EngineField {
         component: "Bloom",
         field: "intensity",
@@ -46,6 +47,35 @@ pub const ENGINE_FIELDS: [EngineField; 3] = [
         minimum: 0.0,
         maximum: 1.0,
         tooltip: "How far the glow reaches: 0 is a tight one, 1 the widest.",
+    },
+    EngineField {
+        component: "AmbientOcclusion",
+        field: "radius",
+        minimum: 0.05,
+        maximum: 10.0,
+        tooltip: "How far a surface looks for what hides the sky from it, in metres. Where the world \
+                  has global illumination it looks no farther than that cannot see.",
+    },
+    EngineField {
+        component: "AmbientOcclusion",
+        field: "strength",
+        minimum: 0.0,
+        maximum: 4.0,
+        tooltip: "How dark the corners are: 1 is what the geometry gives, more is darker.",
+    },
+    EngineField {
+        component: "ContactShadows",
+        field: "length",
+        minimum: 0.01,
+        maximum: 2.0,
+        tooltip: "How far towards the sun a surface looks for what stands on it, in metres.",
+    },
+    EngineField {
+        component: "ContactShadows",
+        field: "strength",
+        minimum: 0.0,
+        maximum: 1.0,
+        tooltip: "How much of the sunlight a contact shadow takes away.",
     },
 ];
 

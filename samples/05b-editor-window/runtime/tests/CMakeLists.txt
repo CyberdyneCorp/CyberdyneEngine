@@ -70,6 +70,14 @@ function(cy_editor_window_runtime_declare_tests)
         DEFINITIONS "CY_BLOOM_WORLD=\"${tests_dir}/data/bloom_object.cyworld\"")
     target_include_directories(cy_test_unit_editor_bloom_settings PRIVATE "${tests_dir}/..")
 
+    # What a world says of its other effects (samples/effects). The pictures are smoke.editor_effects'.
+    cy_add_test(
+        NAME editor_effect_settings
+        KIND unit
+        SOURCES "${tests_dir}/test_authored_effects.cpp"
+        DEPENDENCIES cy_sample_authored_effects cy::scene cy::scene-serialization
+        DEFINITIONS "CY_EFFECTS_WORLD=\"${tests_dir}/data/world_effects.cyworld\"")
+
     # The physics debug layers and the joint gizmo, rasterised into a frame from the reference
     # solver's own debug output and an authored world. No device, like the gizmo's case above.
     # INTEGRATION, NOT UNIT: each case builds a reference physics server and rasterises 320x180
@@ -153,7 +161,7 @@ function(cy_editor_window_runtime_declare_tests)
                 cy::rendering-pipeline cy::rendering-sky-gpu cy::rendering-skinning
                 cy::import cy::core-assets cy::graph-material cy::sample-first-light
                 cy::scene-serialization cy::scene cy::editor-backend cy::rendering-material-slang
-                cy::shader cy::rendering-lightmaps cy::rendering-fog cy::rendering-grading cy::rendering-gi-gpu
+                cy::shader cy::rendering-lightmaps cy::rendering-fog cy_sample_authored_effects cy::rendering-grading cy::rendering-gi-gpu
                 cy::game-backend-illumination cy::gameplay-play cy::weather
                 cy::rhi-null ${cloud_test_backend}
             DEFINITIONS
@@ -203,7 +211,7 @@ function(cy_editor_window_runtime_declare_tests)
                 cy::rendering-pipeline cy::rendering-sky-gpu cy::rendering-skinning
                 cy::import cy::core-assets cy::graph-material cy::sample-first-light
                 cy::scene-serialization cy::scene cy::editor-backend cy::rendering-material-slang
-                cy::shader cy::rendering-lightmaps cy::rendering-fog cy::rendering-grading cy::rendering-gi-gpu
+                cy::shader cy::rendering-lightmaps cy::rendering-fog cy_sample_authored_effects cy::rendering-grading cy::rendering-gi-gpu
                 cy::game-backend-illumination cy::gameplay-play cy::weather
                 cy::rhi-null ${cloud_test_backend}
             DEFINITIONS
@@ -252,7 +260,7 @@ function(cy_editor_window_runtime_declare_tests)
                 cy::rendering-pipeline cy::rendering-sky-gpu cy::rendering-skinning
                 cy::import cy::core-assets cy::graph-material cy::sample-first-light
                 cy::scene-serialization cy::scene cy::editor-backend cy::rendering-material-slang
-                cy::shader cy::rendering-lightmaps cy::rendering-fog cy::rendering-grading cy::rendering-gi-gpu
+                cy::shader cy::rendering-lightmaps cy::rendering-fog cy_sample_authored_effects cy::rendering-grading cy::rendering-gi-gpu
                 cy::game-backend-illumination cy::gameplay-play cy::weather
                 cy::rhi-null ${cloud_test_backend}
             DEFINITIONS
@@ -264,6 +272,56 @@ function(cy_editor_window_runtime_declare_tests)
         target_include_directories(cy_test_smoke_editor_fog_bounce PRIVATE
                                    "${tests_dir}/.." "${CMAKE_SOURCE_DIR}/tests/render")
         set_tests_properties(smoke.editor_fog_bounce PROPERTIES
+            SKIP_REGULAR_EXPRESSION "no requested graphics device on this machine")
+
+        # Every effect of samples/effects in that frame, a file of cases for each.
+        cy_add_test(
+            NAME editor_effects
+            KIND smoke
+            SOURCES
+                "${tests_dir}/test_editor_shade.cpp"
+                "${tests_dir}/../authored_bloom.cpp"
+                "${tests_dir}/../authored_components.cpp"
+                "${tests_dir}/../authored_exposure.cpp"
+                "${tests_dir}/../authored_fog.cpp"
+                "${tests_dir}/../authored_frame.cpp"
+                "${tests_dir}/../model_materials.cpp"
+                "${tests_dir}/../skinned_characters.cpp"
+                "${tests_dir}/../graph_surface.cpp"
+                "${tests_dir}/../surface_programs.cpp"
+                "${tests_dir}/../ground_materials.cpp"
+                "${tests_dir}/../painted_plants.cpp"
+                "${tests_dir}/../terrain_detail.cpp"
+                "${tests_dir}/../ground_images.cpp"
+                "${tests_dir}/../ground_images_source.cpp"
+                "${tests_dir}/../terrain_ground.cpp"
+                "${tests_dir}/../gi_runtime.cpp"
+                "${tests_dir}/../authored_gi_world.cpp"
+                "${tests_dir}/../overlay.cpp"
+                "${tests_dir}/../material_runtime.cpp"
+                "${tests_dir}/../scene_program.cpp"
+                "${tests_dir}/../wind_field_preview.cpp"
+                "${tests_dir}/../world_view.cpp"
+                "${CMAKE_SOURCE_DIR}/tests/render/golden.cpp"
+            DEPENDENCIES
+                cy::rendering-layered-ground cy::rendering-layered-surface cy::terrain
+                cy::foliage cy::foliage-grass cy::rendering-foliage-surface cy_sample_plants
+                cy::rendering-model-surface
+                cy::rendering-pipeline cy::rendering-sky-gpu cy::rendering-skinning
+                cy::import cy::core-assets cy::graph-material cy::sample-first-light
+                cy::scene-serialization cy::scene cy::editor-backend cy::rendering-material-slang
+                cy::shader cy::rendering-lightmaps cy::rendering-fog cy_sample_authored_effects cy::rendering-grading cy::rendering-gi-gpu
+                cy::game-backend-illumination cy::gameplay-play cy::weather
+                cy::rhi-null ${cloud_test_backend}
+            DEFINITIONS
+                "CY_GI_TEST_DATA=\"${tests_dir}/data\""
+                "CY_TEST_PROJECT=\"${CMAKE_SOURCE_DIR}\""
+                "CY_COOKED_PLANTS=\"${cooked_plants}\""
+                "CY_EDITOR_ENGINE_ROOT=\"${CMAKE_SOURCE_DIR}\""
+                "CY_SHADER_STAGE_PARENT=\"${CMAKE_SOURCE_DIR}/src/rendering\"")
+        target_include_directories(cy_test_smoke_editor_effects PRIVATE
+                                   "${tests_dir}/.." "${CMAKE_SOURCE_DIR}/tests/render")
+        set_tests_properties(smoke.editor_effects PROPERTIES
             SKIP_REGULAR_EXPRESSION "no requested graphics device on this machine")
 
         # What spot shadow maps do to surfaces: measured in the same frame.
@@ -302,7 +360,7 @@ function(cy_editor_window_runtime_declare_tests)
                 cy::rendering-pipeline cy::rendering-sky-gpu cy::rendering-skinning
                 cy::import cy::core-assets cy::graph-material cy::sample-first-light
                 cy::scene-serialization cy::scene cy::editor-backend cy::rendering-material-slang
-                cy::shader cy::rendering-lightmaps cy::rendering-fog cy::rendering-grading cy::rendering-gi-gpu
+                cy::shader cy::rendering-lightmaps cy::rendering-fog cy_sample_authored_effects cy::rendering-grading cy::rendering-gi-gpu
                 cy::game-backend-illumination cy::gameplay-play cy::weather
                 cy::rhi-null ${cloud_test_backend}
             DEFINITIONS
@@ -351,7 +409,7 @@ function(cy_editor_window_runtime_declare_tests)
                 cy::rendering-pipeline cy::rendering-sky-gpu cy::rendering-skinning
                 cy::import cy::core-assets cy::graph-material cy::sample-first-light
                 cy::scene-serialization cy::scene cy::editor-backend cy::rendering-material-slang
-                cy::shader cy::rendering-lightmaps cy::rendering-fog cy::rendering-grading cy::rendering-gi-gpu
+                cy::shader cy::rendering-lightmaps cy::rendering-fog cy_sample_authored_effects cy::rendering-grading cy::rendering-gi-gpu
                 cy::game-backend-illumination cy::gameplay-play cy::weather
                 cy::rhi-null ${cloud_test_backend}
             DEFINITIONS
@@ -404,7 +462,7 @@ function(cy_editor_window_runtime_declare_tests)
                 cy::rendering-pipeline cy::rendering-sky-gpu cy::rendering-skinning
                 cy::import cy::core-assets cy::graph-material cy::sample-first-light
                 cy::scene-serialization cy::scene cy::editor-backend cy::rendering-material-slang
-                cy::shader cy::rendering-lightmaps cy::rendering-fog cy::rendering-grading cy::rendering-gi-gpu
+                cy::shader cy::rendering-lightmaps cy::rendering-fog cy_sample_authored_effects cy::rendering-grading cy::rendering-gi-gpu
                 cy::game-backend-illumination cy::gameplay-play cy::weather
                 cy::rhi-null ${cloud_test_backend}
             DEFINITIONS
@@ -454,7 +512,7 @@ function(cy_editor_window_runtime_declare_tests)
                 cy::rendering-pipeline cy::rendering-sky-gpu cy::rendering-skinning
                 cy::import cy::core-assets cy::graph-material cy::sample-first-light
                 cy::scene-serialization cy::scene cy::editor-backend cy::rendering-material-slang
-                cy::shader cy::rendering-lightmaps cy::rendering-fog cy::rendering-grading cy::rendering-gi-gpu cy::rendering-selection
+                cy::shader cy::rendering-lightmaps cy::rendering-fog cy_sample_authored_effects cy::rendering-grading cy::rendering-gi-gpu cy::rendering-selection
                 cy::game-backend-illumination cy::gameplay-play cy::weather cy::physics-reference
                 cy::rhi-null ${cloud_test_backend}
             DEFINITIONS
@@ -509,7 +567,7 @@ function(cy_editor_window_runtime_declare_tests)
                 cy::rendering-model-surface
                 cy::rendering-pipeline cy::rendering-sky-gpu cy::rendering-skinning cy::import cy::core-assets cy::graph-material
                 cy::sample-first-light cy::scene-serialization cy::scene cy::editor-backend
-                cy::rendering-material-slang cy::shader cy::rendering-lightmaps cy::rendering-fog cy::rendering-grading cy::rendering-gi-gpu
+                cy::rendering-material-slang cy::shader cy::rendering-lightmaps cy::rendering-fog cy_sample_authored_effects cy::rendering-grading cy::rendering-gi-gpu
                 cy::rendering-fog-of-war cy::gameplay-fog
                 cy::game-backend-illumination cy::gameplay-play
                 cy::weather cy::physics-reference
@@ -586,7 +644,7 @@ function(cy_editor_window_runtime_declare_tests)
                 cy::rendering-pipeline cy::rendering-sky-gpu cy::rendering-skinning cy::import
                 cy::core-assets cy::graph-material cy::sample-first-light cy::scene-serialization
                 cy::scene cy::editor-backend cy::rendering-material-slang cy::shader
-                cy::rendering-lightmaps cy::rendering-fog cy::rendering-grading cy::rendering-gi-gpu cy::game-backend-illumination
+                cy::rendering-lightmaps cy::rendering-fog cy_sample_authored_effects cy::rendering-grading cy::rendering-gi-gpu cy::game-backend-illumination
                 cy::gameplay-play cy::weather cy::rhi-vulkan cy::rhi-null
             DEFINITIONS
                 "CY_TEST_PROJECT=\"${CMAKE_SOURCE_DIR}\""
@@ -632,7 +690,7 @@ function(cy_editor_window_runtime_declare_tests)
                 cy::rendering-pipeline cy::rendering-sky-gpu cy::rendering-skinning cy::import
                 cy::core-assets cy::graph-material cy::sample-first-light cy::scene-serialization
                 cy::scene cy::editor-backend cy::rendering-material-slang cy::shader
-                cy::rendering-lightmaps cy::rendering-fog cy::rendering-grading cy::rendering-gi-gpu cy::game-backend-illumination
+                cy::rendering-lightmaps cy::rendering-fog cy_sample_authored_effects cy::rendering-grading cy::rendering-gi-gpu cy::game-backend-illumination
                 cy::gameplay-play cy::weather cy::rhi-vulkan cy::rhi-null
             DEFINITIONS
                 "CY_TEST_PROJECT=\"${CMAKE_SOURCE_DIR}\""
@@ -678,7 +736,7 @@ function(cy_editor_window_runtime_declare_tests)
                 cy::rendering-pipeline cy::rendering-sky-gpu cy::rendering-skinning cy::import
                 cy::core-assets cy::graph-material cy::sample-first-light cy::scene-serialization
                 cy::scene cy::editor-backend cy::rendering-material-slang cy::shader
-                cy::rendering-lightmaps cy::rendering-fog cy::rendering-grading cy::rendering-gi-gpu cy::game-backend-illumination
+                cy::rendering-lightmaps cy::rendering-fog cy_sample_authored_effects cy::rendering-grading cy::rendering-gi-gpu cy::game-backend-illumination
                 cy::gameplay-play cy::weather cy::rhi-vulkan cy::rhi-null
             DEFINITIONS
                 "CY_TEST_PROJECT=\"${CMAKE_SOURCE_DIR}\""
@@ -729,7 +787,7 @@ function(cy_editor_window_runtime_declare_tests)
                 cy::rendering-pipeline cy::rendering-sky-gpu cy::rendering-skinning cy::import
                 cy::core-assets cy::graph-material cy::sample-first-light cy::scene-serialization
                 cy::scene cy::editor-backend cy::rendering-material-slang cy::shader
-                cy::rendering-lightmaps cy::rendering-fog cy::rendering-grading cy::rendering-gi-gpu cy::game-backend-illumination
+                cy::rendering-lightmaps cy::rendering-fog cy_sample_authored_effects cy::rendering-grading cy::rendering-gi-gpu cy::game-backend-illumination
                 cy::gameplay-play cy::weather cy::rhi-vulkan cy::rhi-null
             DEFINITIONS
                 "CY_TEST_PROJECT=\"${CMAKE_SOURCE_DIR}\""
@@ -782,7 +840,7 @@ function(cy_editor_window_runtime_declare_tests)
                 cy::rendering-model-surface
                 cy::rendering-pipeline cy::rendering-sky-gpu cy::rendering-skinning cy::import cy::core-assets cy::graph-material
                 cy::sample-first-light cy::scene-serialization cy::scene cy::editor-backend
-                cy::rendering-material-slang cy::shader cy::shader-slang cy::rendering-lightmaps cy::rendering-fog cy::rendering-grading cy::rendering-gi-gpu
+                cy::rendering-material-slang cy::shader cy::shader-slang cy::rendering-lightmaps cy::rendering-fog cy_sample_authored_effects cy::rendering-grading cy::rendering-gi-gpu
                 cy::rendering-fog-of-war cy::gameplay-fog
                 cy::game-backend-illumination cy::gameplay-play
                 cy::weather cy::physics-reference
@@ -866,7 +924,7 @@ function(cy_editor_window_runtime_declare_tests)
                 cy::rendering-model-surface
                 cy::rendering-pipeline cy::rendering-skinning cy::import cy::core-assets cy::graph-material
                 cy::sample-first-light cy::scene-serialization cy::scene cy::editor-backend
-                cy::rendering-material-slang cy::shader cy::rendering-lightmaps cy::rendering-fog cy::rendering-grading cy::rendering-gi-gpu
+                cy::rendering-material-slang cy::shader cy::rendering-lightmaps cy::rendering-fog cy_sample_authored_effects cy::rendering-grading cy::rendering-gi-gpu
                 cy::game-backend-illumination cy::gameplay-play
                 cy::weather
                 ${ocean_backend} cy::rhi-null
@@ -1213,6 +1271,7 @@ function(cy_editor_window_runtime_declare_tests)
                    cy_test_smoke_editor_surface_materials
                    cy_test_smoke_editor_volumetric_clouds
                    cy_test_smoke_editor_volumetric_fog cy_test_smoke_editor_fog_bounce
+                   cy_test_smoke_editor_effects
                    cy_test_smoke_editor_spot_shadows
                    cy_test_smoke_editor_sun_shadows
                    cy_test_smoke_editor_exposure cy_test_smoke_editor_bloom

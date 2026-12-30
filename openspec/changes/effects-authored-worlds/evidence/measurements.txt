@@ -1,0 +1,16 @@
+Linux, Vulkan, NVIDIA RTX 5060, development build, 1920x1080, `cy_sample_authored-world --picture --cost 300`.
+
+COST. Device time from the frame's first pass to its last, median of 300 frames, milliseconds.
+
+                                      neither   occlusion   contacts   both
+    the abbey, night                  3.708     5.414       3.957      5.655
+    the RTS map, 240 soldiers         3.094     5.448       3.432      5.801
+    the RTS map, near a house         2.479     4.879       -          5.254
+    the RTS map with GI               8.879     -           -          11.638
+
+Occlusion of 2 slices for the default 4 differs by at most 6 levels of 255, 0.03 on average, and costs 0.3 to 0.5 ms less.
+
+A MOVING CAMERA. The RTS map, the camera arriving at 4 metres a second against the same camera at rest, mean change in levels:
+1.51 without the effects, 1.54 with them.
+
+THE ABBEY AT NIGHT. Occlusion changes 3 % of the pixels, none by more than 2 levels.

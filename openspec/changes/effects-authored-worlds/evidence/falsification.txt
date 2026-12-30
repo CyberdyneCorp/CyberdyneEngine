@@ -1,0 +1,21 @@
+MUTATIONS. Each was put in on its own, the suite built and run, and the change taken out again. Linux, Vulkan, NVIDIA.
+
+occlusion without being asked for
+    smoke.editor_effects: red
+        a world without occlusion or contact shadows is drawn as before, byte for byte
+
+the occlusion's strength is not the world's
+    smoke.editor_effects: red
+        occlusion darkens the sky's light in a corner, and not the sun's nor an open floor
+
+contact shadows under a sun that casts none
+    smoke.editor_effects: red
+        a sun that casts no shadow has no contact shadow
+
+the contact shadow's strength is dropped
+    smoke.editor_effects: red
+        a contact shadow reaches the foot of what throws it, from wherever it is seen
+
+under GI the search is as wide as without
+    unit.editor_effect_settings: red
+        under GI occlusion looks no farther than a cell of it, which it cannot see into

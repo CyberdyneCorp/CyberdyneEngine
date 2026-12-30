@@ -557,6 +557,18 @@ the picture it always drew, byte for byte.
 
 `smoke.editor_bloom` draws it. `CY_BLOOM_SHOTS=<directory>` keeps the pictures, and `CY_BLOOM_COST=1` prints what it costs.
 
+## World effects
+
+Ambient occlusion and contact shadows: Create menu, or `scene.create-ambient-occlusion` and `scene.create-contact-shadows` over MCP.
+The [guide](../../docs/guides/world-effects.md) says what they do and cost. The code is [`samples/effects`](../effects), one library
+for the viewport, Play and packaged games; `AuthoredEffects` is what the frame calls.
+
+- What the scene's shaders read of them takes a free slot of the frame's texture table, only while the world has them. A world whose
+  materials fill the table does not get the effect.
+- The number fields have ranges, as the bloom's.
+
+`smoke.editor_effects` draws them, and with `CY_EFFECT_SHOTS=<directory>` keeps the pictures.
+
 ## Spot light shadows
 
 A spot light with `casts_shadow` throws the shadow of what stands in its light: on the ground, the terrain, plants, grass,

@@ -5,6 +5,9 @@
 //   --placements <file>  write every plant and patch of grass the game holds
 //   --picture <file.png> draw one picture and leave: --size, --at, --look, --fov, --seconds, and
 //                        --ticks to play it for that many fixed steps first
+//   --moving <x,y,z>     with --picture: the eye arrives at it at so many metres a second
+//   --cost <frames>      with --picture: draw that many more, say how long each took with the
+//                        device's work, and write no file
 //   --play               play it in a window (samples/play): its behaviours' camera, or one that
 //   flies
 //   --module <file>      the project's Swift module; a packaged game has its own
@@ -26,6 +29,8 @@
 #include <cy/game_backend/menu_backends.h>
 #include <cy/ship/launch.h>
 
+#include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -73,6 +78,9 @@ struct Arguments {
     cy::f32 seconds = 0.0F;
     /// The fixed steps the world is played for before its picture is drawn.
     u32 ticks = 0;
+    /// Metres a second, and frames to time.
+    cy::Vec3 moving;
+    u32 cost = 0;
     bool placed = false;
     Eye eye;
     cy::play::PlayArguments play;
@@ -162,6 +170,10 @@ struct Arguments {
         return read_scalar(value, out.seconds);
     } else if (is("--ticks")) {
         return read_count(value, out.ticks);
+    } else if (is("--cost")) {
+        return read_count(value, out.cost);
+    } else if (is("--moving")) {
+        return read_vector(value, out.moving);
     } else if (is("--fov")) {
         return read_scalar(value, out.eye.fov_y);
     } else if (is("--at")) {
@@ -243,6 +255,47 @@ struct Arguments {
     return played;
 }
 
+/// The frames before the picture, and the picture.
+[[nodiscard]] Status draw_settled(WorldView& view, const Eye& eye, const Arguments& arguments,
+                                  WorldPlay& play) noexcept {
+    const bool moves = length(arguments.moving) > 0.0F;
+    const u32 frames = kSettle + arguments.cost;
+    // Reading the picture back is no part of what a frame costs.
+    view.keep_pixels(arguments.cost == 0);
+    view.time_frames(arguments.cost != 0);
+    std::vector<cy::f64> costs;
+    std::vector<cy::f64> device;
+    for (u32 frame = 0; frame < frames; ++frame) {
+        const cy::f32 before = moves ? static_cast<cy::f32>(frames - 1U - frame) / 60.0F : 0.0F;
+        Eye there = eye;
+        there.position = eye.position - (arguments.moving * before);
+        const auto began = std::chrono::steady_clock::now();
+        if (Status drawn =
+                view.draw(there, arguments.seconds - before, play.presence(), play.session());
+            !drawn) {
+            return drawn;
+        }
+        if (frame >= kSettle) {
+            costs.push_back(
+                std::chrono::duration<cy::f64, std::milli>(std::chrono::steady_clock::now() - began)
+                    .count());
+            device.push_back(view.frame().frame_device_ms());
+        }
+    }
+    if (!costs.empty()) {
+        const auto say = [](const char* what, std::vector<cy::f64>& of) {
+            std::ranges::sort(of);
+            std::printf(" %s_median_ms=%.3f %s_p99_ms=%.3f", what, of[of.size() / 2], what,
+                        of[of.size() * 99 / 100]);
+        };
+        std::printf("world cost frames=%zu", costs.size());
+        say("device", device);
+        say("frame", costs);
+        std::putchar('\n');
+    }
+    return cy::ok();
+}
+
 [[nodiscard]] int picture(AuthoredWorld& world, const Arguments& arguments) noexcept {
     cy::Allocator& allocator = cy::system_allocator(cy::MemoryDomain::Gpu);
     (void)cy::rhi::vulkan::register_vulkan_backend();
@@ -267,11 +320,9 @@ struct Arguments {
         const auto view = std::make_unique<WorldView>(allocator, **device);
         drawn = view->start(world, arguments.world, arguments.width, arguments.height);
         const Eye eye = arguments.placed ? arguments.eye : view->first_eye();
-        for (u32 frame = 0; drawn && frame < kSettle; ++frame) {
-            drawn = view->draw(eye, arguments.seconds, play.presence(), play.session());
-        }
+        drawn = drawn ? draw_settled(*view, eye, arguments, play) : drawn;
         drawn = drawn ? all_placed(world, *view) : drawn;
-        if (drawn) {
+        if (drawn && arguments.cost == 0) {
             cy::render_test::Image image(allocator);
             image.width = arguments.width;
             image.height = arguments.height;

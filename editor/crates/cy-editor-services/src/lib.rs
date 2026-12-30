@@ -80,6 +80,7 @@ pub mod project_identity;
 pub mod runtime;
 pub mod scene_actors;
 pub mod scene_bloom;
+pub mod scene_effects;
 pub mod scene_exposure;
 pub mod scene_fog;
 pub mod script_commands;

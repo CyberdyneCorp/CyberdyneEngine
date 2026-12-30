@@ -101,6 +101,13 @@ struct alignas(16) SceneFieldBinding {
 static_assert(sizeof(SceneFieldBinding) == 32);
 static_assert(offsetof(SceneFieldBinding, camera_to_image) == 16);
 
+/// Milliseconds from a pair's first stamp to its second, or zero without both.
+[[nodiscard]] f64 between_stamps(const rendering::FrameTimestamps& timer) noexcept {
+    u64 stamps[2] = {};
+    const bool timed = timer.read(Span<u64>(stamps)) && stamps[1] >= stamps[0];
+    return timed ? static_cast<f64>(stamps[1] - stamps[0]) / 1.0e6 : 0.0;
+}
+
 }  // namespace
 
 namespace {
@@ -388,7 +395,8 @@ AuthoredFrame::AuthoredFrame(Allocator& allocator, rhi::Device& device) noexcept
       terrain_detail_(allocator),
       fog_(allocator, device),
       exposure_(allocator, device),
-      bloom_(device) {
+      bloom_(device),
+      effects_(allocator, device) {
 }
 
 const ser::WorldValue* AuthoredFrame::ObjectParameters::override_of(
@@ -899,6 +907,7 @@ AuthoredFrame::~AuthoredFrame() {
     plants_.reset();
     model_surface_.destroy();
     opaque_timer_.destroy();
+    frame_timer_.destroy();
     texture_table_.shutdown();
     texture_server_.shutdown();
     release_geometry();
@@ -1157,6 +1166,7 @@ Status AuthoredFrame::bind_scene_textures() noexcept {
     if (spot_maps) {
         resident[bound++] = MaterialTextureSlot{spot_shadow_slot_, spot_atlas_.view()};
     }
+    bound = effects_.bind(Span<MaterialTextureSlot>(resident, kMaterialTextureSlots), bound);
     assembly_.set_volumetric_fog(fog_.active());
     assembly_.set_global_illumination(gi_attached);
     return bindings_.set_material_textures(Span<const MaterialTextureSlot>(resident, bound));
@@ -2966,10 +2976,31 @@ void AuthoredFrame::record_opaque(const PassContext& context, void* user) noexce
     frame.opaque_timer_.complete();
 }
 
+void AuthoredFrame::record_frame_begin(const PassContext& context, void* user) noexcept {
+    const auto& timer = static_cast<AuthoredFrame*>(user)->frame_timer_;
+    timer.reset(*context.commands);
+    timer.stamp(*context.commands, 0);
+}
+
+void AuthoredFrame::record_frame_end(const PassContext& context, void* user) noexcept {
+    auto& timer = static_cast<AuthoredFrame*>(user)->frame_timer_;
+    timer.stamp(*context.commands, 1);
+    timer.complete();
+}
+
+void AuthoredFrame::time_frames(bool timed) noexcept {
+    frame_timer_.destroy();
+    if (timed) {
+        frame_timer_.create(*device_, "editor frame timestamps", 2, 0);
+    }
+}
+
+f64 AuthoredFrame::frame_device_ms() const noexcept {
+    return between_stamps(frame_timer_);
+}
+
 f64 AuthoredFrame::opaque_device_ms() const noexcept {
-    u64 stamps[2] = {};
-    const bool timed = opaque_timer_.read(Span<u64>(stamps)) && stamps[1] >= stamps[0];
-    return timed ? static_cast<f64>(stamps[1] - stamps[0]) / 1.0e6 : 0.0;
+    return between_stamps(opaque_timer_);
 }
 
 void AuthoredFrame::readback(const PassContext& context, void* user) noexcept {
@@ -3121,6 +3152,9 @@ Status AuthoredFrame::render(const ser::World& world, const first_light::Camera&
     if (Status made = bloom_.prepare(pipelines_, width_, height_); !made) {
         return made;
     }
+    if (Status made = effects_.update(world, {width_, height_}); !made) {
+        return made;
+    }
     const Vec3 eye{static_cast<f32>(camera.position[0]), static_cast<f32>(camera.position[1]),
                    static_cast<f32>(camera.position[2])};
     field_camera_ =
@@ -3193,6 +3227,9 @@ Status AuthoredFrame::render(const ser::World& world, const first_light::Camera&
     if (fog_.active()) {
         std::vector<f32> said;
         fog_.settings().append_to(said);
+        sign_object(said.data(), said.size() * sizeof(f32));
+    }
+    if (const Span<const f32> said = effects_.said(); !said.empty()) {
         sign_object(said.data(), said.size() * sizeof(f32));
     }
     if (!wind_buffer_.is_null()) {
@@ -3477,6 +3514,12 @@ Status AuthoredFrame::declare_skinning() noexcept {
 Status AuthoredFrame::capture(u32 slot, const ser::World& world, const first_light::Camera& camera,
                               bool editor_lighting, std::optional<f32> time_seconds) noexcept {
     graph_.reset();
+    if (frame_timer_.created()) {
+        frame_timer_.advance();
+        graph_.add_pass("frame timer begin", rhi::QueueKind::Graphics)
+            .side_effect()
+            .record(&AuthoredFrame::record_frame_begin, this);
+    }
     const Vec3 eye{static_cast<f32>(camera.position[0]), static_cast<f32>(camera.position[1]),
                    static_cast<f32>(camera.position[2])};
     const Vec3 forward = camera.forward;
@@ -3518,6 +3561,11 @@ Status AuthoredFrame::capture(u32 slot, const ser::World& world, const first_lig
     bloom_.attach(assembly_, recorder_, graph_, view, exposure_.stops_in_force(), shows_light);
     // The glow has motion vectors to follow however fast the camera turns.
     bloom_.follow(!history_.cuts_world());
+    if (Status attached =
+            effects_.attach(assembly_, graph_, view, effect_view(projection, relative_view));
+        !attached) {
+        return attached;
+    }
     recorder_.set_black_background(exposure_.settings().authored);
     recorder_.set_shadow_targets(view.shadow_color, view.shadow_depth, kSunWorldTile);
     recorder_.set_sun_atlas(sun_atlas_.grown(), sun_fit_.cascade_count);
@@ -3666,6 +3714,7 @@ Status AuthoredFrame::capture(u32 slot, const ser::World& world, const first_lig
     exposure_.attach(graph_, shows_light,
                      sinks.passes[static_cast<usize>(FramePassKind::PostProcess)]);
     bloom_.time(sinks.passes[static_cast<usize>(FramePassKind::Bloom)]);
+    effects_.declare(sinks);
     AssemblyReport report;
     if (Status status = assembly_.assemble(index_, view, sinks, graph_, report); !status) {
         return status;
@@ -3694,6 +3743,9 @@ Status AuthoredFrame::capture(u32 slot, const ser::World& world, const first_lig
                                   transforms_.span(), globals, material_offsets_);
     data.instance_ids = row_identities_.span();
     apply_lighting(data, editor_lighting, gi_attached);
+    if (Status settled = effects_.settle(data.view); !settled) {
+        return settled;
+    }
     if (ocean_enabled_) {
         if (auto status = ocean_->prepare(data, assembly_.sky(), lights_.span(), field_camera_);
             !status) {
@@ -3749,6 +3801,21 @@ void AuthoredFrame::fit_sun(const first_light::Camera& camera) noexcept {
     for (u32 index = 0; index < sun_fit_.cascade_count; ++index) {
         sun_clips_[index] = sun_cascade_clip(sun_fit_.cascades[index], sun_fit_.relative_to_clip);
     }
+}
+
+effects::EffectView AuthoredFrame::effect_view(const Mat4& projection,
+                                               const Mat4& relative_view) const noexcept {
+    effects::EffectView seen;
+    seen.projection = projection;
+    seen.relative_to_view = relative_view;
+    seen.sun_shadows = sun_shadows_;
+    if (sun_shadows_) {
+        seen.to_sun = lights_[sun_light_].transform.rotation * Vec3{0.0F, 0.0F, 1.0F};
+    }
+    if (gi_lights_surfaces()) {
+        seen.gi_cell = gi_system_->field().voxel_size();
+    }
+    return seen;
 }
 
 fog::FogShadow AuthoredFrame::fog_shadow() const noexcept {
@@ -4007,6 +4074,11 @@ Status AuthoredFrame::execute_capture(AssemblyReport& report) noexcept {
     Readback motion{assembly_.resources().velocity, motion_readback_, width_, height_,
                     motion_row_length_};
     record_motion_capture(motion);
+    if (frame_timer_.created()) {
+        graph_.add_pass("frame timer end", rhi::QueueKind::Graphics)
+            .side_effect()
+            .record(&AuthoredFrame::record_frame_end, this);
+    }
     GraphExecutor executor(*allocator_, *device_);
     Status executed = assembly_.execute(executor, graph_, report);
     if (executed) {

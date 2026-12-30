@@ -295,6 +295,7 @@ set(authored_frame_dependencies
     cy::graph-material
     cy::import-content
     cy::rendering-fog
+    cy_sample_authored_effects
     cy::rendering-gi-world
     cy::rendering-grading
     cy::rendering-fog-of-war
