@@ -229,6 +229,13 @@ Status PlayHost::attach_audio(PlayGame& game) noexcept {
     return ok();
 }
 
+Status PlayHost::meet_new_world() noexcept {
+    if (options_.settings != nullptr) {
+        ui_->track_settings(&settings_);
+    }
+    return attach_audio(*game_);
+}
+
 void PlayHost::apply_settings(u32 changed) noexcept {
     if (changed == kNoChange) {
         return;
@@ -465,6 +472,11 @@ Status PlayHost::frame() noexcept {
         return handled;
     }
     scan_pause_keys();
+    const bool again = game_->starts_over();
+    if (again && pause_.paused()) {
+        pause_.resume();
+        ++report_.resumes;
+    }
     assign_gamepads();
     hold_mouse();
     const Nanoseconds now = platform.process.monotonic_nanoseconds();
@@ -479,6 +491,11 @@ Status PlayHost::frame() noexcept {
     phases.input = since_ms(started);
     if (Status simulated = simulate(plan, now); !simulated) {
         return simulated;
+    }
+    if (again && !game_->starts_over()) {
+        if (Status met = meet_new_world(); !met) {
+            return met;
+        }
     }
     phases.simulate = since_ms(started) - phases.input;
     FrameClock clock;

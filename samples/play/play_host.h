@@ -107,6 +107,9 @@ public:
     [[nodiscard]] virtual Expected<PresentSource, Error> draw() noexcept = 0;
     /// The game is over and its window closes, once this frame is shown.
     [[nodiscard]] virtual bool finished() noexcept { return false; }
+    /// The game asked for its world to start over, and the next tick is the new world's first. A
+    /// pause ends for it, and the new world's sounds and menu get the player's settings.
+    [[nodiscard]] virtual bool starts_over() noexcept { return false; }
     /// The game's own numbers for the frame just run — its systems' milliseconds, what they did —
     /// for the frame log (frame_log.h). The names are literals; none by default.
     [[nodiscard]] virtual Span<const FrameScope> frame_scopes() noexcept { return {}; }
@@ -287,6 +290,8 @@ private:
     [[nodiscard]] Vec2 viewport() const noexcept;
     void read_settings(PlayOptions& options) noexcept;
     [[nodiscard]] Status attach_audio(PlayGame& game) noexcept;
+    /// The player's settings into a world that started over: its mixer and its menu are new.
+    [[nodiscard]] Status meet_new_world() noexcept;
     /// What the menu's settings widgets changed, applied: the volumes, the display.
     void apply_settings(u32 changed) noexcept;
     /// The bindings and the window's size taken, and the file written.
