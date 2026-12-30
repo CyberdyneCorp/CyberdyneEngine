@@ -9,12 +9,13 @@ smoke.rts_menu:
                  pressed, and then goes on as one that never paused.
   3. SETTINGS    a volume that is moved in the menu is kept, and is that of the next match too.
   4. IN PLAY     in the editor's Play mode the menu works, Quit ends nothing, and nothing is saved. The screen at the
-                 end of a match leads to the menu.
+                 end of a match leads to the menu. On a map that has none, Play again begins the match again.
 
 smoke.rts_saves:
   1. GOES ON     a match that is saved, and gone on with by a game started anew, is some hundred ticks later the match
                  that was never left: every value of its world, and every byte of the save that is made of it then.
-  2. AUTOSAVE    the match is saved by itself, which changes nothing in it, and when it is left. Continue finds it.
+  2. AUTOSAVE    the match is saved by itself, which changes nothing in it, and when it is left, by the menu or by
+                 closing the window. Continue finds it.
   3. REFUSED     a file that is foreign, cut off, damaged anywhere, of another version or of another map is refused in
                  words, and there is a match to be played after each.
   4. CUT SHORT   a game that is killed while it saves leaves the save before it whole, and one that has no room says so
@@ -60,6 +61,10 @@ NONE, TITLE, PAUSE = 0, 1, 2
 PICK_HARD, NEW_MATCH = (426, 298), (290, 251)
 #: A match that is over when it begins.
 OVER = Setup(red=None, keeps=("storehouse", "keep"))
+#: The same on a map that its author gave an opponent and no menu.
+BARE = Setup(keeps=("storehouse", "keep"), menu=False)
+#: Where Play again is on the screen at the end, when Main menu is not beside it.
+AGAIN_OF_TWO = (537, 473)
 #: Seconds and ticks from one autosave to the next in the match that is packaged here.
 AUTOSAVE = 10
 OFTEN = AUTOSAVE * 60
@@ -211,6 +216,9 @@ def act_paused(game: Game, report: Report) -> None:
     twin = next((moment for moment in ways if moment.tick == end.tick), None)
     expect(twin is not None, f"after the pause the match is at tick {end.tick}")
     same(end, twin, "a match that was paused and one that was not")
+    heard = [(moment.one("Soundscape.orders"), moment.one("Soundscape.tune")) for moment in (end, twin)]
+    expect(heard[0] == heard[1] and heard[0][0] > 0 and heard[0][1] == 1,
+           f"orders confirmed and tune: {heard[0]} with a pause and {heard[1]} without")
     report.did("Escape lets go of a plan, then pauses, and what is pressed in the pause changes nothing",
                f"{paused - before} frames at tick {stood.tick}, the same match at {end.tick}")
 
@@ -234,29 +242,37 @@ def act_settings(game: Game, report: Report) -> None:
 
 
 def act_in_play_mode(matches: Matches, world: package.AuthoredWorld, over: package.AuthoredWorld,
-                     report: Report) -> None:
+                     bare: package.AuthoredWorld, report: Report) -> None:
     # Quit is the last button. Up from the first one leads round to it, or it is where Down ends.
     hand = Hand(at=30).tap(*["down"] * 4, "enter").rest(30)
     quits = hand.at
     hand.click(NEW_MATCH).rest(200)
     at_the_end = Hand(at=60).click(HOME).rest(30)
-    (refused, match), (ended, menu) = together(
+    once_more = Hand(at=30).tap("f3").until(60).click(AGAIN_OF_TWO).rest(60)
+    (refused, match), (ended, menu), (first, *begun, second) = together(
         lambda: matches.play("menu-in-play", world, hand.at, hand.lines, (quits,), menu=True),
-        lambda: matches.play("home-in-play", over, at_the_end.at, at_the_end.lines, (59,)))
+        lambda: matches.play("home-in-play", over, at_the_end.at, at_the_end.lines, (59,)),
+        lambda: matches.play("bare-in-play", bare, once_more.at, once_more.lines, tuple(range(59, 80))))
     expect(refused.one("Menu.page") == TITLE and match.one("Menu.page") == NONE,
            "in Play mode Quit left the menu, or New match did not")
     expect(match.one("Menu.saved") == 0, "a match was saved in Play mode")
     expect(ended.one("Match.shown") == DEFEAT and menu.one("Menu.page") == TITLE,
            "the screen at the end does not lead to the menu")
     report.did("in Play mode the menu works and Quit ends nothing, and the end of a match leads to the menu")
+    expect(not second.every("Menu.page"), "the map without a menu has one")
+    expect(any(moment.one("Match.ended") == 0 for moment in begun), "on a map without a menu nothing was begun again")
+    expect(first.result() == second.result() and second.one("Match.shown") == DEFEAT,
+           f"without a menu the match ended with {first.result()}, and after Play again with {second.result()}")
+    expect(second.one("Opponent.level") == HARD, "Play again forgot the opponent that was picked")
+    report.did("on a map without a menu Play again begins the match again, against the same opponent")
 
 
 def play_menu(matches: Matches, worlds: list[package.AuthoredWorld], game: Game, report: Report) -> None:
-    world, over = worlds
+    world, over, bare = worlds
     act_title(game, report)
     act_paused(game, report)
     act_settings(game, report)
-    act_in_play_mode(matches, world, over, report)
+    act_in_play_mode(matches, world, over, bare, report)
 
 
 # --- smoke.rts_saves: the file -----------------------------------------------------------------------
@@ -352,6 +368,10 @@ def act_goes_on(game: Game, report: Report) -> bytes:
 
     loaded, second = gone_on(game, "loads", content, end.tick)
     same(loaded, end, "the match that was saved and gone on with, and the one that was never left")
+    # Its counts begin anew. The fight that goes on is heard, and there is music.
+    swords, tune = loaded.one("Soundscape.swords"), loaded.one("Soundscape.tune")
+    expect(0 < swords < end.one("Soundscape.swords") and tune == 1,
+           f"after a load {swords} swords are heard, and tune {tune}")
     ours = Save.of(second)
     expect(ours.game == again.game, "what the game keeps of the two is not the same")
     apart = sum(a != b for a, b in zip(ours.engine[ENGINE_BODY:], again.engine[ENGINE_BODY:]))
@@ -376,6 +396,8 @@ def act_autosave(game: Game, report: Report) -> None:
     expect(head[SECONDS] == 2 * AUTOSAVE, f"the autosave is of second {head[SECONDS]}")
     expect([file.name for file in player.saves.iterdir()] == ["autosave.cyridge"], "a slot was written by itself")
 
+    act_closed(game, report)
+
     # Main menu is the fifth button of the pause. Then Continue.
     hand = Hand(at=200).tap("escape", *["down"] * 4, "enter").rest(20)
     left = hand.at
@@ -385,6 +407,27 @@ def act_autosave(game: Game, report: Report) -> None:
     expect(end.one("Menu.page") == NONE and end.tick > 200, f"Continue led to tick {end.tick}")
     report.did("the match is saved by itself without changing, and when it is left, and Continue finds it",
                f"left at second {Save.of(player.file('autosave').read_bytes()).fields[SECONDS]}, at tick {end.tick}")
+
+
+def act_closed(game: Game, report: Report) -> None:
+    """The window closed, by its close button: in a match, in a pause and on the title."""
+    def closed(name: str, hand: Hand, in_match: bool) -> tuple[Moment, Path]:
+        hand.lines.append(f"{hand.at} close")
+        player = Player(game, name).given()
+        end, _, said = player.play(hand, hand.at + 200, in_match=in_match)
+        expect(" closed=1 " in said, f"{name}: the window was not closed")
+        return end, player.file("autosave")
+
+    (match, kept), (paused, held), (_, none) = together(
+        lambda: closed("closes", Hand(at=200), True),
+        lambda: closed("closes-paused", Hand(at=200).tap("escape").rest(20), True),
+        lambda: closed("closes-title", Hand(at=40), False))
+    for end, file in ((match, kept), (paused, held)):
+        expect(file.is_file(), "a match whose window is closed is not saved")
+        seconds = Save.of(file.read_bytes()).fields[SECONDS]
+        expect(end.tick < 210 and seconds == end.tick // 60, f"closed at tick {end.tick}, saved at second {seconds}")
+    expect(not none.exists(), "closing the title saved the match behind it")
+    report.did("a match whose window is closed is saved, paused or not", f"at tick {match.tick}")
 
 
 def act_refused(game: Game, content: bytes, report: Report) -> None:
@@ -504,7 +547,7 @@ def main(argv: list[str] | None = None) -> int:
             matches = Matches(built_editor(arguments.profile), build, scratch, report)
             setups = {"often": Setup(autosaves=AUTOSAVE)}
             if act is play_menu:
-                setups["over"] = OVER
+                setups |= {"over": OVER, "bare": BARE}
             # Making a level is a good part of the time in an unoptimised build, and neither needs the other.
             made, *others = together(*(partial(matches.world, *setup) for setup in setups.items()))
             world = packageable(build, made, scratch, report)
