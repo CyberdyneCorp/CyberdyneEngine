@@ -27,3 +27,18 @@ pixel at 1080 rows, and a field of grass would turn into speckles. A hard end wo
 **A leaf does not stand in its own light.** Plants are lit by their crown's normal, so a leaf seen from its dark side is lit
 through. The trace would find that very leaf between the pixel and the sun. It leaves out what the depths around it say is seen
 from behind (`skip_seen_from_behind`).
+
+**A decal is painted along its box's own -Y.** One laid on the ground needs no turning, and seen from above it is upright. The
+object's scale is the box in metres, so the gizmo sizes it.
+
+**What has a skeleton takes no decal, posed or at rest**, nor what it wears. A walking character would have the stain slide over
+it. Holding it at rest to the same rule makes the editing viewport and Play one picture. A rigid thing that moves, like a crate,
+does take them: a house with a script is no different to the engine, and has to.
+
+**A game's marks need no new interface.** `decal_find_material` and `decal_spawn` were in the ABI with nobody behind them in an
+authored world. A `Decal` of the world is a look by its name, shown or not, so an artist makes a scorch as one makes a poster.
+There are 256 at a time, the least important and oldest go first, and no saved state or replay knows of them.
+
+**Which decals reach a cluster is found in steps**: of the slice, of the row, of eight tiles, then of the cluster. The first test of
+each element was the distance to the cluster's box, which is never less than to a box around it, so what is left out was left out
+before. 256 decals went from 75 ms to 7 ms, and a frame with none saves the 2 ms it paid.

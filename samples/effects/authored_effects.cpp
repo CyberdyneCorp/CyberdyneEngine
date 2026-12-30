@@ -7,11 +7,16 @@ namespace cy::sample::effects {
 
 using rendering::pipeline::kNoMaterialTexture;
 
-Status AuthoredEffects::update(const scene::serialization::World& world,
-                               EffectExtent extent) noexcept {
+Status AuthoredEffects::update(const scene::serialization::World& world, EffectExtent extent,
+                               const DecalImages& images) noexcept {
     shade_.read(world);
+    decals_.read(world);
     said_.clear();
     shade_.append_to(said_);
+    decals_.append_to(said_);
+    if (Status made = decals_.prepare(images); !made) {
+        return made;
+    }
     return shade_.prepare(extent);
 }
 
@@ -23,7 +28,18 @@ usize AuthoredEffects::bind(Span<rendering::pipeline::MaterialTextureSlot> table
     const rhi::BindlessIndex contact =
         shade_.wants_contact() ? slots.put(shade_.contact_view()) : kNoMaterialTexture;
     shade_.place(occlusion, contact);
+    decals_.put(decals_.wanted() ? slots.put(decals_.view()) : kNoMaterialTexture);
     return slots.bound();
+}
+
+Status AuthoredEffects::attach(rendering::assembly::FrameAssembly& assembly,
+                               rendering::RenderGraph& graph,
+                               rendering::assembly::AssemblyView& view,
+                               const EffectView& seen) noexcept {
+    if (Status decals = decals_.attach(graph, view, seen.eye); !decals) {
+        return decals;
+    }
+    return shade_.attach(assembly, graph, view, seen);
 }
 
 }  // namespace cy::sample::effects

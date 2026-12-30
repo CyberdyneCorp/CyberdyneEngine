@@ -2655,6 +2655,10 @@ Status AuthoredFrame::append_instance(const ser::World& world, const ser::WorldN
     if (instance.character) {
         entry.flags |= kSpatialSkinned;
     }
+    // Neither at rest, which is how the editor shows it, nor what it wears.
+    if (animated == nullptr && (*found)->data.skin.empty()) {
+        entry.layer_mask |= effects::kDecalReceiver;
+    }
     if (!instance.casts_shadow) {
         entry.flags &= ~kSpatialCastsShadow;
     }
@@ -2718,6 +2722,7 @@ Status AuthoredFrame::place_terrain(Vec3 eye, f32 pixels_per_radian) noexcept {
             entry.stable_id = placed.identity;
             entry.gpu_slot = static_cast<u32>(row);
             entry.radius = radius_of(entry.bounds);
+            entry.layer_mask |= effects::kDecalReceiver;
             entry.flags &= ~((placed.casts_shadow ? 0U : u32{kSpatialCastsShadow}) |
                              (placed.receives_shadow ? 0U : u32{kSpatialReceivesShadow}));
             Expected<u32, Error> slot = index_.insert(entry);
@@ -3152,7 +3157,13 @@ Status AuthoredFrame::render(const ser::World& world, const first_light::Camera&
     if (Status made = bloom_.prepare(pipelines_, width_, height_); !made) {
         return made;
     }
-    if (Status made = effects_.update(world, {width_, height_}); !made) {
+    const effects::DecalImages images{
+        [](void* self, const AssetId& image) noexcept {
+            const auto slot = static_cast<AuthoredFrame*>(self)->texture_slot(image);
+            return slot ? *slot : rendering::pipeline::kNoMaterialTexture;
+        },
+        this};
+    if (Status made = effects_.update(world, {width_, height_}, images); !made) {
         return made;
     }
     const Vec3 eye{static_cast<f32>(camera.position[0]), static_cast<f32>(camera.position[1]),
@@ -3167,6 +3178,7 @@ Status AuthoredFrame::render(const ser::World& world, const first_light::Camera&
     if (Status status = build_instances(world, eye, editor_lighting); !status) {
         return status;
     }
+    note_decals_without_image(world);
     if (Status status =
             place_terrain(eye, terrain::pixels_per_radian(height_, field_of_view(camera)));
         !status) {
@@ -3803,10 +3815,26 @@ void AuthoredFrame::fit_sun(const first_light::Camera& camera) noexcept {
     }
 }
 
+void AuthoredFrame::note_decals_without_image(const ser::World& world) {
+    const Span<const ser::WorldNode> nodes = world.nodes().span();
+    for (const u64 identity : effects_.decals().without_image()) {
+        const auto node = std::ranges::find(nodes, identity, &ser::WorldNode::identity);
+        if (node != nodes.end()) {
+            material_problems_.push_back(
+                MaterialProblem{identity, std::string(world.text(node->name)),
+                                field_reference(world, *node, "Decal", "image"),
+                                "the image of the decal cannot be read, or the texture table is "
+                                "full: import it again"});
+        }
+    }
+}
+
 effects::EffectView AuthoredFrame::effect_view(const Mat4& projection,
                                                const Mat4& relative_view) const noexcept {
     effects::EffectView seen;
     seen.projection = projection;
+    seen.eye = Vec3{static_cast<f32>(field_camera_.x), static_cast<f32>(field_camera_.y),
+                    static_cast<f32>(field_camera_.z)};
     seen.relative_to_view = relative_view;
     seen.sun_shadows = sun_shadows_;
     if (sun_shadows_) {

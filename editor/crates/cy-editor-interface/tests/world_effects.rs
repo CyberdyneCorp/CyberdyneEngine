@@ -10,7 +10,7 @@ use cy_editor_reflection::Catalogue;
 use cy_editor_services::{Editor, builtin, worldfile};
 
 /// Each effect's command, and what the inspector then sets.
-const EFFECTS: [(&str, &[(&str, f32)]); 2] = [
+const EFFECTS: [(&str, &[(&str, f32)]); 3] = [
     (
         "scene.create-ambient-occlusion",
         &[("radius", 0.75), ("strength", 1.5)],
@@ -18,6 +18,18 @@ const EFFECTS: [(&str, &[(&str, f32)]); 2] = [
     (
         "scene.create-contact-shadows",
         &[("length", 0.25), ("strength", 0.5)],
+    ),
+    (
+        "scene.create-decal",
+        &[
+            ("colour.r", 0.5),
+            ("colour.g", 0.25),
+            ("colour.b", 0.125),
+            ("roughness", 0.5),
+            ("opacity", 0.75),
+            ("fade_angle", 45.0),
+            ("distance_metres", 60.0),
+        ],
     ),
 ];
 
@@ -60,7 +72,7 @@ fn the_inspector_saves_the_effects_the_engine_reads() {
             .unwrap();
         for (name, value) in fields {
             assert_eq!(edit(&mut editor, name, Value::Float(*value)).unwrap(), 1);
-            let refused = edit(&mut editor, name, Value::Float(1000.0));
+            let refused = edit(&mut editor, name, Value::Float(100_000.0));
             assert!(refused.is_err(), "{command}: {name} takes any number");
         }
     }

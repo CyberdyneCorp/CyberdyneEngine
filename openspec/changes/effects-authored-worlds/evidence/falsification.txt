@@ -19,3 +19,47 @@ the contact shadow's strength is dropped
 under GI the search is as wide as without
     unit.editor_effect_settings: red
         under GI occlusion looks no farther than a cell of it, which it cannot see into
+
+a decal that is off is drawn
+    smoke.editor_effects: red
+        a world whose decals are not to be seen is drawn as before, byte for byte
+
+a decal whose image is missing is a plain patch
+    smoke.editor_effects: red
+        a world whose decals are not to be seen is drawn as before, byte for byte
+
+the image is painted upside down
+    smoke.editor_effects: red
+        a picture lies on the ground upright, where its box is and nowhere else
+
+every decal is on characters
+    smoke.editor_effects: red
+        what a skeleton moves takes a decal only when that asks to be on it
+
+a character at rest takes decals
+    smoke.editor_authored_frame_vulkan: red
+        authored native frame draws each animated node in its own pose
+
+the order is not the world's
+    smoke.editor_effects: red
+        the higher order lies over the lower, whichever object is first
+
+the distance is not the world's
+    smoke.editor_effects: red
+        a decal is not smeared down a wall, and one far away is gone
+
+a game's marks have twice the room
+    integration.authored_play: red
+        a game leaves marks in the looks of the world's decals, and the oldest go first
+
+any named object is a look for a game's marks
+    integration.authored_play: red
+        a game leaves marks in the looks of the world's decals, and the oldest go first
+
+a row's search is as wide as its first tile
+    unit.render_forward: red
+        every cluster has the elements that touch it, by trying each on each
+
+a picture is taken for a mask
+    unit.rendering_decals: red
+        a record carries its decal and its material, relative to the origin

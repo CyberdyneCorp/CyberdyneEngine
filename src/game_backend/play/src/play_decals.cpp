@@ -1,0 +1,45 @@
+// SPDX-License-Identifier: MIT
+#include "play_decals.h"
+
+#include <cy/scene/serialization/component_reader.h>
+
+#include <string>
+
+namespace cy::game_backend {
+namespace {
+
+constexpr f64 kStepSeconds = 1.0 / 60.0;
+
+}  // namespace
+
+Status PlayDecals::start(abi::Host& host, const scene::serialization::World& authored) noexcept {
+    budget_.set_capacity(kMostPlacedDecals);
+    const auto& nodes = authored.nodes();
+    for (usize row = 0; row < nodes.size(); ++row) {
+        const std::string name(authored.text(nodes[row].name));
+        if (!nodes[row].live || name.empty() ||
+            !scene::serialization::ComponentReader(authored, nodes[row], "Decal").present()) {
+            continue;
+        }
+        const Status added = adapter_.add_material(name.c_str(), static_cast<u32>(row));
+        if (!added && added.error().code != ErrorCode::AlreadyExists) {
+            return added;
+        }
+    }
+    bind_decals(host, &adapter_);
+    return ok();
+}
+
+void PlayDecals::begin_frame(u64 tick) noexcept {
+    adapter_.begin_frame(static_cast<f64>(tick) * kStepSeconds);
+    // The budget keeps what it threw out until told that it was read, and nobody reads it here.
+    budget_.clear_evictions();
+}
+
+void PlayDecals::gather(const scene::serialization::World& authored, PlayPicture& out) const {
+    for (const rendering::DecalInstance& decal : budget_.decals()) {
+        out.marks.push_back({authored.nodes()[decal.material_index].identity, decal});
+    }
+}
+
+}  // namespace cy::game_backend

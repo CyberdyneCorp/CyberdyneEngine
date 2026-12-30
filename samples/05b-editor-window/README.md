@@ -567,6 +567,13 @@ for the viewport, Play and packaged games; `AuthoredEffects` is what the frame c
   materials fill the table does not get the effect.
 - The number fields have ranges, as the bloom's.
 
+Decals: Create menu, or `scene.create-decal` over MCP with `image`, `at` and `size`. The object's transform is the box it paints.
+`asset.assign` puts an imported texture on one, as it does a material on a mesh.
+
+- The viewport marks each and outlines the selected one's box; a click on the mark selects it. A decal whose image cannot be read is
+  not drawn, and is named on the error output: `material: 'Stain' cannot be drawn with ...`.
+- In Play, a behaviour's `decal_spawn` finds its material by the name of a `Decal` of the world (`src/game_backend/play`).
+
 `smoke.editor_effects` draws them, and with `CY_EFFECT_SHOTS=<directory>` keeps the pictures.
 
 ## Spot light shadows

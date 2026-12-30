@@ -245,6 +245,8 @@ public:
     void set_hidden_nodes(Span<const u64> identities);
     /// Draw these too from the next frame on.
     void set_flown(Span<const FlownNode> flown);
+    /// The decals of a playing game, from the next frame on until it says otherwise.
+    void place_decals(Span<const effects::PlacedDecal> placed) { effects_.place_decals(placed); }
     /// The characters the last frame posed.
     [[nodiscard]] u32 characters() const noexcept;
     [[nodiscard]] Status render(const scene::serialization::World& world,
@@ -478,6 +480,7 @@ private:
     /// Those maps, as the fog's march reads them.
     [[nodiscard]] rendering::fog::FogShadow fog_shadow() const noexcept;
     /// What the frame's effects need to know of it.
+    void note_decals_without_image(const scene::serialization::World& world);
     [[nodiscard]] effects::EffectView effect_view(const Mat4& projection,
                                                   const Mat4& relative_view) const noexcept;
     /// The light the fog is in: the surfaces' own sun, and the light of the sky behind it.

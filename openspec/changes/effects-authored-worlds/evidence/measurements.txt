@@ -14,3 +14,14 @@ A MOVING CAMERA. The RTS map, the camera arriving at 4 metres a second against t
 1.51 without the effects, 1.54 with them.
 
 THE ABBEY AT NIGHT. Occlusion changes 3 % of the pixels, none by more than 2 levels.
+
+DECALS. The RTS map near a house, `--at 41,3,53.5 --look -0.05,-0.3,-1`, device time and the whole frame, milliseconds.
+
+                                      device      frame
+    none                              2.460       4.5
+    a poster and a scorch             2.663       -
+    256 marks of 1.5 metres           3.033       7.1
+    256 boxes of 3 x 6 x 3 metres     4.401       14.5
+
+The last is 227 thousand entries in the clusters' lists, which take 7.5 ms to find; it was 75 ms before the search went by slice
+and row. With no decal the same search took 2.1 ms a frame, and takes 0.07.

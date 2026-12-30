@@ -280,6 +280,7 @@ function(cy_editor_window_runtime_declare_tests)
             KIND smoke
             SOURCES
                 "${tests_dir}/test_editor_shade.cpp"
+                "${tests_dir}/test_editor_decals.cpp"
                 "${tests_dir}/../authored_bloom.cpp"
                 "${tests_dir}/../authored_components.cpp"
                 "${tests_dir}/../authored_exposure.cpp"

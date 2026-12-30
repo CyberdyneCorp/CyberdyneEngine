@@ -77,6 +77,55 @@ pub const ENGINE_FIELDS: &[EngineField] = &[
         maximum: 1.0,
         tooltip: "How much of the sunlight a contact shadow takes away.",
     },
+    EngineField {
+        component: "Decal",
+        field: "colour.r",
+        minimum: 0.0,
+        maximum: 1.0,
+        tooltip: "How much of the image's red is painted.",
+    },
+    EngineField {
+        component: "Decal",
+        field: "colour.g",
+        minimum: 0.0,
+        maximum: 1.0,
+        tooltip: "How much of the image's green is painted.",
+    },
+    EngineField {
+        component: "Decal",
+        field: "colour.b",
+        minimum: 0.0,
+        maximum: 1.0,
+        tooltip: "How much of the image's blue is painted.",
+    },
+    EngineField {
+        component: "Decal",
+        field: "roughness",
+        minimum: 0.0,
+        maximum: 1.0,
+        tooltip: "How rough the painted surface is: 0 is a mirror, 1 is matt.",
+    },
+    EngineField {
+        component: "Decal",
+        field: "opacity",
+        minimum: 0.0,
+        maximum: 1.0,
+        tooltip: "How much of the surface the decal covers; the image's alpha is on top of it.",
+    },
+    EngineField {
+        component: "Decal",
+        field: "fade_angle",
+        minimum: 1.0,
+        maximum: 89.0,
+        tooltip: "How far a surface may be turned from the way the decal is painted before it takes none, in degrees.",
+    },
+    EngineField {
+        component: "Decal",
+        field: "distance_metres",
+        minimum: 1.0,
+        maximum: 10_000.0,
+        tooltip: "The distance from the camera at which the decal is gone, in metres. It fades over the last quarter.",
+    },
 ];
 
 /// Refuse a number the engine does not take in this field. A field it says nothing of takes any.

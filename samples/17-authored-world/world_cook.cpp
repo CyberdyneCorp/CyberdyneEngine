@@ -278,6 +278,11 @@ private:
             return carried;
         }
     }
+    if (const std::string image = text_field(world, node, "Decal", "image"); !image.empty()) {
+        if (Status carried = out.carry_cooked(image); !carried) {
+            return carried;
+        }
+    }
     std::vector<std::string> materials = {text_field(world, node, "MeshRenderer", "material")};
     for (const ser::WorldComponent& component : node.components()) {
         const ser::WorldTypeDecl* type = world.type(component.file_type);

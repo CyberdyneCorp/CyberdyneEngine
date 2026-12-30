@@ -141,6 +141,7 @@ namespace {
 using namespace cy;
 using namespace cy::sample::editor_window;
 namespace first_light = cy::sample::first_light;
+namespace effects = cy::sample::effects;
 
 constexpr const char* kTag = "editor-window-runtime";
 
@@ -323,6 +324,7 @@ struct PickFrame {
     std::vector<LightMarker> lights;
     std::vector<CameraMarker> cameras;
     std::vector<editor::EmitterMarker> emitters;
+    std::vector<effects::AuthoredDecal> decals;
 };
 
 class HostedMaterialPreview final : public editor::MaterialAuthoringRuntime {
@@ -744,6 +746,11 @@ void answer_gizmo(Host& host, const runtime::EditorRequest& request) noexcept {
     for (const editor::EmitterMarker& source : frame.emitters) {
         if (hit(source.identity, source.position)) {
             return source.identity;
+        }
+    }
+    for (const effects::AuthoredDecal& decal : frame.decals) {
+        if (hit(decal.identity, decal.placed.center)) {
+            return decal.identity;
         }
     }
     return ~u64{0};
@@ -1640,23 +1647,45 @@ void draw_audio_sources(Host& host, const Canvas& canvas) noexcept {
     }
 }
 
-/// Each local fog volume's outline, in the grey of what it holds.
-void draw_fog_volumes(const Host& host, const Canvas& canvas) noexcept {
-    constexpr u32 kFogColour = 0xC8D2DC;
+/// Lines of the world, two ends each.
+void draw_lines(const Host& host, const Canvas& canvas, const std::vector<Vec3>& ends,
+                u32 colour) noexcept {
     const Vec3 eye = eye_of(host.camera);
-    std::vector<Vec3> ends;
-    for (const AuthoredFogVolume& fog : host.authored_frame->fog().settings().volumes) {
-        outline_fog_volume(fog.volume, ends);
-    }
     for (usize end = 0; end + 1 < ends.size(); end += 2) {
         Vec2 from;
         Vec2 to;
         // A line with an end behind the camera is left out rather than drawn wrapped.
         if (render::project_to_pixel(host.view, ends[end] - eye, from) &&
             render::project_to_pixel(host.view, ends[end + 1] - eye, to)) {
-            draw_thin_line(canvas, from.x, from.y, to.x, to.y, kFogColour);
+            draw_thin_line(canvas, from.x, from.y, to.x, to.y, colour);
         }
     }
+}
+
+/// Each local fog volume's outline, in the grey of what it holds.
+void draw_fog_volumes(const Host& host, const Canvas& canvas) noexcept {
+    constexpr u32 kFogColour = 0xC8D2DC;
+    std::vector<Vec3> ends;
+    for (const AuthoredFogVolume& fog : host.authored_frame->fog().settings().volumes) {
+        outline_fog_volume(fog.volume, ends);
+    }
+    draw_lines(host, canvas, ends, kFogColour);
+}
+
+/// Each decal's mark, and the box of the selected one: what a wall is painted with is seen on it.
+void draw_decals(const Host& host, const Canvas& canvas) noexcept {
+    constexpr u32 kDecalColour = 0xE8A23C;
+    std::vector<Vec3> ends;
+    for (const effects::AuthoredDecal& decal : host.authored_frame->effects().decals().authored()) {
+        Vec2 marker;
+        if (marker_pixel(host, decal.placed.center, marker)) {
+            draw_decal_marker(canvas, marker.x, marker.y);
+        }
+        if (decal.identity == host.anchored_identity) {
+            effects::outline_decal(decal, ends);
+        }
+    }
+    draw_lines(host, canvas, ends, kDecalColour);
 }
 
 void draw_frame_overlays(Host& host, const Canvas& canvas) noexcept {
@@ -1671,6 +1700,7 @@ void draw_frame_overlays(Host& host, const Canvas& canvas) noexcept {
     }
     if (host.game_camera == ~u64{0} && host.authored_frame != nullptr) {
         draw_fog_volumes(host, canvas);
+        draw_decals(host, canvas);
         for (const LightMarker& light : host.authored_frame->light_markers()) {
             Vec2 marker;
             if (marker_pixel(host, light.position, marker)) {
@@ -2060,6 +2090,8 @@ void show_game(Host& host) noexcept {
         const auto cameras = host.authored_frame->camera_markers();
         pick_frame.lights.assign(lights.begin(), lights.end());
         pick_frame.cameras.assign(cameras.begin(), cameras.end());
+        const auto decals = host.authored_frame->effects().decals().authored();
+        pick_frame.decals.assign(decals.begin(), decals.end());
         pick_frame.emitters = host.audio->markers(host.view_world->world());
     }
     host.pick_frames.push_back(std::move(pick_frame));

@@ -9,6 +9,7 @@ A world without an effect, or with its `enabled` off, draws the picture it alway
 |---|---|---|
 | [Ambient occlusion](#ambient-occlusion) | Ambient Occlusion, `scene.create-ambient-occlusion` | `AmbientOcclusion` |
 | [Contact shadows](#contact-shadows) | Contact Shadows, `scene.create-contact-shadows` | `ContactShadows` |
+| [Decals](#decals) | Decal, `scene.create-decal` | `Decal`, as many as you like |
 
 [Bloom](volumetric-fog.md#the-glow-of-a-lamp) and `Exposure` work the same way.
 
@@ -46,6 +47,50 @@ draws them.
 - It fades out from 12 metres to 40.
 - Keep `length` short. A long one takes more light away behind thin things than they do, since their depth is not in the picture.
 
+## Decals
+
+A poster, moss, a painted line, a scorch: a picture on what is there already, lit with it.
+
+![A wall and the ground beside it, without decals and with a poster and a scorch](../design/images/effects-decals-off-on.png)
+
+Create one, move it to the surface, and size its box with the scale gizmo. It paints along the box's own -Y, so one that is not
+turned lies on the ground; for a wall, turn it a quarter about X. The selected one shows its box and an arrow, and each has an orange
+mark to click.
+
+Import an image, then drop it on the decal, or give its path: `asset.assign`, or `image` of `scene.create-decal`. Where the image
+is transparent there is no decal.
+
+| Field | Default | What it does |
+|---|---|---|
+| `image` | none | A texture of the project. Without one the decal is a plain patch of `colour`. |
+| `colour.r`, `.g`, `.b` | 1 | Multiplies the image. |
+| `roughness` | 0.8 | Of the painted surface: 0 is a mirror, 1 is matt. Lower it for something wet. |
+| `opacity` | 1 | How much of the surface it covers. |
+| `fade_angle` | 65 | Degrees. A surface turned farther away than this takes none, so a stain does not run down a wall. |
+| `distance_metres` | 100 | Where it is gone. It fades over the last quarter. |
+| `order` | 0 | A higher one lies on top. |
+| `on_characters` | off | Whether characters take it too. |
+
+- **The box is what it can reach.** Make it deep enough for the bumps of the ground, and no deeper than it has to be.
+- It paints the terrain, grass, plants and meshes, with any material. Glass, water and particles take none.
+- A thing that moves without a skeleton, like a crate, takes it as it passes through the box.
+- At most 1024 of the world's are drawn, and no place has more than the 64 nearest.
+
+### Marks a game makes
+
+A game places decals while it plays, in the look of a `Decal` of the world with that name. Switch its `enabled` off and it is only the
+pattern:
+
+```swift
+let scorch = try DecalMaterial.named("Scorch")
+try Decal.spawn(.mark(scorch, at: point, normal: normal, radius: 0.75, depth: 0.3))
+```
+
+- There are 256 at a time. One more takes the place of the least important, and of those the oldest.
+- They are not saved, and do not count for a replay: a game that is loaded or starts over has none.
+- `fadeStart` and `fadeEnd` are 20 and 40 metres unless given. A camera high above the ground needs more.
+- Place them in a frame's update. In a fixed step it is refused.
+
 ## What they cost
 
 Device time of the whole frame at 1920x1080 on an RTX 5060, the same camera, 300 frames.
@@ -55,6 +100,9 @@ Device time of the whole frame at 1920x1080 on an RTX 5060, the same camera, 300
 | neither | 3.69 ms | 3.09 ms |
 | ambient occlusion | +1.7 ms | +2.4 ms |
 | contact shadows | +0.25 ms | +0.35 ms |
+
+Three decals near the camera cost 0.2 ms, and 256 marks of a metre and a half around it 0.6 ms and 2.6 ms of the processor in a
+development build.
 
 ## Limits
 

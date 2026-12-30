@@ -298,6 +298,13 @@ fn show_create_menu(panels: &mut Panels<'_>, ui: &mut egui::Ui) {
                 }
             }
         });
+        if ui.button("Decal").clicked() {
+            panels.intents.push(Intent::Invoke(
+                "scene.create-decal".into(),
+                Arguments::new(),
+            ));
+            ui.close();
+        }
         for (label, command) in WORLD_SETTINGS.iter().copied() {
             if ui.button(label).clicked() {
                 panels

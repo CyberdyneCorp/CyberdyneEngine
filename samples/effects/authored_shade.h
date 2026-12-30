@@ -63,6 +63,8 @@ struct AuthoredContactSettings {
 struct EffectView {
     /// Without the frame's jitter.
     Mat4 projection = Mat4::identity();
+    /// Where the camera is in the world.
+    Vec3 eye{0.0F, 0.0F, 0.0F};
     Mat4 relative_to_view = Mat4::identity();
     /// Camera-relative, and whether there is a sun whose shadows are drawn.
     Vec3 to_sun{0.0F, 1.0F, 0.0F};

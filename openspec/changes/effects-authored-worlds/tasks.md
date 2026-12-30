@@ -10,6 +10,17 @@
 - [x] `scene.create-ambient-occlusion`, `scene.create-contact-shadows`, the Create menu, ranges in the inspector
 - [x] `unit.editor_effect_settings`, `smoke.editor_effects`, `integration.rendering_contact_shadows`, the editor's tests
 
+## 3. Decals
+
+- [x] `Decal` read from the world and drawn; images, order, angle and distance; none on characters unless asked
+- [x] A picture and not only a mask in `cy.decal`; modules regenerated
+- [x] The box and a mark in the viewport, and a click on the mark
+- [x] `scene.create-decal`, `asset.assign` of a texture, the Create menu, ranges in the inspector
+- [x] A game's own, by the name of a `Decal` of the world: 256, the oldest go first; in no saved state
+- [x] The image packaged; one that is missing refused by the cook and named by the viewport
+- [x] Fewer elements tried on each cluster
+- [x] `smoke.editor_effects`, `smoke.gltf_textures`, `integration.authored_play`, `unit.render_forward`, the editor's tests
+
 ## Not done here
 
 - [ ] Run on Metal, on Windows and on arm64

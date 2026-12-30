@@ -28,3 +28,46 @@ distance over which the shadow fades out. With a strength of one and no share it
 
 - **WHEN** the same scene is traced at a strength of one and of a half
 - **THEN** each texel SHALL lose half as much light at the second
+
+### Requirement: A world has decals
+
+A world SHALL be able to carry decals, each an object whose transform is the box it paints, with an image, a colour, a roughness, an
+opacity, an angle and a distance at which it is gone, and an order. The editor's viewport, Play and a packaged game SHALL draw them
+alike, on the terrain and on meshes. A world without one that is shown SHALL be drawn byte for byte as without the feature.
+
+What a skeleton poses, and what it wears, SHALL take a decal only when the decal asks for it.
+
+The editor SHALL show the box of the selected decal and a mark where each is, which selects it when clicked. An image that cannot be
+read SHALL be named, and the decal not drawn.
+
+#### Scenario: A picture on the ground
+
+- **WHEN** a decal with an image lies on the ground, and is then turned a quarter
+- **THEN** the image SHALL be there upright, and then turned, and no pixel outside its box SHALL change
+
+#### Scenario: The foot of a wall
+
+- **WHEN** the box of a decal on the ground reaches a wall
+- **THEN** the wall SHALL NOT be painted
+
+#### Scenario: Two in one place
+
+- **WHEN** two decals overlap
+- **THEN** the one of the higher order SHALL be on top, whichever object is first
+
+#### Scenario: A character
+
+- **WHEN** a character stands in the box of a decal
+- **THEN** it SHALL be painted only if the decal is `on_characters`
+
+### Requirement: A playing game leaves marks on an authored world
+
+A game played in an authored world SHALL be able to place decals by the name of a `Decal` of that world, shown or not, through the
+game interface. There SHALL be at most a fixed number at a time, of which the least important and then the oldest go first. They
+SHALL NOT be part of what a game saves, nor change what it simulates, and a world that starts over SHALL have none.
+
+#### Scenario: More than there is room for
+
+- **WHEN** a game places ten more marks than fit
+- **THEN** the ten oldest SHALL be gone, a mark of more importance SHALL still be there, and the state of the game SHALL be that of
+  one that placed none

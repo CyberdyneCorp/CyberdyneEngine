@@ -55,6 +55,7 @@ pub fn register(registry: &mut Registry) -> Result<()> {
     crate::scene_exposure::register(registry)?;
     crate::scene_bloom::register(registry)?;
     crate::scene_effects::register(registry)?;
+    crate::scene_decals::register(registry)?;
     crate::duplicate::register(registry)?;
     // Any component the world's schema declares, added, removed and set by name. See
     // `crate::components`.
@@ -878,6 +879,8 @@ mod tests {
         let bloom = 1;
         // Its other effects, in `crate::scene_effects`: ambient occlusion and contact shadows.
         let effects = 2;
+        // Decals, in `crate::scene_decals`.
+        let decals = 1;
         // The switch that hands the viewport's left drag to the terrain brush.
         let terrain_brush = 1;
         // The material of a terrain's unpainted ground.
@@ -915,6 +918,7 @@ mod tests {
                 + exposure
                 + bloom
                 + effects
+                + decals
                 + terrain_brush
         );
         for metadata in registry.all() {
