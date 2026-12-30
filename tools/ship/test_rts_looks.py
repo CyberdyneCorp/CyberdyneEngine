@@ -9,7 +9,7 @@
                 seen to strike or to shoot as do, in the step in which they do; who moves runs; who fights and waits
                 is on guard; and where one falls a body goes down, lies there for a while and is gone.
   4. WORKED     a side at its work: who stands at the gold digs, at the timber chops, and at a building hammers, and
-                every load is taken at the end of a stroke.
+                every load is taken at the end of a stroke. Workers of the other side who come too near fall too.
 
 That the package and the editor's Play show the same, motions included, is in the digests of the other smokes.
 """
@@ -26,11 +26,8 @@ import subprocess
 import sys
 import tempfile
 from dataclasses import dataclass
-from functools import cached_property
+from functools import cached_property, partial
 from pathlib import Path
-
-import numpy as np
-from PIL import Image
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "samples" / "harness"))
@@ -38,7 +35,7 @@ sys.path.insert(0, str(ROOT / "tools" / "ship"))
 
 import package  # noqa: E402
 from artefact import Failed, Report, expect  # noqa: E402
-from authored_level import packageable  # noqa: E402
+from authored_level import Level, packageable  # noqa: E402
 from make_rts_match import Player, Setup  # noqa: E402
 from test_packaged_world import built_editor  # noqa: E402
 from test_rts_game import LEVEL, MATCH, together  # noqa: E402
@@ -49,7 +46,7 @@ SIDES = ("blue", "red")
 STEPS = 60
 #: Who strikes in what, and after how many steps again.
 PERIOD = {"Soldier": 60, "Archer": 90, "Worker": 50}
-ONE = {"Soldier": "a swordsman", "Archer": "an archer"}
+ONE = {"Soldier": "a swordsman", "Archer": "an archer", "Worker": "a worker"}
 #: What one blow and one arrow take off one of the same kind: the damage less the armour.
 HARM = {"Soldier": 8, "Archer": 8}
 #: Steps for which one has to run or to stand before it must be seen, and metres a second that are running.
@@ -62,12 +59,17 @@ FIGHTS = {
     "Soldier": Setup(red=None, soldiers=((4, 1), (4, 1)), aside=SWORDS_AT, menu=False),
     "Archer": Setup(red=None, soldiers=((1, 1), (1, 1)), archers=(4, 1), aside=BOWS_AT, menu=False),
 }
+#: A side at its work, and before its towers and soldiers the other one's workers, whom nobody commands.
+WORK = Setup(blue=Player(HARD, 1), red=None, soldiers=((5, 1), (1, 1)), aside=((0.0, 0.0), (45.0, -59.5)), menu=False)
 #: Steps in which a fight is over and its bodies are gone, and in which a side has dug, felled and built.
 FOUGHT, WORKED = 1350, 1500
 #: How far from what it works at one stands at most: its own place there, and half of what is there.
 AT = 4.0
 #: Metres, along x and z: the bare ground round the patterns of what may be built.
 MIDDLE = (44, 52.5)
+#: So many pixels each way are looked at of a picture.
+LOOKED_AT = 128
+Point = tuple[float, float]
 
 
 def name_hash(text: str) -> str:
@@ -88,8 +90,10 @@ def imported(source: Path) -> dict[str, str]:
     return dict(re.findall(r'^sub_asset\."([^"]+)" = "(\w+)"$', source.read_text(), re.MULTILINE))
 
 
-def pictures(model: Path) -> dict[str, np.ndarray]:
-    """The base colour of each of its materials, that have one."""
+def pictures(model: Path) -> dict[str, bytes]:
+    """The base colour of each of its materials that have one: LOOKED_AT pixels each way, red, green and blue."""
+    from PIL import Image
+
     data = model.read_bytes()
     size = struct.unpack_from("<I", data, 12)[0]
     about, binary = json.loads(data[20:20 + size]), data[28 + size:]
@@ -99,22 +103,25 @@ def pictures(model: Path) -> dict[str, np.ndarray]:
         if texture is not None:
             view = about["bufferViews"][about["images"][about["textures"][texture["index"]]["source"]]["bufferView"]]
             encoded = binary[view.get("byteOffset", 0):][:view["byteLength"]]
-            out[material["name"]] = np.asarray(Image.open(io.BytesIO(encoded)).convert("RGB"), float)
+            whole = Image.open(io.BytesIO(encoded))
+            whole.draft("RGB", (LOOKED_AT, LOOKED_AT))
+            out[material["name"]] = whole.convert("RGB").resize((LOOKED_AT, LOOKED_AT), Image.Resampling.NEAREST).tobytes()
     return out
 
 
-def act_packaged(build: package.Build, scratch: Path, report: Report) -> None:
+def cooked(level: Level, build: package.Build, scratch: Path, report: Report) -> set[bytes]:
+    """All that is packaged for a level."""
+    apart = scratch / f"packaged-{level.export.stem}"
+    apart.mkdir()
+    world = packageable(build, package.AuthoredWorld(level.sample, level.export), apart, report)
+    package.cook_world(build, world, apart / "cooked", package.host_target())
+    return {path.read_bytes() for path in (apart / "cooked").rglob("*") if path.is_file()}
+
+
+def act_packaged(held: set[bytes], report: Report) -> None:
+    """`held` is what is packaged for both worlds."""
     records = {source: imported(source) for source in sorted(PROJECT.glob("*/*.glb.import"))}
-    held: set[bytes] = set()
-    shown = ""
-    for level in (LEVEL, MATCH):
-        apart = scratch / f"packaged-{level.export.stem}"
-        apart.mkdir()
-        world = packageable(build, package.AuthoredWorld(level.sample, level.export), apart, report)
-        cooked = apart / "cooked"
-        package.cook_world(build, world, cooked, package.host_target())
-        held |= {path.read_bytes() for path in cooked.rglob("*") if path.is_file()}
-        shown += level.export.read_bytes().decode("latin-1")
+    shown = "".join(level.export.read_bytes().decode("latin-1") for level in (LEVEL, MATCH))
     used = 0
     for source, ids in records.items():
         placed = {name for name, identity in ids.items() if identity in shown}
@@ -132,11 +139,14 @@ def act_packaged(build: package.Build, scratch: Path, report: Report) -> None:
                f"{len(records)} models, {used} meshes and pictures")
 
 
-def dyed(pixels: np.ndarray) -> dict[str, float]:
+def dyed(picture: bytes) -> dict[str, float]:
     """The share of a picture that is plainly blue, and plainly red."""
-    red, green, blue = (pixels[..., lane] + 8 for lane in range(3))
-    return {"blue": float((blue > 1.7 * np.maximum(red, green * 0.8)).mean()),
-            "red": float((red > 2.2 * np.maximum(green, blue)).mean())}
+    many = {"blue": 0, "red": 0}
+    for red, green, blue in zip(picture[::3], picture[1::3], picture[2::3]):
+        red, green, blue = red + 8, green + 8, blue + 8
+        many["blue"] += blue > 1.7 * max(red, green * 0.8)
+        many["red"] += red > 2.2 * max(green, blue)
+    return {side: 3 * count / len(picture) for side, count in many.items()}
 
 
 def nodes(level) -> dict[str, str]:
@@ -163,55 +173,73 @@ def act_patterns_hidden(report: Report) -> None:
     report.did("what is only there to be copied is not seen", f"{hidden} patterns")
 
 
-def walkable(mesh: Path) -> list[np.ndarray]:
+def walkable(mesh: Path) -> list[list[Point]]:
     """The polygons of a baked navigation, from above: src/navigation/include/cy/navigation/bake_codec.h."""
     data = mesh.read_bytes()
     # The magic, the version, seven settings, layers, tags, the backend, the fingerprint and the identity.
     at = 8 + 4 + 7 * 4 + 2 * 8 + 1 + 2 * 8
-    tiles, at = struct.unpack_from("<I", data, at)[0], at + 4
+
+    def counted(at: int) -> tuple[int, int]:
+        return struct.unpack_from("<I", data, at)[0], at + 4
+
+    tiles, at = counted(at)
     out = []
     for _ in range(tiles):
-        at += 3 * 4 + 6 * 4
-        count, at = struct.unpack_from("<I", data, at)[0], at + 4
-        vertices, at = np.frombuffer(data, "<f4", 3 * count, at).reshape(-1, 3), at + 12 * count
-        count, at = struct.unpack_from("<I", data, at)[0], at + 4
+        count, at = counted(at + 3 * 4 + 6 * 4)
+        vertices, at = list(struct.iter_unpack("<3f", data[at:at + 12 * count])), at + 12 * count
+        count, at = counted(at)
         polygons, at = [struct.unpack_from("<IB", data, at + 22 * index) for index in range(count)], at + 22 * count
-        count, at = struct.unpack_from("<I", data, at)[0], at + 4
-        corners, at = np.frombuffer(data, "<u4", count, at), at + 4 * count + 8
-        out += [vertices[corners[first:first + size]][:, ::2] for first, size in polygons]
+        count, at = counted(at)
+        corners, at = struct.unpack_from(f"<{count}I", data, at), at + 4 * count + 8
+        out += [[vertices[corner][::2] for corner in corners[first:first + size]] for first, size in polygons]
     expect(at == len(data), f"{mesh.name} is not what bake_codec.h says")
     return out
 
 
-def covers(polygon: np.ndarray, point: np.ndarray) -> bool:
-    edge, off = np.roll(polygon, -1, axis=0) - polygon, point - polygon
-    turns = edge[:, 0] * off[:, 1] - edge[:, 1] * off[:, 0]
-    return bool((turns >= -1e-4).all() or (turns <= 1e-4).all())
+def covers(polygon: list[Point], point: Point) -> bool:
+    x, z = point
+    turns = [(bx - ax) * (z - az) - (bz - az) * (x - ax)
+             for (ax, az), (bx, bz) in zip(polygon, polygon[1:] + polygon[:1])]
+    return all(turn >= -1e-4 for turn in turns) or all(turn <= 1e-4 for turn in turns)
+
+
+def in_the_middle(polygon: list[Point]) -> bool:
+    return all(max(along) >= MIDDLE[0] and min(along) <= MIDDLE[1] for along in zip(*polygon))
 
 
 def act_open_ground(report: Report) -> None:
     """The patterns are in the middle of the map, where nothing stands. One that is baked is a wall nobody sees."""
-    spots = [np.array((x, z)) for x in np.arange(*MIDDLE, 0.5) for z in np.arange(*MIDDLE, 0.5)]
+    along = [MIDDLE[0] + step / 2 for step in range(int(2 * (MIDDLE[1] - MIDDLE[0])))]
+    spots = [(x, z) for x in along for z in along]
     meshes = sorted((PROJECT / "navigation").glob("*.cynavmesh"))
     expect(len(meshes) == 2, f"{len(meshes)} navigation meshes")
     for mesh in meshes:
-        ground = [polygon for polygon in walkable(mesh)
-                  if (polygon.max(axis=0) >= MIDDLE[0]).all() and (polygon.min(axis=0) <= MIDDLE[1]).all()]
-        shut = [spot.tolist() for spot in spots if not any(covers(polygon, spot) for polygon in ground)]
+        ground = [polygon for polygon in walkable(mesh) if in_the_middle(polygon)]
+        shut = [spot for spot in spots if not any(covers(polygon, spot) for polygon in ground)]
         expect(not shut, f"{mesh.name}: nobody can walk at {len(shut)} of {len(spots)} places in the middle of the "
                          f"map, as at {shut[:1]}")
     report.did("nothing that is not seen is in the way", f"{len(spots)} places in the middle of either map")
 
 
-def act_told_apart(report: Report) -> None:
+def act_dyed(report: Report) -> None:
+    said = "a side's cloth, roofs and flags are of its colour, and not of the other's"
+    try:
+        import PIL  # noqa: F401
+    except ImportError:
+        report.not_evaluated(said, "Pillow is not installed")
+        return
     models = {unit: pictures(PROJECT / "characters" / f"{unit}.glb") for unit in ("swordsman", "archer", "worker")}
-    models |= {part: {side: pictures(PROJECT / "models" / "buildings.glb")[f"{part}-{side}"] for side in SIDES}
-               for part in ("roof", "flag")}
+    buildings = pictures(PROJECT / "models" / "buildings.glb")
+    models |= {part: {side: buildings[f"{part}-{side}"] for side in SIDES} for part in ("roof", "flag")}
     for thing, of_side in models.items():
         for side, other in (SIDES, SIDES[::-1]):
             share = dyed(of_side[side])
             expect(share[side] > 0.1 and share[other] < 0.01,
                    f"the {side} {thing} is {share[side]:.0%} {side} and {share[other]:.0%} {other}")
+    report.did(said, f"{len(models)} things")
+
+
+def act_told_apart(report: Report) -> None:
     whose = {identity: name.rsplit("/", 1)[1] for source in PROJECT.glob("*/*.glb.import")
              for name, identity in imported(source).items() if re.match(r"material/(.+-)?(blue|red)$", name)}
     seen = {side: 0 for side in SIDES}
@@ -226,7 +254,7 @@ def act_told_apart(report: Report) -> None:
             expect(colours == {side}, f"{level.export.stem}: {name[1]} is {colours}")
             seen[side] += 1
     expect(min(seen.values()) > 50, f"in both worlds together there are {seen} in their colours")
-    report.did("every unit and building has its side's colours, and none of the other's", f"{seen}")
+    report.did("every unit and building is shown with its side's materials, and none of the other's", f"{seen}")
 
 
 # --- What is seen --------------------------------------------------------------------------------------
@@ -378,6 +406,11 @@ def standing(looks: list[Look], name: str) -> list[int]:
     return steps
 
 
+def its_own(looks: list[Look]) -> list[str]:
+    """The workers of the side at work, who are nobody's to fight."""
+    return [name for name in looks[0].of("Worker") if not name.startswith("Red")]
+
+
 def act_worked(looks: list[Look], report: Report) -> None:
     def at_work(name: str, step: int) -> str | None:
         """What `name` stands at in `step`, and has stood at for a while, since they walked there."""
@@ -390,10 +423,10 @@ def act_worked(looks: list[Look], report: Report) -> None:
                     return act
         return None
 
-    stood = {name: standing(looks, name) for name in looks[0].of("Worker")}
+    stood = {name: standing(looks, name) for name in its_own(looks)}
     seen = {"dig": 0, "chop": 0, "hammer": 0}
     loads = 0
-    for name in looks[0].of("Worker"):
+    for name in stood:
         carried = [look.loads[name] for look in looks]
         for step in range(len(looks) - SETTLED):
             act = at_work(name, step)
@@ -413,16 +446,25 @@ def act_worked(looks: list[Look], report: Report) -> None:
     runs = runs_when_moving(looks, "Worker")
     report.did("a worker digs at the gold, chops at the timber and hammers at a building, and a load is the end of a "
                "stroke", f"{seen}, {loads} loads, {runs} looks at one running")
+    act_fallen(looks, "Worker", report)
+
+
+def made(matches: Matches) -> dict[str, package.AuthoredWorld]:
+    """The worlds that are looked at, and their module."""
+    worlds = {kind: matches.world(kind.lower(), setup) for kind, setup in (FIGHTS | {"Worker": WORK}).items()}
+    matches.compile(worlds["Worker"])
+    return worlds
 
 
 def play_through(matches: Matches, build: package.Build, report: Report) -> None:
+    act_dyed(report)
     act_told_apart(report)
     act_patterns_hidden(report)
     act_open_ground(report)
-    act_packaged(build, matches.scratch, report)
-    worlds = {kind: matches.world(kind.lower(), setup) for kind, setup in FIGHTS.items()}
-    worlds["Worker"] = matches.world("worker", Setup(blue=Player(HARD, 1), red=None, menu=False))
-    matches.compile(worlds["Worker"])
+    # Beside each other, as each is a good part of the time in an unoptimised build.
+    worlds, *held = together(lambda: made(matches), *(partial(cooked, level, build, matches.scratch, report)
+                                                      for level in (LEVEL, MATCH)))
+    act_packaged(set().union(*held), report)
     # The first steps are the engine's, in which everybody is made.
     until = {"Soldier": FOUGHT, "Archer": FOUGHT, "Worker": WORKED}
 
