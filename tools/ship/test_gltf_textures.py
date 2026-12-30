@@ -9,6 +9,7 @@
   3. THE SAME   the game's picture is, to the bit, that of the viewport's frame.
   4. EXPECTED   and every cell of every swatch is what the wall made without a map there shows.
   5. TAKEN UP   an image changed and imported again keeps its identity, and the game shows it.
+  6. THROUGH    a wall is seen through a blended pane and through glass, and the same in both.
 
 `ctest -R smoke.gltf_textures` runs it. `--shots <directory>` keeps the pictures.
 """
@@ -217,6 +218,32 @@ def act_taken_up(build: package.Build, project: Path, before: dict, ours, scratc
     report.did("a changed image is cooked again under its identity, and drawn")
 
 
+def act_through(build: package.Build, project: Path, scratch: Path, report: Report) -> None:
+    pictures = {}
+    for name in ("panes", "behind"):
+        wall.panes(name == "panes").write_binary(project / "models" / f"{name}.glb")
+        source = import_models(build, project, f"models/{name}.glb")[f"models/{name}.glb"]
+        expect(source["warnings"] == source["errors"] == 0, f"{name}: {source}")
+        cooked = cook(build, project, [source], scratch, name)
+        pictures[name] = game_picture(build, cooked, scratch / f"{name}.png")
+        act_same(build, project, cooked, pictures[name], scratch / f"{name}-viewport.png", report)
+
+    def seen(name: str, swatch: int, row: int = 1, column: int = 1) -> list[float]:
+        return cell_colour(pictures[name], swatch, row, column)
+
+    red, wanted = seen("panes", wall.BLENDED), seen("behind", wall.BLENDED)
+    expect(red[1] < wanted[1] - 4 * NEAR and red[0] - red[1] > wanted[0] - wanted[1] + 4 * NEAR,
+           f"the blended pane is {told(red)} before a wall of {told(wanted)}")
+    # The image's left lets nothing through in its first row, and its right all.
+    hole = off_by(seen("panes", wall.BY_TEXTURE, 0, 3), seen("behind", wall.BY_TEXTURE, 0, 3))
+    leaf = off_by(seen("panes", wall.BY_TEXTURE, 0, 0), seen("behind", wall.BY_TEXTURE, 0, 0))
+    expect(hole <= NEAR < 4 * NEAR < leaf, f"the texture's alpha: {hole:.1f} levels where it is 0, {leaf:.1f} at 1")
+    green, wanted = seen("panes", wall.GLASS), seen("behind", wall.GLASS)
+    expect(max(green[0] / wanted[0], green[2] / wanted[2]) < 0.6 and abs(green[1] - wanted[1]) < 4 * NEAR,
+           f"the green glass is {told(green)} before a wall of {told(wanted)}")
+    report.did("a wall is seen through a blended pane and green glass", f"{told(wanted)} is {told(green)}")
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -265,6 +292,7 @@ def act_drawn(build: package.Build, project: Path, sources: dict[str, dict], coo
     theirs = game_picture(build, cook(build, project, plain, scratch, "expected"), scratch / "expected.png")
     act_expected(ours, theirs, report)
     act_taken_up(build, project, sources["models/wall.gltf"], ours, scratch, report)
+    act_through(build, project, scratch, report)
 
 
 if __name__ == "__main__":

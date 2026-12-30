@@ -14,6 +14,9 @@ The expected walls are the same picture said without a map: a quad for each cell
 cell's value as a factor, or as the normal of its vertices. Occlusion has no factor, so it is the
 strength's result in a texture of its own. There are several because a mesh has sixteen materials at most.
 
+`panes` is a second model, which `smoke.gltf_textures` alone writes: a wall behind a blended pane, one
+blended by its texture's alpha, and one of green glass.
+
 It needs nothing but the standard library, a build does not run it, and two runs write the same bytes.
 """
 
@@ -164,7 +167,8 @@ class Model:
                     "nodes": [{"mesh": 0, "name": "Wall"}],
                     "meshes": [{"name": "Wall", "primitives": primitives}],
                     "materials": self.materials, "accessors": accessors, "bufferViews": views}
-        used = [name for name in ("KHR_texture_transform", "KHR_materials_emissive_strength")
+        used = [name for name in ("KHR_texture_transform", "KHR_materials_emissive_strength",
+                                  "KHR_materials_transmission")
                 if name in json.dumps(self.materials)]
         if used:
             document["extensionsUsed"] = used
@@ -267,6 +271,28 @@ def board(model: Model) -> Quad:
     """What is seen through the cut-out."""
     x, y, _ = corner_of(6)
     return Quad((x, y, -0.3), (1.0, 1.0), model.material("Board", (0.6, 0.05, 0.05)))
+
+
+#: Which swatch's place each pane has.
+BLENDED, BY_TEXTURE, GLASS = 1, 2, 3
+
+
+def panes(shown: bool) -> Model:
+    """A wall, and what it is seen through where `shown`."""
+    model = Model()
+    model.quads.append(Quad((-3.0, -1.2, -0.06), (6.0, 2.5), model.material("Behind", GREY)))
+    if not shown:
+        return model
+
+    def pane(number: int, material: int) -> None:
+        model.quads.append(Quad(corner_of(number), (1.0, 1.0), material))
+
+    pane(BLENDED, model.material("Blended", pbr={"baseColorFactor": [0.9, 0.02, 0.02, 0.4]}, alphaMode="BLEND"))
+    leaf = model.texture("leaf", [[(90, 160, 40, cell) for cell in row] for row in HOLES])
+    pane(BY_TEXTURE, model.material("Leaf", pbr={"baseColorTexture": leaf}, alphaMode="BLEND"))
+    pane(GLASS, model.material("Green glass", (0.1, 1.0, 0.1), 0.0, extensions={
+        "KHR_materials_transmission": {"transmissionFactor": 1.0}}))
+    return model
 
 
 def expected() -> list[Model]:
