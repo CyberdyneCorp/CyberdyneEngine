@@ -1848,49 +1848,49 @@ struct KernelContext_0
 
 )cy_msl";
 
-/// cyUpscaleResampleVertex.metal, 778 bytes.
+/// cyUpscaleResampleVertex.metal, 841 bytes.
 inline constexpr char kUpscaleResampleVertexMsl[] =
     R"cy_msl(#include <metal_stdlib>
 #include <metal_math>
 #include <metal_texture>
 using namespace metal;
 
-#line 31 "src/rendering/upscale/shaders/upscale_resample.slang"
+#line 33 "src/rendering/upscale/shaders/upscale_resample.slang"
 struct cyUpscaleResampleVertex_Result_0
 {
     float4 position_0 [[position]];
 };
 
 
-#line 31
+#line 33
 struct CyUpscaleResampleVertex_0
 {
     float4 position_1;
 };
 
 
-#line 31
+#line 453 "core"
 [[vertex]] cyUpscaleResampleVertex_Result_0 cyUpscaleResampleVertex(uint vertexId_0 [[vertex_id]])
 {
 
-#line 40
+#line 42 "src/rendering/upscale/shaders/upscale_resample.slang"
     thread CyUpscaleResampleVertex_0 output_0;
 
     (&output_0)->position_1 = float4(float2(float((vertexId_0 << 1U) & 2U), float(vertexId_0 & 2U)) * float2(2.0, -2.0) + float2(-1.0, 1.0), 1.0, 1.0);
 
-#line 42
+#line 44
     thread cyUpscaleResampleVertex_Result_0 _S1;
 
-#line 42
+#line 44
     (&_S1)->position_0 = output_0.position_1;
 
-#line 42
+#line 44
     return _S1;
 }
 
 )cy_msl";
 
-/// cyUpscaleResampleFragment.metal, 4768 bytes.
+/// cyUpscaleResampleFragment.metal, 5566 bytes.
 inline constexpr char kUpscaleResampleFragmentMsl[] =
     R"cy_msl(#include <metal_stdlib>
 #include <metal_math>
@@ -2024,7 +2024,7 @@ float2 cyUpscaleCameraMotion_0(float2 uv_1, float depth_2, KernelContext_0 threa
 }
 
 
-#line 46 "src/rendering/upscale/shaders/upscale_resample.slang"
+#line 48 "src/rendering/upscale/shaders/upscale_resample.slang"
 struct CyUpscaleResampleOutput_0
 {
     float2 velocity_1 [[color(0)]];
@@ -2035,79 +2035,126 @@ struct CyUpscaleResampleOutput_0
 [[fragment]] CyUpscaleResampleOutput_0 cyUpscaleResampleFragment(float4 position_0 [[position]], CyUpscaleConstants_0 constant* cyUpscale_1 [[buffer(1)]], CyUpscaleResampleSet_default_0 constant* cyUpscaleResampleSet_1 [[buffer(0)]])
 {
 
-#line 53
+#line 55
     thread KernelContext_0 kernelContext_7;
 
-#line 53
+#line 55
     (&kernelContext_7)->cyUpscale_0 = cyUpscale_1;
 
-#line 53
+#line 55
     (&kernelContext_7)->cyUpscaleResampleSet_0 = cyUpscaleResampleSet_1;
 
-#line 53
+#line 55
     float2 _S10 = cyUpscaleOutputUv_0(uint2(position_0.xy), &kernelContext_7);
 
-#line 53
+#line 55
     uint2 _S11 = cyUpscaleRenderExtent_0(&kernelContext_7);
 
-#line 53
-    int2 _S12 = cyUpscaleNearestTexel_0(_S10 * float2(_S11), &kernelContext_7);
-
-#line 59
-    int3 _S13 = int3(cyUpscaleClampTexel_0(_S12, _S11), int(0));
-
-#line 59
-    float _S14 = (((&kernelContext_7)->cyUpscaleResampleSet_0->depth_0).read(vec<uint,2>(((_S13)).xy), uint(((_S13)).z)));
-
-#line 59
-    uint _S15 = cyUpscaleFlags_0(&kernelContext_7);
-    bool _S16 = (_S15 & 2U) != 0U;
-    thread CyUpscaleResampleOutput_0 output_0;
-    (&output_0)->depth_3 = _S14;
+#line 55
+    int2 _S12 = cyUpscaleNearestTexel_0(_S10 * float2(_S11) - float2(0.5) , &kernelContext_7);
 
 #line 62
-    bool _S17;
-    if(_S16)
+    int2 texel_1 = cyUpscaleClampTexel_0(_S12, _S11);
+    int3 _S13 = int3(texel_1, int(0));
+
+#line 63
+    float depth_4 = (((&kernelContext_7)->cyUpscaleResampleSet_0->depth_0).read(vec<uint,2>(((_S13)).xy), uint(((_S13)).z)));
+
+#line 63
+    int2 texel_2 = texel_1;
+
+#line 63
+    int index_0 = int(1);
+    for(;;)
     {
 
-#line 63
-        _S17 = _S14 > 0.0;
+#line 64
+        if(index_0 < int(4))
+        {
+        }
+        else
+        {
 
-#line 63
+#line 64
+            break;
+        }
+        int2 _S14 = cyUpscaleClampTexel_0(_S12 + int2(index_0 & int(1), index_0 >> 1U), _S11);
+        int3 _S15 = int3(_S14, int(0));
+
+#line 67
+        float _S16 = (((&kernelContext_7)->cyUpscaleResampleSet_0->depth_0).read(vec<uint,2>(((_S15)).xy), uint(((_S15)).z)));
+        if(_S16 > depth_4)
+        {
+
+#line 68
+            depth_4 = _S16;
+
+#line 68
+            texel_2 = _S14;
+
+#line 68
+        }
+
+#line 64
+        index_0 = index_0 + int(1);
+
+#line 64
+    }
+
+#line 64
+    uint _S17 = cyUpscaleFlags_0(&kernelContext_7);
+
+#line 74
+    bool _S18 = (_S17 & 2U) != 0U;
+    thread CyUpscaleResampleOutput_0 output_0;
+    (&output_0)->depth_3 = depth_4;
+
+#line 76
+    bool _S19;
+    if(_S18)
+    {
+
+#line 77
+        _S19 = depth_4 > 0.0;
+
+#line 77
     }
     else
     {
 
-#line 63
-        _S17 = false;
+#line 77
+        _S19 = false;
 
-#line 63
+#line 77
     }
 
-#line 63
-    float2 _S18;
-    if(_S17)
+#line 77
+    float2 _S20;
+    if(_S19)
     {
 
-#line 64
-        _S18 = (((&kernelContext_7)->cyUpscaleResampleSet_0->velocity_0).read(vec<uint,2>(((_S13)).xy), uint(((_S13)).z)).xy);
+#line 78
+        int3 _S21 = int3(texel_2, int(0));
 
-#line 64
+#line 78
+        _S20 = (((&kernelContext_7)->cyUpscaleResampleSet_0->velocity_0).read(vec<uint,2>(((_S21)).xy), uint(((_S21)).z)).xy);
+
+#line 78
     }
     else
     {
 
-#line 64
-        float2 _S19 = cyUpscaleCameraMotion_0(_S10, _S14, &kernelContext_7);
+#line 78
+        float2 _S22 = cyUpscaleCameraMotion_0(_S10, depth_4, &kernelContext_7);
 
-#line 64
-        _S18 = _S19;
+#line 78
+        _S20 = _S22;
 
-#line 64
+#line 78
     }
 
-#line 63
-    (&output_0)->velocity_1 = _S18;
+#line 77
+    (&output_0)->velocity_1 = _S20;
 
 
     return output_0;

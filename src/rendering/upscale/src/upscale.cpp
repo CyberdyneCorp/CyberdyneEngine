@@ -787,11 +787,20 @@ ResampledTexel resample_reference_at(const UpscaleInputs& inputs, const UpscaleC
     const u32 render_height = constants.render().height;
     const Vec2 uv{(static_cast<f32>(x) + 0.5F) / static_cast<f32>(constants.output().width),
                   (static_cast<f32>(y) + 0.5F) / static_cast<f32>(constants.output().height)};
-    const u32 tx = clamp_index(
-        nearest_texel(uv.x * static_cast<f32>(render_width), constants.sample[0]), render_width);
-    const u32 ty = clamp_index(
-        nearest_texel(uv.y * static_cast<f32>(render_height), constants.sample[1]), render_height);
-    const usize at = (static_cast<usize>(ty) * render_width) + tx;
+    const i32 first_x =
+        nearest_texel((uv.x * static_cast<f32>(render_width)) - 0.5F, constants.sample[0]);
+    const i32 first_y =
+        nearest_texel((uv.y * static_cast<f32>(render_height)) - 0.5F, constants.sample[1]);
+    const auto texel_at = [&](i32 index) {
+        const u32 tx = clamp_index(first_x + (index & 1), render_width);
+        const u32 ty = clamp_index(first_y + (index >> 1), render_height);
+        return (static_cast<usize>(ty) * render_width) + tx;
+    };
+    usize at = texel_at(0);
+    for (i32 index = 1; index < 4; ++index) {
+        const usize other = texel_at(index);
+        at = inputs.depth[other] > inputs.depth[at] ? other : at;
+    }
     ResampledTexel texel;
     texel.depth = inputs.depth[at];
     const bool has_velocity = (constants.flags() & kUpscaleVelocity) != 0U;
