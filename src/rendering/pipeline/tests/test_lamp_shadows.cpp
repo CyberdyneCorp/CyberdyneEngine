@@ -278,6 +278,123 @@ CY_TEST_CASE("with more lamps than maps the ones that matter have them, and keep
     CY_CHECK(there);
 }
 
+CY_TEST_CASE("a lamp that is added puts out no other while there is room, however bright it is") {
+    LampShadowMaps maps(allocator());
+    std::vector<render::LightDescription> lights;
+    for (u32 index = 0; index < 13U; ++index) {
+        lights.push_back(lamp_at(Vec3{static_cast<f32>(index), 0.0F, 0.0F}, index + 1U,
+                                 1000.0F * static_cast<f32>(1U << index)));
+        const Span<const render::LightDescription> all{lights.data(), lights.size()};
+        // The fifth and the thirteenth have the atlas made again, larger, and a cut comes with
+        // some.
+        maps.set_cells(lamp_cells_for(index + 1U));
+        ShadowMoment now = moment();
+        now.cut = index % 3U == 0U;
+        (void)drawn(maps, all, {}, {}, now);
+        CY_CHECK_EQ(maps.lamps().size(), all.size());
+        for (const LampShadow& lamp : maps.lamps()) {
+            CY_CHECK_EQ(lamp.strength, 1.0F);
+        }
+    }
+}
+
+CY_TEST_CASE("no shadow comes or goes at once while the camera passes more lamps than have maps") {
+    LampShadowMaps maps(allocator());
+    maps.set_cells(kMaxLampShadows);
+    // Two rows along a street.
+    std::vector<render::LightDescription> lights;
+    for (u32 index = 0; index < 80U; ++index) {
+        lights.push_back(lamp_at(
+            Vec3{static_cast<f32>(index / 2U) * 4.0F, 0.0F, index % 2U == 0U ? -3.0F : 3.0F},
+            index + 1U));
+    }
+    const Span<const render::LightDescription> all{lights.data(), lights.size()};
+    constexpr f32 kStep = 1.0F / 30.0F;
+    const auto seen = [](const ShadowMoment& now, const render::LightDescription& light) {
+        return now.view.intersects(Sphere{light.transform.translation, light.range});
+    };
+    std::vector<f32> before;
+    ShadowMoment last;
+    f32 most = 0.0F;
+    u32 changes = 0;
+    // Down the street and back at 9 m/s, looking along it.
+    for (u32 frame = 0; frame < 900U; ++frame) {
+        const f32 gone = 0.3F * static_cast<f32>(frame < 450U ? frame : 900U - frame);
+        ShadowMoment now;
+        now.eye = Vec3{gone, 2.0F, 0.0F};
+        now.view = Frustum::from_view_projection(
+            perspective_reversed_z(1.0F, 1.6F, 0.1F, 400.0F) *
+            look_at(now.eye, now.eye + Vec3{1.0F, -0.1F, 0.0F}, Vec3{0.0F, 1.0F, 0.0F}));
+        now.seconds = kStep;
+        (void)drawn(maps, all, {}, {}, now);
+        std::vector<f32> strengths(lights.size(), 0.0F);
+        for (const LampShadow& lamp : maps.lamps()) {
+            strengths[lamp.light] = lamp.strength;
+        }
+        for (usize index = 0; frame > 0U && index < lights.size(); ++index) {
+            if (seen(now, lights[index]) && seen(last, lights[index])) {
+                const f32 step = std::fabs(strengths[index] - before[index]);
+                most = std::fmax(most, step);
+                changes += step > 0.0F ? 1U : 0U;
+            }
+        }
+        before = strengths;
+        last = now;
+    }
+    // Half a second from none to all of it.
+    CY_CHECK_GT(changes, 100U);
+    CY_CHECK_LT(most, (kStep / 0.5F) + 1e-3F);
+}
+
+CY_TEST_CASE("a lamp has a larger map when the camera is by it, and none trades back and forth") {
+    LampShadowMaps maps(allocator());
+    maps.set_cells(12);
+    // Twelve in a row, ten metres apart: eight have the larger maps.
+    std::vector<render::LightDescription> lights;
+    for (u32 index = 0; index < 12U; ++index) {
+        lights.push_back(lamp_at(Vec3{static_cast<f32>(index) * 10.0F, 0.0F, 0.0F}, index + 1U));
+    }
+    const Span<const render::LightDescription> all{lights.data(), lights.size()};
+    const auto large = [&](f32 x) {
+        ShadowMoment now;
+        now.eye = Vec3{x, 0.0F, 6.0F};
+        now.view = Frustum::from_view_projection(perspective_reversed_z(2.8F, 1.6F, 0.1F, 400.0F) *
+                                                 Mat4::from_translation(Vec3{-x, 0.0F, -6.0F}));
+        now.seconds = 1.0F / 60.0F;
+        (void)drawn(maps, all, {}, {}, now);
+        u32 which = 0;
+        for (const LampShadow& lamp : maps.lamps()) {
+            CY_CHECK_EQ(lamp.strength, 1.0F);
+            which |= lamp.cell < kLargeLampCells ? 1U << lamp.light : 0U;
+        }
+        return which;
+    };
+    u32 near_first = 0;
+    u32 near_last = 0;
+    for (u32 frame = 0; frame < 20U; ++frame) {
+        near_first = large(0.0F);
+    }
+    CY_CHECK_EQ(near_first & 0xFU, 0xFU);
+    for (u32 frame = 0; frame < 20U; ++frame) {
+        near_last = large(110.0F);
+    }
+    CY_CHECK_EQ(near_last & 0xF00U, 0xF00U);
+    // A metre to one side and to the other of where two matter alike.
+    u32 before = large(50.0F);
+    for (u32 frame = 0; frame < 20U; ++frame) {
+        before = large(50.0F);
+    }
+    u32 trades = 0;
+    for (u32 frame = 0; frame < 60U; ++frame) {
+        const f32 aside = (frame / 5U) % 2U == 0U ? 1.0F : -1.0F;
+        const u32 now = large(50.0F + aside);
+        trades += now != before ? 1U : 0U;
+        before = now;
+    }
+    // Once, for the first move settles what is nearly even.
+    CY_CHECK_LE(trades, 1U);
+}
+
 CY_TEST_CASE("what changed is where a thing was and where it is, and nothing for the rest") {
     CasterWatch watch(allocator());
     const auto frame = [&watch](std::initializer_list<Caster> casters) {

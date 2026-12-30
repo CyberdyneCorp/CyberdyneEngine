@@ -254,6 +254,14 @@ void LampShadowMaps::place_newcomers(Span<const render::LightDescription> lights
 }
 
 void LampShadowMaps::put_out_the_least(const ShadowMoment& moment) noexcept {
+    const Span<Owner> cells{owners_, cells_};
+    if (!std::ranges::all_of(cells, &Owner::taken)) {
+        // There is room: nobody has to go, nor goes on going.
+        for (Owner& owner : cells) {
+            owner.leaving = false;
+        }
+        return;
+    }
     const Ranked* best = nullptr;
     for (const Ranked& lamp : ranked_) {
         if (!lamp.placed && (best == nullptr || lamp.rank > best->rank)) {
