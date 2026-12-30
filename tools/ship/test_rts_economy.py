@@ -12,7 +12,8 @@
                  them on like any other.
   5. KEPT        at every moment looked at, the stock is what there was at first, and what has gone from the
                  sources less what is on somebody's back and what was paid; and nobody is in a building.
-  6. AS PLAY     the editor's Play mode gives the same digest of every tick, and so does the package a second
+  6. HEARD       digging, felling, hammering, a building finished, a unit trained and an order, each at least once.
+  7. AS PLAY     the editor's Play mode gives the same digest of every tick, and so does the package a second
                  time, as far as the barracks.
 """
 
@@ -180,6 +181,13 @@ def act_trained(seen: dict[int, Economy], report: Report) -> None:
                f"{farthest:.1f} m from the banner at most, at height {height:.1f}")
 
 
+def act_heard(end: Economy, report: Report) -> None:
+    kinds = ("digs", "chops", "hammers", "finished", "trained", "orders")
+    counts = {kind: whole(end.state, f"export Soundscape.{kind}") for kind in kinds}
+    expect(all(counts.values()), f"of the work was heard: {counts}")
+    report.did("the work is heard", ", ".join(f"{count} {kind}" for kind, count in counts.items()))
+
+
 def act_kept(seen: dict[int, Economy], report: Report) -> None:
     for frame, economy in seen.items():
         try:
@@ -203,6 +211,7 @@ def play_through(build: package.Build, scratch: Path, report: Report) -> None:
     act_built(seen, report)
     act_trained(seen, report)
     act_kept(seen, report)
+    act_heard(seen[END], report)
     expect(again == seen[AGAIN].state, "the same hand gave two different runs")
     expect(reference == seen[END].state, "the package and Play mode differ")
     report.did("the same hand gives the same digest twice, and in the editor's Play mode to the end",

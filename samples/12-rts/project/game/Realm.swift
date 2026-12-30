@@ -49,6 +49,8 @@ final class Realm {
     var trained = 0
     /// Told of the stock whenever it changes.
     var counted: ((Stock) -> Void)?
+    /// And of where one of its own was hurt.
+    var wounded: ((Vec3) -> Void)?
     /// In the order they came, which is the same in every run.
     private(set) var soldiers: [Entity] = []
     private(set) var workers: [Worker] = []

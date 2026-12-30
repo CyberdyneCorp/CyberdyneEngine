@@ -1,4 +1,4 @@
-# What the editor's bake of world 1 recorded. Written by `just author-playable-world`.
+# What the bake of worlds/yard.cyworld left to record. Written by `just author-playable-world`.
 scene.set-field entity=ce4693d9e43879c1a48259b94ec9be4c component=NavigationWorld field=bake_identity value=1514749465568338134
 scene.set-field entity=ce4693d9e43879c1a48259b94ec9be4c component=NavigationWorld field=source_fingerprint value=887082774529576183
 scene.set-field entity=ce4693d9e43879c1a48259b94ec9be4c component=NavigationWorld field=tile_count value=9

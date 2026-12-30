@@ -68,6 +68,7 @@ constexpr u32 kPlantMaterials = 16;
 constexpr u32 kFirstPlantMaterial = kSkinnedMaterialSlot - kPlantMaterials;
 /// What an object is drawn with when its own material cannot be, before those.
 constexpr u32 kErrorMaterialSlot = kFirstPlantMaterial - 1;
+constexpr const char* kTexturesFull = "the frame has no room for another texture";
 /// The scene's instances, then the painted plants.
 constexpr u32 kRows = kCapacity + PaintedPlants::kCapacity;
 constexpr u32 kDraws = kCapacity * 16U;
@@ -212,22 +213,6 @@ bool only_translates(const Mat4& matrix) noexcept {
     const Vec3 axes[] = {Vec3{1, 0, 0}, Vec3{0, 1, 0}, Vec3{0, 0, 1}};
     return std::ranges::all_of(
         axes, [&](Vec3 axis) { return length(point(matrix, axis) - origin - axis) < 1.0e-4F; });
-}
-
-[[nodiscard]] Status read_cooked_standard(const std::string& project, const std::string& reference,
-                                          Allocator& allocator,
-                                          import::StandardMaterial& out) noexcept {
-    const std::string path = project + "/.cy/cooked/" + reference + ".cyasset";
-    Array<u8> cooked(allocator);
-    if (Status status = assets::fs::read_whole(path.c_str(), cooked); !status) {
-        return status;
-    }
-    Expected<Span<const u8>, Error> payload =
-        assets::read_cooked_payload(cooked.data(), cooked.size(), true);
-    if (!payload) {
-        return make_unexpected(payload.error());
-    }
-    return import::read_cooked_material(*payload, out);
 }
 
 [[nodiscard]] Expected<rhi::BufferHandle, Error> upload(rhi::Device& device, const char* name,
@@ -919,6 +904,7 @@ AuthoredFrame::~AuthoredFrame() {
     spot_atlas_.destroy();
     terrain_ground_.reset();
     plants_.reset();
+    model_surface_.destroy();
     opaque_timer_.destroy();
     texture_table_.shutdown();
     texture_server_.shutdown();
@@ -1207,6 +1193,10 @@ Status AuthoredFrame::bind_scene_textures() noexcept {
     return bindings_.set_material_textures(Span<const MaterialTextureSlot>(resident, bound));
 }
 
+u32 AuthoredFrame::material_capacity() noexcept {
+    return kMaterialCapacity;
+}
+
 Status AuthoredFrame::create_materials() noexcept {
     if (Status status =
             describe_standard_material(material_program_, Name::intern("standard"),
@@ -1224,11 +1214,9 @@ Status AuthoredFrame::create_materials() noexcept {
         }
         material_offsets_[index] = parameter->offset / 4U;
     }
-    const MaterialParameter* texture = material_program_.find(ids.base_color_texture);
-    if (texture == nullptr) {
-        return fail(ErrorCode::NotFound, "authored frame: base-colour texture parameter missing");
+    if (Status found = find_map_offsets(); !found) {
+        return found;
     }
-    base_color_texture_offset_ = texture->offset / 4U;
     MaterialTable& table = assembly_.materials();
     for (u32 slot = 0; slot < kMaterialCapacity; ++slot) {
         Expected<u32, Error> allocated = table.allocate();
@@ -1274,6 +1262,11 @@ Expected<u32, Error> AuthoredFrame::material_slot(const ser::World& world,
     const auto found = std::ranges::find_if(material_slots_,
                                             [&](const auto& entry) { return entry.first == key; });
     if (found != material_slots_.end() && !graph_reference) {
+        const auto unusable =
+            std::ranges::find(unusable_materials_, found->second, &std::pair<u32, Error>::first);
+        if (unusable != unusable_materials_.end()) {
+            return make_unexpected(unusable->second);
+        }
         return found->second;
     }
     if (found == material_slots_.end() && material_slots_.size() + 1 >= kErrorMaterialSlot) {
@@ -1295,41 +1288,10 @@ Expected<u32, Error> AuthoredFrame::cooked_material_slot(const std::string& refe
         return make_unexpected(status.error());
     }
     const u32 slot = static_cast<u32>(material_slots_.size() + 1);
-    MaterialTable& table = assembly_.materials();
-    const StandardParameters ids;
-    if (Status status = table.set_color(material_program_, slot, ids.base_color_factor,
-                                        Vec4{material.base_colour[0], material.base_colour[1],
-                                             material.base_colour[2], material.base_colour[3]});
-        !status) {
-        return make_unexpected(status.error());
+    if (Status written = write_cooked_material(slot, material); !written) {
+        return make_unexpected(written.error());
     }
-    if (Status status =
-            table.set_float(material_program_, slot, ids.roughness_factor, material.roughness);
-        !status) {
-        return make_unexpected(status.error());
-    }
-    if (Status status =
-            table.set_float(material_program_, slot, ids.metallic_factor, material.metallic);
-        !status) {
-        return make_unexpected(status.error());
-    }
-    if (Status status = table.set_color(
-            material_program_, slot, ids.emission_color,
-            Vec4{material.emissive[0], material.emissive[1], material.emissive[2], 1.0F});
-        !status) {
-        return make_unexpected(status.error());
-    }
-    if (!material.base_color_texture.is_nil()) {
-        Expected<rhi::BindlessIndex, Error> texture = texture_slot(material.base_color_texture);
-        if (!texture) {
-            return make_unexpected(texture.error());
-        }
-        if (Status status =
-                table.set_texture(material_program_, slot, ids.base_color_texture, *texture);
-            !status) {
-            return make_unexpected(status.error());
-        }
-    }
+    cooked_files_.note(project_, reference);
     material_slots_.emplace_back(reference, slot);
     return slot;
 }
@@ -1630,9 +1592,14 @@ Expected<rhi::BindlessIndex, Error> AuthoredFrame::texture_slot(AssetId identity
     }
     char id_text[AssetId::kTextLength + 1] = {};
     (void)identity.format(id_text);
-    const std::string path = project_ + "/.cy/cooked/" + id_text + ".cyasset";
+    // One that cannot be had now may be once it is imported again.
+    cooked_files_.note(project_, id_text);
+    if (textures_full_) {
+        return fail(ErrorCode::OutOfRange, kTexturesFull);
+    }
     Array<u8> cooked(*allocator_);
-    if (Status status = assets::fs::read_whole(path.c_str(), cooked); !status) {
+    if (Status status = assets::fs::read_whole(cooked_path(project_, id_text).c_str(), cooked);
+        !status) {
         return make_unexpected(status.error());
     }
     // The runtime's reader, not a copy of it: `decode_cooked_texture` is the one the import suite
@@ -1641,6 +1608,13 @@ Expected<rhi::BindlessIndex, Error> AuthoredFrame::texture_slot(AssetId identity
         rendering::pipeline::decode_cooked_texture(cooked.span());
     if (!view) {
         return make_unexpected(view.error());
+    }
+    // Several models may hold one image, and each has a texture of its own of the same bytes.
+    const assets::ContentHash content = assets::content_hash(cooked.data(), cooked.size());
+    if (const auto same = std::ranges::find(texture_contents_, content, &TextureContent::first);
+        same != texture_contents_.end()) {
+        texture_handles_.emplace_back(identity, same->second);
+        return texture_table_.slot_of(same->second);
     }
     render::TextureRecord record;
     record.name = Name::intern(id_text);
@@ -1666,7 +1640,15 @@ Expected<rhi::BindlessIndex, Error> AuthoredFrame::texture_slot(AssetId identity
         texture_server_.destroy_texture(*handle);
         return make_unexpected(status.error());
     }
+    if (texture_table_.slot_of(*handle) >= spot_shadow_slot_) {
+        // The slots from the spot maps' on are the frame's own.
+        (void)texture_table_.release(texture_server_, *handle);
+        texture_server_.destroy_texture(*handle);
+        textures_full_ = true;
+        return fail(ErrorCode::OutOfRange, kTexturesFull);
+    }
     texture_handles_.emplace_back(identity, *handle);
+    texture_contents_.emplace_back(content, *handle);
     return texture_table_.slot_of(*handle);
 }
 
@@ -1688,9 +1670,10 @@ Status AuthoredFrame::load_mesh(const std::string& reference) noexcept {
             return status;
         }
     } else {
-        const std::string path = project_ + "/.cy/cooked/" + reference + ".cyasset";
         Array<u8> cooked(*allocator_);
-        if (Status status = assets::fs::read_whole(path.c_str(), cooked); !status) {
+        if (Status status =
+                assets::fs::read_whole(cooked_path(project_, reference).c_str(), cooked);
+            !status) {
             return status;
         }
         Expected<Span<const u8>, Error> payload =
@@ -1707,7 +1690,24 @@ Status AuthoredFrame::load_mesh(const std::string& reference) noexcept {
     }
     mesh->bounds = mesh->data.bounds();
     meshes_.push_back(std::move(mesh));
+    cooked_files_.note(project_, reference);
     return ok();
+}
+
+Expected<bool, Error> AuthoredFrame::reload_mesh(const std::string& reference) noexcept {
+    const auto held = std::ranges::find_if(
+        meshes_, [&](const auto& mesh) { return mesh->reference == reference; });
+    // A character's streams are the skinning pass's, which keeps them for the session.
+    if (held == meshes_.end() || !(*held)->data.skin.empty()) {
+        return false;
+    }
+    const usize row = static_cast<usize>(held - meshes_.begin());
+    if (Status loaded = load_mesh(reference); !loaded) {
+        return make_unexpected(loaded.error());
+    }
+    meshes_[row] = std::move(meshes_.back());
+    meshes_.pop_back();
+    return true;
 }
 
 Status AuthoredFrame::resolve_meshes(const ser::World& world) noexcept {
@@ -1888,13 +1888,14 @@ std::optional<GroundLook> AuthoredFrame::cooked_look(const std::string& referenc
     }
     std::optional<GroundLook> look;
     import::StandardMaterial material;
+    cooked_files_.note(project_, reference);
     if (read_cooked_standard(project_, reference, *allocator_, material)) {
         look.emplace();
         look->colour =
             Vec3{material.base_colour[0], material.base_colour[1], material.base_colour[2]};
-        if (!material.base_color_texture.is_nil()) {
-            const Expected<rhi::BindlessIndex, Error> texture =
-                texture_slot(material.base_color_texture);
+        const AssetId base_color = material.map(import::StandardMap::BaseColor).texture;
+        if (!base_color.is_nil()) {
+            const Expected<rhi::BindlessIndex, Error> texture = texture_slot(base_color);
             look->texture = texture ? *texture : rhi::kInvalidBindlessIndex;
         }
     }
@@ -2959,7 +2960,9 @@ bool AuthoredFrame::select_material_pipeline(FramePipelineKind kind, const rende
     }
     const MaterialVariant* found = frame.variant_of(instance.material);
     if (found == nullptr) {
-        return false;
+        const bool skinned = instance.instance_slot < frame.instances_.size() &&
+                             frame.instances_[instance.instance_slot].character.has_value();
+        return frame.model_surface_.select(kind, instance.material, skinned, out);
     }
     switch (kind) {
         case FramePipelineKind::Depth:
@@ -3232,9 +3235,13 @@ Status AuthoredFrame::render(const ser::World& world, const first_light::Camera&
     if (!begun) {
         return make_unexpected(begun.error());
     }
-    if (Status status = bind_graph_variants(*begun); !status) {
+    Status bound_materials = bind_graph_variants(*begun);
+    if (bound_materials) {
+        bound_materials = place_models(*begun);
+    }
+    if (!bound_materials) {
         (void)device_->end_frame();
-        return status;
+        return bound_materials;
     }
     if (terrain_layered_ && terrain_place_) {
         const Vec3 corner = point(terrain_place_->matrix, Vec3{});
@@ -3908,7 +3915,12 @@ void AuthoredFrame::apply_lighting(FrameUpload& data, Vec3 eye, bool editor_ligh
         }
     }
     if (!texture_handles_.empty() || plants_->loaded()) {
-        data.view.material_textures[0] = base_color_texture_offset_;
+        data.view.material_textures[0] = map_offsets_[0];
+    }
+    for (usize map = 1; map < import::kStandardMapCount; ++map) {
+        if (maps_used_[map]) {
+            data.view.material_textures[map] = map_offsets_[map];
+        }
     }
     if (shadow_light < lights_.size() && !instances_.empty()) {
         const Mat4 shadow_to_clip = fit_shadow(shadow_light).to_clip * Mat4::from_translation(eye);

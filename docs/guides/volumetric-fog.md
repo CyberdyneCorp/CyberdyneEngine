@@ -121,5 +121,3 @@ keeps working. The [shipping guide](shipping.md) has the rest.
 - Particles are not seen through the fog. Glass and other transparent surfaces are.
 - A world lit only by baked lightmaps has the even ambient light in its fog.
 - A world made in the editor has no bloom, so a lamp's glow is only what the fog scatters.
-- A model imported from glTF keeps its colours but not its textures (one from FBX keeps its base colour's). Give it a
-  material graph, as the abbey's stone has.

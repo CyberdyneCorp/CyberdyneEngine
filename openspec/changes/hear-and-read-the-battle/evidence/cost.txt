@@ -1,0 +1,27 @@
+What the sounds, the minimap and the control groups cost, 2026-12-29.
+
+i9-12900K, GeForce RTX 5060, Linux; dev profile (-O1, asserts on), packaged; 1920x1008 in a window, no vsync, fixed clock,
+one tick a frame, miniaudio's null device. worlds/ridge.cyworld with samples/12-rts/play/storm-the-keep.input as far as
+frame 1650: two hundred march to the red base and fight seventy-two. The game before this change (a87eff53f) and with it,
+on the same engine, one after the other in turn, four times. Frames from 151 on. Budget 16.7 ms. Milliseconds. Others
+used the processor meanwhile, with a load average of 2 to 4 of 24 threads.
+
+                        frame                        step              behaviours' frame
+                  median    p99   worst        median   worst          median   worst
+  before    1       9.15  10.58   12.66          3.06    4.50            0.09    0.20
+            2       9.21  10.65   13.75          3.08    4.72            0.09    0.19
+            3       9.13  10.49   11.87          3.08    4.76            0.09    0.17
+            4       8.93  11.92   16.84          3.01    7.93            0.08    0.20
+  with it   1       9.45  11.35   12.87          3.09    4.56            0.14    0.33
+            2       9.37  11.22   12.10          3.08    4.51            0.15    0.38
+            3       9.39  10.90   12.11          3.09    4.85            0.15    0.32
+            4       9.21  11.00   16.15          3.04    5.98            0.13    0.34
+
+A game is the same to the last bit in every run, so of each frame the least of four is the nearest to its own cost:
+
+                  median   worst
+  before            8.82    9.78
+  with it           9.06   10.17
+
+So it is some 0.25 ms of a frame, 0.05 of which are the behaviours' and the rest mostly the interface's thousand panels more.
+The step shows no difference beyond the noise. The one frame over the budget is of the game before this change.

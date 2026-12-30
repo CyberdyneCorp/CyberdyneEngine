@@ -135,12 +135,9 @@ struct ImageData {
 
 /// Decode a source image.
 ///
-/// Supports **Targa** (`.tga`), uncompressed and run-length encoded, 8, 24 and 32 bits per pixel.
-/// That is the whole of it at M5 and it is a deliberate floor rather than an accident: PNG needs a
-/// DEFLATE decoder and JPEG needs a DCT one, both are third-party dependencies
-/// (`thirdparty-dependencies` names the tool-time set), and neither is integrated here. An
-/// unsupported format fails with `Unsupported` and a message naming what would read it, so a
-/// project that hits it learns which dependency to integrate rather than which file to convert.
+/// Supports **Targa** (`.tga`), uncompressed and run-length encoded, 8, 24 and 32 bits per pixel,
+/// and what `image_codecs.h` reads: PNG and baseline JPEG. Another format fails with `Unsupported`
+/// and a message naming what would read it.
 [[nodiscard]] Expected<ImageData, Error> decode_image(Span<const u8> bytes,
                                                       std::string_view extension) noexcept;
 

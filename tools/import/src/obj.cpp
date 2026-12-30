@@ -656,7 +656,16 @@ struct ObjState {
     }
     for (const ObjMaterial& material : materials) {
         for (const std::string& texture : material.textures) {
-            if (Expected<Span<const u8>, Error> bytes = request.resolver->read(texture); bytes) {
+            Expected<Span<const u8>, Error> bytes = request.resolver->read(texture);
+            if (bytes) {
+                continue;
+            }
+            if (bytes.error().code == ErrorCode::PermissionDenied) {
+                if (Status reported = out.report(ImportSeverity::Warning, "texture-outside-project",
+                                                 bytes.error().message, texture);
+                    !reported) {
+                    return reported;
+                }
                 continue;
             }
             if (Status reported =
@@ -687,11 +696,14 @@ struct ObjState {
         }
         Expected<Span<const u8>, Error> bytes = request.resolver->read(library);
         if (!bytes) {
-            if (Status reported =
-                    out.report(ImportSeverity::Warning, "missing-mtl",
-                               "this model names a material library that is not beside it; its "
-                               "materials will resolve to the standard defaults until it is added",
-                               library);
+            const bool outside = bytes.error().code == ErrorCode::PermissionDenied;
+            if (Status reported = out.report(
+                    ImportSeverity::Warning, outside ? "mtl-outside-project" : "missing-mtl",
+                    outside ? bytes.error().message
+                            : "this model names a material library that is not beside it; "
+                              "its materials will resolve to the standard defaults until "
+                              "it is added",
+                    library);
                 !reported) {
                 return reported;
             }

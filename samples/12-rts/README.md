@@ -2,7 +2,7 @@
 
 ![A barracks going up, with workers at the gold and the timber](../../docs/design/images/rts-economy.png)
 
-![The army at the red camp: arrows in the air, bars over the hurt, and the fog behind](../../docs/design/images/rts-red-camp.png)
+![The army at the red camp: arrows in the air, bars over the hurt, two control groups, and the minimap with the attack on it](../../docs/design/images/rts-red-camp.png)
 
 `project/` is a project of the editor and all there is of the game: a map of 96 m with a ridge across it, a base in
 each of two corners, and gold and timber beside both. It has no program of its own. Open it and press Play, or package
@@ -35,9 +35,21 @@ python3 tools/content/make_rts_kit.py                                           
 | Build | Select workers, press B for a barracks or H for a storehouse, or its button. Its plan follows the pointer, green where it may stand and red where not. Click to place it and pay. The right button or Escape lets go of it |
 | Help build | Select workers and right-click the building. On one that is finished, those who carry something bring it |
 | Train | Click the barracks and press T for a soldier or R for an archer, or click the keep and press T for a worker, or use the buttons. Right-click where they should go |
-| Choose the opponent | 1, 2 and 3, or the buttons at the top right: easy, normal, hard. At any time; it is kept for the next match |
+| Keep a group | Control and a number from 1 to 9 makes the selected a group, and Shift and the number adds them to it. The number selects it, and pressed twice it takes the camera there. Who falls leaves it |
+| Choose the opponent | F1, F2 and F3, or the buttons at the top right: easy, normal, hard. At any time; it is kept for the next match |
 | Go on after the end | Play again, or Enter, begins the match as it began the first time. Quit closes the packaged game; in the editor, press Stop |
 | Look | WASD, the arrows or the edges of the picture move the camera, the wheel zooms, Q and E turn it |
+| Use the minimap | The left button takes the camera there, and along while it is held. The right button gives the selected the order it gives on the map there: go, with Control go and fight, gather, or attack the building that stands there |
+
+**The minimap** in the lower right corner has north up. Blue is yours, orange is red's, yellow is gold and brown is
+timber. Ground nobody of yours has seen is black, and what they do not see now is darker. An enemy's unit is on it while
+you see it, and a building from when you first did until you see that it is gone. The white lines are what the camera
+sees. A ring closes in where somebody of yours is attacked.
+
+**You hear** what happens near to where you look, from its direction: swords, bows, arrows that hit, cries, picks, axes
+and hammers, and a building that falls. The fog hides sounds as well. Wherever you look, you hear that a building is
+finished or a unit trained, and a horn when somebody is attacked out of your sight. The volumes of effects and of music
+are those of the game's settings.
 
 What cannot be done is said in words at the top: what is lacking and how much, or why a building may not stand there.
 In the editor's Play, Escape gives the mouse back to the editor, so let go of a plan with the right button.
@@ -125,6 +137,11 @@ all the gold goes first.
 | `project/game/StrategyCamera.swift` | The camera's arithmetic: pan, zoom, turn, and the map's edge |
 | `project/game/CommandScreen.swift` | The stock, the buttons, what the player is told, the box, and the line that counts |
 | `project/game/Soldier.swift`, `Gait.swift` | One soldier or archer with what it fights with, and how anybody walks, stands and turns |
+| `project/game/Minimap.swift` | The minimap: what it shows, by the fog, and which place a point of it is |
+| `project/game/ControlGroups.swift` | The units under each number. Knows nothing of the engine |
+| `project/game/Soundscape.swift` | What of all that happens the player hears: near enough, seen by their side, and not too many at once; and the music |
+| `project/game/Sounds.swift` | The kinds of noise, how many of each may sound and for how long, and where a voice is put for a camera high above. Knows nothing of the engine |
+| `project/game/audio/` | The clips, their cues with a volume for each, and the mixer with a bus for the map, the interface and the music. [Where they came from](project/game/audio/PROVENANCE.md) |
 | `project/game/input/actions.cyinput` | The game's own actions, and that the cursor is free |
 | `play/take-the-pass.input` | A recorded hand: a box round the army, a pan, and an order to the other side of the ridge |
 | `play/storm-the-keep.input` | The third: attack the red base, bring the keep and the towers down and walk on through where the keep stood |
@@ -148,7 +165,9 @@ soldier, it steps aside like one.
   object and its place, the navigation mesh, and the soldiers and workers, one of each placed and copied into a grid.
 - **Copied from `samples/17-authored-world`**: the soldier's model, rig and animation, and the masonry texture.
 - **Generated outside it**: the project's icon, and the models of the economy, by a script of the engine's. No model was
-  downloaded.
+  downloaded. The music, by another.
+- **Recorded by others**: the other sounds, pieces of nine recordings under CC0 1.0 from OpenGameArt, cut and levelled by
+  `tools/content/make_rts_sounds.py` ([the record](project/game/audio/PROVENANCE.md)).
 - **Written by hand**: the Swift, the input actions, and the numbers in `author.cyscript`. A script names an
   entity by its identity, not its name, so those were computed.
 - **Not possible yet**: ground beyond the terrain's edge, where there is sky. A posed model takes no material graph, so
@@ -160,6 +179,7 @@ soldier, it steps aside like one.
 hundred in view, and `openspec/changes/gather-and-build-in-an-authored-game/evidence/cost.txt` with the economy at work.
 `openspec/changes/fight-in-an-authored-game/evidence/cost.txt` has a battle of two hundred a side, and
 `openspec/changes/play-against-an-opponent/evidence/cost.txt` a late match and the opponent's own ticks.
+`openspec/changes/hear-and-read-the-battle/evidence/cost.txt` has what the sounds and the minimap add.
 
 ## Tests
 
@@ -187,6 +207,15 @@ an end in a set number of ticks, the stronger side winning, and a draw on a map 
 `smoke.rts_fair_play`: until the opponent sees somebody it gives the same orders in the same ticks, wherever your units
 stand and however many they are.
 
+`smoke.rts_sound` (`tools/ship/test_rts_sound.py`): the storm is heard, every kind of noise of it, with few voices at once; the battle is the same in every value with a sound device and with none; at the red base, which nobody
+of blue's has seen, red digs unheard and is not on the minimap; a fight out of the picture is a warning only; the player's
+two volumes hold; and a button clicks and an order is confirmed, one that is refused not. In a copy of the game a crowd makes
+every noise in every step: each kind has as many voices as it may and no more, and hidden ones who are nearer keep nobody
+quiet. `smoke.rts_game_economy` hears the work, `smoke.rts_game_battle` the buildings that fall, and `smoke.rts_match` and `smoke.rts_duel` have the tunes of the end.
+`smoke.rts_minimap`: the camera goes where the minimap is pressed and dragged, a right click there is an order, both also
+in a window of another shape than the picture's; the player's own, the sources and the camera's view are on it; the
+groups are made, added to, selected and visited, the dead leave them, and no number changes the opponent.
+
 ## What you will notice
 
 - A wall does not stop an arrow, and arrows are drawn larger than they would be, to be seen from the camera's height.
@@ -200,6 +229,11 @@ stand and however many they are.
 - On the ridge, the barracks and the storehouse of the red side are only there to be razed.
 - The last to arrive take a while. Of two hundred sent through the pass, 162 stand 22 seconds after the order and
   the last one after 35, or 42 at the worst: they go round those who stand.
+- Of many swords at once you hear a few, those nearest to where you look. Loudness goes by that too, and not by how high
+  the camera is, but for a little.
+- An order that is refused, for want of gold or of room, has no sound. The words at the top say why.
+- The theme is 32 seconds long and goes round.
+- On the minimap those who stand together are one mark, and it is drawn ten times a second.
 - The ground ends at the edge of the map, with sky behind it. The haze softens the edge and does not hide it. More
   ground would cost the soldiers their shadows, as one shadow map covers the whole world.
 - Workers who gather walk through soldiers and each other. Whoever else is stopped by a crowd that stands waits a
