@@ -72,6 +72,8 @@ EXTENT, MARGIN, START = 96.0, 6.0, (30.0, 64.0)
 FIRST, SECOND, GRASS = (417, 446), (836, 450), (300, 330)
 
 
+#: The game begins with its menu, and with this in a match. A map without a menu always does.
+AT_ONCE_IN_A_MATCH = {"CY_RTS_START": "match"}
 #: How many games are played at once. An unoptimised one keeps about one core busy, and its waiting workers
 #: some of another: on four cores three at once are done sooner than four.
 AT_ONCE = min(3, os.cpu_count() or 1)
@@ -93,7 +95,7 @@ class Game:
 
     def play(self, name: str, script: Path, frames: int, looks: list | None = None) -> tuple[str, str]:
         """The state at the end and what the game said."""
-        environment = clean_environment(self.scratch / "users" / name, traced=False)
+        environment = {**clean_environment(self.scratch / "users" / name, traced=False), **AT_ONCE_IN_A_MATCH}
         state, result = played([*self.command, *(looks or [])], self.scratch, name, script, None, environment,
                                frames=frames)
         return state, result.stdout

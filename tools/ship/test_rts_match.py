@@ -28,6 +28,7 @@ from __future__ import annotations
 
 import argparse
 import math
+import os
 import re
 import subprocess
 import sys
@@ -46,7 +47,7 @@ from authored_level import (  # noqa: E402
     act_author, act_current, act_package, packageable, play_reference, played, tool)
 from make_rts_match import Player, Setup, match  # noqa: E402
 from test_packaged_world import built_editor, run  # noqa: E402
-from test_rts_game import MATCH, Game, place, together  # noqa: E402
+from test_rts_game import AT_ONCE_IN_A_MATCH, MATCH, Game, place, together  # noqa: E402
 
 EASY, NORMAL, HARD = range(3)
 #: `Match.winner`, and what `Match.shown` calls it for the player of the blue side.
@@ -59,7 +60,7 @@ TUNES = {0: THEME, VICTORY: 2, DEFEAT: 3, DRAW: 0}
 FEW, MANY = (5, 1), (8, 5)
 
 #: Where the buttons are in the picture.
-LEVEL_HARD, AGAIN, QUIT, MIDDLE = (1192, 40), (522, 473), (758, 473), (640, 360)
+LEVEL_HARD, AGAIN, HOME, QUIT, MIDDLE = (1192, 40), (434, 473), (640, 473), (846, 473), (640, 360)
 #: How far the match after the restart is played, and about how many ticks of that go by before it begins.
 AFTER, LAG = 900, range(3, 9)
 #: Ticks from the end of a match to the click on its screen.
@@ -159,8 +160,10 @@ class Matches:
         return self.play(name, world, within, hand, until="Match.ended")[-1]
 
     def play(self, name: str, world: package.AuthoredWorld, frames: int, hand: list[str] | None = None,
-             at: tuple[int, ...] = (), until: str | None = None, module: Path | None = None) -> list[Moment]:
-        """The moments `at`, and the last one. `module` is another than the project's own."""
+             at: tuple[int, ...] = (), until: str | None = None, module: Path | None = None,
+             menu: bool = False) -> list[Moment]:
+        """The moments `at`, and the last one. `module` is another than the project's own. With `menu` it begins
+        there."""
         script = None
         if hand is not None:
             script = self.scratch / f"{name}.input"
@@ -169,7 +172,8 @@ class Matches:
         looks += ["--until", until] if until else []
         module = module or self.build.directory / "world-module" / "out" / package.MODULE
         end, _ = played([play_reference(self.build), "--source", world.export, "--project", world.project,
-                         "--module", module, *looks], self.scratch, name, script, frames=frames)
+                         "--module", module, *looks], self.scratch, name, script, frames=frames,
+                        environment={**os.environ, **({} if menu else AT_ONCE_IN_A_MATCH)})
         return [Moment((self.scratch / f"{name}.state.{tick}").read_text()) for tick in at] + [Moment(end)]
 
 
