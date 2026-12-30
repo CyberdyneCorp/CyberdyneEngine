@@ -17,6 +17,7 @@
 #include <cy/rendering/model_surface/model_surface.h>
 #include <cy/rendering/pipeline/frame_recorder.h>
 #include <cy/rendering/pipeline/material_textures.h>
+#include <cy/rendering/pipeline/shadow_blocks.h>
 #include <cy/rendering/pipeline/spot_shadows.h>
 #include <cy/rendering/pipeline/sun_shadows.h>
 #include <cy/servers/render/gizmo.h>
@@ -336,8 +337,12 @@ public:
     /// The sun's shadow maps of the last frame: how they were fitted, their device time in the
     /// newest frame known to have ended and the memory they take.
     [[nodiscard]] const rendering::SunShadowFit& sun_shadows() const noexcept { return sun_fit_; }
-    [[nodiscard]] f64 sun_shadow_device_ms() const noexcept { return sun_atlas_.device_ms(); }
-    [[nodiscard]] u64 sun_shadow_bytes() const noexcept { return sun_atlas_.bytes(); }
+    [[nodiscard]] f64 sun_shadow_device_ms() const noexcept {
+        return sun_atlas_.device_ms() + sun_blocks_.device_ms();
+    }
+    [[nodiscard]] u64 sun_shadow_bytes() const noexcept {
+        return sun_atlas_.bytes() + sun_blocks_.bytes();
+    }
     /// The last frame's fog: whether it had any, what the world says of it, and what it cost.
     [[nodiscard]] const AuthoredFog& fog() const noexcept { return fog_; }
     [[nodiscard]] const AuthoredExposure& exposure() const noexcept { return exposure_; }
@@ -479,6 +484,8 @@ private:
                         bool gi_attached) noexcept;
     /// Fit the sun's shadow maps to what `camera` sees of the frame's instances. Before their
     /// texture is bound.
+    static void sun_drawn(rendering::RenderGraph& graph, rendering::ResourceId maps,
+                          void* user) noexcept;
     void fit_sun(const first_light::Camera& camera) noexcept;
     /// Those maps, as the fog's march reads them.
     [[nodiscard]] rendering::fog::FogShadow fog_shadow() const noexcept;
@@ -672,12 +679,17 @@ private:
     u32 motion_row_length_ = 0;
     rhi::TextureHandle output_;
     rendering::pipeline::SunShadowAtlas sun_atlas_;
+    /// Beside it, for a sun that has a size.
+    rendering::pipeline::ShadowBlocks sun_blocks_;
+    rhi::Rect2D sun_tiles_[rendering::kMaxSunCascades + 1U];
     rendering::SunShadowFit sun_fit_;
     Mat4 sun_clips_[rendering::kMaxSunCascades];
     /// The light whose shadows those are, past the end of `lights_` for none, and whether there is
     /// anything to throw one.
     u32 sun_light_ = 0;
     bool sun_shadows_ = false;
+    /// `sun_softness` of it.
+    f32 sun_softness_ = 0.0F;
     rhi::BindlessIndex shadow_slot_ = rhi::kInvalidBindlessIndex;
     rendering::pipeline::SpotShadowAtlas spot_atlas_;
     rendering::pipeline::SpotShadow spot_shadows_[rendering::pipeline::kMaxSpotShadows];
@@ -714,6 +726,9 @@ private:
     /// Where the spot shadow maps are bound: the slot below the fog's, and the first the frame
     /// keeps for itself.
     rhi::BindlessIndex spot_shadow_slot_ = rhi::kInvalidBindlessIndex;
+    /// The blocks of the sun's maps and of the lamps', below it. Lights with a size only.
+    rhi::BindlessIndex sun_blocks_slot_ = rhi::kInvalidBindlessIndex;
+    rhi::BindlessIndex lamp_blocks_slot_ = rhi::kInvalidBindlessIndex;
     /// The mean radiance of the sky this frame draws. Zero for one that draws none.
     Vec3 drawn_sky_;
     f64 last_frame_ms_ = 0.0;

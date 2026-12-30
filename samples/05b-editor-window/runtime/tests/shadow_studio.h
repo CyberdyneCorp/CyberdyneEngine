@@ -57,6 +57,15 @@ struct Spot {
     f32 outer = 0.5F;
     f32 intensity = 3.0e6F;
     f32 range = 40.0F;
+    /// Metres across.
+    f32 size = 0.0F;
+};
+
+struct Sun {
+    Vec3 towards{0.4F, -1.0F, -0.3F};
+    /// Degrees across the sky.
+    f32 size = 0.0F;
+    f32 intensity = 1.0e5F;
 };
 
 /// A point light that casts while it has a size.
@@ -98,7 +107,15 @@ public:
                  number(lamp_ == Lamp::Out ? 0.0F : spot.intensity) + "\n    field 7 " +
                  number(spot.range) + "\n    field 8 " + number(spot.outer * 0.95F) +
                  "\n    field 9 " + number(spot.outer) + "\n    field 10 " +
-                 (lamp_ == Lamp::Casting ? "true" : "false") + "\n";
+                 (lamp_ == Lamp::Casting ? "true" : "false") + "\n" + sized(spot.size);
+        return *this;
+    }
+    Scene& sun(const Sun& sun) {
+        node("Sun", Vec3{0.0F, 5.0F, 0.0F}, Vec3{1.0F, 1.0F, 1.0F},
+             Quat::look_rotation(normalize(sun.towards), Vec3{0.0F, 0.0F, 1.0F}));
+        text_ += "  component 3\n    field 5 0\n    field 6 " +
+                 number(lamp_ == Lamp::Out ? 0.0F : sun.intensity) + "\n    field 10 " +
+                 (lamp_ == Lamp::Casting ? "true" : "false") + "\n" + sized(sun.size);
         return *this;
     }
     Scene& lantern(const Lantern& lantern) {
@@ -107,15 +124,15 @@ public:
         text_ += "  component 3\n    field 5 1\n    field 6 " +
                  number(lamp_ == Lamp::Out ? 0.0F : lantern.intensity) + "\n    field 7 " +
                  number(lantern.range) + "\n    field 10 " +
-                 (lamp_ == Lamp::Casting ? "true" : "false") + "\n";
-        if (lantern.size > 0.0F) {
-            text_ += "    field 11 " + number(lantern.size) + "\n";
-        }
+                 (lamp_ == Lamp::Casting ? "true" : "false") + "\n" + sized(lantern.size);
         return *this;
     }
     [[nodiscard]] const std::string& text() const { return text_; }
 
 private:
+    [[nodiscard]] static std::string sized(f32 size) {
+        return size > 0.0F ? "    field 11 " + number(size) + "\n" : std::string();
+    }
     void node(const char* name, Vec3 at, Vec3 scale, Quat turn) {
         text_ += "node " + std::to_string(nodes_++) + R"( - "test" ")" + name +
                  "\"\n  component 1\n    field 1 " + number(turn.x) + number(turn.y) +
@@ -294,12 +311,8 @@ Reached reached(Studio& studio, const Build& build, const Camera& camera,
     return result;
 }
 
-/// The pixel a point of the ground is at.
-struct Pixel {
-    u32 x = 0;
-    u32 y = 0;
-};
-inline Pixel pixel_of(const Camera& camera, Vec3 at) {
+/// Where in the picture a point is, pixels from its upper left corner.
+inline Vec2 place_of(const Camera& camera, Vec3 at) {
     const Vec3 right = normalize(cross(camera.forward, camera.up));
     const Vec3 up = cross(right, camera.forward);
     const Vec3 eye{static_cast<f32>(camera.position[0]), static_cast<f32>(camera.position[1]),
@@ -307,8 +320,18 @@ inline Pixel pixel_of(const Camera& camera, Vec3 at) {
     const Vec3 from = at - eye;
     const f32 scale =
         static_cast<f32>(kHeight) * 0.5F / (std::tan(kFov * 0.5F) * dot(from, camera.forward));
-    return {static_cast<u32>((static_cast<f32>(kWidth) * 0.5F) + (dot(from, right) * scale)),
-            static_cast<u32>((static_cast<f32>(kHeight) * 0.5F) - (dot(from, up) * scale))};
+    return Vec2{(static_cast<f32>(kWidth) * 0.5F) + (dot(from, right) * scale),
+                (static_cast<f32>(kHeight) * 0.5F) - (dot(from, up) * scale)};
+}
+
+/// The pixel a point of the ground is at.
+struct Pixel {
+    u32 x = 0;
+    u32 y = 0;
+};
+inline Pixel pixel_of(const Camera& camera, Vec3 at) {
+    const Vec2 place = place_of(camera, at);
+    return {static_cast<u32>(place.x), static_cast<u32>(place.y)};
 }
 
 /// The ray through the middle of a pixel, one metre long down the camera's axis.

@@ -276,6 +276,7 @@ function(cy_editor_window_runtime_declare_tests)
             SOURCES
                 "${tests_dir}/test_editor_spot_shadows.cpp"
                 "${tests_dir}/test_editor_lamp_shadows.cpp"
+                "${tests_dir}/test_editor_soft_shadows.cpp"
                 "${tests_dir}/../authored_bloom.cpp"
                 "${tests_dir}/../authored_components.cpp"
                 "${tests_dir}/../authored_exposure.cpp"

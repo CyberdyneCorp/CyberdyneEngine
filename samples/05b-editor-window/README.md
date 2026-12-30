@@ -591,6 +591,21 @@ spot's are, and in the fog.
 
 `smoke.editor_spot_shadows` measures them too (`test_editor_lamp_shadows.cpp`).
 
+## Soft shadow edges
+
+A light with a size, `source_width`, throws shadows that are sharp where they begin and softer the farther they fall
+(`pipeline/soft_shadows.h`): a sun's size is in degrees across the sky, a spot's and a point light's in metres.
+
+- **A sun or a spot without a size is drawn as it was.** A sun added in the editor now is 0.5 degrees wide, the real one's.
+- **There is no noise in them** and nothing for a temporal filter to settle; an edge stands still under a moving camera.
+- **How wide.** Up to 22 texels of the map each way: about half a metre in all for a sun, a sixteenth of a lamp's tile.
+- **How it is found.** `ShadowBlocks` keeps the texel nearest the light of every 16 by 16, a pass after the maps; the
+  filter asks it what is in the way, and reads the map only where something is.
+- The fog's beams have the edges they had.
+
+`smoke.editor_spot_shadows` holds the edges against rays traced to every part of the light
+(`test_editor_soft_shadows.cpp`).
+
 ## Global illumination views and volumes
 
 Issue #35. The runtime serves `illumination.report` and draws the GI's views through

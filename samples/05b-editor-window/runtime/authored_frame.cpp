@@ -897,6 +897,7 @@ AuthoredFrame::~AuthoredFrame() {
     }
     sun_atlas_.destroy();
     spot_atlas_.destroy();
+    sun_blocks_.destroy();
     lamp_shadows_.destroy();
     terrain_ground_.reset();
     plants_.reset();
@@ -1082,6 +1083,8 @@ Status AuthoredFrame::initialize(u32 width, u32 height, const char* project, boo
     gi_specular_slot_ = kMaterialTextureSlots - 4U;
     fog_slot_ = kMaterialTextureSlots - 5U;
     spot_shadow_slot_ = kMaterialTextureSlots - 6U;
+    sun_blocks_slot_ = kMaterialTextureSlots - 7U;
+    lamp_blocks_slot_ = kMaterialTextureSlots - 8U;
     terrain_ground_ = std::make_unique<TerrainGround>(
         *allocator_, *device_, texture_server_, texture_table_, pipelines_, spot_shadow_slot_);
     PlantTables tables;
@@ -1122,8 +1125,10 @@ Status AuthoredFrame::bind_scene_textures() noexcept {
     const bool gi_overlay = gi_mode_ != render::DebugViewMode::Off && !device_view;
     sign_shading(gi_attached);
     const bool spot_maps = reads_spot_atlas();
+    const bool soft_sun = sun_softness_ > 0.0F;
     const usize extra = 1U + (gi_overlay || device_view ? 1U : 0U) + (gi_attached ? 2U : 0U) +
-                        (fog_.active() ? 1U : 0U) + (spot_maps ? 1U : 0U);
+                        (fog_.active() ? 1U : 0U) + (spot_maps ? 1U : 0U) + (soft_sun ? 1U : 0U) +
+                        (lamp_shadows_.active() ? 1U : 0U);
     if (count + extra > kMaterialTextureSlots) {
         return fail(ErrorCode::OutOfRange,
                     "authored frame: no room for the shadow, GI, fog and spot shadow textures");
@@ -1132,7 +1137,9 @@ Status AuthoredFrame::bind_scene_textures() noexcept {
         const rhi::BindlessIndex slot = resident[index].slot;
         if (slot == shadow_slot_ || ((gi_overlay || device_view) && slot == gi_overlay_slot_) ||
             (gi_attached && (slot == gi_diffuse_slot_ || slot == gi_specular_slot_)) ||
-            (fog_.active() && slot == fog_slot_) || (spot_maps && slot == spot_shadow_slot_)) {
+            (fog_.active() && slot == fog_slot_) || (spot_maps && slot == spot_shadow_slot_) ||
+            (soft_sun && slot == sun_blocks_slot_) ||
+            (lamp_shadows_.active() && slot == lamp_blocks_slot_)) {
             return fail(
                 ErrorCode::OutOfRange,
                 "authored frame: shadow, GI, fog or spot shadow slot conflicts with a material");
@@ -1160,6 +1167,12 @@ Status AuthoredFrame::bind_scene_textures() noexcept {
     if (spot_maps) {
         resident[bound++] = MaterialTextureSlot{
             spot_shadow_slot_, lamp_shadows_.active() ? lamp_shadows_.view() : spot_atlas_.view()};
+    }
+    if (soft_sun) {
+        resident[bound++] = MaterialTextureSlot{sun_blocks_slot_, sun_blocks_.view()};
+    }
+    if (lamp_shadows_.active()) {
+        resident[bound++] = MaterialTextureSlot{lamp_blocks_slot_, lamp_shadows_.blocks_view()};
     }
     assembly_.set_volumetric_fog(fog_.active());
     assembly_.set_global_illumination(gi_attached);
@@ -3209,6 +3222,12 @@ Status AuthoredFrame::render(const ser::World& world, const first_light::Camera&
     if (Status room = sun_atlas_.make_room(sun_fit_.cascade_count); !room) {
         return room;
     }
+    if (sun_softness_ > 0.0F) {
+        const rhi::Extent3D maps = sun_atlas_.extent();
+        if (Status room = sun_blocks_.make_room(*device_, maps.width, maps.height); !room) {
+            return room;
+        }
+    }
     if (auto status = bind_scene_textures(); !status) {
         return status;
     }
@@ -3559,7 +3578,7 @@ Status AuthoredFrame::capture(u32 slot, const ser::World& world, const first_lig
             ? attach_lamp_shadows(world, view, time_seconds.value_or(previous_frame_time_))
             : attach_spot_shadows(world, view, spot_casters);
     // The shadow maps, the GI's view and the grass's two buffers.
-    FrameResourceRead opaque_reads[5];
+    FrameResourceRead opaque_reads[7];
     usize opaque_read_count = 0;
     for (const FrameResourceRead& read : grass_reads) {
         opaque_reads[opaque_read_count++] = read;
@@ -3567,10 +3586,19 @@ Status AuthoredFrame::capture(u32 slot, const ser::World& world, const first_lig
     if (shadow_light < lights_.size()) {
         opaque_reads[opaque_read_count++] =
             FrameResourceRead{view.shadow_color, rhi::Access::FragmentSampledRead};
+        if (sun_softness_ > 0.0F) {
+            opaque_reads[opaque_read_count++] = FrameResourceRead{sun_blocks_.import_into(graph_),
+                                                                  rhi::Access::FragmentSampledRead};
+            sinks.shadow_drawn = {&AuthoredFrame::sun_drawn, this};
+        }
     }
     if (lamp_shadows != kInvalidResource) {
         opaque_reads[opaque_read_count++] =
             FrameResourceRead{lamp_shadows, rhi::Access::FragmentSampledRead};
+        if (lamp_shadows_.active()) {
+            opaque_reads[opaque_read_count++] =
+                FrameResourceRead{lamp_shadows_.blocks(), rhi::Access::FragmentSampledRead};
+        }
     }
     const bool gi_attached = assembly_.description().global_illumination;
     if (gi_attached) {
@@ -3725,6 +3753,7 @@ void AuthoredFrame::fit_sun(const first_light::Camera& camera) noexcept {
     sun_light_ = static_cast<u32>(casting - lights_.begin());
     sun_shadows_ = sun_light_ < lights_.size() && !instances_.empty();
     sun_fit_ = {};
+    sun_softness_ = sun_shadows_ ? sun_softness(lights_[sun_light_]) : 0.0F;
     if (!sun_shadows_) {
         return;
     }
@@ -3752,11 +3781,21 @@ void AuthoredFrame::fit_sun(const first_light::Camera& camera) noexcept {
     // spend a rung on the air between them.
     scene.bounds = merge(scene.body, plants_->bounds());
     const Quat turned = lights_[sun_light_].transform.rotation;
-    sun_fit_ =
-        fit_sun_shadows(sun_cascade_settings(), seen, turned * Vec3{0.0F, 0.0F, -1.0F}, scene);
+    sun_fit_ = fit_sun_shadows(sun_cascade_settings(sun_softness_ > 0.0F), seen,
+                               turned * Vec3{0.0F, 0.0F, -1.0F}, scene);
     for (u32 index = 0; index < sun_fit_.cascade_count; ++index) {
         sun_clips_[index] = sun_cascade_clip(sun_fit_.cascades[index], sun_fit_.relative_to_clip);
     }
+}
+
+void AuthoredFrame::sun_drawn(rendering::RenderGraph& graph, ResourceId maps, void* user) noexcept {
+    auto& self = *static_cast<AuthoredFrame*>(user);
+    u32 count = 0;
+    self.sun_tiles_[count++] = sun_world_tile(self.sun_atlas_.grown());
+    for (u32 index = 0; index < self.sun_fit_.cascade_count; ++index) {
+        self.sun_tiles_[count++] = sun_cascade_tile(index);
+    }
+    self.sun_blocks_.declare(graph, maps, {self.sun_tiles_, count});
 }
 
 fog::FogShadow AuthoredFrame::fog_shadow() const noexcept {
@@ -4030,7 +4069,7 @@ void AuthoredFrame::apply_lighting(FrameUpload& data, bool editor_lighting,
     }
     if (sun_shadows_) {
         write_sun_shadows(shadow_slot_, sun_light_, sun_fit_, sun_cascade_settings().blend,
-                          sun_atlas_.grown(), data.view);
+                          sun_atlas_.grown(), data.view, sun_softness_, sun_blocks_slot_);
         data.sun_cascades = {sun_clips_, sun_fit_.cascade_count};
     }
     if (fog_.active()) {
@@ -4042,7 +4081,8 @@ void AuthoredFrame::apply_lighting(FrameUpload& data, bool editor_lighting,
         assembly_.set_light_shadow_slot(spot_shadows_[index].light, index);
     }
     data.spot_shadows = {spot_clips_, spot_shadow_count_};
-    write_spot_shadows(spot_shadow_slot_, {spot_shadows_, spot_shadow_count_}, data.view);
+    write_spot_shadows(spot_shadow_slot_, {spot_shadows_, spot_shadow_count_}, data.view,
+                       lamp_shadows_.active() ? lamp_blocks_slot_ : kNoMaterialTexture);
     if (lamp_shadows_.active()) {
         lamp_shadows_.apply(spot_shadow_slot_, assembly_, data);
     }
