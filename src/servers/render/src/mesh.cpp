@@ -238,7 +238,10 @@ u32 select_lod(Span<const MeshLod> chain, f32 screen_coverage, f32 bias) noexcep
 // --- Automatic instancing -------------------------------------------------------------------
 
 bool draws_can_merge(const DrawItem& a, const DrawItem& b) noexcept {
-    return (a.key >> kSortDepthBits) == (b.key >> kSortDepthBits) && a.surface == b.surface;
+    // Of two transparent draws the first must be finished before the second is begun, and their
+    // keys do not say the mesh.
+    return sort_key_layer(a.key) != SortLayer::Transparent &&
+           (a.key >> kSortDepthBits) == (b.key >> kSortDepthBits) && a.surface == b.surface;
 }
 
 Expected<u32, Error> build_instanced_batches(Span<const DrawItem> sorted_draws,

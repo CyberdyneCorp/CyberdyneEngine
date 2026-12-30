@@ -76,6 +76,24 @@ CY_TEST_CASE(
     CY_CHECK_LT(far, near);
 }
 
+CY_TEST_CASE("a transparent draw's depth comes before what it is drawn with") {
+    // The nearer with the lower pipeline, material and mesh, which an opaque key would put first.
+    const u64 near = make_sort_key(DrawKeyInputs{SortLayer::Transparent, 1, 2, 3, 5.0F});
+    const u64 far = make_sort_key(DrawKeyInputs{SortLayer::Transparent, 7, 8, 9, 6.0F});
+    CY_CHECK_LT(far, near);
+    // Two panes five centimetres apart, a hundred metres away.
+    CY_CHECK_LT(make_sort_key(DrawKeyInputs{SortLayer::Transparent, 7, 8, 9, 100.05F}),
+                make_sort_key(DrawKeyInputs{SortLayer::Transparent, 1, 2, 3, 100.0F}));
+    // It is after every opaque draw all the same, and says what it is drawn with.
+    CY_CHECK_LT(make_sort_key(DrawKeyInputs{SortLayer::Opaque, 0xFFFF, 0xFFFF, 0xFFFF, 1.0e30F}),
+                make_sort_key(DrawKeyInputs{SortLayer::Transparent, 0, 0, 0, 1.0e30F}));
+    CY_CHECK_EQ(sort_key_layer(far), SortLayer::Transparent);
+    CY_CHECK_EQ(sort_key_pipeline(far), 7U);
+    CY_CHECK_EQ(sort_key_material(far), 8U);
+    // Behind the camera is nearest.
+    CY_CHECK_GT(make_sort_key(DrawKeyInputs{SortLayer::Transparent, 1, 2, 3, -5.0F}), near);
+}
+
 CY_TEST_CASE("depth quantisation is monotone and needs no far plane") {
     // The engine's default far plane is infinite, so a quantisation that divided by one would have
     // nothing to divide by. The IEEE bit trick is monotone over every non-negative float.
@@ -164,6 +182,9 @@ CY_TEST_CASE("draws merge whatever their depth, and never across a surface or a 
     CY_CHECK_FALSE(draws_can_merge(near, draw(SortLayer::Opaque, 3, 5, 5, 1.0F, 3)));
     CY_CHECK_FALSE(draws_can_merge(near, draw(SortLayer::Opaque, 3, 4, 6, 1.0F, 3)));
     CY_CHECK_FALSE(draws_can_merge(near, draw(SortLayer::Transparent, 3, 4, 5, 1.0F, 3)));
+    // Each transparent draw is over the one before it.
+    CY_CHECK_FALSE(draws_can_merge(draw(SortLayer::Transparent, 3, 4, 5, 1.0F, 3),
+                                   draw(SortLayer::Transparent, 3, 4, 5, 1.0F, 4)));
 }
 
 CY_TEST_CASE("an empty draw list produces no batches and no error") {

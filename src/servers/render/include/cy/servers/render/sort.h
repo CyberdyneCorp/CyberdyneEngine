@@ -42,7 +42,14 @@
 //   bits 44..29   material        the instance's parameter set: the next most expensive
 //   bits 28..13   mesh            adjacent draws sharing one mesh are what automatic instancing
 //                                 merges, so the mesh must be contiguous inside a material
-//   bits 12..0    depth           front-to-back for opaque, back-to-front for transparent
+//   bits 12..0    depth           front-to-back
+//
+// and in the transparent layer
+//
+//   bits 63..61   sort layer
+//   bits 60..32   depth           back-to-front
+//   bits 31..16   pipeline
+//   bits 15..0    material
 //
 // DEPTH LAST FOR OPAQUE IS A DECISION AND NOT AN OVERSIGHT. Sorting opaque draws front to back buys
 // early-Z rejection; sorting them by pipeline buys fewer state changes. They are in tension, and
@@ -52,7 +59,9 @@
 // prepass would want the two swapped, and the swap is `make_sort_key`'s alone.
 //
 // DEPTH FIRST FOR TRANSPARENT IS NOT A DECISION. Blending is not commutative; back-to-front is
-// correctness, not performance, and no amount of state sorting is worth a wrong pixel.
+// correctness, not performance, and no amount of state sorting is worth a wrong pixel. Its depth
+// has 29 bits, because thirteen are steps of six per cent: two panes a hand apart would tie. The
+// mesh is what gives way, and `draws_can_merge` merges no two transparent draws.
 
 #include <cy/core/base/types.h>
 #include <cy/core/memory/array.h>
@@ -67,6 +76,8 @@ inline constexpr u32 kSortPipelineBits = 16;
 inline constexpr u32 kSortMaterialBits = 16;
 inline constexpr u32 kSortMeshBits = 16;
 inline constexpr u32 kSortDepthBits = 13;
+/// The depth of a transparent draw.
+inline constexpr u32 kSortFarFirstBits = 29;
 
 static_assert(kSortLayerBits + kSortPipelineBits + kSortMaterialBits + kSortMeshBits +
                       kSortDepthBits ==
@@ -110,6 +121,7 @@ struct DrawKeyInputs {
 /// Automatic instancing reads them (mesh.h): draws that can merge are adjacent because the key put
 /// them there, so the merge tests the same fields the sort used rather than re-deriving them from
 /// the instance records — which is what keeps "sorted" and "mergeable" from drifting apart.
+/// A transparent draw's key has no mesh, and reads as zero.
 [[nodiscard]] SortLayer sort_key_layer(u64 key) noexcept;
 [[nodiscard]] u32 sort_key_pipeline(u64 key) noexcept;
 [[nodiscard]] u32 sort_key_material(u64 key) noexcept;
