@@ -218,6 +218,27 @@ void UiAdapter::forget_dead_widgets() noexcept {
     }
 }
 
+void UiAdapter::clear_widgets() noexcept {
+    if (toolkit_ == nullptr) {
+        return;
+    }
+    for (usize index = documents_.size(); index > 0; --index) {
+        const ui::DocumentInstance* document = documents_[index - 1].document();
+        for (usize root = document == nullptr ? 0U : document->roots().size(); root > 0; --root) {
+            (void)toolkit_->destroy(document->roots()[root - 1]);
+        }
+    }
+    documents_.clear();
+    for (const WidgetRecord& made : widget_records_.span()) {
+        if (toolkit_->alive(made.widget)) {
+            (void)toolkit_->destroy(made.widget);
+        }
+    }
+    widget_records_.clear();
+    toolkit_->clear_events();
+    events_seen_ = 0;
+}
+
 // --- UiBackend, 1.12 -----------------------------------------------------------------------------
 
 CyResult UiAdapter::load_text(ui::WidgetId parent, std::string_view text,

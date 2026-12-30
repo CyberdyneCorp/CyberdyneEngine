@@ -504,3 +504,43 @@ column #menu
     CY_CHECK_FALSE(fixture.toolkit.focused().is_valid());
     CY_CHECK_FALSE(fixture.toolkit.focus_visible());
 }
+
+// A world that started over drew its menu over the last one's, whose every element was still there.
+CY_TEST_CASE("ui toolkit abi: what a module made is cleared at once, and the embedder's stays") {
+    Fixture fixture;
+    CY_REQUIRE(fixture.started);
+    ui::WidgetDesc desc;
+    desc.kind = ui::WidgetKind::Panel;
+    desc.id = "embedder";
+    const auto own = fixture.toolkit.create(ui::kNoElement, desc);
+    CY_REQUIRE(own.has_value());
+    const u32 widgets = fixture.toolkit.widget_count();
+    const cy::usize elements = fixture.store.size();
+    for (int game = 0; game < 2; ++game) {
+        CyUiElement menu = CY_UI_ELEMENT_NULL;
+        CY_REQUIRE_EQ(fixture.load(kMenu, menu), CY_RESULT_OK);
+        const CyUiElement card = fixture.widget(CY_UI_ELEMENT_NULL, CY_UI_WIDGET_COLUMN, "card");
+        (void)fixture.widget(card, CY_UI_WIDGET_BUTTON, "inside", "Inside");
+        CyUiElementDesc made{};
+        made.struct_size = sizeof(made);
+        made.kind = CY_UI_PANEL;
+        made.owner = kOwner;
+        CyUiElement panel = CY_UI_ELEMENT_NULL;
+        CyUiElement label = CY_UI_ELEMENT_NULL;
+        CY_REQUIRE_EQ(table().ui_create(&fixture.host, fixture.adapter.root(), &made, &panel),
+                      CY_RESULT_OK);
+        made.kind = CY_UI_LABEL;
+        CY_REQUIRE_EQ(table().ui_create(&fixture.host, panel, &made, &label), CY_RESULT_OK);
+        CY_REQUIRE_EQ(table().ui_set_text(&fixture.host, label, "text", 0xFFFFFFFF, 1),
+                      CY_RESULT_OK);
+        CY_REQUIRE(fixture.frame());
+        fixture.adapter.clear();
+        CY_CHECK_EQ(fixture.toolkit.widget_count(), widgets);
+        CY_CHECK_EQ(fixture.store.size(), elements);
+        CY_CHECK_EQ(fixture.adapter.elements(), 0U);
+        CY_CHECK_EQ(fixture.adapter.documents(), 0U);
+        CY_CHECK_FALSE(fixture.find("play") != CY_UI_ELEMENT_NULL);
+        CY_REQUIRE(fixture.frame());
+    }
+    CY_CHECK(fixture.toolkit.alive(*own));
+}

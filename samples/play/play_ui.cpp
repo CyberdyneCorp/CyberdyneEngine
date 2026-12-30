@@ -149,6 +149,12 @@ void PlayUi::unbind(abi::Host& host) noexcept {
     game_backend::bind(host, nullptr);
 }
 
+void PlayUi::clear() noexcept {
+    adapter_->clear();
+    bars_.clear();
+    requests_ = UiRequests{};
+}
+
 Status PlayUi::frame(f32 seconds, Vec2 viewport, const UiPointer& pointer,
                      const std::function<void(const CyUiEvent&)>& deliver) noexcept {
     viewport_ = viewport;
