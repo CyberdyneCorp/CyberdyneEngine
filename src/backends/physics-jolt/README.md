@@ -71,6 +71,9 @@ and emits a `ConstraintBroken` event for that step. Hinge and slider motors can 
 runtime; six-degree motors are configured per axis at creation. A zero-frequency position drive
 uses a stiff 30 Hz spring in Jolt, not an exact rigid target.
 
+A triangle mesh of more than 1,048,576 triangles has its tree split at the mean instead of where it
+is cheapest to query. It holds the same triangles and is built in a fraction of the time.
+
 Cloth soft bodies are available from an engine-owned triangle mesh with per-vertex inverse mass;
 zero inverse mass pins a corner. Jolt generates stretch and bend constraints and returns world-space
 deformed vertices after each step. Cloth uses a normal body handle and contributes its vertex

@@ -17,6 +17,11 @@
 namespace cy::physics::jolt {
 namespace {
 
+/// The largest mesh whose tree is split where it is cheapest to query. That split is two thirds of
+/// a larger one's build: the ground of a wide terrain, two million triangles, took 20 s of an
+/// unoptimised game's start. Past this the tree is split at the mean, over the same triangles.
+constexpr usize kFinelySplitTriangles = 1U << 20U;
+
 [[nodiscard]] Expected<JPH::Ref<JPH::Shape>, Error> finish(
     const JPH::ShapeSettings& settings) noexcept {
     const JPH::Shape::ShapeResult result = settings.Create();
@@ -89,7 +94,10 @@ Expected<JPH::Ref<JPH::Shape>, Error> build_shape(const ShapeDescription& descri
                                                          description.indices[index + 1],
                                                          description.indices[index + 2]));
             }
-            const JPH::MeshShapeSettings settings(vertices, triangles);
+            JPH::MeshShapeSettings settings(vertices, triangles);
+            if (triangles.size() > kFinelySplitTriangles) {
+                settings.mBuildQuality = JPH::MeshShapeSettings::EBuildQuality::FavorBuildSpeed;
+            }
             return finish(settings);
         }
         case ShapeType::HeightField: {
