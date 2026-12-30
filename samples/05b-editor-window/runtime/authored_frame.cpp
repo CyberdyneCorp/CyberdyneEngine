@@ -1635,8 +1635,8 @@ Expected<rhi::BindlessIndex, Error> AuthoredFrame::texture_slot(AssetId identity
         texture_server_.destroy_texture(*handle);
         return make_unexpected(status.error());
     }
-    if (texture_table_.slot_of(*handle) >= fog_slot_) {
-        // The slots from the fog's on are the frame's own.
+    if (texture_table_.slot_of(*handle) >= spot_shadow_slot_) {
+        // The slots from the spot maps' on are the frame's own.
         (void)texture_table_.release(texture_server_, *handle);
         texture_server_.destroy_texture(*handle);
         textures_full_ = true;

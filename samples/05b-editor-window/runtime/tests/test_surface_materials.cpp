@@ -16,7 +16,9 @@
 #include <cy/core/assets/file.h>
 #include <cy/core/memory/system_allocator.h>
 #include <cy/core/reflect/registry.h>
+#include <cy/import/gltf.h>
 #include <cy/import/model.h>
+#include <cy/import/primitive.h>
 #include <cy/scene/serialization/worldfile.h>
 #include <cy/test/test.h>
 #include <cy_reflect_generated_scene.h>
@@ -304,14 +306,38 @@ public:
     }
     /// The first of `count` images of one texel, no two alike, which follow each other.
     [[nodiscard]] AssetId specks(u64 count) const {
-        for (u64 speck = 0; speck < count; ++speck) {
-            std::vector<u8> texel(20 + 4, 0xFFU);
-            const u8 header[20] = {1, 0, 0, 0, 3, 0, 0, 1, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0};
-            std::ranges::copy(header, texel.begin());
-            texel[22] = static_cast<u8>(255U - speck);
-            cook(text_of(AssetId{kSpecks, speck}), assets::AssetKind::Texture, texel);
+        for (u64 at = 0; at < count; ++at) {
+            (void)speck(at);
         }
         return AssetId{kSpecks, 0};
+    }
+    AssetId speck(u64 at) const {
+        return speck(at, 0xFF00FFFFU | (static_cast<u32>(255U - at) << 16U));
+    }
+    AssetId speck(u64 at, u32 colour) const {
+        std::vector<u8> texel = {1, 0, 0, 0, 3, 0, 0, 1, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0};
+        for (u32 shift = 0; shift < 32U; shift += 8U) {
+            texel.push_back(static_cast<u8>(colour >> shift));
+        }
+        cook(text_of(AssetId{kSpecks, at}), assets::AssetKind::Texture, texel);
+        return AssetId{kSpecks, at};
+    }
+    /// A cooked box this tall. The same reference each time.
+    [[nodiscard]] std::string mesh(f32 height) const {
+        import::PrimitiveSpec spec;
+        spec.parameters.extent = Vec3{1.0F, height, 1.0F};
+        import::MeshData data;
+        CY_REQUIRE(import::build_primitive_mesh(spec, data).has_value());
+        Array<u8> payload(allocator());
+        CY_REQUIRE(import::write_cooked_mesh(data, payload).has_value());
+        cook("shape", assets::AssetKind::Mesh,
+             std::vector<u8>(payload.data(), payload.data() + payload.size()));
+        return "shape";
+    }
+    /// Puts something in a cooked file's place that is not one.
+    void damage(const std::string& name) const {
+        const std::string path = (root_ / ".cy" / "cooked" / (name + ".cyasset")).string();
+        CY_REQUIRE(assets::fs::write_atomic(path.c_str(), reinterpret_cast<const u8*>("no"), 2));
     }
 
 private:
@@ -568,7 +594,43 @@ CY_TEST_CASE("a compiled graph takes a spot's shadow, and throws one, as the sta
     CY_CHECK_LT(top(drawn) + 50U, top(through));
 }
 
-CY_TEST_CASE("a world with more images than a spot's map leaves room for says so") {
+CY_TEST_CASE("a cut-out and a two-sided model take a spot's shadow, and throw one, as a solid one") {
+    const Project project;
+    Stage stage(project);
+    if (!stage.ready()) {
+        return;
+    }
+    const auto pair = [](const std::string& below, const std::string& over) {
+        return std::vector<Object>{{.material = below, .y = -0.7F},
+                                   {.name = "Over", .material = over, .x = 0.9F, .y = 0.9F}};
+    };
+    const std::string solid = project.imported("solid", plain(0.7F, 0.3F, 0.1F));
+    const auto expected = stage.draw(pair(solid, solid), "spot-solid", Light::Spot);
+    const auto through = stage.draw(pair(solid, solid), nullptr, Light::SpotThrough);
+    // What the maps darken, and a picture in which a model reads none of them is far from it.
+    CY_CHECK_GT(differing(expected, through, 20), 300U);
+
+    import::StandardMaterial sheet = plain(0.7F, 0.3F, 0.1F);
+    sheet.double_sided = true;
+    import::StandardMaterial leaf = plain(0.7F, 0.3F, 0.1F);
+    leaf.alpha_mode = 1U;
+    leaf.alpha_cutoff = 0.5F;
+    for (const auto& [name, material] : {std::pair{"sheet", sheet}, std::pair{"leaf", leaf}}) {
+        const std::string own = project.imported(name, material);
+        const auto drawn = stage.draw(pair(own, own), name, Light::Spot);
+        CY_CHECK(stage.frame().material_problems().empty());
+        std::printf("%s: %zu pixels from the solid one\n", name, differing(drawn, expected, 8));
+        CY_CHECK_LE(differing(drawn, expected, 8), 60U);
+    }
+    // One that is cut away whole is not in the lamp's way.
+    leaf.base_colour[3] = 0.1F;
+    const auto open =
+        stage.draw(pair(solid, project.imported("gone", leaf)), "spot-gone", Light::Spot);
+    const auto alone = stage.draw({{.material = solid, .y = -0.7F}}, nullptr, Light::Spot);
+    CY_CHECK_LE(differing(open, alone), 8U);
+}
+
+CY_TEST_CASE("a graph with an image too many for the frame is refused, and the frame drawn") {
     const Project project;
     Stage stage(project);
     if (!stage.ready()) {
@@ -576,9 +638,8 @@ CY_TEST_CASE("a world with more images than a spot's map leaves room for says so
     }
     u64 made = 0;
     const auto image = [&] {
-        const AssetId id{0x66696c6c00000001ULL, ++made};
-        project.white_texture(id);
-        return id;
+        // No two alike, or they would be one.
+        return project.speck(made++);
     };
     std::vector<Object> objects;
     // A world holds fewer imported materials, of one image each, than the table has slots.
@@ -612,19 +673,21 @@ CY_TEST_CASE("a world with more images than a spot's map leaves room for says so
     CY_REQUIRE(stage.render(objects, Light::Spot).has_value());
     CY_REQUIRE(stage.frame().material_problems().empty());
 
-    // The frame keeps the last six slots, and a material may have the ones a frame does not use:
-    // the one that takes the spots' is refused under a casting spot alone.
-    const char* refusal = nullptr;
-    while (refusal == nullptr && made < rendering::pipeline::kMaterialTextureSlots) {
+    // The frame keeps the last six slots, and the spots' is the first of them.
+    while (stage.frame().material_problems().empty() &&
+           made < rendering::pipeline::kMaterialTextureSlots) {
         add_graph(1);
-        const Status drawn = stage.render(objects, Light::Spot);
-        refusal = drawn.has_value() ? nullptr : drawn.error().message;
+        CY_REQUIRE(stage.render(objects, Light::Spot).has_value());
     }
-    CY_REQUIRE(refusal != nullptr);
-    std::printf("%u images: %s\n", static_cast<u32>(made), refusal);
-    CY_CHECK(std::string_view(refusal).find("spot shadow") != std::string_view::npos);
+    std::printf("%u images are one too many\n", static_cast<u32>(made));
+    for (const MaterialProblem& problem : stage.frame().material_problems()) {
+        std::printf("%s: %s\n", problem.material.c_str(), std::string(problem.reason).c_str());
+    }
+    CY_CHECK_EQ(made, rendering::pipeline::kMaterialTextureSlots - 5U);
+    CY_REQUIRE_EQ(stage.frame().material_problems().size(), 1U);
+    CY_CHECK_NE(std::string_view(stage.frame().material_problems()[0].reason).find("no room"),
+                std::string_view::npos);
     CY_CHECK(stage.render(objects, Light::Sun).has_value());
-    CY_CHECK(stage.frame().material_problems().empty());
 }
 
 CY_TEST_CASE("a graph that moves its vertices moves its shadow too") {
@@ -896,8 +959,9 @@ CY_TEST_CASE("more textures than the frame holds cost the objects beyond, and no
     if (!stage.ready()) {
         return;
     }
-    const auto alone = stage.draw(plainly);
-    const auto crowded = stage.draw(objects);
+    // A spot that casts takes the last slot the frame may need.
+    const auto alone = stage.draw(plainly, nullptr, Light::Spot);
+    const auto crowded = stage.draw(objects, nullptr, Light::Spot);
     CY_CHECK_EQ(differing(crowded, alone), 0U);
     const auto& problems = stage.frame().material_problems();
     CY_REQUIRE(!problems.empty());
