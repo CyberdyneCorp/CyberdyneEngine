@@ -36,6 +36,7 @@ import sys
 import tempfile
 import time
 from dataclasses import dataclass, field
+from functools import partial
 from pathlib import Path
 from typing import Callable
 
@@ -57,6 +58,8 @@ from test_ship_games import clean_environment  # noqa: E402
 NONE, TITLE, PAUSE = 0, 1, 2
 #: Where the title page has the button of the hardest opponent, and New match.
 PICK_HARD, NEW_MATCH = (426, 298), (290, 251)
+#: A match that is over when it begins.
+OVER = Setup(red=None, keeps=("storehouse", "keep"))
 #: Seconds and ticks from one autosave to the next in the match that is packaged here.
 AUTOSAVE = 10
 OFTEN = AUTOSAVE * 60
@@ -230,30 +233,30 @@ def act_settings(game: Game, report: Report) -> None:
     report.did("a volume that is moved in the menu is kept, by the keys alone")
 
 
-def act_in_play_mode(matches: Matches, world: package.AuthoredWorld, report: Report) -> None:
+def act_in_play_mode(matches: Matches, world: package.AuthoredWorld, over: package.AuthoredWorld,
+                     report: Report) -> None:
     # Quit is the last button. Up from the first one leads round to it, or it is where Down ends.
     hand = Hand(at=30).tap(*["down"] * 4, "enter").rest(30)
     quits = hand.at
     hand.click(NEW_MATCH).rest(200)
-    refused, match = matches.play("menu-in-play", world, hand.at, hand.lines, (quits,), menu=True)
+    at_the_end = Hand(at=60).click(HOME).rest(30)
+    (refused, match), (ended, menu) = together(
+        lambda: matches.play("menu-in-play", world, hand.at, hand.lines, (quits,), menu=True),
+        lambda: matches.play("home-in-play", over, at_the_end.at, at_the_end.lines, (59,)))
     expect(refused.one("Menu.page") == TITLE and match.one("Menu.page") == NONE,
            "in Play mode Quit left the menu, or New match did not")
     expect(match.one("Menu.saved") == 0, "a match was saved in Play mode")
-
-    # A match that is over when it begins.
-    over = matches.world("over", Setup(red=None, keeps=("storehouse", "keep")))
-    hand = Hand(at=60).click(HOME).rest(30)
-    ended, menu = matches.play("home-in-play", over, hand.at, hand.lines, (59,))
     expect(ended.one("Match.shown") == DEFEAT and menu.one("Menu.page") == TITLE,
            "the screen at the end does not lead to the menu")
     report.did("in Play mode the menu works and Quit ends nothing, and the end of a match leads to the menu")
 
 
-def play_menu(matches: Matches, world: package.AuthoredWorld, game: Game, report: Report) -> None:
+def play_menu(matches: Matches, worlds: list[package.AuthoredWorld], game: Game, report: Report) -> None:
+    world, over = worlds
     act_title(game, report)
     act_paused(game, report)
     act_settings(game, report)
-    act_in_play_mode(matches, world, report)
+    act_in_play_mode(matches, world, over, report)
 
 
 # --- smoke.rts_saves: the file -----------------------------------------------------------------------
@@ -364,9 +367,8 @@ def act_goes_on(game: Game, report: Report) -> bytes:
 def act_autosave(game: Game, report: Report) -> None:
     player = Player(game, "autosaves").given()
     hand = Hand(at=2 * OFTEN + 60)
-    (kept, _, _), (bare, _, _) = together(
-        lambda: player.play(hand, in_match=True),
-        lambda: Player(game, "keeps-none").play(hand, in_match=True, keeps=False))
+    kept, _, _ = player.play(hand, in_match=True)
+    bare, _, _ = Player(game, "keeps-none").play(hand, in_match=True, keeps=False)
     expect((kept.one("Menu.saved"), bare.one("Menu.saved")) == (2, 0),
            f"{kept.one('Menu.saved')} autosaves by tick {kept.tick}, and {bare.one('Menu.saved')} without a place")
     same(kept, bare, "a match that is saved now and then and one that is not")
@@ -481,9 +483,9 @@ def act_cut_short(game: Game, content: bytes, report: Report) -> None:
     report.did("a game that is killed while it saves leaves the old save, and one without room says so and plays on")
 
 
-def play_saves(_: Matches, __: package.AuthoredWorld, game: Game, report: Report) -> None:
-    content = act_goes_on(game, report)
-    act_autosave(game, report)
+def play_saves(_: Matches, __: list[package.AuthoredWorld], game: Game, report: Report) -> None:
+    # One game each at a time.
+    content, _ = together(lambda: act_goes_on(game, report), lambda: act_autosave(game, report))
     act_refused(game, content, report)
     act_cut_short(game, content, report)
 
@@ -500,9 +502,13 @@ def main(argv: list[str] | None = None) -> int:
         with tempfile.TemporaryDirectory(prefix="cy-rts-saves-") as scratch_name:
             build, scratch = package.Build.of(Path(arguments.build_dir).resolve()), Path(scratch_name).resolve()
             matches = Matches(built_editor(arguments.profile), build, scratch, report)
-            made = matches.world("often", Setup(autosaves=AUTOSAVE))
+            setups = {"often": Setup(autosaves=AUTOSAVE)}
+            if act is play_menu:
+                setups["over"] = OVER
+            # Making a level is a good part of the time in an unoptimised build, and neither needs the other.
+            made, *others = together(*(partial(matches.world, *setup) for setup in setups.items()))
             world = packageable(build, made, scratch, report)
-            act(matches, world, Game(act_package(build, world, scratch, report), scratch), report)
+            act(matches, [world, *others], Game(act_package(build, world, scratch, report), scratch), report)
     except (Failed, package.PackageError, package.release.ReleaseError, subprocess.TimeoutExpired) as failure:
         print(f"\nFAILED  {failure}")
         report.failed(str(failure))
