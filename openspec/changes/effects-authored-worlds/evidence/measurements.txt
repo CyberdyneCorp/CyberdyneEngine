@@ -54,17 +54,22 @@ milliseconds, median of 200 frames.
     motion blur                       3.992    -        3.321    5.6
     both                              4.654    7.9      3.827    6.1
 
-ALL TOGETHER. 1920x1080, median of 300 frames, a profile build. "All" is ambient occlusion, contact shadows, colour grading, vignette,
-grain, depth of field, motion blur, and bloom and the world's fog. The whole frame is the processor's part and then the wait for the
-device, one after the other.
+ALL TOGETHER. 1920x1080, median of 300 frames, a profile build. "All" is ambient occlusion, contact shadows, three decals, colour
+grading, vignette, grain, depth of field, motion blur, and bloom and the world's fog. The whole frame is the processor's part and then
+the wait for the device, one after the other.
 
-                                      abbey             RTS map, 240 soldiers
-                                      device   frame    device   frame
-    none                              3.686    6.1      3.060    5.6
-    all                               7.006    10.1     7.007    9.8
-    global illumination alone         9.593    16.5     10.978   16.6
-    all and global illumination       12.855   19.5     14.936   20.6
-    the same, upscaled from 0.67      9.504    14.5     9.957    16.3
+                                      abbey                     RTS map, 240 soldiers
+                                      device   frame   p99      device   frame       p99
+    none                              3.689    7.4     17.8     3.066    5.3         6.8
+    all                               7.176    10.4    13.5     7.179    10.2        12.6
+    global illumination alone         9.593    15.7    22.3     11.007   16.2        19.0
+    all and global illumination       13.031   18.9    21.2     15.129   21.2        28.9
+    the same, upscaled from 0.67      9.623    14.0    16.0     10.053   15.5-17.2   17.7-28.6
+    the same, upscaled from 0.5       -        -       -        7.770    13.5-14.6   15.8-23.0
 
 All of them fit a frame of 16.7 ms. With global illumination too the device's part fits and the whole frame does not, unless upscaled:
-the global illumination takes the whole of it already without any.
+global illumination alone takes all of it already. On the RTS map 0.67 is at the limit: four runs gave 15.5, 16.1, 16.7 and 17.2. The
+machine was shared, with a load of 2 to 4, which the 99th percentiles show most.
+
+THE WORLDS OF BEFORE. The four committed worlds (abbey, dusk, wood and the RTS map), each packaged and drawn at 1920x1080 by the game of
+the commit this change begins at and by its own: no pixel differs in any.

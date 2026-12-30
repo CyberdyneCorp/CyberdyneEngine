@@ -47,6 +47,12 @@
 - [x] `scene.add-depth-of-field`, `scene.add-motion-blur`, the Create menu, ranges in the inspector
 - [x] `smoke.editor_effects`, `unit.editor_effect_settings`, `render.depth_of_field`, `unit.render_dof`, `unit.rendering_motion_blur`
 
+## 7. What the project does not have
+
+- [x] A look whose table is outside the project named and left out; a decal's image that is no identity named, and not a plain patch
+- [x] A click on a decal's mark; decals on terrain and grass; occlusion in fog, under global illumination and before a moving camera
+- [x] The committed worlds compared with the pictures of the commit before this change
+
 ## Not done here
 
 - [ ] Run on Metal, on Windows and on arm64
