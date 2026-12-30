@@ -1,0 +1,324 @@
+// SPDX-License-Identifier: MIT
+#pragma once
+// A device, a frame of the authored world on it, and small worlds with a light in them: what the
+// tests of the lights' shadow maps draw. CY_SPOT_SHADOW_SHOTS=<directory> keeps the pictures.
+#include "authored_frame.h"
+#include "golden.h"
+
+#include <cy/backends/rhi/backend.h>
+#include <cy/core/memory/system_allocator.h>
+#include <cy/core/reflect/registry.h>
+#include <cy/scene/serialization/authoring_schema.h>
+#include <cy/scene/serialization/resolve.h>
+#include <cy/scene/serialization/worldfile.h>
+#include <cy/test/test.h>
+#include <cy_features.h>
+#include <cy_reflect_generated_scene.h>
+
+#if defined(CY_RENDERER_METAL)
+#    include <cy/backends/rhi-metal/backend.h>
+#elif defined(CY_RENDERER_VULKAN)
+#    include <cy/backends/rhi/vulkan/vulkan_backend.h>
+#endif
+
+#include <cmath>
+#include <cstdio>
+#include <cstdlib>
+#include <memory>
+#include <string>
+#include <vector>
+
+namespace cy::sample::shadow_studio {
+namespace ser = cy::scene::serialization;
+using cy::sample::editor_window::AuthoredFrame;
+using cy::sample::first_light::Camera;
+using Picture = std::vector<u32>;
+
+constexpr u32 kWidth = 640;
+constexpr u32 kHeight = 360;
+constexpr f32 kFov = 0.9F;
+/// `block.cyprim`: its sides and height, standing on its origin.
+constexpr f32 kBlockSide = 1.7F;
+constexpr f32 kBlockHeight = 0.95F;
+
+inline std::string number(f32 value) {
+    return std::to_string(value) + " ";
+}
+inline std::string three(Vec3 value) {
+    return number(value.x) + number(value.y) + number(value.z);
+}
+
+enum class Lamp : u8 { Casting, Through, Out };
+
+struct Spot {
+    std::string name = "Spot";
+    Vec3 at{0.0F, 5.0F, 0.0F};
+    Vec3 towards{0.0F, -1.0F, 0.0F};
+    f32 outer = 0.5F;
+    f32 intensity = 3.0e6F;
+    f32 range = 40.0F;
+};
+
+/// A point light that casts while it has a size.
+struct Lantern {
+    std::string name = "Lantern";
+    Vec3 at{0.0F, 2.0F, 0.0F};
+    f32 size = 0.1F;
+    f32 intensity = 6.0e6F;
+    f32 range = 20.0F;
+};
+
+/// A world's text, an object at a time.
+class Scene {
+public:
+    explicit Scene(Lamp lamp) : lamp_(lamp) {}
+
+    Scene& mesh(const char* mesh, Vec3 at, Vec3 scale, Quat turn = Quat{0.0F, 0.0F, 0.0F, 1.0F}) {
+        node("Mesh", at, scale, turn);
+        text_ += R"(  component 2
+    field 4 "content/beauty/meshes/)" +
+                 std::string(mesh) + R"(.cyprim"
+)";
+        return *this;
+    }
+    /// A box about its middle, `size` metres long each way.
+    Scene& box(Vec3 middle, Vec3 size, Quat turn = Quat{0.0F, 0.0F, 0.0F, 1.0F}) {
+        const Vec3 base = middle - turn * Vec3{0.0F, size.y * 0.5F, 0.0F};
+        return mesh("block", base,
+                    Vec3{size.x / kBlockSide, size.y / kBlockHeight, size.z / kBlockSide}, turn);
+    }
+    /// Its top at zero.
+    Scene& ground() { return box(Vec3{0.0F, -0.5F, 0.0F}, Vec3{60.0F, 1.0F, 60.0F}); }
+    Scene& spot(const Spot& spot) {
+        const Vec3 up =
+            std::fabs(spot.towards.y) > 0.99F ? Vec3{0.0F, 0.0F, 1.0F} : Vec3{0.0F, 1.0F, 0.0F};
+        node(spot.name.c_str(), spot.at, Vec3{1.0F, 1.0F, 1.0F},
+             Quat::look_rotation(normalize(spot.towards), up));
+        text_ += "  component 3\n    field 5 2\n    field 6 " +
+                 number(lamp_ == Lamp::Out ? 0.0F : spot.intensity) + "\n    field 7 " +
+                 number(spot.range) + "\n    field 8 " + number(spot.outer * 0.95F) +
+                 "\n    field 9 " + number(spot.outer) + "\n    field 10 " +
+                 (lamp_ == Lamp::Casting ? "true" : "false") + "\n";
+        return *this;
+    }
+    Scene& lantern(const Lantern& lantern) {
+        node(lantern.name.c_str(), lantern.at, Vec3{1.0F, 1.0F, 1.0F},
+             Quat{0.0F, 0.0F, 0.0F, 1.0F});
+        text_ += "  component 3\n    field 5 1\n    field 6 " +
+                 number(lamp_ == Lamp::Out ? 0.0F : lantern.intensity) + "\n    field 7 " +
+                 number(lantern.range) + "\n    field 10 " +
+                 (lamp_ == Lamp::Casting ? "true" : "false") + "\n";
+        if (lantern.size > 0.0F) {
+            text_ += "    field 11 " + number(lantern.size) + "\n";
+        }
+        return *this;
+    }
+    [[nodiscard]] const std::string& text() const { return text_; }
+
+private:
+    void node(const char* name, Vec3 at, Vec3 scale, Quat turn) {
+        text_ += "node " + std::to_string(nodes_++) + R"( - "test" ")" + name +
+                 "\"\n  component 1\n    field 1 " + number(turn.x) + number(turn.y) +
+                 number(turn.z) + number(turn.w) + "\n    field 2 " + three(at) + "\n    field 3 " +
+                 three(scale) + "\n";
+    }
+
+    Lamp lamp_;
+    u32 nodes_ = 0;
+    std::string text_ = R"(cyworld 1
+type 1 runtime "Transform"
+  field 1 quat "rotation" ""
+  field 2 vec3 "translation" ""
+  field 3 vec3 "scale" ""
+type 2 runtime "MeshRenderer"
+  field 4 text "mesh" ""
+type 3 runtime "LightSource"
+  field 5 int "kind" ""
+  field 6 float "intensity" ""
+  field 7 float "range" ""
+  field 8 float "inner_cone" ""
+  field 9 float "outer_cone" ""
+  field 10 bool "casts_shadow" ""
+  field 11 float "source_width" ""
+)";
+};
+
+inline Camera look(Vec3 eye, Vec3 at) {
+    Camera camera;
+    camera.position[0] = static_cast<f64>(eye.x);
+    camera.position[1] = static_cast<f64>(eye.y);
+    camera.position[2] = static_cast<f64>(eye.z);
+    camera.forward = normalize(at - eye);
+    camera.up =
+        std::fabs(camera.forward.y) > 0.99F ? Vec3{0.0F, 0.0F, -1.0F} : Vec3{0.0F, 1.0F, 0.0F};
+    camera.fov_y_radians = kFov;
+    camera.near_plane = 0.1F;
+    return camera;
+}
+
+/// Where the ray through a pixel meets the ground.
+inline Vec3 on_ground(const Camera& camera, f32 x, f32 y) {
+    const Vec3 right = normalize(cross(camera.forward, camera.up));
+    const Vec3 up = cross(right, camera.forward);
+    const f32 tall = std::tan(kFov * 0.5F);
+    const f32 across =
+        ((2.0F * x / static_cast<f32>(kWidth)) - 1.0F) * tall * (f32{kWidth} / f32{kHeight});
+    const f32 along = (1.0F - (2.0F * y / static_cast<f32>(kHeight))) * tall;
+    const Vec3 ray = camera.forward + (right * across) + (up * along);
+    const Vec3 eye{static_cast<f32>(camera.position[0]), static_cast<f32>(camera.position[1]),
+                   static_cast<f32>(camera.position[2])};
+    return eye + (ray * (-eye.y / ray.y));
+}
+
+inline f32 luma(u32 texel) {
+    return (0.2126F * static_cast<f32>(texel & 0xFFU)) +
+           (0.7152F * static_cast<f32>((texel >> 8U) & 0xFFU)) +
+           (0.0722F * static_cast<f32>((texel >> 16U) & 0xFFU));
+}
+
+inline void count_errors(rhi::ValidationSeverity severity, const char* message,
+                         void* user) noexcept {
+    if (severity == rhi::ValidationSeverity::Error) {
+        ++*static_cast<u32*>(user);
+        std::fprintf(stderr, "spot shadows: %s\n", message);
+    }
+}
+
+/// A device and a frame on it.
+class Studio {
+public:
+    Studio() : allocator_(system_allocator(MemoryDomain::Gpu)), schema_(allocator_) {
+        CY_REQUIRE(reflect::register_scene_types(types_).has_value());
+        CY_REQUIRE(ser::build_authoring_schema(types_, schema_).has_value());
+#if defined(CY_RENDERER_METAL)
+        (void)rhi::metal::register_metal_backend();
+        constexpr auto backend = rhi::metal::kMetalBackendName;
+#else
+        (void)rhi::vulkan::register_vulkan_backend();
+        constexpr auto backend = "vulkan";
+#endif
+        rhi::DeviceDescription description;
+        description.application_name = "spot shadows on surfaces";
+        description.enable_validation = true;
+        description.enable_synchronisation_validation = true;
+        rhi::BackendSelection selection;
+        auto made = rhi::create_device(allocator_, backend, description, selection);
+        if (!made) {
+            std::puts("no requested graphics device on this machine");
+            return;
+        }
+        device_ = *made;
+        device_->set_validation_callback(&count_errors, &errors_);
+        frame_ = std::make_unique<AuthoredFrame>(allocator_, *device_);
+        CY_REQUIRE(frame_->initialize(kWidth, kHeight, CY_TEST_PROJECT, false).has_value());
+    }
+    ~Studio() {
+        CY_CHECK_EQ(errors_, 0U);
+        frame_.reset();
+        if (device_ != nullptr) {
+            rhi::destroy_device(allocator_, device_);
+        }
+    }
+    Studio(const Studio&) = delete;
+    Studio& operator=(const Studio&) = delete;
+
+    [[nodiscard]] bool usable() const noexcept { return frame_ != nullptr; }
+    [[nodiscard]] const AuthoredFrame& frame() const noexcept { return *frame_; }
+
+    [[nodiscard]] Picture draw(const Scene& scene, const Camera& camera,
+                               const char* name = nullptr) {
+        ser::World world(allocator_);
+        CY_REQUIRE(ser::read_world(scene.text(), "spots.cyworld", world).has_value());
+        CY_REQUIRE(ser::resolve_against(world, schema_).has_value());
+        CY_REQUIRE(frame_->render(world, camera, false, nullptr, 0.0F).has_value());
+        const auto pixels = frame_->pixels();
+        CY_REQUIRE_EQ(pixels.size(), static_cast<usize>(kWidth) * kHeight);
+        Picture picture(pixels.begin(), pixels.end());
+        keep(picture, name);
+        return picture;
+    }
+
+private:
+    void keep(const Picture& picture, const char* name) const {
+        const char* const directory = std::getenv("CY_SPOT_SHADOW_SHOTS");
+        if (directory == nullptr || name == nullptr) {
+            return;
+        }
+        cy::render_test::Image image(allocator_);
+        image.width = kWidth;
+        image.height = kHeight;
+        CY_REQUIRE(image.texels.append({picture.data(), picture.size()}).has_value());
+        const std::string file = std::string(directory) + "/" + name + ".png";
+        CY_CHECK(cy::render_test::write_png(file.c_str(), image).has_value());
+    }
+
+    Allocator& allocator_;
+    reflect::TypeRegistry types_;
+    ser::AuthoringSchema schema_;
+    rhi::Device* device_ = nullptr;
+    std::unique_ptr<AuthoredFrame> frame_;
+    u32 errors_ = 0;
+};
+
+/// What a lamp must add to a pixel for its share to be told, levels of 255.
+constexpr f32 kEnoughLight = 20.0F;
+
+/// How much of the lamp reaches each pixel, and 1 where it adds too little to tell.
+struct Reached {
+    std::vector<f32> part;
+    /// What the lamp adds with nothing in its way, levels of 255.
+    std::vector<f32> whole;
+    /// The pixels the lamp lights when nothing is in its way.
+    u32 lit = 0;
+
+    [[nodiscard]] f32 at(u32 x, u32 y) const { return part[(static_cast<usize>(y) * kWidth) + x]; }
+};
+
+/// `build(lamp)` is the scene with the lamp in that state.
+template <typename Build>
+Reached reached(Studio& studio, const Build& build, const Camera& camera,
+                const char* name = nullptr) {
+    const Picture casting = studio.draw(build(Lamp::Casting), camera, name);
+    const Picture through = studio.draw(build(Lamp::Through), camera);
+    const Picture out = studio.draw(build(Lamp::Out), camera);
+    Reached result;
+    result.part.resize(casting.size(), 1.0F);
+    for (usize at = 0; at < casting.size(); ++at) {
+        const f32 whole = luma(through[at]) - luma(out[at]);
+        result.whole.push_back(whole);
+        if (whole > kEnoughLight) {
+            ++result.lit;
+            result.part[at] = (luma(casting[at]) - luma(out[at])) / whole;
+        }
+    }
+    return result;
+}
+
+/// The pixel a point of the ground is at.
+struct Pixel {
+    u32 x = 0;
+    u32 y = 0;
+};
+inline Pixel pixel_of(const Camera& camera, Vec3 at) {
+    const Vec3 right = normalize(cross(camera.forward, camera.up));
+    const Vec3 up = cross(right, camera.forward);
+    const Vec3 eye{static_cast<f32>(camera.position[0]), static_cast<f32>(camera.position[1]),
+                   static_cast<f32>(camera.position[2])};
+    const Vec3 from = at - eye;
+    const f32 scale =
+        static_cast<f32>(kHeight) * 0.5F / (std::tan(kFov * 0.5F) * dot(from, camera.forward));
+    return {static_cast<u32>((static_cast<f32>(kWidth) * 0.5F) + (dot(from, right) * scale)),
+            static_cast<u32>((static_cast<f32>(kHeight) * 0.5F) - (dot(from, up) * scale))};
+}
+
+/// The ray through the middle of a pixel, one metre long down the camera's axis.
+inline Vec3 ray_through(const Camera& camera, u32 x, u32 y) {
+    const Vec3 right = normalize(cross(camera.forward, camera.up));
+    const Vec3 up = cross(right, camera.forward);
+    const f32 pixel = 2.0F * std::tan(kFov * 0.5F) / static_cast<f32>(kHeight);
+    const f32 across = static_cast<f32>(x) + 0.5F - (static_cast<f32>(kWidth) * 0.5F);
+    const f32 over = (static_cast<f32>(kHeight) * 0.5F) - static_cast<f32>(y) - 0.5F;
+    return camera.forward + (right * (across * pixel)) + (up * (over * pixel));
+}
+
+}  // namespace cy::sample::shadow_studio

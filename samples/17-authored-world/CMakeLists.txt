@@ -274,6 +274,7 @@ set(authored_frame_sources
     "${authored_viewport}/authored_exposure.cpp"
     "${authored_viewport}/authored_fog.cpp"
     "${authored_viewport}/authored_frame.cpp"
+    "${authored_viewport}/authored_lamp_shadows.cpp"
     "${authored_viewport}/authored_gi_world.cpp"
     "${authored_viewport}/ground_materials.cpp"
     "${authored_viewport}/model_materials.cpp"

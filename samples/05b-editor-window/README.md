@@ -491,7 +491,7 @@ Create > Volumetric Fog and Create > Fog Volume, or `scene.create-fog` and `scen
 - **One picture.** The viewport, Play and a packaged game read the components from the world on every frame. A world
   without them is the frame it was.
 - **Point and spot lights glow in it.** The eight spots that matter most have shadows in the fog, as they have on
-  surfaces; other spots and all point lights shine through walls there. A lamp as bright as a real one shows only in a
+  surfaces, and so have the point lights that [cast shadows](#point-light-shadows); the others shine through walls there. A lamp as bright as a real one shows only in a
   world whose [exposure](#exposure) is set for it.
 - **It takes the light that surfaces throw back**, in a world whose "Global Illumination" node lights its surfaces: red
   before a red wall, dark in a room without a lamp. A wall keeps light in to about the spacing of the grid that it is
@@ -568,11 +568,28 @@ game.
   for 8 spot lights`.
 - **A map covers the whole cone**, so a narrow cone or a near lamp gives the finer shadow: the edge is about three texels
   wide, 3 cm under a lamp 5 m up with a half angle of 0.5.
-- **Point lights cast none**, and nothing is kept from one frame to the next.
+- **Nothing is kept from one frame to the next**, except in a world that has shadowed point lights.
 - A world with no casting spot draws no map and is the picture it was. With one, a world's materials have 122 texture
   slots; one that needs more is refused with `spot shadow slot conflicts with a material`.
 
 `smoke.editor_spot_shadows` measures them, and with `CY_SPOT_SHADOW_SHOTS=<directory>` keeps the pictures.
+
+## Point light shadows
+
+A point light with `casts_shadow` and a size, `source_width` in metres, throws shadows all round it, from and on what a
+spot's are, and in the fog.
+
+- **A light added now has a size**, 0.1 m, and casts. One from before has none and shines through everything, as it did,
+  until it is given one: "Light size" in the Inspector, or `scene.set-light-size`. An older world is the picture it was.
+- **Thirty-two at once.** Each has six maps, 512 texels wide for the eight lamps that matter most and 256 for the others. With
+  more, those that matter most have them, a lamp keeps its own until another matters 1.3 times as much, and the change
+  fades over half a second. A lamp left without is named on the error output once.
+- **Maps are kept.** A map is drawn again only when its lamp, or something in it, has changed. Plants in the wind have
+  theirs drawn in turns, eight a frame. In a world with such lamps the spots' maps are kept too.
+- **What is nearer the lamp than 10 cm casts nothing**: a lantern's own glass.
+- Within 5 cm of a corner between two walls a lamp may be up to 0.4 darker than it is: half a texel of its map.
+
+`smoke.editor_spot_shadows` measures them too (`test_editor_lamp_shadows.cpp`).
 
 ## Global illumination views and volumes
 

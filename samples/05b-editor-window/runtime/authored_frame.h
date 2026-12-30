@@ -32,6 +32,7 @@
 #include "authored_exposure.h"
 #include "authored_fog.h"
 #include "authored_gi.h"
+#include "authored_lamp_shadows.h"
 #include "frame_history.h"
 #include "frame_overlay.h"
 #include "ground_materials.h"
@@ -84,12 +85,21 @@ struct MaterialProblem {
     friend bool operator==(const MaterialProblem&, const MaterialProblem&) = default;
 };
 
-/// A casting spot light that got no shadow map, because the picture held more of them than a frame
-/// has maps: it shines through what stands in its way.
+/// A casting spot or lamp that got no shadow map, because the picture held more of them than a
+/// frame has maps: it shines through what stands in its way.
 struct UnshadowedSpot {
     u64 identity = 0;
     std::string object;
+    /// A point light, and not a spot.
+    bool lamp = false;
 };
+/// Which lights a frame has maps for, for the words that say so.
+[[nodiscard]] constexpr const char* unshadowed_reason(const UnshadowedSpot& light) noexcept {
+    return light.lamp ? "a frame has shadow maps for 32 point lights"
+                      : "a frame has shadow maps for 8 spot lights";
+}
+static_assert(rendering::pipeline::kMaxLampShadows == 32 &&
+              rendering::pipeline::kMaxSpotShadows == 8);
 
 struct LightMarker {
     u64 identity = 0;
@@ -321,6 +331,8 @@ public:
     [[nodiscard]] f64 opaque_device_ms() const noexcept;
     /// Device time of the newest frame's spot shadow maps, milliseconds; 0 for none.
     [[nodiscard]] f64 spot_shadow_device_ms() const noexcept { return spot_atlas_.device_ms(); }
+    /// The shadow maps of the point lamps, and of the spots while there is one of those.
+    [[nodiscard]] const AuthoredLampShadows& lamp_shadows() const noexcept { return lamp_shadows_; }
     /// The sun's shadow maps of the last frame: how they were fitted, their device time in the
     /// newest frame known to have ended and the memory they take.
     [[nodiscard]] const rendering::SunShadowFit& sun_shadows() const noexcept { return sun_fit_; }
@@ -489,6 +501,15 @@ private:
     /// Light the fog with the assembled frame's sky, sun and lamps. After the frame's upload.
     [[nodiscard]] Status light_fog(u32 shadow_light, bool editor_lighting) noexcept;
     [[nodiscard]] rendering::fog::FogLamps fog_lamps() const noexcept;
+    /// The same for the lamps' and the spots' maps in one atlas, and only those that something has
+    /// changed in.
+    [[nodiscard]] rendering::ResourceId attach_lamp_shadows(
+        const scene::serialization::World& world, rendering::assembly::AssemblyView& view,
+        f32 seconds) noexcept;
+    /// Tell the lamps' maps of everything in `index_` that casts.
+    [[nodiscard]] Status watch_casters() noexcept;
+    void name_unshadowed(const scene::serialization::World& world, Span<const u32> lights,
+                         bool lamps) noexcept;
     /// This frame's fog stage, seen through `relative_view` from `eye`.
     [[nodiscard]] Status attach_fog(const Mat4& relative_view, f32 fov, Vec3 eye, u32 shadow_light,
                                     rendering::ResourceId lamp_shadows, bool editor_lighting,
@@ -662,6 +683,8 @@ private:
     rendering::pipeline::SpotShadow spot_shadows_[rendering::pipeline::kMaxSpotShadows];
     Mat4 spot_clips_[rendering::pipeline::kMaxSpotShadows];
     u32 spot_shadow_count_ = 0;
+    AuthoredLampShadows lamp_shadows_;
+    ExposureClock lamp_clock_;
     std::vector<UnshadowedSpot> unshadowed_spots_;
     /// The GI debug view drawn over the frame, and where its texture is bound: the slot below the
     /// shadow's.

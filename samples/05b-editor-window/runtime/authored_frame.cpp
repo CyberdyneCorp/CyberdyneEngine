@@ -72,6 +72,7 @@ constexpr const char* kTexturesFull = "the frame has no room for another texture
 /// The scene's instances, then the painted plants.
 constexpr u32 kRows = kCapacity + PaintedPlants::kCapacity;
 constexpr u32 kDraws = kCapacity * 16U;
+constexpr u32 kLights = 256;
 constexpr const char* kPosedGraph =
     "an animated character takes an imported material or a graph of one colour";
 
@@ -386,6 +387,7 @@ AuthoredFrame::AuthoredFrame(Allocator& allocator, rhi::Device& device) noexcept
       pixels_(allocator),
       motion_texels_(allocator),
       terrain_detail_(allocator),
+      lamp_shadows_(allocator),
       fog_(allocator, device),
       exposure_(allocator, device),
       bloom_(device) {
@@ -895,6 +897,7 @@ AuthoredFrame::~AuthoredFrame() {
     }
     sun_atlas_.destroy();
     spot_atlas_.destroy();
+    lamp_shadows_.destroy();
     terrain_ground_.reset();
     plants_.reset();
     model_surface_.destroy();
@@ -998,7 +1001,7 @@ Status AuthoredFrame::initialize(u32 width, u32 height, const char* project, boo
         return make_unexpected(grid.error());
     }
     const BindingCapacity capacity =
-        BindingCapacity::for_grid(*grid, kDraws, kRows, kMaterialCapacity, 16);
+        BindingCapacity::for_grid(*grid, kDraws, kRows, kMaterialCapacity, kLights);
     if (Status status = bindings_.initialize(*device_, pipelines_, capacity); !status) {
         return status;
     }
@@ -1155,7 +1158,8 @@ Status AuthoredFrame::bind_scene_textures() noexcept {
         resident[bound++] = MaterialTextureSlot{fog_slot_, fog_.view()};
     }
     if (spot_maps) {
-        resident[bound++] = MaterialTextureSlot{spot_shadow_slot_, spot_atlas_.view()};
+        resident[bound++] = MaterialTextureSlot{
+            spot_shadow_slot_, lamp_shadows_.active() ? lamp_shadows_.view() : spot_atlas_.view()};
     }
     assembly_.set_volumetric_fog(fog_.active());
     assembly_.set_global_illumination(gi_attached);
@@ -3252,6 +3256,7 @@ Status AuthoredFrame::render(const ser::World& world, const first_light::Camera&
     Status ended = device_->end_frame();
     last_frame_ms_ =
         std::chrono::duration<f64, std::milli>(std::chrono::steady_clock::now() - started).count();
+    lamp_shadows_.ended(result.has_value() && ended.has_value());
     if (!result) {
         return result;
     }
@@ -3549,7 +3554,10 @@ Status AuthoredFrame::capture(u32 slot, const ser::World& world, const first_lig
     const Span<const FrameResourceRead> grass_reads = plants_->reads();
     sinks.passes[static_cast<usize>(FramePassKind::DepthPrepass)].reads = grass_reads;
     ShadowCullView spot_casters[kMaxSpotShadows];
-    const ResourceId lamp_shadows = attach_spot_shadows(world, view, spot_casters);
+    const ResourceId lamp_shadows =
+        lamp_shadows_.active()
+            ? attach_lamp_shadows(world, view, time_seconds.value_or(previous_frame_time_))
+            : attach_spot_shadows(world, view, spot_casters);
     // The shadow maps, the GI's view and the grass's two buffers.
     FrameResourceRead opaque_reads[5];
     usize opaque_read_count = 0;
@@ -3560,7 +3568,7 @@ Status AuthoredFrame::capture(u32 slot, const ser::World& world, const first_lig
         opaque_reads[opaque_read_count++] =
             FrameResourceRead{view.shadow_color, rhi::Access::FragmentSampledRead};
     }
-    if (spot_shadow_count_ != 0U) {
+    if (lamp_shadows != kInvalidResource) {
         opaque_reads[opaque_read_count++] =
             FrameResourceRead{lamp_shadows, rhi::Access::FragmentSampledRead};
     }
@@ -3803,6 +3811,10 @@ fog::FogLight AuthoredFrame::fog_light(u32 shadow_light, bool editor_lighting) c
 }
 
 bool AuthoredFrame::reads_spot_atlas() noexcept {
+    lamp_shadows_.follow(*device_, lights_.span());
+    if (lamp_shadows_.active()) {
+        return true;
+    }
     const bool casts = std::ranges::any_of(lights_, [](const render::LightDescription& light) {
         return light.kind == render::LightKind::Spot && light.casts_shadow;
     });
@@ -3838,7 +3850,12 @@ void AuthoredFrame::note_unshadowed_spots(const ser::World& world, const Frustum
     if (!spots_without_map(lights_.span(), view, {spot_shadows_, spot_shadow_count_}, without)) {
         return;  // Out of memory for a list of names; the frame goes on.
     }
-    for (const u32 light : without) {
+    name_unshadowed(world, without.span(), false);
+}
+
+void AuthoredFrame::name_unshadowed(const ser::World& world, Span<const u32> lights,
+                                    bool lamps) noexcept {
+    for (const u32 light : lights) {
         const u64 identity = lights_[light].stable_id;
         if (std::ranges::find(unshadowed_spots_, identity, &UnshadowedSpot::identity) !=
             unshadowed_spots_.end()) {
@@ -3847,8 +3864,82 @@ void AuthoredFrame::note_unshadowed_spots(const ser::World& world, const Frustum
         const auto nodes = world.nodes().span();
         const auto node = std::ranges::find(nodes, identity, &ser::WorldNode::identity);
         unshadowed_spots_.push_back(
-            {identity, node == nodes.end() ? std::string() : std::string(world.text(node->name))});
+            {identity, node == nodes.end() ? std::string() : std::string(world.text(node->name)),
+             lamps});
     }
+}
+
+Status AuthoredFrame::watch_casters() noexcept {
+    lamp_shadows_.begin();
+    const Span<const SpatialEntry> entries = index_.entries();
+    for (u32 slot = 0; slot < entries.size(); ++slot) {
+        const SpatialEntry& entry = entries[slot];
+        if ((entry.flags & kSpatialCastsShadow) == 0U) {
+            continue;
+        }
+        Caster caster;
+        caster.key = entry.stable_id;
+        caster.bounds = entry.bounds;
+        caster.content = hash_bytes(&entry.bounds, sizeof(entry.bounds), 1U);
+        if (plants_->owns(entry.gpu_slot)) {
+            caster.restless = true;
+        } else {
+            const Instance& placed = instances_[entry.gpu_slot];
+            const Mat4& matrix = current_models_[entry.gpu_slot].second;
+            caster.content = hash_combine(caster.content, hash_bytes(&matrix, sizeof(matrix), 1U));
+            caster.content = hash_combine(caster.content, placed.mesh);
+            for (const u32 material : placed.materials) {
+                caster.content = hash_combine(caster.content, material);
+                const MaterialVariant* variant = variant_of(material);
+                // Only a graph that moves its vertices has a shadow pipeline of its own.
+                caster.restless = caster.restless || (variant != nullptr && variant->program &&
+                                                      !variant->program->shadow_pipeline.is_null());
+            }
+            if (const TerrainPatch* patch = patch_at(slot); patch != nullptr) {
+                caster.key = hash_combine(caster.key, patch->first_index);
+                caster.content = hash_combine(caster.content, patch->index_count);
+            }
+            if ((entry.flags & kSpatialSkinned) != 0U) {
+                // Its vertices are this frame's own.
+                caster.content = hash_combine(caster.content, bindings_.uploads());
+            }
+        }
+        if (Status watched = lamp_shadows_.watch(caster); !watched) {
+            return watched;
+        }
+    }
+    return ok();
+}
+
+ResourceId AuthoredFrame::attach_lamp_shadows(const ser::World& world, AssemblyView& view,
+                                              f32 seconds) noexcept {
+    spot_shadow_count_ = instances_.empty()
+                             ? 0U
+                             : choose_spot_shadows(lights_.span(), view.cull.camera_position,
+                                                   view.cull.frustum, spot_shadows_);
+    if (spot_shadow_count_ == kMaxSpotShadows) {
+        note_unshadowed_spots(world, view.cull.frustum);
+    }
+    ShadowMoment moment;
+    moment.eye = view.cull.camera_position;
+    moment.view = view.cull.frustum;
+    const f32 passed = lamp_clock_.step({view_identity_, moment.eye, seconds});
+    moment.cut = passed >= ExposureClock::kWhole;
+    // A clock that stands still does not leave a shadow half there.
+    moment.seconds = std::max(passed, 1.0F / 60.0F);
+    if (!watch_casters() ||
+        !lamp_shadows_.plan(lights_.span(), {spot_shadows_, spot_shadow_count_}, moment, view)) {
+        // Out of memory for a list: the frame goes on without them.
+        lamp_shadows_.ended(false);
+        spot_shadow_count_ = 0;
+        view.spot_shadow_casters = {};
+        return kInvalidResource;
+    }
+    Array<u32> without(*allocator_);
+    if (lamps_without_map(lights_.span(), moment.view, lamp_shadows_.lamps(), without)) {
+        name_unshadowed(world, without.span(), true);
+    }
+    return lamp_shadows_.declare(graph_, recorder_, {skinned_reads_.data(), skinned_reads_.size()});
 }
 
 bool AuthoredFrame::gi_lights_surfaces() const noexcept {
@@ -3894,6 +3985,9 @@ fog::FogLamps AuthoredFrame::fog_lamps() const noexcept {
         shadow.size = kSpotShadowTile;
     }
     lamps.shadow_count = spot_shadow_count_;
+    if (lamp_shadows_.active()) {
+        lamp_shadows_.light_fog(lamps);
+    }
     lamps.lights = assembly_.lights();
     const ClusterAssignment& clusters = assembly_.clusters();
     lamps.grid = assembly_.cluster_grid();
@@ -3949,6 +4043,9 @@ void AuthoredFrame::apply_lighting(FrameUpload& data, bool editor_lighting,
     }
     data.spot_shadows = {spot_clips_, spot_shadow_count_};
     write_spot_shadows(spot_shadow_slot_, {spot_shadows_, spot_shadow_count_}, data.view);
+    if (lamp_shadows_.active()) {
+        lamp_shadows_.apply(spot_shadow_slot_, assembly_, data);
+    }
     if (gi_attached) {
         gi_frame_->set_jitter(Vec2{data.view.temporal_jitter[0], data.view.temporal_jitter[1]});
         if (gi_lights_surfaces()) {

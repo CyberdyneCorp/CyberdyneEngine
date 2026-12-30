@@ -129,9 +129,9 @@ Status WorldView::draw(const Eye& eye, cy::f32 seconds, WorldPresence& presence,
 void WorldView::name_unshadowed_spots() noexcept {
     const auto spots = frame_.unshadowed_spots();
     for (; unshadowed_spots_named_ < spots.size(); ++unshadowed_spots_named_) {
-        std::fprintf(stderr, "'%s' casts no shadow: a frame has shadow maps for %u spot lights\n",
+        std::fprintf(stderr, "'%s' casts no shadow: %s\n",
                      spots[unshadowed_spots_named_].object.c_str(),
-                     cy::rendering::pipeline::kMaxSpotShadows);
+                     window::unshadowed_reason(spots[unshadowed_spots_named_]));
     }
 }
 

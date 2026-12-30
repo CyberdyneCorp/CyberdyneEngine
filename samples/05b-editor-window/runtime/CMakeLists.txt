@@ -63,6 +63,7 @@ cy_add_module(
         authored_fog.cpp
         war_fog.cpp
         authored_frame.cpp
+        authored_lamp_shadows.cpp
         skinned_characters.cpp
         graph_surface.cpp
         surface_programs.cpp
