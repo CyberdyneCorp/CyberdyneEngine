@@ -11,6 +11,9 @@ namespace {
     return (0.2126F * colour.x) + (0.7152F * colour.y) + (0.0722F * colour.z);
 }
 
+/// The most a half holds: a light brighter than that is infinite in the scene's colour.
+constexpr f32 kMostLight = 65504.0F;
+
 }  // namespace
 
 Vec3 apply_ambient_occlusion(Vec3 direct, Vec3 indirect, f32 visibility,
@@ -134,6 +137,9 @@ f32 motion_blur_weight(f32 centre_depth, f32 sample_depth, f32 sample_velocity,
 }
 
 Vec3 bloom_prefilter(Vec3 colour, const BloomSettings& settings) noexcept {
+    // Written so that what is no number is the most a half holds too, as an infinity is.
+    const auto held = [](f32 lane) { return lane < kMostLight ? lane : kMostLight; };
+    colour = Vec3{held(colour.x), held(colour.y), held(colour.z)};
     const f32 luminance = luminance_of(colour);
     const f32 threshold = math::max(settings.threshold, 0.0F);
     const f32 knee = math::max(settings.knee, 0.0F) * threshold;

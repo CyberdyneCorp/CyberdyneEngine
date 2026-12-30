@@ -155,6 +155,51 @@ CY_TEST_CASE("the recorder refuses a frame with bloom in its chain and no render
     }
 }
 
+CY_TEST_CASE("a kept history steadies the first level and changes nothing else of the chain") {
+    const auto declare = [](RenderGraph& graph, bool velocity, bool kept, BloomChain& chain) {
+        TextureRequest request;
+        request.format = rhi::Format::Rgba16Sfloat;
+        request.width = 1024;
+        request.height = 1024;
+        request.name = "test texture";
+        const ResourceId scene = graph.create_texture(request);
+        BloomHistory history;
+        if (kept) {
+            history.previous = graph.create_texture(request);
+            history.current = graph.create_texture(request);
+            history.depth = graph.create_texture(request);
+        }
+        if (velocity) {
+            history.velocity = graph.create_texture(request);
+        }
+        CY_REQUIRE(declare_bloom_chain(graph, scene, 1024, 1024, request.format, kMaxBloomLevels,
+                                       FramePassCallback{}, chain, history)
+                       .has_value());
+        return history;
+    };
+    RenderGraph graph(allocator());
+    BloomChain plain;
+    (void)declare(graph, false, false, plain);
+    CY_CHECK_EQ(plain.step_count, 2U * kMaxBloomLevels);
+
+    // The deepest chain, so that the steps have room for one more.
+    BloomChain steadied;
+    const BloomHistory history = declare(graph, true, true, steadied);
+    CY_CHECK_EQ(steadied.step_count, plain.step_count + 1U);
+    CY_CHECK_EQ(steadied.steps[1].kind, BloomStepKind::Steady);
+    CY_CHECK_EQ(steadied.steps[1].source, steadied.steps[0].target);
+    CY_CHECK_EQ(steadied.steps[1].target, history.current);
+    // Everything after it reads the steadied level, on the way down and on the way up.
+    CY_CHECK_EQ(steadied.down[0], history.current);
+    CY_CHECK_EQ(steadied.steps[2].source, history.current);
+    CY_CHECK_EQ(steadied.steps[steadied.step_count - 2U].source, history.current);
+
+    // A frame without motion vectors has nothing to follow, and the chain it always had.
+    BloomChain still;
+    (void)declare(graph, false, true, still);
+    CY_CHECK_EQ(still.step_count, plain.step_count);
+}
+
 CY_TEST_CASE("the push block carries the processor's own threshold, knee and weights") {
     BloomStep step;
     step.source_width = 1920;

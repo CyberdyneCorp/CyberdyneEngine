@@ -11,7 +11,8 @@ One session, each act on what the one before it left:
   2. THE SAMPLE IS WHAT ITS SCRIPT MAKES. The committed world and its committed export are the ones
                  the script gives, so the sample a tree without the editor packages is current. So
                  are those of the project's second world, dusk.cyscript's, which has the fog and the
-                 lamps; it cooks, and is not packaged.
+                 lamps, and of its third, abbey.cyscript's, with its models and its stone; they cook,
+                 and are not packaged. (smoke.packaged_light draws the abbey.)
   3. PACKAGED    from that project, twice, and the two artefacts are the same bytes.
   4. THE SAME PLANTS. The artefact is unpacked outside the checkout and run. Every plant and patch
                  of grass it holds is the one the editor's evaluation placed, by the bits of its
@@ -46,6 +47,8 @@ WORLD = "worlds/wood.cyworld"
 #: The second world of the project, and what its script writes beside it.
 DUSK = "worlds/dusk.cyworld"
 DUSK_PRIMITIVES = "assets/primitives"
+#: The third, with models, an image and material graphs, which the editor imports.
+ABBEY = "worlds/abbey.cyworld"
 GAME = package.GAMES["world"]
 
 
@@ -125,6 +128,33 @@ def act_dusk(editor: Path, build: package.Build, scratch: Path, report: Report) 
     report.did("the committed world with fog and lamps is the one its script makes, and cooks")
 
 
+def abbey_level(editor: Path, build_dir: Path, scratch: Path, report: Report) -> tuple:
+    """The abbey as a level, and as the editor makes it."""
+    import authored_level  # It imports this module.
+    level = authored_level.Level(SAMPLE, ABBEY, "author-sample-world", ("abbey",))
+    work = scratch / "abbey"
+    work.mkdir()
+    return level, authored_level.act_author(level, editor, build_dir, work, report)
+
+
+def act_abbey(editor: Path, build: package.Build, scratch: Path, report: Report) -> None:
+    from authored_level import act_current as current, packageable
+    level, world = abbey_level(editor, build.directory, scratch, report)
+    current(level, world, report)
+    drawable = packageable(build, world, scratch / "abbey", report)
+    package.cook_world(build, drawable, scratch / "abbey-cooked", package.host_target())
+    report.did("the committed abbey cooks")
+
+
+def keep_abbey(editor: Path, build_dir: Path, scratch: Path, report: Report) -> None:
+    from authored_level import made_files
+    level, world = abbey_level(editor, build_dir, scratch, report)
+    shutil.rmtree(SAMPLE / ".cy", ignore_errors=True)
+    for made, kept in made_files(level, world):
+        kept.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(made, kept)
+
+
 def act_package(build: package.Build, world: package.AuthoredWorld, scratch: Path,
                 report: Report) -> Path:
     target = package.host_target()
@@ -196,6 +226,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--update", action="store_true", help="rewrite the sample from its script")
     arguments = parser.parse_args(argv)
     report = Report()
+    build_dir = Path(arguments.build_dir or ROOT / "build" / arguments.profile).resolve()
     try:
         with tempfile.TemporaryDirectory(prefix="cy-packaged-world-") as scratch_name:
             scratch = Path(scratch_name).resolve()
@@ -209,10 +240,12 @@ def main(argv: list[str] | None = None) -> int:
                 for name, made in dusk_files(dusk.project, dusk.export).items():
                     (SAMPLE / name).parent.mkdir(parents=True, exist_ok=True)
                     shutil.copyfile(made, SAMPLE / name)
+                keep_abbey(editor, build_dir, scratch, report)
                 return 0
-            build = package.Build.of(Path(arguments.build_dir or "").resolve())
+            build = package.Build.of(build_dir)
             act_current(project, world, report)
             act_dusk(editor, build, scratch, report)
+            act_abbey(editor, build, scratch, report)
             artefact = act_package(build, world, scratch, report)
             act_same_plants(build, world, artefact, scratch, report)
             act_refused(build, scratch, report)

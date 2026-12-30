@@ -188,7 +188,7 @@ function(cy_render_gi_declare_tests)
     cy_add_test(
         NAME render_gi_media
         KIND integration
-        SOURCES "${tests_dir}/test_media.cpp"
+        SOURCES "${tests_dir}/test_media.cpp" "${tests_dir}/test_media_volume.cpp"
         DEPENDENCIES cy::rendering-gi)
 
     cy_add_test(

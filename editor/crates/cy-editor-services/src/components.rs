@@ -133,7 +133,8 @@ fn set_field() -> Command {
             "Sets one field of one of an entity's components, read from text against the field's \
              declared kind, in one undoable transaction. Numbers are decimal; vectors and \
              quaternions are their components separated by spaces or commas; booleans are true or \
-             false; entities are their identity.",
+             false; entities are their identity. A number the engine does not take is refused with \
+             the range it takes.",
             EffectClass::ReversibleMutation,
         )
         .with(entity_parameter())
@@ -177,7 +178,9 @@ fn set_field() -> Command {
                             .join(", ")
                     ))
                 })?;
-                (definition.id, field.id, parse_value(field.kind, &text)?)
+                let value = parse_value(field.kind, &text)?;
+                crate::engine_fields::check(&target.component, &field_name, &value)?;
+                (definition.id, field.id, value)
             };
             let label = format!("Set {}.{field_name}", target.component);
             document.with_transaction(label, actor, |document| {

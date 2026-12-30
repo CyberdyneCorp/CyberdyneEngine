@@ -38,7 +38,7 @@ This module is the layer that was missing.
 | `Transparent` | the transparent layer in the sort's own order, alpha blended, depth tested and not written. Also where `PassExtension` consumers compose — `src/rendering/particles/` is the first |
 | `Temporal` | reprojects the previous completed RGBA16F history, clamps it to the current 3x3 neighbourhood, and writes the other retained history image before tone mapping |
 | `Bloom` | with `set_bloom`: `cy/bloom.slang`'s prefilter, downsamples, upsamples and composite, one graph pass each; `bind()` refuses a frame whose chain has bloom and no renderer |
-| `PostProcess` | `cy/fullscreen.slang`'s **own** resolve entry points: exposure, tonemap, straight into the frame's output — reading `FrameResources::post_source`, which is the bloomed colour when bloom ran |
+| `PostProcess` | `cy/fullscreen.slang`'s **own** resolve entry points: exposure, tonemap, straight into the frame's output — reading `FrameResources::post_source`, which is the bloomed colour when bloom ran. With `FrameViewData::temporal_feedback[2]` above zero it dithers over so many steps of its eight-bit sRGB target; zero, the default, is the arithmetic without it |
 
 ## The pictures
 

@@ -177,12 +177,17 @@ struct FogSettings {
 [[nodiscard]] FogSettings fog_settings_for(QualityLevel level, f32 far_metres) noexcept;
 
 /// Float4 words of the device's constant block before the first fog volume, and per volume.
-inline constexpr u32 kFogConstantHeaderWords = 17;
-inline constexpr u32 kFogVolumeWords = 5;
+inline constexpr u32 kFogConstantHeaderWords = 18;
+inline constexpr u32 kFogVolumeWords = 7;
 /// The lamps' words follow the volumes'.
 inline constexpr u32 kFogLampBase = kFogConstantHeaderWords + (kFogVolumeWords * kMaxFogVolumes);
-/// The sun's cascades follow the lamps': a header of two words and two for each.
-inline constexpr u32 kFogSunBase = kFogLampBase + kFogLampWords;
+/// The history's words follow the lamps' (`history.h`), and are zero for a march without one.
+inline constexpr u32 kFogHistoryBase = kFogLampBase + kFogLampWords;
+inline constexpr u32 kFogHistoryHeaderWords = 6;
+inline constexpr u32 kMaxFogLampChanges = 16;
+inline constexpr u32 kFogHistoryWords = kFogHistoryHeaderWords + (2U * kMaxFogLampChanges);
+/// The sun's cascades follow the history's words: a header of two words and two for each.
+inline constexpr u32 kFogSunBase = kFogHistoryBase + kFogHistoryWords;
 inline constexpr u32 kFogSunHeaderWords = 2;
 inline constexpr u32 kFogSunCascadeWords = 2;
 inline constexpr u32 kFogConstantWords =

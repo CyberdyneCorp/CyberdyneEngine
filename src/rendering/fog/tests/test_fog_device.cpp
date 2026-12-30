@@ -1028,10 +1028,70 @@ CY_TEST_CASE(
         shadowed = std::max(shadowed, luminance(open.volume()[texel].xyz()) - light);
     }
     std::fprintf(
-        stderr, "(j) the shadow takes %.4g of %.4g; read from a cascade it differs by %.4g\n",
+        stderr, "(k) the shadow takes %.4g of %.4g; read from a cascade it differs by %.4g\n",
         static_cast<double>(shadowed), static_cast<double>(most), static_cast<double>(worst));
     CY_CHECK_GT(shadowed, most * 0.05F);
     CY_CHECK_LT(worst, shadowed * 0.02F);
+    CY_CHECK_EQ(fixture.validation_errors(), 0U);
+}
+
+CY_TEST_CASE(
+    "(j) banks of mist are as dense on the device as on the processor, and as far carried") {
+    DeviceFixture fixture;
+    if (!fixture.has_gpu()) {
+        fixture.report_skip();
+        return;
+    }
+    FrameRun::Options options;
+    options.attached = true;
+    options.applied = true;
+    options.shadowed_fog = false;
+    options.medium.height.extinction = 0.08F;
+    options.medium.height.base_height = kFloorTop;
+    options.medium.height.scale_height = 4.0F;
+    options.medium.height.noise = {
+        .strength = 1.0F, .scale = 3.0F, .drift = {700.3F, 0.0F, -41.7F}};
+    options.medium.volume_count = 1;
+    cy::rendering::fog::FogVolume& box = options.medium.volumes[0];
+    box.centre = Vec3{0.5F, 0.6F, -8.0F};
+    box.size = Vec3{2.4F, 1.4F, 1.4F};
+    box.extinction = 0.3F;
+    box.noise = {.strength = 0.6F, .scale = 0.9F, .drift = {-3.2F, 0.4F, 11.0F}};
+    FrameRun run(fixture, options);
+    CY_REQUIRE(run.render());
+    const FogSettings settings = fog_settings();
+    const FogFrame& fog = run.fog();
+    std::vector<Vec3> t(settings.volume.depth);
+    std::vector<Vec3> s(settings.volume.depth);
+    std::vector<Vec3> even(settings.volume.depth);
+    cy::rendering::fog::FogMedium without = run.pass().medium();
+    without.height.noise.strength = 0.0F;
+    without.volumes[0].noise.strength = 0.0F;
+    f32 worst = 0.0F;
+    f32 uneven = 0.0F;
+    for (u32 y = 1; y < settings.volume.height; y += 4) {
+        for (u32 x = 2; x < settings.volume.width; x += 5) {
+            const auto march = [&](const cy::rendering::fog::FogMedium& medium,
+                                   std::vector<Vec3>& out) {
+                return cy::rendering::fog::integrate_fog_column(
+                           settings, fog.view, fog.light, fog.shadow, HostShadowMap{}, medium, x, y,
+                           Span<Vec3>(t), Span<Vec3>(out))
+                    .has_value();
+            };
+            CY_REQUIRE(march(without, even));
+            CY_REQUIRE(march(run.pass().medium(), s));
+            for (u32 slice = 0; slice < settings.volume.depth; ++slice) {
+                const Froxel froxel = froxel_at(run.volume(), x, y, slice);
+                worst = std::max(worst, relative_error(froxel.in_scattering, s[slice]));
+                uneven = std::max(uneven, relative_error(even[slice], s[slice]));
+            }
+        }
+    }
+    std::fprintf(stderr,
+                 "(j) banks of mist: device against host, worst %.3g; against even fog %.3g\n",
+                 static_cast<double>(worst), static_cast<double>(uneven));
+    CY_CHECK_LT(worst, 2e-3F);
+    CY_CHECK(uneven > 0.2F);
     CY_CHECK_EQ(fixture.validation_errors(), 0U);
 }
 

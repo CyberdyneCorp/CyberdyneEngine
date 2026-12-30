@@ -53,6 +53,7 @@ pub fn register(registry: &mut Registry) -> Result<()> {
     crate::scene_actors::register(registry)?;
     crate::scene_fog::register(registry)?;
     crate::scene_exposure::register(registry)?;
+    crate::scene_bloom::register(registry)?;
     crate::duplicate::register(registry)?;
     // Any component the world's schema declares, added, removed and set by name. See
     // `crate::components`.
@@ -872,6 +873,8 @@ mod tests {
         let fog = 2;
         // The world's exposure, in `crate::scene_exposure`.
         let exposure = 1;
+        // The world's bloom, in `crate::scene_bloom`.
+        let bloom = 1;
         // The switch that hands the viewport's left drag to the terrain brush.
         let terrain_brush = 1;
         // The material of a terrain's unpainted ground.
@@ -907,6 +910,7 @@ mod tests {
                 + clouds
                 + fog
                 + exposure
+                + bloom
                 + terrain_brush
         );
         for metadata in registry.all() {

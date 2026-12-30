@@ -1113,6 +1113,8 @@ Status FrameAssembly::declare_frame(const AssemblyView& view, const FrameFeature
     description.volumetric_fog_stage = sinks.volumetric_fog;
     description.motion_blur_target = view.motion_blur;
     description.motion_blur_stage = sinks.motion_blur;
+    description.bloom_previous = view.bloom_previous;
+    description.bloom_current = view.bloom_current;
     description.ui_stage = sinks.ui;
     description.ui_hdr_stage = sinks.ui_hdr;
     description.water_stage = sinks.water;
@@ -1189,6 +1191,8 @@ Status FrameAssembly::assemble(const SpatialIndex& index, const AssemblyView& vi
     temporal_view.camera_position = view.cull.camera_position;
     if (view.cut) {
         temporal_.signal_cut(TemporalInvalidation::Explicit);
+    } else if (view.cut_surfaces) {
+        temporal_.signal_cut(TemporalInvalidation::Surfaces);
     }
     temporal_.begin_frame(temporal_view);
     out.temporal_frame = temporal_.frame();

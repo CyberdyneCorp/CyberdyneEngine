@@ -1,0 +1,561 @@
+cyworld 1
+type 1 runtime "BehaviourRef"
+  field 1 int "instance" ""
+type 2 runtime "ChildOrder"
+  field 2 int "value" ""
+type 3 runtime "Transform"
+  field 3 quat "rotation" ""
+  field 4 vec3 "translation" ""
+  field 5 vec3 "scale" ""
+type 4 runtime "NodeFlags"
+  field 6 bool "visible" ""
+  field 7 bool "enabled" ""
+type 5 runtime "NodeState"
+type 6 runtime "SceneRef"
+  field 8 int "scene" ""
+type 7 runtime "WorldTransform"
+type 8 authoring "Material: stone"
+  field 9 vec2 "tiling" "Graph parameter override for this object"
+  field 10 vec3 "tint" "Graph parameter override for this object"
+  field 11 float "moss" "Graph parameter override for this object"
+type 9 runtime "TerrainAuthoring"
+  field 12 text "source" "Source heightmap asset."
+  field 21 float "extent" "Metres along each edge of the square terrain, more than 0 and at most 65536."
+  field 22 int "tiles" "Engine tiles along each edge, from 1 to 16. A tile is 64 quads, so 2 tiles over 128 metres is one metre between samples."
+  field 23 text "ground" "Material of the unpainted ground: a shipped one as engine:ground/ and grass, dirt, rock, sand, gravel, meadow or field, or a project-relative asset. Empty is plain grey."
+  field 83 int "foliage_seed" "Where every painted plant stands and how it is turned."
+type 10 authoring "TerrainMaterialLayer"
+  field 13 text "material" "Material asset painted by this layer."
+  field 14 int "order" "Stable layer evaluation order."
+type 11 authoring "TerrainModifier"
+  field 15 text "kind" "Sculpt or material-paint operation."
+  field 16 int "order" "Stable modifier evaluation order."
+  field 17 bool "enabled" "Whether evaluation includes this modifier."
+  field 18 text "layer" "Stable material-layer identity, or empty for sculpting."
+  field 19 vec4 "brush" "Radius, strength, falloff, and spacing."
+  field 20 bytes "stroke" "Versioned ordered brush samples."
+  field 24 float "amplitude" "Metres of change for noise and craters; strength from 0 to 1 for erosion."
+  field 25 float "size" "Metres: a noise period, a crater radius or a road width."
+  field 26 int "iterations" "Noise octaves or erosion passes."
+  field 27 int "seed" "Which hills a noise draws."
+  field 28 bool "has_height" "Whether a road levels to its height rather than the ground under it."
+  field 29 float "height" "Metres a road levels to."
+  field 30 float "falloff" "Metres beyond a road's edge over which the ground returns to its own height."
+type 12 runtime "LightSource"
+  field 31 int "kind" "The authored kind value."
+  field 32 float "color.r" "The authored color.r value."
+  field 33 float "color.g" "The authored color.g value."
+  field 34 float "color.b" "The authored color.b value."
+  field 35 float "intensity" "The authored intensity value."
+  field 36 float "range" "The authored range value."
+  field 37 float "inner_cone" "The authored inner_cone value."
+  field 38 float "outer_cone" "The authored outer_cone value."
+  field 39 bool "casts_shadow" "The authored casts_shadow value."
+  field 40 bool "enabled" "The authored enabled value."
+type 13 runtime "VolumetricFog"
+  field 41 bool "enabled" "The authored enabled value."
+  field 42 float "visibility_metres" "The authored visibility_metres value."
+  field 43 float "base_height_metres" "The authored base_height_metres value."
+  field 44 float "falloff_height_metres" "The authored falloff_height_metres value."
+  field 45 float "albedo.r" "The authored albedo.r value."
+  field 46 float "albedo.g" "The authored albedo.g value."
+  field 47 float "albedo.b" "The authored albedo.b value."
+  field 48 float "anisotropy" "The authored anisotropy value."
+  field 49 float "noise_strength" "The authored noise_strength value."
+  field 50 float "noise_scale_metres" "The authored noise_scale_metres value."
+  field 51 float "noise_speed" "The authored noise_speed value."
+  field 52 float "max_distance_metres" "The authored max_distance_metres value."
+  field 53 text "quality" "The authored quality value."
+type 14 runtime "MeshRenderer"
+  field 54 text "mesh" "The mesh asset this entity draws."
+  field 55 text "material" "The material this entity draws with."
+type 15 authoring "ImportedMaterialSlots"
+  field 56 text "slot_0" "Imported material identity for this mesh slot."
+  field 57 text "slot_1" "Imported material identity for this mesh slot."
+  field 58 text "slot_2" "Imported material identity for this mesh slot."
+  field 59 text "slot_3" "Imported material identity for this mesh slot."
+  field 60 text "slot_4" "Imported material identity for this mesh slot."
+  field 61 text "slot_5" "Imported material identity for this mesh slot."
+  field 62 text "slot_6" "Imported material identity for this mesh slot."
+  field 63 text "slot_7" "Imported material identity for this mesh slot."
+  field 64 text "slot_8" "Imported material identity for this mesh slot."
+  field 65 text "slot_9" "Imported material identity for this mesh slot."
+  field 66 text "slot_10" "Imported material identity for this mesh slot."
+  field 67 text "slot_11" "Imported material identity for this mesh slot."
+  field 68 text "slot_12" "Imported material identity for this mesh slot."
+  field 69 text "slot_13" "Imported material identity for this mesh slot."
+  field 70 text "slot_14" "Imported material identity for this mesh slot."
+  field 71 text "slot_15" "Imported material identity for this mesh slot."
+type 16 runtime "Camera"
+  field 72 int "projection.kind" "The authored projection.kind value."
+  field 73 float "projection.fov_y" "The authored projection.fov_y value."
+  field 74 float "projection.near" "The authored projection.near value."
+  field 75 float "projection.far" "The authored projection.far value."
+  field 76 bool "enabled" "The authored enabled value."
+type 17 authoring "FoliageStroke"
+  field 77 text "plant" "The species, or * for an erase of every one."
+  field 78 text "tool" "Paint or erase."
+  field 79 vec4 "limits" "Least and greatest slope in degrees, then height in metres."
+  field 80 int "order" "Stable stroke evaluation order."
+  field 81 bool "enabled" "Whether evaluation includes this stroke."
+  field 82 bytes "stroke" "Versioned brush and its ordered samples. The strength is the density."
+type 18 runtime "Exposure"
+  field 84 bool "enabled" "The authored enabled value."
+  field 85 text "mode" "The authored mode value."
+  field 86 float "ev100" "The authored ev100 value."
+  field 87 float "sky_stops" "The authored sky_stops value."
+  field 88 float "compensation_stops" "The authored compensation_stops value."
+  field 89 float "min_ev100" "The authored min_ev100 value."
+  field 90 float "max_ev100" "The authored max_ev100 value."
+  field 91 float "brightening_per_second" "The authored brightening_per_second value."
+  field 92 float "darkening_per_second" "The authored darkening_per_second value."
+node 0 - "" "Terrain"
+  component 9
+    field 12 ""
+    field 21 64
+    field 22 2
+    field 23 "engine:ground/meadow"
+    field 83 1
+node 1 0 "" "Path"
+  component 10
+    field 13 "engine:ground/dirt"
+    field 14 0
+node 2 0 "" "Raise stroke"
+  component 11
+    field 15 "raise"
+    field 16 0
+    field 17 true
+    field 18 ""
+    field 19 11 1 0.9 0.16
+    field 20 01000000000030410000803f6666663f0ad7233e06000000371ac03de5f21f3e0000803f0000003e0000c03e0000803f371ac03d0000203f0000803fb9fc673f0000403e0000803f5dfe633f0000e03e0000803fb9fc673fb9fc273f0000803f
+node 3 0 "" "Raise stroke"
+  component 11
+    field 15 "raise"
+    field 16 1
+    field 17 true
+    field 18 ""
+    field 19 4 0.35 0.95 0.16
+    field 20 01000000000080403333b33e3333733f0ad7233e040000000000a03e4703383f0000803f0000203fa3013c3f0000803f4703383f0000203f0000803fb9fc873e4703183f0000803f
+node 4 0 "" "Road"
+  component 11
+    field 15 "road"
+    field 16 2
+    field 17 true
+    field 18 "b7c5caf1c28d1e31354f620a806c8d86"
+    field 19 8 0.5 0.5 0.16
+    field 20 01000000000000410000003f0000003f0ad7233e05000000b9fce73e0000803f0000803f86c9f43e0000503f0000803fad69fe3eb9fc273f0000803f0000003f5dfe033f0000803f0000003f72f98f3e0000803f
+    field 24 0
+    field 25 2.4
+    field 26 0
+    field 27 0
+    field 28 false
+    field 29 0
+    field 30 2.5
+node 5 0 "" "Paint grass"
+  component 17
+    field 77 "grass"
+    field 78 "paint"
+    field 79 0 90 -10000 10000
+    field 80 0
+    field 81 true
+    field 82 01000000000000410000803f9a99193e0ad7233e080000000000c03e0000503f0000803fa3011c3f0000503f0000803f8e06b03e0000303f0000803fb9fc273f0000303f0000803f0000a03eb9fc073f0000803f0000303fb9fc073f0000803f0000a03e0000a03e0000803f0000303f0000a03e0000803f
+node 6 0 "" "Paint fir"
+  component 17
+    field 77 "fir"
+    field 78 "paint"
+    field 79 0 90 -10000 10000
+    field 80 1
+    field 81 true
+    field 82 010000000000a0400000803fcdcccc3e0ad7233e0b0000000000a03e72f9cf3e0000803f0000803e72f98f3e0000803f0000a03e0000403e0000803f0000403e8e06f03e0000803f0000803e4703183f0000803f0000303f72f9cf3e0000803f4703383f72f98f3e0000803fb9fc273f0000403e0000803fb9fc473f0000003f0000803f0000403f0000203f0000803f0000503f0000c03e0000803f
+node 7 0 "" "Paint fir"
+  component 17
+    field 77 "fir"
+    field 78 "paint"
+    field 79 0 90 -10000 10000
+    field 80 2
+    field 81 true
+    field 82 010000000000c0406666663fcdcccc3e0ad7233e02000000e5f21f3e0000503f0000803f4703583fb9fc473f0000803f
+node 8 0 "" "Paint broadleaf tree"
+  component 17
+    field 77 "broadleaf"
+    field 78 "paint"
+    field 79 0 90 -10000 10000
+    field 80 3
+    field 81 true
+    field 82 01000000000020400000803fcdcccc3e0ad7233e02000000b9fca73eb9fc273f0000803f0000303f0000103f0000803f
+node 9 0 "" "Paint fern"
+  component 17
+    field 77 "fern"
+    field 78 "paint"
+    field 79 0 90 -10000 10000
+    field 80 4
+    field 81 true
+    field 82 010000006666e63f0000803f0000003f0ad7233e07000000ea04d43e5dfe133f0000803f8bfd153fa3010c3f0000803f4703d83e0000303f0000803f7a36cb3e5dfe033f0000803fec2f1b3f5dfe033f0000803f3333133f75022a3f0000803fb9fcc73e5dfe233f0000803f
+node 10 0 "" "Paint shrub"
+  component 17
+    field 77 "shrub"
+    field 78 "paint"
+    field 79 0 90 -10000 10000
+    field 80 5
+    field 81 true
+    field 82 010000006666e63f0000803f0000003f0ad7233e030000005bd3bc3e0000103f0000803f5dfe233fa3011c3f0000803f0000c03e0000403f0000803f
+node 11 0 "" "Erase every plant"
+  component 17
+    field 77 "*"
+    field 78 "erase"
+    field 79 0 90 -10000 10000
+    field 80 6
+    field 81 true
+    field 82 01000000cdcccc3f0000803fcdcc4c3e0ad7233e06000000cdccec3e0000703f0000803f86c9f43e0000503f0000803f5bd3fc3e0000303f0000803f0000003f4703183f0000803f0000003f0000003f0000803f0000003f0000c03e0000803f
+node 12 - "" "Moon"
+  component 3
+    field 3 -0.911849 -0.331581 0 0.242044
+    field 4 0 30 0
+    field 5 1 1 1
+  component 12
+    field 31 0
+    field 32 0.55
+    field 33 0.76
+    field 34 1
+    field 35 170
+    field 36 0
+    field 37 0
+    field 38 0.7853982
+    field 39 true
+    field 40 true
+node 13 - "" "Volumetric Fog"
+  component 13
+    field 41 true
+    field 42 120
+    field 43 0
+    field 44 9
+    field 45 0.95
+    field 46 0.95
+    field 47 0.95
+    field 48 0.75
+    field 49 0.9
+    field 50 7
+    field 51 1
+    field 52 70
+    field 53 "ultra"
+node 14 - "" "abbey"
+  component 3
+    field 3 0 0 0 1
+    field 4 32 0 30
+    field 5 1 1 1
+  component 8
+    field 9 1 1
+    field 10 0.62 0.58 0.5
+    field 11 1.9
+  component 14
+    field 54 "b1656927f75786db29fc5eb0af87045f"
+    field 55 "materials/stone.cygraph"
+node 15 - "" "abbey-pale"
+  component 3
+    field 3 0 0 0 1
+    field 4 32 0 30
+    field 5 1 1 1
+  component 8
+    field 9 1 1
+    field 10 0.8 0.74 0.62
+    field 11 1.9
+  component 14
+    field 54 "511439df901c85f2d9be4f2d1a61396c"
+    field 55 "materials/stone.cygraph"
+node 16 - "" "abbey-dark"
+  component 3
+    field 3 0 0 0 1
+    field 4 32 0 30
+    field 5 1 1 1
+  component 8
+    field 9 1 1
+    field 10 0.42 0.4 0.37
+    field 11 1.9
+  component 14
+    field 54 "109335628414a9e1c489758850642bf2"
+    field 55 "materials/stone.cygraph"
+node 17 - "" "flags"
+  component 3
+    field 3 0 0 0 1
+    field 4 32 0 32.3
+    field 5 1 1 1
+  component 8
+    field 9 1 1
+    field 10 0.5 0.47 0.42
+    field 11 1.2
+  component 14
+    field 54 "b01afabadee57ba1d584b65868cf558e"
+    field 55 "materials/stone.cygraph"
+node 18 - "" "boulder"
+  component 3
+    field 3 0 0.173648 0 0.984808
+    field 4 26.6 -0.1 41.6
+    field 5 0.5 0.5 0.5
+  component 8
+    field 9 1 1
+    field 10 0.5 0.48 0.44
+    field 11 2.4
+  component 14
+    field 54 "74230c4e72fdfc00e99b650b19f432d1"
+    field 55 "materials/stone.cygraph"
+node 19 - "" "boulder"
+  component 3
+    field 3 0 0.939693 0 0.34202
+    field 4 24.4 -0.15 38.6
+    field 5 0.8 0.8 0.8
+  component 8
+    field 9 1 1
+    field 10 0.5 0.48 0.44
+    field 11 2.4
+  component 14
+    field 54 "74230c4e72fdfc00e99b650b19f432d1"
+    field 55 "materials/stone.cygraph"
+node 20 - "" "boulder"
+  component 3
+    field 3 0 0.819152 0 -0.573576
+    field 4 37.4 -0.1 41
+    field 5 0.45 0.45 0.45
+  component 8
+    field 9 1 1
+    field 10 0.5 0.48 0.44
+    field 11 2.4
+  component 14
+    field 54 "74230c4e72fdfc00e99b650b19f432d1"
+    field 55 "materials/stone.cygraph"
+node 21 - "" "boulder"
+  component 3
+    field 3 0 0.608761 0 0.793353
+    field 4 39.6 -0.2 37.2
+    field 5 0.8 0.8 0.8
+  component 8
+    field 9 1 1
+    field 10 0.5 0.48 0.44
+    field 11 2.4
+  component 14
+    field 54 "74230c4e72fdfc00e99b650b19f432d1"
+    field 55 "materials/stone.cygraph"
+node 22 - "" "boulder"
+  component 3
+    field 3 0 0.087156 0 0.996195
+    field 4 36.2 -0.05 43.2
+    field 5 0.25 0.25 0.25
+  component 8
+    field 9 1 1
+    field 10 0.5 0.48 0.44
+    field 11 2.4
+  component 14
+    field 54 "74230c4e72fdfc00e99b650b19f432d1"
+    field 55 "materials/stone.cygraph"
+node 23 - "" "boulder"
+  component 3
+    field 3 0 0.5 0 -0.866025
+    field 4 27.3 -0.05 43.4
+    field 5 0.22 0.22 0.22
+  component 8
+    field 9 1 1
+    field 10 0.5 0.48 0.44
+    field 11 2.4
+  component 14
+    field 54 "74230c4e72fdfc00e99b650b19f432d1"
+    field 55 "materials/stone.cygraph"
+node 24 - "" "Camera"
+  component 3
+    field 3 0.064355 -0.049504 0 0.996698
+    field 4 29.6 1.55 48.5
+    field 5 1 1 1
+  component 16
+    field 72 0
+    field 73 0.9
+    field 74 0.1
+    field 75 10000
+    field 76 true
+node 25 - "" "wanderer"
+  component 3
+    field 3 0 0 0 1
+    field 4 31.12 0.1 36.2
+    field 5 1 1 1
+  component 14
+    field 54 "31aa620dd97f666f5075e0d46147c4f1"
+    field 55 "c8bbcc6512f4655f2ed6a00787fc9f49"
+  component 15
+    field 56 "c8bbcc6512f4655f2ed6a00787fc9f49"
+    field 57 "ec5ccc49ff2c32cf3f543be156a8a89e"
+    field 58 "739a97e0e1c6e45da4b2091784af35cf"
+    field 59 ""
+    field 60 ""
+    field 61 ""
+    field 62 ""
+    field 63 ""
+    field 64 ""
+    field 65 ""
+    field 66 ""
+    field 67 ""
+    field 68 ""
+    field 69 ""
+    field 70 ""
+    field 71 ""
+node 26 - "" "post"
+  component 3
+    field 3 0 0 0 1
+    field 4 29.3 0 40.2
+    field 5 1 1 1
+  component 8
+    field 9 3 0.5
+    field 10 0.17 0.105 0.06
+    field 11 0.6
+  component 14
+    field 54 "c98a4527c791a8e544efc9a85ab1a029"
+    field 55 "materials/stone.cygraph"
+node 27 - "" "lantern"
+  component 3
+    field 3 0 0 0 1
+    field 4 29.3 0 40.2
+    field 5 1 1 1
+  component 14
+    field 54 "e0dbad2d8953973f37c6ed35ad983ca5"
+    field 55 "738489f05aafad4e7ed9deffa7d0cf93"
+  component 15
+    field 56 "738489f05aafad4e7ed9deffa7d0cf93"
+    field 57 ""
+    field 58 ""
+    field 59 ""
+    field 60 ""
+    field 61 ""
+    field 62 ""
+    field 63 ""
+    field 64 ""
+    field 65 ""
+    field 66 ""
+    field 67 ""
+    field 68 ""
+    field 69 ""
+    field 70 ""
+    field 71 ""
+node 28 - "" "flame"
+  component 3
+    field 3 0 0 0 1
+    field 4 29.3 0 40.2
+    field 5 1 1 1
+  component 14
+    field 54 "0d3f863829def187379c3e50dcb1cc4d"
+    field 55 "materials/flame.cygraph"
+node 29 - "" "Lamp"
+  component 3
+    field 3 -0.70746 -0 0 0.706753
+    field 4 29.92 1.9 40.2
+    field 5 1 1 1
+  component 12
+    field 31 2
+    field 32 1
+    field 33 0.55
+    field 34 0.22
+    field 35 2500
+    field 36 9
+    field 37 0.55
+    field 38 1
+    field 39 true
+    field 40 true
+node 30 - "" "Glow"
+  component 3
+    field 3 0 0 0 1
+    field 4 29.92 2.1 40.2
+    field 5 1 1 1
+  component 12
+    field 31 1
+    field 32 1
+    field 33 0.55
+    field 34 0.22
+    field 35 2600
+    field 36 16
+    field 37 0
+    field 38 0.7853982
+    field 39 false
+    field 40 true
+node 31 - "" "post"
+  component 3
+    field 3 0 1 0 0
+    field 4 34.6 0 35
+    field 5 1 1 1
+  component 8
+    field 9 3 0.5
+    field 10 0.17 0.105 0.06
+    field 11 0.6
+  component 14
+    field 54 "c98a4527c791a8e544efc9a85ab1a029"
+    field 55 "materials/stone.cygraph"
+node 32 - "" "lantern"
+  component 3
+    field 3 0 1 0 0
+    field 4 34.6 0 35
+    field 5 1 1 1
+  component 14
+    field 54 "e0dbad2d8953973f37c6ed35ad983ca5"
+    field 55 "738489f05aafad4e7ed9deffa7d0cf93"
+  component 15
+    field 56 "738489f05aafad4e7ed9deffa7d0cf93"
+    field 57 ""
+    field 58 ""
+    field 59 ""
+    field 60 ""
+    field 61 ""
+    field 62 ""
+    field 63 ""
+    field 64 ""
+    field 65 ""
+    field 66 ""
+    field 67 ""
+    field 68 ""
+    field 69 ""
+    field 70 ""
+    field 71 ""
+node 33 - "" "flame"
+  component 3
+    field 3 0 1 0 0
+    field 4 34.6 0 35
+    field 5 1 1 1
+  component 14
+    field 54 "0d3f863829def187379c3e50dcb1cc4d"
+    field 55 "materials/flame.cygraph"
+node 34 - "" "Lamp"
+  component 3
+    field 3 -0.70746 -0 0 0.706753
+    field 4 33.98 1.9 35
+    field 5 1 1 1
+  component 12
+    field 31 2
+    field 32 1
+    field 33 0.55
+    field 34 0.22
+    field 35 2500
+    field 36 9
+    field 37 0.55
+    field 38 1
+    field 39 true
+    field 40 true
+node 35 - "" "Glow"
+  component 3
+    field 3 0 0 0 1
+    field 4 33.98 2.1 35
+    field 5 1 1 1
+  component 12
+    field 31 1
+    field 32 1
+    field 33 0.55
+    field 34 0.22
+    field 35 2600
+    field 36 16
+    field 37 0
+    field 38 0.7853982
+    field 39 false
+    field 40 true
+node 36 - "" "Exposure"
+  component 18
+    field 84 true
+    field 85 "manual"
+    field 86 5.3
+    field 87 -15.5
+    field 88 0
+    field 89 0
+    field 90 16
+    field 91 3
+    field 92 1

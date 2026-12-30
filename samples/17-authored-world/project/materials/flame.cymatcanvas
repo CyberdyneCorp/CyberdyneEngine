@@ -1,0 +1,15 @@
+cymatcanvas 1
+material flame
+node 1 material.parameter
+prop 1 symbol glow
+prop 1 type float3
+prop 1 default 260 105 26 0
+node 2 material.emission
+node 3 material.constant
+prop 3 type float
+prop 3 value 1 0 0 0
+node 4 material.output
+link 1 out 2 colour
+link 3 out 2 weight
+link 2 out 4 surface
+link 3 out 4 opacity

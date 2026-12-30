@@ -705,6 +705,7 @@ Status GradingRenderer::declare_metering(RenderGraph& graph, const FrameResource
         automatic_ ? exposure_stops_for_ev100(restart_ev100_) : manual_stops_;
     resolve_push_.exposure[1] = metered ? 1.0F : 0.0F;
     resolve_push_.exposure[2] = -exposure_stops_for_ev100(0.0F);
+    resolve_push_.exposure[3] = dither_steps_;
     resolve_push_.lut[0] = lut_applied_ ? 1.0F : 0.0F;
     resolve_push_.lut[1] = static_cast<f32>(table_size_);
     if (!automatic_) {

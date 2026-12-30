@@ -58,7 +58,7 @@ struct FullscreenVertex_0
 
 )cy_msl";
 
-/// cyGradedResolve.metal, 3971 bytes.
+/// cyGradedResolve.metal, 5302 bytes.
 inline constexpr char kGradedResolveMsl[] =
     R"cy_msl(#include <metal_stdlib>
 #include <metal_math>
@@ -141,21 +141,54 @@ float3 cyGradedLookup_0(float3 displayLinear_0, float edge_0, KernelContext_0 th
 }
 
 
-#line 76
+#line 16 "src/rendering/shaders/cy/color.slang"
+float3 linearToSrgb_0(float3 linear_3)
+{
+
+
+    return select(float3(1.0549999475479126)  * pow(linear_3, float3(0.4166666567325592) ) - float3(0.05499999970197678) , linear_3 * float3(12.92000007629394531) , linear_3 <= (float3(0.00313080009073019) ));
+}
+
+
+#line 35 "src/rendering/shaders/cy/tonemap.slang"
+float ditherThreshold_0(float2 pixel_0)
+{
+    return fract(52.98291778564453125 * fract(dot(floor(pixel_0), float2(0.06711056083440781, 0.00583714991807938))));
+}
+
+
+#line 9 "src/rendering/shaders/cy/color.slang"
+float3 srgbToLinear_0(float3 encoded_0)
+{
+
+
+    return select(pow((encoded_0 + float3(0.05499999970197678) ) / float3(1.0549999475479126) , float3(2.40000009536743164) ), encoded_0 / float3(12.92000007629394531) , encoded_0 <= (float3(0.04044999927282333) ));
+}
+
+
+#line 43 "src/rendering/shaders/cy/tonemap.slang"
+float3 ditherForSrgb8_0(float3 colour_0, float2 pixel_1, float amount_0)
+{
+
+    return srgbToLinear_0(saturate(linearToSrgb_0(saturate(colour_0)) + float3(((ditherThreshold_0(pixel_1) - 0.5) * (amount_0 / 255.0))) ));
+}
+
+
+#line 46
 struct pixelOutput_0
 {
     float4 output_0 [[color(0)]];
 };
 
 
-#line 76
+#line 46
 struct pixelInput_0
 {
     float2 uv_0 [[user(TEXCOORD)]];
 };
 
 
-#line 80
+#line 80 "src/rendering/grading/shaders/graded_resolve.slang"
 [[fragment]] pixelOutput_0 cyGradedResolve(pixelInput_0 _S5 [[stage_in]], float4 position_0 [[position]], CyGradedResolveSet_default_0 constant* cyGradedSet_1 [[buffer(0)]], CyGradedResolvePush_0 constant* cyGradedPush_1 [[buffer(1)]])
 {
 
@@ -242,7 +275,18 @@ struct pixelInput_0
 #line 99
     }
 
-#line 99
+
+
+    if((cyGradedPush_1->exposure_0.w) > 0.0)
+    {
+
+#line 103
+        mapped_0 = ditherForSrgb8_0(mapped_0, position_0.xy, cyGradedPush_1->exposure_0.w);
+
+#line 103
+    }
+
+#line 103
     pixelOutput_0 _S10 = { float4(mapped_0, 1.0) };
 
 

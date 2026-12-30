@@ -233,6 +233,13 @@ pub(super) fn show(panels: &mut Panels<'_>, ui: &mut egui::Ui) {
     apply_interactions(panels, ui, interactions);
 }
 
+/// What a world has one of, and which has nothing to ask for: the menu's words and the command.
+const WORLD_SETTINGS: [(&str, &str); 3] = [
+    ("Exposure", "scene.create-exposure"),
+    ("Bloom", "scene.create-bloom"),
+    ("Volumetric Fog", "scene.create-fog"),
+];
+
 fn show_create_menu(panels: &mut Panels<'_>, ui: &mut egui::Ui) {
     ui.menu_button("Create", |ui| {
         for (label, command, key, value) in [
@@ -289,18 +296,13 @@ fn show_create_menu(panels: &mut Panels<'_>, ui: &mut egui::Ui) {
                 }
             }
         });
-        if ui.button("Exposure").clicked() {
-            panels.intents.push(Intent::Invoke(
-                "scene.create-exposure".into(),
-                Arguments::new(),
-            ));
-            ui.close();
-        }
-        if ui.button("Volumetric Fog").clicked() {
-            panels
-                .intents
-                .push(Intent::Invoke("scene.create-fog".into(), Arguments::new()));
-            ui.close();
+        for (label, command) in WORLD_SETTINGS {
+            if ui.button(label).clicked() {
+                panels
+                    .intents
+                    .push(Intent::Invoke(command.into(), Arguments::new()));
+                ui.close();
+            }
         }
         ui.menu_button("Fog Volume", |ui| {
             for (label, shape) in [
@@ -467,7 +469,36 @@ fn apply_interactions(panels: &mut Panels<'_>, ui: &egui::Ui, interactions: Inte
 
 #[cfg(test)]
 mod tests {
-    use super::{RenameResolution, rename_resolution};
+    use super::{RenameResolution, WORLD_SETTINGS, rename_resolution};
+    use cy_editor_commands::{Arguments, Registry, Scope};
+    use cy_editor_services::{Editor, builtin};
+
+    #[test]
+    fn each_world_setting_of_the_create_menu_makes_one_object_of_its_name() {
+        let mut commands = Registry::new();
+        builtin::register(&mut commands).unwrap();
+        for (label, command) in WORLD_SETTINGS {
+            let mut editor = Editor::default();
+            let id = editor.open_document("worlds/menu.cyworld").unwrap();
+            for _ in 0..2 {
+                editor
+                    .invoke(
+                        &commands,
+                        command,
+                        &Scope::unrestricted(),
+                        &Arguments::new(),
+                    )
+                    .unwrap();
+            }
+            let content = editor.documents.get(id).unwrap().content();
+            let names: Vec<_> = content
+                .nodes()
+                .filter_map(|node| content.node(node))
+                .map(|node| node.name.as_str())
+                .collect();
+            assert_eq!(names, [label], "{command}");
+        }
+    }
 
     #[test]
     fn inline_rename_only_commits_an_explicit_enter() {

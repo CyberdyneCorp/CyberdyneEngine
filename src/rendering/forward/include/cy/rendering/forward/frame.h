@@ -442,6 +442,11 @@ struct FrameDescription {
     /// receive graph-owned stand-ins so the pass remains inspectable without a device.
     ResourceId temporal_previous = kInvalidResource;
     ResourceId temporal_current = kInvalidResource;
+    /// The glow's own history, imported by whoever keeps it (`BloomRenderer::import_history`): the
+    /// first level of the last frame's bloom, and the image for this frame's. Read only with
+    /// `features.bloom` in a frame with motion vectors; without them the glow is this frame's.
+    ResourceId bloom_previous = kInvalidResource;
+    ResourceId bloom_current = kInvalidResource;
     /// The ambient occlusion target, imported by its producer. Absent, the frame creates the
     /// single-channel transient the stage has always declared. Read only with
     /// `features.ambient_occlusion`.

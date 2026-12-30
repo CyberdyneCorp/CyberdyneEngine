@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MIT
-"""smoke.packaged_materials — a level's material graphs, packaged with no compiler, as the viewport
-draws them.
+"""smoke.packaged_materials and smoke.packaged_light — a level's material graphs, packaged with no compiler,
+as the viewport draws them.
 
   1. COOKED      samples/17-authored-world/playable, twice: every file the same bytes.
   2. SHARED      a cook with no compiler hands the level to a development build's, and with none to hand
@@ -16,8 +16,16 @@ draws them.
   6. IN FOG      so is it with volumetric fog and a turned volume of it in the level, which is another
                  picture.
   7. EXPOSED     so is it with an automatic exposure in the level, which is another picture again.
+  8. IN BLOOM    and with a bloom beside that exposure, which is another picture than without.
 
-`ctest -R smoke.packaged_materials` runs it. `--shots <directory>` keeps the pictures.
+smoke.packaged_light, which `--light` runs. It draws the slowest, and runs beside the other:
+
+  9. LIT BY GI   so is it with that fog and Global Illumination in the level, which is another picture
+                 than the fog without it.
+ 10. THE ABBEY   so is that of samples/17-authored-world/project's abbey, which has everything the
+                 editor puts in one: imported models, fog, spots and points, an exposure, plants.
+
+`ctest -R "smoke.packaged_(materials|light)"` runs both. `--shots <directory>` keeps the pictures.
 """
 
 from __future__ import annotations
@@ -29,6 +37,7 @@ import struct
 import subprocess
 import sys
 import tempfile
+from dataclasses import dataclass
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -41,8 +50,22 @@ from artefact import Failed, Report, expect  # noqa: E402
 LEVEL = ROOT / "samples" / "17-authored-world" / "playable"
 WORLD = package.AuthoredWorld(LEVEL, LEVEL / "export" / "yard.cyground")
 SIZE = (640, 360)
+FOV, SECONDS = "1.0", "0.4"
+
+
+@dataclass(frozen=True)
+class Shot:
+    """A project, and where it is looked at from."""
+
+    project: Path
+    eye: str
+    look: str
+
+
 #: Over the crates, towards the button, the walls and the gate.
-EYE, LOOK, FOV, SECONDS = "26.5,3.4,39.5", "-0.18,-0.2,-1", "1.0", "0.4"
+YARD = Shot(LEVEL, "26.5,3.4,39.5", "-0.18,-0.2,-1")
+#: From the path, as abbey.cyscript's camera and docs/design/images/volumetric-fog-abbey.png.
+ABBEY = Shot(ROOT / "samples" / "17-authored-world" / "project", "29.6,1.55,48.5", "0.1,0.13,-1")
 #: What a level in fog says after its types, and after its nodes.
 FOG_TYPES = """type {0} runtime "VolumetricFog"
   field {1} float "visibility_metres" ""
@@ -75,6 +98,24 @@ EXPOSURE_NODES = """node {0} - "test" "Exposure"
     field {2} "automatic"
     field {3} 10
     field {4} 2
+"""
+#: With a bloom of all that is brighter than an eighth of white, as little by day is brighter than white.
+BLOOM_TYPES = """type {0} runtime "Bloom"
+  field {1} float "intensity" ""
+  field {2} float "threshold_stops" ""
+"""
+BLOOM_NODES = """node {0} - "test" "Bloom"
+  component {1}
+    field {2} 0.5
+    field {3} -3
+"""
+#: And of one with Global Illumination.
+GI_TYPES = """type {0} runtime "GiSettings"
+  field {1} text "mode" ""
+"""
+GI_NODES = """node {0} - "test" "Global Illumination"
+  component {1}
+    field {2} "dynamic"
 """
 #: Each compiler: a program beside the game that holds it, and what its symbols look like.
 COMPILERS = {
@@ -261,25 +302,52 @@ def exposed(types: str, nodes: str) -> tuple[str, str]:
             nodes + EXPOSURE_NODES.format(following("node", nodes), kind, field, field + 1, field + 2))
 
 
-def act_as_authored(build: package.Build, cooked: Path, scratch: Path, report: Report,
-                    shots: Path | None, name: str = "") -> Path | None:
-    """The game's picture of `cooked`, once it is the viewport's. None on a machine that draws none."""
-    said = f"the game's picture{name and ' with ' + name} is the viewport's"
+def bloomed(types: str, nodes: str) -> tuple[str, str]:
+    types, nodes = exposed(types, nodes)
+    kind, field = following("type", types), following("field", types)
+    return (types + BLOOM_TYPES.format(kind, field, field + 1),
+            nodes + BLOOM_NODES.format(following("node", nodes), kind, field, field + 1))
+
+
+def bounced(types: str, nodes: str) -> tuple[str, str]:
+    types, nodes = fogged(types, nodes)
+    kind, field = following("type", types), following("field", types)
+    return (types + GI_TYPES.format(kind, field),
+            nodes + GI_NODES.format(following("node", nodes), kind, field))
+
+
+def game_picture(build: package.Build, cooked: Path, scratch: Path, report: Report, wanted_for: str,
+                 name: str = "", shot: Shot = YARD) -> Path | None:
+    """What the game draws of `cooked`. None on a machine that cannot, on which `wanted_for` is not
+    evaluated."""
     try:
-        from PIL import Image
+        import PIL  # noqa: F401
     except ImportError:
-        report.not_evaluated(said, "Pillow is not installed")
+        report.not_evaluated(wanted_for, "Pillow is not installed")
         return None
-    packaged, viewport = scratch / f"packaged{name}.png", scratch / f"viewport{name}.png"
+    packaged = scratch / f"packaged{name}.png"
     drawn = game(build, cooked, "--picture", str(packaged), "--size", f"{SIZE[0]}x{SIZE[1]}",
-                 "--at", EYE, "--look", LOOK, "--fov", FOV, "--seconds", SECONDS)
+                 "--at", shot.eye, "--look", shot.look, "--fov", FOV, "--seconds", SECONDS)
     if "no Vulkan device" in drawn.stderr:
-        report.not_evaluated(said, "no Vulkan device")
+        report.not_evaluated(wanted_for, "no Vulkan device")
         return None
     expect(drawn.returncode == 0, f"the game drew nothing: {drawn.stdout}{drawn.stderr}")
+    return packaged
+
+
+def act_as_authored(build: package.Build, cooked: Path, scratch: Path, report: Report,
+                    shots: Path | None, name: str = "", shot: Shot = YARD) -> Path | None:
+    """The game's picture of `cooked`, once it is the viewport's. None on a machine that draws none."""
+    of = f" of the {name}" if shot is not YARD else name and f" with {name}"
+    said = f"the game's picture{of} is the viewport's"
+    viewport = scratch / f"viewport{name}.png"
+    packaged = game_picture(build, cooked, scratch, report, said, name, shot)
+    if packaged is None:
+        return None
+    from PIL import Image
     package.run([build.directory / "samples/17-authored-world/cy_world_viewport_picture", cooked,
-                 LEVEL, build.directory / "samples/plants/vegetation.cyplants", EYE, LOOK, SECONDS,
-                 *SIZE, viewport])
+                 shot.project, build.directory / "samples/plants/vegetation.cyplants", shot.eye,
+                 shot.look, SECONDS, *SIZE, viewport])
     ours, theirs = (Image.open(path).convert("RGB") for path in (packaged, viewport))
     if shots is not None:
         shots.mkdir(parents=True, exist_ok=True)
@@ -293,16 +361,50 @@ def act_as_authored(build: package.Build, cooked: Path, scratch: Path, report: R
     return packaged
 
 
-def act_with(name: str, change, build: package.Build, clear: Path, scratch: Path, report: Report,
-             shots: Path | None) -> None:
+def act_with(name: str, change, build: package.Build, before: Path, scratch: Path, report: Report,
+             shots: Path | None, more_than: int = 8) -> Path:
+    """The picture with `change` is the viewport's too, and half of it differs from the one `before` by
+    more than that."""
     from PIL import Image
     cooked = scratch / f"with-{name}"
     package.cook_world(build, with_text(WORLD.export, scratch / f"{name}.cyground", change), cooked,
                        package.host_target())
     drawn = act_as_authored(build, cooked, scratch, report, shots, name)
     expect(drawn is not None, f"a machine that drew the level did not draw it with {name}")
-    changed = differing(Image.open(clear).convert("RGB"), Image.open(drawn).convert("RGB"), 8)
+    changed = differing(Image.open(before).convert("RGB"), Image.open(drawn).convert("RGB"), more_than)
     expect(changed > SIZE[0] * SIZE[1] // 2, f"{name} changed {changed} pixels")
+    return drawn
+
+
+def act_abbey(build: package.Build, scratch: Path, report: Report, shots: Path | None) -> None:
+    cooked = scratch / "abbey"
+    package.cook_world(build, package.AuthoredWorld(ABBEY.project, ABBEY.project / "export/abbey.cyground"),
+                       cooked, package.host_target())
+    act_as_authored(build, cooked, scratch, report, shots, "abbey", ABBEY)
+
+
+def run_materials(build: package.Build, scratch: Path, report: Report, shots: Path | None) -> None:
+    cooked = act_cooked(build, scratch, report)
+    act_shared(build, scratch, report)
+    act_no_compiler(build, report)
+    act_refused(build, cooked, scratch, report)
+    clear = act_as_authored(build, cooked, scratch, report, shots)
+    if clear is not None:
+        act_with("fog", fogged, build, clear, scratch, report, shots)
+        metered = act_with("exposure", exposed, build, clear, scratch, report, shots)
+        act_with("bloom", bloomed, build, metered, scratch, report, shots, 0)
+
+
+def run_light(build: package.Build, scratch: Path, report: Report, shots: Path | None) -> None:
+    cooked = scratch / "fog-alone"
+    package.cook_world(build, with_text(WORLD.export, scratch / "fog-alone.cyground", fogged), cooked,
+                       package.host_target())
+    fog = game_picture(build, cooked, scratch, report, "the game's pictures with gi and of the abbey",
+                       "fog-alone")
+    if fog is not None:
+        # A level in the open, by day: what its few walls throw back and keep out is little.
+        act_with("gi", bounced, build, fog, scratch, report, shots, 0)
+        act_abbey(build, scratch, report, shots)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -310,20 +412,15 @@ def main(argv: list[str] | None = None) -> int:
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--build-dir", required=True)
     parser.add_argument("--shots", type=Path)
+    parser.add_argument("--light", action="store_true", help="run smoke.packaged_light")
     arguments = parser.parse_args(argv)
     report = Report()
     try:
         build = package.Build.of(Path(arguments.build_dir).resolve())
         with tempfile.TemporaryDirectory(prefix="cy-packaged-materials-") as scratch_name:
             scratch = Path(scratch_name).resolve()
-            cooked = act_cooked(build, scratch, report)
-            act_shared(build, scratch, report)
-            act_no_compiler(build, report)
-            act_refused(build, cooked, scratch, report)
-            clear = act_as_authored(build, cooked, scratch, report, arguments.shots)
-            if clear is not None:
-                for name, change in (("fog", fogged), ("exposure", exposed)):
-                    act_with(name, change, build, clear, scratch, report, arguments.shots)
+            acts = run_light if arguments.light else run_materials
+            acts(build, scratch, report, arguments.shots)
     except (Failed, package.PackageError, subprocess.TimeoutExpired) as failure:
         print(f"\nFAILED  {failure}")
         report.failed(str(failure))

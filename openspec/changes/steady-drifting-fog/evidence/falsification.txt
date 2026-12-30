@@ -1,0 +1,145 @@
+Each change below was made to the final shader and code, the suites were built and run, and the source was put back. All pass
+without it. The cases that failed:
+
+changed lamps not looked for
+  render.volumetric_fog_history:
+    "a lamp that moves, goes out or changes colour leaves nothing behind it"
+    "the sun, the ambient and the fog itself may change, and none of it is left behind"
+the probe's change ignored
+  render.volumetric_fog_history:
+    "the shaft of a gap that moves leaves nothing behind it"
+    "mist that drifts past the lamp is where the wind has brought it, not behind it"
+    "the sun, the ambient and the fog itself may change, and none of it is left behind"
+last frame's volume read without the eye's movement
+  render.volumetric_fog_history:
+    "a camera that turns and walks takes its history with it"
+the mean of a moving camera not held to its ceiling
+  smoke.editor_volumetric_fog:
+    "a camera that turns keeps the fog's history, and stops without a jump"
+a change not handed to the next slice
+  render.volumetric_fog_history:
+    "the shaft of a gap that moves leaves nothing behind it"
+    "mist that drifts past the lamp is where the wind has brought it, not behind it"
+the mean not made as many times denser as the mist
+  render.volumetric_fog_history:
+    "mist that drifts past the lamp is where the wind has brought it, not behind it"
+    "the sun, the ambient and the fog itself may change, and none of it is left behind"
+no jitter: every sample at the froxel's middle
+  render.volumetric_fog_history:
+    "a history brings the picture nearer to the integral at every quality level"
+  smoke.editor_volumetric_fog:
+    "a local volume is where its object is, and nowhere else"
+    "a point lamp glows in the fog and a spot's cone has the shadow of what is in it"
+    "a camera that turns keeps the fog's history, and stops without a jump"
+the framework's `valid` not asked
+  render.volumetric_fog_history:
+    "a still picture settles, and to the same bytes whatever was drawn before the cut"
+    "a cut, a resize, another quality and a frame without fog each begin again"
+a history of any earlier frame taken for the last one's
+  render.volumetric_fog_history:
+    "a cut, a resize, another quality and a frame without fog each begin again"
+the wind's way not packed for the device
+  render.volumetric_fog:
+    "(j) banks of mist are as dense on the device as on the processor, and as far carried"
+  smoke.editor_volumetric_fog:
+    "mist drifts with the frame's time, and at a given time is the same picture"
+the wind's way not reduced to a period
+  unit.rendering_fog:
+    "the wind carries mist whole, for days, and comes round without a seam"
+the frame's time not given to the mist
+  smoke.editor_volumetric_fog:
+    "mist drifts with the frame's time, and at a given time is the same picture"
+no dither asked for
+  smoke.editor_volumetric_fog:
+    "a foggy sky has no bands: no step of it is a line one can follow"
+the images' layout not recorded when the march could not be
+  render.volumetric_fog_history:
+    "a cut, a resize, another quality and a frame without fog each begin again"
+a lamp remembered where it is, not where it was when its history began
+  unit.rendering_fog:
+    "a lamp that creeps is seen to have moved"
+a fixed extent taken from the view on a resize
+  unit.render_temporal:
+    "a resolution change reallocates and invalidates every history, and no consumer notices"
+    "a history of its own extent keeps it through a resize, and one released is gone"
+  render.volumetric_fog_history:
+    "a cut, a resize, another quality and a frame without fog each begin again"
+a released history's bytes still counted
+  unit.render_temporal:
+    "a history of its own extent keeps it through a resize, and one released is gone"
+the sixteen places not centred on the froxel
+  unit.render_temporal:
+    "a volume's sixteen places are inside the cell, all different, and centred on it"
+  smoke.editor_volumetric_fog:
+    "a camera that turns keeps the fog's history, and stops without a jump"
+a moving camera's probe compared with what lies between last frame's, and not at the place one was taken
+  render.volumetric_fog_history:
+    "a camera that turns and walks takes its history with it"
+  smoke.editor_volumetric_fog:
+    "a camera that turns keeps the fog's history, and stops without a jump"
+the mean read in straight lines where the light is uneven
+  render.volumetric_fog_history:
+    "a camera that turns and walks takes its history with it"
+  smoke.editor_volumetric_fog:
+    "a camera that turns keeps the fog's history, and stops without a jump"
+one sample beside a lamp, as everywhere
+  render.volumetric_fog_history:
+    "a still picture settles, and to the same bytes whatever was drawn before the cut"
+    "a camera that turns and walks takes its history with it"
+  smoke.editor_volumetric_fog:
+    "a camera that turns keeps the fog's history, and stops without a jump"
+a moving camera's mean over 32 frames
+  render.volumetric_fog_history:
+    "a camera that turns and walks takes its history with it"
+  smoke.editor_volumetric_fog:
+    "a camera that turns keeps the fog's history, and stops without a jump"
+changes of the sun, the ambient light and the global fog not looked for
+  render.volumetric_fog_history:
+    "the sun, the ambient and the fog itself may change, and none of it is left behind"
+changed fog volumes not looked for
+  render.volumetric_fog_history:
+    "the sun, the ambient and the fog itself may change, and none of it is left behind"
+the march for a still camera run for a moving one
+  render.volumetric_fog_history:
+    "a still picture settles, and to the same bytes whatever was drawn before the cut"
+    "a cut, a resize, another quality and a frame without fog each begin again"
+    "a camera that turns and walks takes its history with it"
+    "the sun, the ambient and the fog itself may change, and none of it is left behind"
+  smoke.editor_volumetric_fog:
+    "a camera that turns keeps the fog's history, and stops without a jump"
+the fog cut by what cuts the anti-aliasing
+  smoke.editor_volumetric_fog:
+    "a camera that turns keeps the fog's history, and stops without a jump"
+    "a lamp that moves leaves the rest of the fog its history, and nothing behind it"
+a history not declared to be of the world
+  smoke.editor_volumetric_fog:
+    "a camera that turns keeps the fog's history, and stops without a jump"
+    "a lamp that moves leaves the rest of the fog its history, and nothing behind it"
+the metered exposure's resolve not told to dither
+  smoke.editor_volumetric_fog:
+    "a foggy sky has no bands: no step of it is a line one can follow"
+a change of the light measured against at least 0.001, not only against itself
+  render.volumetric_fog_history:
+    "a night and a noon keep the same history"
+the fog cut when the exposure changes
+  smoke.editor_volumetric_fog:
+    "an exposure that changes every frame leaves the fog its history"
+
+Two were missed at first, and the cases were made stricter:
+
+- "a change not handed to the next slice" passed a limit of 3 per cent astray. It leaves drifting mist 2.1 and 2.2 per cent astray
+  where there are 0.8 and 1.4, and a slow gap 1.2 where there is 0.7. The limits are now 2 and 1.
+- "a change of the light measured against at least 0.001" passed while the scene of the case stood still. Its shaft now moves.
+
+Seen to fail before the change they are for: the sky with a metered exposure (0.42 of it flat, where less than 0.1 is
+asked), and the turning camera (0.35 of the brightest from one frame to the next on stopping, where less than 0.03 is).
+
+The turning camera's limit of astray light was 1 per cent, by the RTX 5060's 0.0094. CI's Mac has 0.0104, the same in every run,
+so it is 1.25 now. "The mean of a moving camera not held to its ceiling" was put back against it: 0.0221 at one degree a frame and
+0.0175 at three.
+
+On that Mac the history was at times gone when the camera stopped. The fault was in the Metal backend, which declared every
+binding as read and written; after some two seconds without work the device had dropped such a texture. The turning camera with
+2.5 seconds' rest before each comparison, declarations before and after in turn, five runs each: 0.0760 astray and a step of 0.2979
+in all five before; 0.0050 and 0.0222 in all five after. "Metal keeps what a set wrote into a texture while the queue is idle"
+lost all 2048 x 2048 texels in three runs of four before, and none in four after.

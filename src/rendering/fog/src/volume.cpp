@@ -261,6 +261,18 @@ struct MapPlace {
 
 }  // namespace
 
+namespace {
+
+[[nodiscard]] f32 noise_strength(const FogNoise& noise) noexcept {
+    return math::clamp(noise.strength, 0.0F, 1.0F);
+}
+
+[[nodiscard]] Vec4 noise_word(const FogNoise& noise) noexcept {
+    return word(noise.drift, math::max(noise.scale, 1.0e-2F));
+}
+
+}  // namespace
+
 Expected<FogConstants, Error> pack_fog_constants(const FogSettings& settings, const FogView& view,
                                                  const FogLight& light, const FogShadow& shadow,
                                                  const FogMedium& medium) noexcept {
@@ -300,7 +312,8 @@ Expected<FogConstants, Error> pack_fog_constants(const FogSettings& settings, co
     w[14] = Vec4{shadow.bias, extent, 1.0F / extent, 0.0F};
     w[15] = Vec4{math::max(medium.height.extinction, 0.0F), medium.height.base_height,
                  math::max(medium.height.scale_height, 1e-3F), medium.height.anisotropy};
-    w[16] = word(medium.height.albedo, 0.0F);
+    w[16] = word(medium.height.albedo, noise_strength(medium.height.noise));
+    w[17] = noise_word(medium.height.noise);
     for (u32 index = 0; index < count; ++index) {
         const FogVolume& fog = medium.volumes[index];
         Vec4* v = w + kFogConstantHeaderWords + (static_cast<usize>(index) * kFogVolumeWords);
@@ -310,6 +323,8 @@ Expected<FogConstants, Error> pack_fog_constants(const FogSettings& settings, co
         v[3] = word(fog.emission, fog.anisotropy);
         const Quat into = conjugate(fog.rotation);
         v[4] = Vec4{into.x, into.y, into.z, into.w};
+        v[5] = noise_word(fog.noise);
+        v[6] = Vec4{noise_strength(fog.noise), 0.0F, 0.0F, 0.0F};
     }
     if (light.lamps != nullptr) {
         pack_fog_lamps(*light.lamps, Span<Vec4>(w + kFogLampBase, kFogLampWords));

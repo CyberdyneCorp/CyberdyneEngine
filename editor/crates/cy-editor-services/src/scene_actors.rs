@@ -142,6 +142,30 @@ pub(crate) fn add_fields(
     document.add_component(node, component, fields)
 }
 
+/// Give a component `node` has fields that it does not have. Those it has keep their values.
+pub(crate) fn give_fields(
+    document: &mut Document,
+    node: NodeId,
+    name: &str,
+    values: &[(&str, Value)],
+) -> Result<()> {
+    let component = component(document.schema_mut(), name);
+    let mut fields: Vec<_> = document
+        .content()
+        .node(node)
+        .and_then(|state| state.components.get(&component))
+        .into_iter()
+        .flatten()
+        .map(|(id, value)| (*id, value.clone()))
+        .collect();
+    for (name, value) in values {
+        let id = field(document.schema_mut(), component, name, value.kind());
+        fields.push((id, value.clone()));
+    }
+    document.remove_component(node, component)?;
+    document.add_component(node, component, fields)
+}
+
 /// What `scene.create-light` makes of a kind keyword: the engine's `render::LightKind` number, the
 /// node's name, its intensity (lux, candela, or nits for an area light) and range, and an area
 /// light's size in metres.

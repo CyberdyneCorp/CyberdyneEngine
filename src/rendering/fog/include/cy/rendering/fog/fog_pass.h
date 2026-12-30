@@ -45,11 +45,13 @@
 #include <cy/core/base/expected.h>
 #include <cy/core/base/types.h>
 #include <cy/core/memory/allocator.h>
+#include <cy/rendering/fog/history.h>
 #include <cy/rendering/fog/medium.h>
 #include <cy/rendering/fog/volume.h>
 #include <cy/rendering/forward/frame.h>
 #include <cy/rendering/graph/frame_timestamps.h>
 #include <cy/rendering/graph/graph.h>
+#include <cy/rendering/temporal/framework.h>
 
 namespace cy::rendering::fog {
 
@@ -66,6 +68,12 @@ struct FogPassDescription {
     FogTarget target = FogTarget::Texture;
     /// Whether `read_back` may be called: a host copy of the volume, which a test reads.
     bool readback = false;
+    /// The frame's temporal framework, for a march that builds on the frames before it
+    /// (`history.h`). Null — the default — marches each frame alone. `FogTarget::Texture` only. The
+    /// framework and `consumer`, which its owner registered, outlive the pass; its `begin_frame` is
+    /// called before the frame's graph is recorded.
+    TemporalFramework* temporal = nullptr;
+    ConsumerId consumer{};
 };
 
 /// The frame's light records and cluster lists, which the host wrote before the frame was submitted
@@ -152,6 +160,9 @@ public:
     /// How many `Vec4` `read_back` writes.
     [[nodiscard]] usize readback_count() const noexcept;
 
+    /// Whether the last recorded march built on the one before it.
+    [[nodiscard]] bool history_kept() const noexcept { return history_kept_; }
+
     /// The march's time on the device in the newest frame known to be done, `frames_in_flight() -
     /// 1` before the last. Zero without timestamps.
     [[nodiscard]] f64 device_ms() const noexcept;
@@ -163,14 +174,26 @@ private:
         ResourceId output = kInvalidResource;
         ResourceId air = kInvalidResource;
         ResourceId lamp_shadows = kInvalidResource;
+        /// Last frame's mean and probe, and this frame's.
+        ResourceId last[2] = {kInvalidResource, kInvalidResource};
+        ResourceId next[2] = {kInvalidResource, kInvalidResource};
     };
     struct Readback {
         const FogPass* self = nullptr;
         ResourceId source = kInvalidResource;
     };
 
+    [[nodiscard]] Expected<rhi::ShaderModuleHandle, Error> create_shader(
+        const char* name, Span<const u32> spirv, Span<const char> msl) noexcept;
+    [[nodiscard]] Status create_shaders(const char* name) noexcept;
     [[nodiscard]] Status create_pipeline() noexcept;
     [[nodiscard]] Status create_resources() noexcept;
+    [[nodiscard]] Status create_history() noexcept;
+    void destroy_history() noexcept;
+    void declare_history(RenderGraph& graph, PassBuilder& builder) noexcept;
+    /// The history's words, for the frame being recorded.
+    void frame_history() noexcept;
+    void history_written() noexcept;
 
     static PassId declare_stage(RenderGraph& graph, const ScreenSpaceStageInputs& inputs,
                                 void* user) noexcept;
@@ -188,10 +211,13 @@ private:
     Array<Vec4> indirect_words_;
     bool framed_ = false;
 
-    rhi::ShaderModuleHandle shader_;
+    rhi::ShaderModuleHandle shaders_[2];
     rhi::DescriptorSetLayoutHandle set_layout_;
     rhi::PipelineLayoutHandle pipeline_layout_;
-    rhi::ComputePipelineHandle pipeline_;
+    /// The march, and with a history the one of a camera that moves.
+    static constexpr u32 kMarches = 2;
+    static constexpr u32 kMoving = 1;
+    rhi::ComputePipelineHandle pipelines_[kMarches];
 
     rhi::TextureHandle target_;
     rhi::TextureViewHandle target_view_;
@@ -206,6 +232,23 @@ private:
     /// One constant block per frame in flight, written when its frame records.
     rhi::BufferHandle words_[rhi::kMaxFramesInFlight] = {};
     rhi::BufferHandle readback_;
+
+    /// The mean and the probe (`fog_march.slang`), of two frames, turn about.
+    static constexpr u32 kHistoryImages = 2;
+    rhi::TextureHandle history_images_[2][kHistoryImages] = {};
+    rhi::ImageUse history_uses_[2] = {rhi::ImageUse::Undefined, rhi::ImageUse::Undefined};
+    HistoryId histories_[kHistoryImages] = {};
+    /// The volume the images `last_` holds were filled for, and how many frames have been averaged
+    /// since the history began.
+    FogHistoryView last_view_{};
+    FogLampMemory lamp_memory_;
+    FogVolumeMemory volume_memory_;
+    FogSurroundings surroundings_{};
+    /// This frame's lamps, taken by `set_frame`, whose caller keeps them no longer.
+    Array<GpuLight> frame_lamps_;
+    u32 last_ = 0;
+    u32 averaged_ = 0;
+    bool history_kept_ = false;
 
     FrameTimestamps timer_;
     ResourceId imported_ = kInvalidResource;

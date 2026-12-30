@@ -1,0 +1,6 @@
+# What the editor cooks. What it cooks of the abbey's models and stone is kept, so that the world packages from a clone.
+/.cy/*
+!/.cy/cooked/
+/.cy/cooked/surfaces/
+/.cy/cooked/worlds/
+/build/

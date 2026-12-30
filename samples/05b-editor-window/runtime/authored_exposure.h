@@ -93,14 +93,19 @@ public:
     [[nodiscard]] Status prepare(rhi::Format output) noexcept;
     [[nodiscard]] const AuthoredExposureSettings& settings() const noexcept { return settings_; }
 
+    /// The stops the next frame is drawn at: the setting's, or what the last frame metered. That
+    /// frame has completed, as each of `AuthoredFrame`'s has. Before `attach`.
+    [[nodiscard]] f32 stops_in_force() const noexcept;
+
     /// Give an automatic frame its resolve. `metered` is false for a frame that shows something
     /// other than the scene's light, which is resolved at the exposure's `ev100`.
     void attach(rendering::RenderGraph& graph, bool metered,
                 rendering::FramePassCallback& resolve) noexcept;
-    /// Meter the assembled frame for the next one, where `attach` gave it its resolve.
+    /// Meter the assembled frame for the next one, where `attach` gave it its resolve. That one
+    /// dithers over `dither_steps` of the output, as the frame's own does where it is asked.
     [[nodiscard]] Status meter(rendering::RenderGraph& graph,
                                const rendering::FrameResources& resources, u32 width, u32 height,
-                               const ExposureMoment& moment) noexcept;
+                               const ExposureMoment& moment, f32 dither_steps) noexcept;
 
 private:
     Allocator* allocator_;
