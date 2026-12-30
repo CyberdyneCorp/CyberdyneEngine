@@ -138,6 +138,9 @@ final class MenusTests: XCTestCase {
                     data.withUnsafeBytes {
                         buffer.copyMemory(from: $0.baseAddress!, byteCount: count)
                     }
+                    guard count == data.count else {
+                        return FakeEngine.fail(CY_RESULT_BUFFER_TOO_SMALL, "there is more of it")
+                    }
                 }
                 return CY_RESULT_OK
             }
@@ -184,6 +187,15 @@ final class MenusTests: XCTestCase {
         try InputProfile.load(try UserData.readText("bindings.cyinputprofile") ?? "")
         XCTAssertEqual(Seen.profile, text)
         XCTAssertNil(try UserData.read("missing.txt"))
+    }
+
+    func testAFilesFirstBytesAreReadWithItsWholeSize() throws {
+        try UserData.write("save", bytes: [1, 2, 3, 4, 5])
+        let start = try XCTUnwrap(try UserData.read("save", first: 2))
+        XCTAssertEqual(start.head, [1, 2])
+        XCTAssertEqual(start.size, 5)
+        XCTAssertEqual(try UserData.read("save", first: 9)?.head, [1, 2, 3, 4, 5])
+        XCTAssertNil(try UserData.read("missing.txt", first: 2))
     }
 
     func testVideoSettingsAndModesConvertBothWays() throws {
