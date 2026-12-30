@@ -275,6 +275,23 @@ MetalEnum metal_store_action(StoreOp op) noexcept {
     return 0;  // MTLStoreActionDontCare
 }
 
+MetalEnum metal_resource_usage(DescriptorKind kind) noexcept {
+    switch (kind) {
+        case DescriptorKind::StorageTexture:
+            return kMetalUsageWrite;
+        case DescriptorKind::StorageBuffer:
+            return kMetalUsageRead | kMetalUsageWrite;
+        case DescriptorKind::UniformBuffer:
+        case DescriptorKind::SampledTexture:
+        case DescriptorKind::InputAttachment:
+        case DescriptorKind::Sampler:
+        case DescriptorKind::CombinedTextureSampler:
+        case DescriptorKind::AccelerationStructure:
+            break;
+    }
+    return kMetalUsageRead;
+}
+
 MetalConstantValue metal_constant_value(MetalEnum declared_type, u32 value) noexcept {
     MetalConstantValue out;
     switch (declared_type) {

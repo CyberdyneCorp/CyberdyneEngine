@@ -89,6 +89,8 @@ static_assert(static_cast<u32>(MTLPixelFormatBC7_RGBAUnorm) == 152);
 static_assert(static_cast<u32>(MTLPixelFormatBC7_RGBAUnorm_sRGB) == 153);
 
 static_assert(static_cast<u32>(MTLDataTypeFloat) == kMetalDataTypeFloat);
+static_assert(static_cast<u32>(MTLResourceUsageRead) == kMetalUsageRead);
+static_assert(static_cast<u32>(MTLResourceUsageWrite) == kMetalUsageWrite);
 static_assert(static_cast<u32>(MTLDataTypeInt) == kMetalDataTypeInt);
 static_assert(static_cast<u32>(MTLDataTypeUInt) == kMetalDataTypeUInt);
 static_assert(static_cast<u32>(MTLDataTypeBool) == kMetalDataTypeBool);
@@ -379,10 +381,15 @@ struct MetalDescriptorSetLayout {
     DescriptorDimensions dimensions{};
 };
 
+/// One past `kMetalUsageRead | kMetalUsageWrite`.
+constexpr MetalEnum kMetalUsageCount = 4;
+
 struct MetalDescriptorSet {
     id<MTLArgumentEncoder> encoder = nil;
     id<MTLBuffer> argument_buffer = nil;
-    NSMutableDictionary<NSNumber*, id<MTLResource>>* resources = nil;
+    /// By what the set does with them (`metal_resource_usage`), and then by argument index. An index
+    /// is of one binding and so of one usage. The first is never filled: every binding has a usage.
+    NSMutableDictionary<NSNumber*, id<MTLResource>>* resources[kMetalUsageCount] = {};
     DescriptorSetLayoutHandle layout{};
     bool per_frame = false;
 };
@@ -794,17 +801,21 @@ public:
             if (render_ != nil) {
                 [render_ setVertexBuffer:set->argument_buffer offset:0 atIndex:index];
                 [render_ setFragmentBuffer:set->argument_buffer offset:0 atIndex:index];
-                for (id<MTLResource> resource in set->resources.allValues) {
-                    [render_ useResource:resource
-                                  usage:MTLResourceUsageRead | MTLResourceUsageWrite
-                                 stages:MTLRenderStageVertex | MTLRenderStageFragment];
+                for (MetalEnum usage = kMetalUsageRead; usage < kMetalUsageCount; ++usage) {
+                    for (id<MTLResource> resource in set->resources[usage].allValues) {
+                        [render_ useResource:resource
+                                      usage:static_cast<MTLResourceUsage>(usage)
+                                     stages:MTLRenderStageVertex | MTLRenderStageFragment];
+                    }
                 }
             }
             if (compute_encoder_ != nil) {
                 [compute_encoder_ setBuffer:set->argument_buffer offset:0 atIndex:index];
-                for (id<MTLResource> resource in set->resources.allValues) {
-                    [compute_encoder_ useResource:resource
-                                           usage:MTLResourceUsageRead | MTLResourceUsageWrite];
+                for (MetalEnum usage = kMetalUsageRead; usage < kMetalUsageCount; ++usage) {
+                    for (id<MTLResource> resource in set->resources[usage].allValues) {
+                        [compute_encoder_ useResource:resource
+                                               usage:static_cast<MTLResourceUsage>(usage)];
+                    }
                 }
             }
         }
@@ -2034,7 +2045,9 @@ public:
         MetalDescriptorSet set;
         set.encoder = encoder;
         set.argument_buffer = buffer;
-        set.resources = [NSMutableDictionary dictionary];
+        for (MetalEnum usage = kMetalUsageRead; usage < kMetalUsageCount; ++usage) {
+            set.resources[usage] = [NSMutableDictionary dictionary];
+        }
         set.layout = handle;
         set.per_frame = per_frame;
         Expected<DescriptorSetHandle, Error> created = descriptor_sets_.create(set);
@@ -2076,6 +2089,8 @@ public:
             }
             const NSUInteger argument_index = binding->base_index + write.array_index;
             NSNumber* key = @(argument_index);
+            NSMutableDictionary<NSNumber*, id<MTLResource>>* used =
+                set->resources[metal_resource_usage(write.kind)];
             switch (write.kind) {
                 case DescriptorKind::UniformBuffer:
                 case DescriptorKind::StorageBuffer: {
@@ -2091,7 +2106,7 @@ public:
                     [set->encoder setBuffer:buffer->buffer
                                      offset:static_cast<NSUInteger>(write.buffer_offset)
                                     atIndex:argument_index];
-                    set->resources[key] = buffer->buffer;
+                    used[key] = buffer->buffer;
                     break;
                 }
                 case DescriptorKind::SampledTexture:
@@ -2110,7 +2125,7 @@ public:
                         return valid;
                     }
                     [set->encoder setTexture:view->texture atIndex:argument_index];
-                    set->resources[key] = view->texture;
+                    used[key] = view->texture;
                     break;
                 }
                 case DescriptorKind::Sampler: {
@@ -2188,7 +2203,8 @@ public:
             if (textures != nullptr) {
                 const NSUInteger argument_index = textures->base_index + index;
                 [set->encoder setTexture:nil atIndex:argument_index];
-                [set->resources removeObjectForKey:@(argument_index)];
+                [set->resources[metal_resource_usage(DescriptorKind::SampledTexture)]
+                    removeObjectForKey:@(argument_index)];
             }
         }
         bindless_used_[index] = false;

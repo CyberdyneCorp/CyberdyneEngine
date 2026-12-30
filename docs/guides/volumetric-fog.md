@@ -114,7 +114,7 @@ keeps working. The [shipping guide](shipping.md) has the rest.
 ## 8. Limits
 
 - **It runs on Vulkan and on Metal, and not on Direct3D 12**, which has no shaders for it. On Metal the fog, its volumes,
-  lamps and spot shadows are tested on a Mac. The mist and the history from frame to frame are untested there.
+  lamps, spot shadows, mist and history from frame to frame are tested on CI's Mac, a virtual one.
 - Bounced light is for Vulkan only, because the GI is. On Metal the fog has the ambient light.
 - Point lights cast no shadows, and only eight spots do.
 - One shadow map holds the whole world's sun shadows. A small world has sharp shafts; in a large one narrow gaps blur.

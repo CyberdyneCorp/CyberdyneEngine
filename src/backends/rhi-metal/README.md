@@ -131,6 +131,10 @@ Worth as much to the M11 reader as the gaps, because each is a place not to spen
 * **Texture dimensions.** An argument buffer encodes each texture as 1D, 2D, 3D or a cube, which
   `DescriptorBinding::dimension` says. Vulkan and the null device check it too, so a layout that
   forgets it fails on every machine.
+* **What a pass does with its resources.** `useResource:usage:` is told what `DescriptorKind` says
+  (`metal_resource_usage`): a storage texture is written, a sampled one read. Declaring everything
+  as both is not the safe choice it looks like. On the hosted Macs' "Apple Paravirtual device" a
+  texture written under both was zeros once the queue had been idle for about two seconds.
 * **Reversed-Z.** `Viewport::min_depth`/`max_depth` stay [0, 1] and the *projection* inverts, so
   Metal's [0, 1] clip depth needs no adjustment. A design that had inverted the viewport instead
   would have needed one here.
