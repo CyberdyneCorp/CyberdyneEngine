@@ -68,9 +68,8 @@ std::optional<CookedFiles::Stamp> CookedFiles::stamp_of(
 }
 
 void CookedFiles::note(const std::string& project, const std::string& reference) {
-    const auto known = std::ranges::find(files_, reference, &File::reference);
-    if (known != files_.end()) {
-        known->stamp = stamp_of(known->path);
+    // The stamp of one that is known stays: `replaced` has yet to say that it changed.
+    if (std::ranges::find(files_, reference, &File::reference) != files_.end()) {
         return;
     }
     const std::string path = cooked_path(project, reference);
@@ -184,6 +183,9 @@ Status AuthoredFrame::take_up_imports() noexcept {
     (void)device_->wait_idle();
     history_.cut();
     cooked_looks_.clear();
+    textures_full_ = false;
+    // One that cannot be taken up does not stop the others: their old textures are gone.
+    Status taken = ok();
     bool moved = false;
     for (const std::string& reference : replaced) {
         if (const Expected<AssetId, Error> id = AssetId::parse(reference); id) {
@@ -191,21 +193,33 @@ Status AuthoredFrame::take_up_imports() noexcept {
         }
         const Expected<bool, Error> mesh = reload_mesh(reference);
         if (!mesh) {
-            return make_unexpected(mesh.error());
+            taken = make_unexpected(mesh.error());  // And the mesh stays as it was.
         }
-        moved = moved || *mesh;
+        moved = moved || mesh.value_or(false);
     }
+    rewrite_cooked_materials();
+    if (moved) {
+        if (Status uploaded = upload_geometry(); !uploaded) {
+            return uploaded;
+        }
+    }
+    return taken;
+}
+
+void AuthoredFrame::rewrite_cooked_materials() noexcept {
+    unusable_materials_.clear();
     // A material keeps its slot, and finds its textures again.
     for (const auto& [reference, slot] : material_slots_) {
+        if (reference.find(".cygraph") != std::string::npos) {
+            continue;
+        }
         import::StandardMaterial material;
-        if (reference.find(".cygraph") == std::string::npos &&
-            read_cooked_standard(project_, reference, *allocator_, material)) {
-            if (Status written = write_cooked_material(slot, material); !written) {
-                return written;
-            }
+        Status written = read_cooked_standard(project_, reference, *allocator_, material);
+        written = written ? write_cooked_material(slot, material) : written;
+        if (!written) {
+            unusable_materials_.emplace_back(slot, written.error());
         }
     }
-    return moved ? upload_geometry() : ok();
 }
 
 void AuthoredFrame::drop_texture(AssetId identity) noexcept {
@@ -225,7 +239,6 @@ void AuthoredFrame::drop_texture(AssetId identity) noexcept {
                   [texture](const TextureContent& entry) { return entry.second == texture; });
     (void)texture_table_.release(texture_server_, texture);
     texture_server_.destroy_texture(texture);
-    textures_full_ = false;
 }
 
 }  // namespace cy::sample::editor_window

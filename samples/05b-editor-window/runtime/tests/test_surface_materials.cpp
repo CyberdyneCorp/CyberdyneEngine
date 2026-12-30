@@ -594,7 +594,8 @@ CY_TEST_CASE("a compiled graph takes a spot's shadow, and throws one, as the sta
     CY_CHECK_LT(top(drawn) + 50U, top(through));
 }
 
-CY_TEST_CASE("a cut-out and a two-sided model take a spot's shadow, and throw one, as a solid one") {
+CY_TEST_CASE(
+    "a cut-out and a two-sided model take a spot's shadow, and throw one, as a solid one") {
     const Project project;
     Stage stage(project);
     if (!stage.ready()) {
@@ -969,6 +970,94 @@ CY_TEST_CASE("more textures than the frame holds cost the objects beyond, and no
     CY_CHECK(problems.back().object == "Many65");
     CY_CHECK(std::string(problems.back().reason).find("no room for another texture") !=
              std::string::npos);
+}
+
+CY_TEST_CASE("an import that no longer fits costs its own object, and the rest is taken up") {
+    const Project project;
+    // Every slot a material may have is held, two of the materials in one by their bytes.
+    constexpr u64 kHeld = rendering::pipeline::kMaterialTextureSlots - 6U;
+    const AssetId specks = project.specks(kHeld - 1U);
+    std::vector<Object> objects;
+    const auto add = [&](const std::string& name, AssetId texture, AssetId glow, f32 x) {
+        import::StandardMaterial material = plain(1.0F, 1.0F, 1.0F);
+        material.map(import::StandardMap::BaseColor).texture = texture;
+        material.map(import::StandardMap::Emissive).texture = glow;
+        objects.push_back({.name = name, .material = project.imported(name, material), .x = x});
+    };
+    add("First", project.halves_id(), AssetId{}, -1.5F);
+    add("Repainted", AssetId{specks.high(), 0}, AssetId{}, 0.0F);
+    add("Second", project.halves_again(), AssetId{}, 1.5F);
+    for (u64 speck = 1; speck + 1U < kHeld; speck += 2) {
+        const bool pair = speck + 2U < kHeld;
+        add("Far" + std::to_string(speck), AssetId{specks.high(), speck},
+            pair ? AssetId{specks.high(), speck + 1U} : AssetId{}, 100.0F);
+    }
+    const std::string shape = project.mesh(1.0F);
+    objects.push_back({.name = "Shape", .material = "", .x = 100.0F, .mesh = shape.c_str()});
+    Stage stage(project);
+    if (!stage.ready()) {
+        return;
+    }
+    (void)stage.draw(objects);
+    CY_CHECK(stage.frame().material_problems().empty());
+    CY_CHECK_EQ(stage.frame().resident_textures(), kHeld);
+
+    const auto take_up = [&stage] {
+        std::this_thread::sleep_for(std::chrono::milliseconds(600));
+        return stage.frame().take_up_imports();
+    };
+    // The two part, so there is one image more than there is room for. In the same import a mesh
+    // changes and another image does.
+    (void)project.halves_again(0xFFC020C0U);
+    (void)project.speck(0, 0xFF20C020U);
+    (void)project.mesh(2.0F);
+    CY_REQUIRE(take_up().has_value());
+    objects.back().x = 0.0F;
+    objects.back().y = 1.2F;
+    objects[1].x = 0.0F;
+    const auto full = stage.draw(objects, "full");
+    CY_REQUIRE_EQ(stage.frame().material_problems().size(), 1U);
+    const std::string refused = stage.frame().material_problems()[0].object;
+    CY_CHECK_NE(std::string_view(stage.frame().material_problems()[0].reason).find("no room"),
+                std::string_view::npos);
+    // The far ones were there before it, and what is in sight is its own or magenta.
+    CY_CHECK_EQ(magenta(full, 44), refused == "First");
+    CY_CHECK_EQ(magenta(full, 148), refused == "Second");
+    Stage fresh(project);
+    const std::vector<Object> shape_alone = {objects.back()};
+    CY_CHECK_LE(differing(stage.draw(shape_alone), fresh.draw(shape_alone)), 8U);
+
+    // One of the bytes there are already needs no slot, and everything is drawn again.
+    (void)project.halves_again();
+    CY_REQUIRE(take_up().has_value());
+    (void)stage.draw(objects);
+    CY_CHECK(stage.frame().material_problems().empty());
+}
+
+CY_TEST_CASE("a mesh imported again is drawn in its new shape, and a damaged one as it was") {
+    const Project project;
+    const std::string shape = project.mesh(0.6F);
+    const std::vector<Object> objects = {
+        {.name = "Shape", .material = "", .x = -1.0F, .mesh = shape.c_str()},
+        {.name = "Block", .material = "", .x = 1.0F}};
+    Stage stage(project);
+    if (!stage.ready()) {
+        return;
+    }
+    const auto take_up = [&stage] {
+        std::this_thread::sleep_for(std::chrono::milliseconds(600));
+        return stage.frame().take_up_imports();
+    };
+    const auto small = stage.draw(objects, "mesh-small");
+    (void)project.mesh(1.4F);
+    CY_REQUIRE(take_up().has_value());
+    const auto large = stage.draw(objects, "mesh-large");
+    CY_CHECK_GT(differing(small, large, 20), 300U);
+    CY_CHECK_LE(differing(large, Stage(project).draw(objects)), 8U);
+
+    project.damage(shape);
+    CY_CHECK_FALSE(take_up().has_value());
+    CY_CHECK_EQ(differing(stage.draw(objects), large), 0U);
 }
 
 CY_TEST_CASE("an edited graph compiles beside the frame, which keeps the last look until then") {

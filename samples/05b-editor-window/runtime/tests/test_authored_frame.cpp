@@ -16,6 +16,7 @@
 #    include <cy/editor/material_service.h>
 #endif
 #include <cy/editor/terrain_service.h>
+#include <cy/import/gltf.h>
 #include <cy/import/model.h>
 #if defined(CY_EDITOR_HAS_ANIMATION)
 #    include <cy/editor/animation_preview.h>
@@ -2532,23 +2533,70 @@ std::vector<Mat4> hero_pose(const std::filesystem::path& project, f32 time) {
     return {preview.skinning_matrices().begin(), preview.skinning_matrices().end()};
 }
 
+void write_cooked_file(const std::filesystem::path& project, const std::string& reference,
+                       assets::AssetKind kind, Span<const u8> payload) {
+    Array<u8> cooked(allocator());
+    CY_REQUIRE(assets::write_cooked_asset(kind, assets::VariantKey{}, payload, cooked));
+    const std::string path = (project / ".cy" / "cooked" / (reference + ".cyasset")).string();
+    CY_REQUIRE(assets::fs::write_atomic(path.c_str(), cooked.data(), cooked.size()));
+}
+
+/// `mesh` with coordinates, which the hero has none of: u goes once up it. The reference of it.
+std::string write_wrapped(const std::filesystem::path& project, const std::string& mesh) {
+    Array<u8> cooked(allocator());
+    const std::string path = (project / ".cy" / "cooked" / (mesh + ".cyasset")).string();
+    CY_REQUIRE(assets::fs::read_whole(path.c_str(), cooked));
+    const auto payload = assets::read_cooked_payload(cooked.data(), cooked.size(), true);
+    CY_REQUIRE(payload);
+    import::MeshData data;
+    CY_REQUIRE(import::read_cooked_mesh(*payload, data));
+    CY_REQUIRE_FALSE(data.skin.empty());
+    const Aabb bounds = data.bounds();
+    data.uvs.clear();
+    for (const Vec3& at : data.positions) {
+        const f32 up = (at.y - bounds.min.y) / (bounds.max.y - bounds.min.y);
+        CY_REQUIRE(data.uvs.push_back(Vec2{up, 0.5F}));
+    }
+    Array<u8> record(allocator());
+    CY_REQUIRE(import::write_cooked_mesh(data, record));
+    write_cooked_file(project, "wrapped", assets::AssetKind::Mesh, record.span());
+    return "wrapped";
+}
+
 /// A cooked material of the project's, grey: a solid one, a sheet with two sides, or one whose
-/// alpha cuts all of it away.
+/// alpha cuts all of it away. "painted" and "painted-sheet" hold an image of red and green stripes.
 void write_standard(const std::filesystem::path& project, const std::string& name) {
     import::StandardMaterial material;
     material.base_colour[0] = material.base_colour[1] = material.base_colour[2] = 0.5F;
     material.metallic = 0.0F;
-    material.double_sided = name == "sheet";
+    material.double_sided = name.ends_with("sheet");
     material.alpha_mode = name == "gone" ? 1U : 0U;
     material.base_colour[3] = 0.2F;
+    if (name.starts_with("painted")) {
+        // RGBA8, sRGB, of one level: eight stripes along u.
+        std::vector<u8> image = {1, 0, 0, 0, 3, 0, 0, 1, 8, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0};
+        for (u32 stripe = 0; stripe < 8U; ++stripe) {
+            const u8 red = stripe % 2U == 0U ? 230U : 20U;
+            image.insert(image.end(), {red, static_cast<u8>(250U - red), 20U, 255U});
+        }
+        const AssetId identity{0x7061696e74000001ULL, 1ULL};
+        char text[AssetId::kTextLength + 1] = {};
+        (void)identity.format(text);
+        write_cooked_file(project, text, assets::AssetKind::Texture, {image.data(), image.size()});
+        material.map(import::StandardMap::BaseColor).texture = identity;
+    }
     Array<u8> record(allocator());
-    Array<u8> cooked(allocator());
     CY_REQUIRE(import::write_cooked_material(material, record).has_value());
-    CY_REQUIRE(assets::write_cooked_asset(assets::AssetKind::Material, assets::VariantKey{},
-                                          record.span(), cooked)
-                   .has_value());
-    const std::string path = (project / ".cy" / "cooked" / (name + ".cyasset")).string();
-    CY_REQUIRE(assets::fs::write_atomic(path.c_str(), cooked.data(), cooked.size()).has_value());
+    write_cooked_file(project, name, assets::AssetKind::Material, record.span());
+}
+
+/// Pixels that are plainly redder than they are green, or the other way about.
+usize tinted(const std::vector<u32>& pixels, bool red) {
+    return static_cast<usize>(std::ranges::count_if(pixels, [red](u32 pixel) {
+        const u32 first = red ? pixel & 0xFFU : (pixel >> 8U) & 0xFFU;
+        const u32 second = red ? (pixel >> 8U) & 0xFFU : pixel & 0xFFU;
+        return first > second + 40U;
+    }));
 }
 
 /// How many pixels of one half of the picture differ.
@@ -2635,23 +2683,37 @@ CY_TEST_CASE("authored native frame draws each animated node in its own pose") {
             CY_CHECK_EQ(differing_pixels(seen(cooked), seen(again)), 0U);
 
             // An imported material may have pipelines of its own, and is posed by them too.
-            const auto pose_in = [&](const char* material) {
+            const auto pose_in = [&](const char* material, const std::string& worn) {
                 write_standard(project, material);
                 ser::World clothed(allocator());
-                read_resolved(two_characters(mesh, material), schema, clothed);
-                frame.set_animated_nodes({&left, 1});
+                read_resolved(two_characters(worn, material), schema, clothed);
+                const AnimatedNode posed{left.identity, worn, left.matrices};
+                frame.set_animated_nodes({&posed, 1});
                 CY_REQUIRE(frame.render(clothed, view));
                 CY_CHECK(frame.material_problems().empty());
                 frame.set_animated_nodes({});
                 return std::vector<u32>(frame.pixels().begin(), frame.pixels().end());
             };
-            const std::vector<u32> solid = pose_in("solid");
-            const std::vector<u32> sheet = pose_in("sheet");
-            const std::vector<u32> gone = pose_in("gone");
+            const std::vector<u32> solid = pose_in("solid", mesh);
+            const std::vector<u32> sheet = pose_in("sheet", mesh);
+            const std::vector<u32> gone = pose_in("gone", mesh);
             CY_CHECK_GT(differing_half(cooked, solid, false), 500U);
             CY_CHECK_LT(differing_pixels(seen(solid), seen(sheet)), 100U);
             CY_CHECK_GT(differing_half(solid, gone, false), 500U);
             CY_CHECK_GT(differing_half(solid, gone, true), 500U);
+
+            // An image lies on the posed skin, by the frame's pipelines and by the others alike.
+            const std::string wrapped = write_wrapped(project, mesh);
+            const std::vector<u32> painted = pose_in("painted", wrapped);
+            write_animation_shot(frame, "editor-posed-painted.png");
+            const std::vector<u32> painted_sheet = pose_in("painted-sheet", wrapped);
+            CY_TEST_MESSAGE("painted: ", tinted(painted, true), " red and ", tinted(painted, false),
+                            " green pixels, ", differing_pixels(seen(painted), seen(painted_sheet)),
+                            " apart with two sides");
+            CY_CHECK_EQ(tinted(solid, true) + tinted(solid, false), 0U);
+            CY_CHECK_GT(tinted(painted, true), 300U);
+            CY_CHECK_GT(tinted(painted, false), 300U);
+            CY_CHECK_LT(differing_pixels(seen(painted), seen(painted_sheet)), 100U);
 
 #    if defined(CY_SHADER_SLANG) && CY_SHADER_SLANG
             ser::World shaded(allocator());

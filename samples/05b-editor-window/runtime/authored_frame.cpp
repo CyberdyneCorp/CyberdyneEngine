@@ -1263,6 +1263,11 @@ Expected<u32, Error> AuthoredFrame::material_slot(const ser::World& world,
     const auto found = std::ranges::find_if(material_slots_,
                                             [&](const auto& entry) { return entry.first == key; });
     if (found != material_slots_.end() && !graph_reference) {
+        const auto unusable =
+            std::ranges::find(unusable_materials_, found->second, &std::pair<u32, Error>::first);
+        if (unusable != unusable_materials_.end()) {
+            return make_unexpected(unusable->second);
+        }
         return found->second;
     }
     if (found == material_slots_.end() && material_slots_.size() + 1 >= kErrorMaterialSlot) {
@@ -1586,11 +1591,13 @@ Expected<rhi::BindlessIndex, Error> AuthoredFrame::texture_slot(AssetId identity
             return texture_table_.slot_of(entry.second);
         }
     }
+    char id_text[AssetId::kTextLength + 1] = {};
+    (void)identity.format(id_text);
+    // One that cannot be had now may be once it is imported again.
+    cooked_files_.note(project_, id_text);
     if (textures_full_) {
         return fail(ErrorCode::OutOfRange, kTexturesFull);
     }
-    char id_text[AssetId::kTextLength + 1] = {};
-    (void)identity.format(id_text);
     Array<u8> cooked(*allocator_);
     if (Status status = assets::fs::read_whole(cooked_path(project_, id_text).c_str(), cooked);
         !status) {
@@ -1608,7 +1615,6 @@ Expected<rhi::BindlessIndex, Error> AuthoredFrame::texture_slot(AssetId identity
     if (const auto same = std::ranges::find(texture_contents_, content, &TextureContent::first);
         same != texture_contents_.end()) {
         texture_handles_.emplace_back(identity, same->second);
-        cooked_files_.note(project_, id_text);
         return texture_table_.slot_of(same->second);
     }
     render::TextureRecord record;
@@ -1644,7 +1650,6 @@ Expected<rhi::BindlessIndex, Error> AuthoredFrame::texture_slot(AssetId identity
     }
     texture_handles_.emplace_back(identity, *handle);
     texture_contents_.emplace_back(content, *handle);
-    cooked_files_.note(project_, id_text);
     return texture_table_.slot_of(*handle);
 }
 
@@ -1884,6 +1889,7 @@ std::optional<GroundLook> AuthoredFrame::cooked_look(const std::string& referenc
     }
     std::optional<GroundLook> look;
     import::StandardMaterial material;
+    cooked_files_.note(project_, reference);
     if (read_cooked_standard(project_, reference, *allocator_, material)) {
         look.emplace();
         look->colour =

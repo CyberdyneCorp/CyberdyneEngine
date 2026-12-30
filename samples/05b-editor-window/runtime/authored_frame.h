@@ -364,6 +364,8 @@ private:
                                           rendering::model::MapTraits& traits) noexcept;
     [[nodiscard]] Status place_models(u32 frame_slot) noexcept;
     void drop_texture(AssetId identity) noexcept;
+    /// Every material keeps its slot, and finds its textures again.
+    void rewrite_cooked_materials() noexcept;
     /// Whether `reference` names a mesh that was read again.
     [[nodiscard]] Expected<bool, Error> reload_mesh(const std::string& reference) noexcept;
     [[nodiscard]] Status upload_geometry() noexcept;
@@ -604,6 +606,9 @@ private:
     std::vector<LightMarker> light_markers_;
     std::vector<CameraMarker> camera_markers_;
     std::vector<std::pair<std::string, u32>> material_slots_;
+    /// The slots an import left with nothing to draw, and why. Their objects are drawn as the error
+    /// material until an import mends them.
+    std::vector<std::pair<u32, Error>> unusable_materials_;
     std::vector<MaterialVariant> material_variants_;
     std::vector<MaterialProblem> material_problems_;
     std::unordered_map<std::string, GraphFile> graph_files_;
