@@ -192,7 +192,7 @@ struct CyOutlineMaskVertex_0
 
 
 #line 37
-[[vertex]] cyOutlineMaskVertex_Result_0 cyOutlineMaskVertex(vertexInput_0 _S3 [[stage_in]], CyFrameViewSet_default_0 constant* cyFrameView_1 [[buffer(0)]], CyDrawPush_0 constant* cyDraw_1 [[buffer(2)]])
+[[vertex]] cyOutlineMaskVertex_Result_0 cyOutlineMaskVertex(vertexInput_0 _S3 [[stage_in]], CyFrameViewSet_default_0 constant* cyFrameView_1 [[buffer(1)]], CyDrawPush_0 constant* cyDraw_1 [[buffer(2)]])
 {
 
 #line 37

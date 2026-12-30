@@ -14,8 +14,8 @@ in the MSL name repository-relative paths and the committed text is the same on 
 
 The mask imports cy.frame, so its Metal build defines CY_FRAME_METAL and
 CY_MATERIAL_METAL_ARGUMENT_BUFFER as cy/frame.slang's header asks of every module that imports it.
-The MSL's buffer structures are packed as the particle renderer's are (tools/shaders/msl_layout.py); only
-the SPIR-V is exercised on this host.
+The MSL's buffer structures are packed as the particle renderer's are (tools/shaders/msl_layout.py), and the
+mask reads the view block from the slot of its set: see `view_slot`.
 """
 
 import argparse
@@ -73,10 +73,21 @@ def spirv_header(modules: list[tuple[str, pathlib.Path]]) -> str:
     return "".join(body)
 
 
+def view_slot(source: str, name: str) -> str:
+    """The view block at `buffer(1)`, where the RHI binds set 1. Slang numbers what an entry point reads from 0,
+    and the mask does not read set 0."""
+    if name != "kOutlineMaskVertexMsl":
+        return source
+    compacted = "cyFrameView_1 [[buffer(0)]]"
+    if source.count(compacted) != 1:
+        raise ValueError(f"{name}: expected the view block at Slang's compacted slot")
+    return source.replace(compacted, "cyFrameView_1 [[buffer(1)]]")
+
+
 def msl_header(modules: list[tuple[str, pathlib.Path]]) -> str:
     body = [PREAMBLE.format(kind="MSL", namespace=NAMESPACE)]
     for name, path in modules:
-        source = pack(path.read_text(encoding="utf-8"))
+        source = view_slot(pack(path.read_text(encoding="utf-8")), name)
         if ")cy_msl\"" in source:
             raise ValueError(f"{path}: source contains the raw-string delimiter")
         body.append(f"/// {path.name}, {len(source.encode('utf-8'))} bytes.\n")
