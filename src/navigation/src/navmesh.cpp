@@ -194,6 +194,16 @@ Aabb NavMesh::whole_bounds() const noexcept {
     return bounds;
 }
 
+Aabb NavMesh::all_extents() const noexcept {
+    Aabb bounds = Aabb::empty();
+    for (const ObstacleEntry& entry : obstacles_) {
+        if (entry.live) {
+            bounds.grow(entry.shape.extent());
+        }
+    }
+    return bounds;
+}
+
 Aabb NavMesh::footprint_of(const NavObstacleShape& shape) const noexcept {
     Aabb bounds = shape.extent();
     for (const Tile& tile : tiles_.span()) {

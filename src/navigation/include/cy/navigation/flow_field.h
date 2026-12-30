@@ -67,6 +67,13 @@ struct FlowFieldParams {
     /// agent keeps from a wall on both sides together (twice its radius) then never joins the two
     /// sides of one. Off, any part of the mesh within half a cell makes a cell walkable.
     bool centres_only = false;
+
+    /// Written to `archive`, or read from it.
+    template <class Archive>
+    void keep(Archive& archive) noexcept {
+        archive(region, cell_size, sample_height, areas, centres_only);
+        costs.keep(archive);
+    }
 };
 
 /// What a build or a regeneration cost.
@@ -129,6 +136,16 @@ public:
     [[nodiscard]] Span<const f32> costs() const noexcept { return costs_.span(); }
     /// The version of the mesh it was last brought up to.
     [[nodiscard]] u32 mesh_version() const noexcept { return mesh_version_; }
+
+    /// All of it, written to `archive` or read from it.
+    template <class Archive>
+    void keep(Archive& archive) noexcept {
+        params_.keep(archive);
+        archive(next_, complete_, mesh_version_);
+        archive.bulk(costs_);
+        archive.bulk(taken_);
+        grid_ = FlowGrid(params_);
+    }
 
 private:
     [[nodiscard]] Status allocate(const NavMesh& mesh) noexcept;
@@ -229,6 +246,19 @@ public:
     }
     [[nodiscard]] u32 users() const noexcept { return users_; }
 
+    /// All of it but who uses it, written to `archive` or read from it.
+    /// The search is kept as far as it has come, which a new one would not come to in one step.
+    template <class Archive>
+    void keep(Archive& archive) noexcept {
+        params_.keep(archive);
+        archive(mesh_version_, replacing_, changed_from_);
+        archive.bulk(cell_cost_);
+        archive.bulk(destinations_);
+        ways_.keep(archive);
+        next_.keep(archive);
+        grid_ = FlowGrid(params_);
+    }
+
 private:
     /// A cell the search has come to, and by how long a way.
     struct Open {
@@ -243,6 +273,15 @@ private:
 
         [[nodiscard]] Status clear(usize cells) noexcept;
         void forget(u32 cell) noexcept;
+        template <class Archive>
+        void keep(Archive& archive) noexcept {
+            archive.bulk(cost);
+            archive.bulk(direction);
+            archive.bulk(settled);
+            archive.list(
+                open, [] { return Open{}; },
+                [&archive](Open& cell) { archive(cell.cost, cell.cell); });
+        }
 
         Array<f32> cost;        ///< to the nearest destination; final where settled
         Array<Vec2> direction;  ///< XZ, unit length, zero where there is nowhere to go
