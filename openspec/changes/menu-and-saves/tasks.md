@@ -4,7 +4,7 @@
 - [x] 1.2 Starting over from the pause, and the player's settings in a game's own menu; `samples/play/tests/test_play_again.cpp`
 - [x] 1.3 A packaged world's player's files, their first bytes from Swift, and writing without waiting for the disk; `integration.game_backend_menu`, `integration.assets_io`
 - [x] 2.1 Navigation, combat and the fog of war as bytes; a mesh given its obstacles back is the same mesh
-- [x] 2.2 ABI 1.28, `play_state_save` and `play_state_restore`, and `Play.state()` and `Play.goOn(from:)`; `unit.abi`, `integration.game_backend_play_navigation`
+- [x] 2.2 ABI 1.28, `play_state_save` and `play_state_restore`, and `Play.state()` and `Play.goOn(from:)`; `unit.abi`, `integration.play_navigation`
 - [x] 3.1 The title, the pause, the settings and the question before a match is lost; `smoke.rts_menu`
 - [x] 3.2 What each behaviour keeps, the file of a match and what is refused; `smoke.rts_saves`
 - [x] 3.3 Four slots, the autosave now and then and on leaving, and Continue; `smoke.rts_saves`
