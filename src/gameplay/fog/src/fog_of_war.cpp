@@ -2,6 +2,7 @@
 #include <cy/gameplay/fog/fog_of_war.h>
 
 #include <algorithm>
+#include <cstring>
 #include <functional>
 #include <utility>
 
@@ -172,9 +173,9 @@ Status FogOfWar::check(Span<const FogUnit> units) noexcept {
     return ok();
 }
 
-void FogOfWar::stamp(const FogUnit& unit) noexcept {
+u32 FogOfWar::stamp(const FogUnit& unit) noexcept {
     if (!valid_team(unit.team) || unit.reveal_radius_raw <= 0) {
-        return;
+        return 0;
     }
     const i64 cell = description_.cell_size_raw;
     const i64 cx = to_sub_cells(wrapping_sub(unit.x_raw, description_.origin_x_raw), cell);
@@ -189,20 +190,25 @@ void FogOfWar::stamp(const FogUnit& unit) noexcept {
     const i64 last_z = std::min<i64>(floor_div(cz + radius, kSubCells), height_ - 1);
     const i64 reach = radius * radius;
     const u32 mask = bit(unit.team);
+    u32 uncovered = 0;
     for (i64 z = first_z; z <= last_z; ++z) {
         const i64 dz = (z * kSubCells) + (kSubCells / 2) - cz;
         const i64 dz2 = dz * dz;
         if (dz2 > reach) {
             continue;
         }
-        u32* row = visible_.data() + (static_cast<usize>(z) * width_);
+        const usize row = static_cast<usize>(z) * width_;
         for (i64 x = first_x; x <= last_x; ++x) {
             const i64 dx = (x * kSubCells) + (kSubCells / 2) - cx;
             if ((dx * dx) + dz2 <= reach) {
-                row[x] |= mask;
+                const usize seen = row + static_cast<usize>(x);
+                uncovered += visible_[seen] == 0U ? 1U : 0U;
+                visible_[seen] |= mask;
+                explored_[seen] |= mask;
             }
         }
     }
+    return uncovered;
 }
 
 u32 FogOfWar::observers_of(u32 cell) const noexcept {
@@ -307,14 +313,11 @@ Status FogOfWar::update(Span<const FogUnit> units, u64 tick) noexcept {
     if (Status checked = check(units); !checked) {
         return checked;
     }
-    std::ranges::fill(visible_, 0U);
-    for (const FogUnit& unit : units) {
-        stamp(unit);
-    }
+    // The one step that touches every cell: a map has far more of them than its units see.
+    std::memset(visible_.data(), 0, visible_.size() * sizeof(u32));
     u32 covered = 0;
-    for (usize cell = 0; cell < visible_.size(); ++cell) {
-        explored_[cell] |= visible_[cell];
-        covered += visible_[cell] != 0U ? 1U : 0U;
+    for (const FogUnit& unit : units) {
+        covered += stamp(unit);
     }
     if (Status recorded = record_units(units, tick); !recorded) {
         return recorded;

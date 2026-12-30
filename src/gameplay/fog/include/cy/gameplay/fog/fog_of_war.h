@@ -174,7 +174,9 @@ private:
     };
 
     [[nodiscard]] Status check(Span<const FogUnit> units) noexcept;
-    void stamp(const FogUnit& unit) noexcept;
+    /// The cells `unit` sees, seen and explored by its team. How many of them nobody had seen
+    /// before in this update.
+    u32 stamp(const FogUnit& unit) noexcept;
     [[nodiscard]] u32 observers_of(u32 cell) const noexcept;
     [[nodiscard]] Status record_units(Span<const FogUnit> units, u64 tick) noexcept;
     [[nodiscard]] Status refresh_ghost(TeamId observer, const FogUnit& unit, u64 tick) noexcept;
