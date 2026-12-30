@@ -76,6 +76,8 @@ digests are byte for byte what they were.
 **The pause.** The game reads it in `Time.now.isPaused`, and CyberdyneKit's `PauseMenu` shows itself
 while it is true. Only the player resumes: a window getting its focus back stays paused with its
 menu up, so a click back into the window does not land in the game.
+A game that asks for `Play.restart()` in its pause gets it there: the world starts over and is not paused. The
+interface and the input contexts of the old one are gone by then.
 
 **The two names.** The whole contract between a game's menu and the host is two widget ids: a click
 on `play-resume` resumes, one on `play-quit` ends the run. Every event still goes to its owner first.

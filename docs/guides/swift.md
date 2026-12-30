@@ -1006,6 +1006,24 @@ and the same input gives the same match. **Statics are yours**: the module stays
 where no engine service answers any more. What is to outlast the world, such as the difficulty a player chose, may be
 kept in one on purpose. `Play.quit()` closes a packaged game; the editor's Play is ended with Stop.
 
+### Saving a world that is played, and going on from it (ABI 1.28)
+
+```swift
+let state = try Play.state()                 // onUpdate: the engine's part, as bytes
+try UserData.write("slot-1", bytes: state + mine)
+try Play.goOn(from: state)                   // in the first fixed step of the same world
+```
+
+`Play.state()` has the nodes, what was spawned, exports, navigation, combat and the fog. **Members of your behaviours are
+yours to write.** Load by starting over: keep the file in a static, `Play.restart()`, and in the first fixed step of
+the new world call `goOn`. Everybody is there when it returns; in the next step each `onReady` has run and you put your members back;
+the step after that is the one after the save. Do nothing else in those two. `goOn` throws `.versionMismatch`, `.notFound`
+for another world and `.invalidArgument` for a damaged state, and has changed nothing then. A world with characters or bodies that the
+solver moves cannot be kept. `samples/12-rts/project/game/Session.swift` does all of it.
+
+`UserData` works in a packaged world, and is unavailable in the editor's Play. `UserData.read(_:first:)` reads the head of a
+file, for a list of saves.
+
 ### Audio
 
 ```swift

@@ -4,6 +4,8 @@
 
 ![The army at the red camp: arrows in the air, bars over the hurt, two control groups, and the minimap with the attack on it](../../docs/design/images/rts-red-camp.png)
 
+![The title, with a match to go on with](../../docs/design/images/rts-menu.png)
+
 `project/` is a project of the editor and all there is of the game: a map of 96 m with a ridge across it, a base in
 each of two corners, and gold and timber beside both. It has no program of its own. Open it and press Play, or package
 it.
@@ -14,9 +16,10 @@ send them through the pass. Red does the same, by the same rules, and comes for 
 finished barracks left has lost**, and when neither side has anybody who fights nor the means to get one, it is a draw.
 You see what your own side sees: the rest of the map is under the fog of war.
 
-The project has two worlds. `worlds/match.cyworld` is the match. `worlds/ridge.cyworld` is the same map with two hundred
+The project has two worlds. `worlds/match.cyworld` is the match, with the menu before it. `worlds/ridge.cyworld` is the same map with two hundred
 soldiers and forty workers of yours before a garrison of seventy-two, and nobody plays red: what the recorded hands and
-the measurements of the earlier steps need.
+the measurements of the earlier steps need. It has no menu and starts at once, as the match does with
+`CY_RTS_START=match` in the environment.
 
 ```
 just package world linux --project samples/12-rts/project --world worlds/match.cyworld     the game, packaged
@@ -27,6 +30,8 @@ python3 tools/content/make_rts_kit.py                                           
 
 | To | Do |
 |---|---|
+| Begin | Continue goes on with the last save. New match begins one against the level that is marked. The mouse, or the arrows and Enter |
+| Pause | Escape, when no plan is in hand, and Escape or Resume to go on. Save, Load, Settings, Main menu and Quit are there too |
 | Select | Click a unit, or drag a box: with soldiers in it, it takes only them. Shift adds one, or lets one go. F takes every soldier, G every worker |
 | Order | Right-click the ground. The banner stands where the last order pointed |
 | Attack | Right-click an enemy, a unit or a building. With Control and a right click on the ground they go there and fight whoever they meet on the way |
@@ -37,9 +42,18 @@ python3 tools/content/make_rts_kit.py                                           
 | Train | Click the barracks and press T for a soldier or R for an archer, or click the keep and press T for a worker, or use the buttons. Right-click where they should go |
 | Keep a group | Control and a number from 1 to 9 makes the selected a group, and Shift and the number adds them to it. The number selects it, and pressed twice it takes the camera there. Who falls leaves it |
 | Choose the opponent | F1, F2 and F3, or the buttons at the top right: easy, normal, hard. At any time; it is kept for the next match |
-| Go on after the end | Play again, or Enter, begins the match as it began the first time. Quit closes the packaged game; in the editor, press Stop |
+| Go on after the end | Play again, or Enter, begins the match as it began the first time. Main menu goes back to the title. Quit closes the packaged game; in the editor, press Stop |
 | Look | WASD, the arrows or the edges of the picture move the camera, the wheel zooms, Q and E turn it |
 | Use the minimap | The left button takes the camera there, and along while it is held. The right button gives the selected the order it gives on the map there: go, with Control go and fight, gather, or attack the building that stands there |
+
+**A match can be saved** in four slots, from the pause. The game also saves it by itself every two minutes, and when you
+leave for the main menu or quit. Each save shows its date, the opponent's level and the time played, and goes on exactly
+where it was: the same orders, queues, fog and thoughts of the opponent. A file that is damaged, or was saved by another
+version of the game or on another map, is refused in words and costs you nothing. The files are `autosave.cyridge` and
+`slot-1.cyridge` to `slot-4.cyridge`, in the folder the game keeps for its player. **Closing the window does not save**: what
+is left is the last autosave. The editor's Play saves nothing.
+
+![The saves](../../docs/design/images/rts-saves.png)
 
 **The minimap** in the lower right corner has north up. Blue is yours, orange is red's, yellow is gold and brown is
 timber. Ground nobody of yours has seen is black, and what they do not see now is darker. An enemy's unit is on it while
@@ -52,7 +66,8 @@ finished or a unit trained, and a horn when somebody is attacked out of your sig
 are those of the game's settings.
 
 What cannot be done is said in words at the top: what is lacking and how much, or why a building may not stand there.
-In the editor's Play, Escape gives the mouse back to the editor, so let go of a plan with the right button.
+In the editor's Play, Escape gives the mouse back to the editor, so let go of a plan with the right button. The pause does
+not open there.
 
 | | Gold | Wood | Work or time |
 |---|---|---|---|
@@ -129,6 +144,10 @@ all the gold goes first.
 | `project/game/Building.swift` | The kinds of building with their prices, the labour that raises one, and training |
 | `project/game/Site.swift`, `Footprint.swift` | Where a building may stand, and its plan in green and red |
 | `project/game/Match.swift`, `MatchScreen.swift` | When it is over and who has won, the screen that says so, and the choice of an opponent |
+| `project/game/Session.swift` | What the world was started for, the menu, a new match or a saved one, and how a saved one comes back |
+| `project/game/Menu.swift`, `MenuScreen.swift` | The title, the pause, the saves, the settings and the question before a match is lost |
+| `project/game/Archive.swift` | What a behaviour knows, as bytes. One function of each, `keep(in:)`, both writes and reads |
+| `project/game/SaveFile.swift`, `Saves.swift` | The file of a match and what is refused, and the slots |
 | `project/game/Opponent.swift` | The player who is not a person: one small step of a thought in each tick, and what the world shows of it |
 | `project/game/Sightings.swift` | What a side has seen of the other |
 | `project/game/Steward.swift`, `Marshal.swift` | Its economy, and its army and scouts |
@@ -173,6 +192,12 @@ soldier, it steps aside like one.
 - **Not possible yet**: ground beyond the terrain's edge, where there is sky. A posed model takes no material graph, so
   the sides' colours are imported materials, one for each kind of unit and side.
 
+## Adding something to the game
+
+What decides the match and is no export of its behaviour has to be written in the behaviour's `keep(in:)`, or a saved
+match goes on differently; `smoke.rts_saves` compares the two. When what is kept changes, raise the version in
+`SaveFile.swift`: older saves are then refused.
+
 ## What it costs
 
 `openspec/changes/order-an-army-in-an-authored-game/evidence/cost.txt` has the measurements, at 1080p with the two
@@ -180,6 +205,7 @@ hundred in view, and `openspec/changes/gather-and-build-in-an-authored-game/evid
 `openspec/changes/fight-in-an-authored-game/evidence/cost.txt` has a battle of two hundred a side, and
 `openspec/changes/play-against-an-opponent/evidence/cost.txt` a late match and the opponent's own ticks.
 `openspec/changes/hear-and-read-the-battle/evidence/cost.txt` has what the sounds and the minimap add.
+`openspec/changes/menu-and-saves/evidence/cost.txt` has what saving and loading take.
 
 ## Tests
 
@@ -216,8 +242,17 @@ quiet. `smoke.rts_game_economy` hears the work, `smoke.rts_game_battle` the buil
 in a window of another shape than the picture's; the player's own, the sources and the camera's view are on it; the
 groups are made, added to, selected and visited, the dead leave them, and no number changes the opponent.
 
+`smoke.rts_menu` (`tools/ship/test_rts_saves.py`): the game begins with its menu and the map stands still; New match is the
+match of a game without one, against the opponent that was picked; Escape lets go of a plan and then pauses, and what is
+pressed in the pause changes nothing; a volume is kept; and in Play the menu works and Quit ends nothing.
+`smoke.rts_saves`: a match that was saved is, 600 ticks on, the one that was never left; the autosave changes nothing and
+Continue finds it; eleven files that are no save of this game are refused in words; and a game killed while it saves
+leaves the old save. The other smokes of the match begin with `CY_RTS_START=match`.
+
 ## What you will notice
 
+- In the pause's pages Escape resumes the match, and Back goes a page back.
+- After a load, whoever walks begins the step anew, which decides nothing.
 - A wall does not stop an arrow, and arrows are drawn larger than they would be, to be seen from the camera's height.
 - The fog limits what you see and click, not whom units fight: they go by how far each of them sees.
 - A building may not stand where units are, nor on ground your side does not see just now.

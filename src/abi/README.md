@@ -661,6 +661,23 @@ keeps the last one, as a reload does. Tests: `unit.abi` (the phases, the refusal
 `integration.authored_play` (ten worlds in a row, each the first one tick for tick), `CyberdyneKitTests.PlayTests`, and
 `smoke.rts_match` (the packaged game and the editor's Play).
 
+## What ABI 1.28 adds, and why
+
+A match that takes twenty minutes could not be left and gone on with. A game sees its own members, and not the ways its
+agents follow, the blows about to land or the fog (`menu-and-saves`).
+
+| Addition | Notes |
+|---|---|
+| `play_state_save` | The simulation between two steps as bytes: nodes, what `spawn` made, exports, navigation, combat, fog. In the frame only. UNAVAILABLE in a world with characters or bodies that the solver moves. A null buffer asks for the size |
+| `play_state_restore` | In the first step of the same world. Everybody is there again under their old entities, the game puts its own members back in the next step, and the step after is the one after the saved. A state that is refused changes nothing |
+
+What the module keeps in members is not in it: the game writes that beside it. The format has a version and no
+migration. Tests: `unit.abi`, `integration.authored_play`, `integration.play_navigation`, and `smoke.rts_saves`, which
+compares a match gone on with to the one that was never left.
+
+`user_data_write` also returns before the disk has flushed the file. The old file stays until the new one is whole, and
+a flush that fails later is logged.
+
 ## Reload while the runtime is live
 
 `include/cy/abi/live_reload.h`, M5's task 1.1. `module.h` has the reload *sequence* and M4 proved
