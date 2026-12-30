@@ -6,7 +6,7 @@
 | Big triangles | right | right | wrong: a straight edge stays straight between bent ends |
 | Binding | the table slot the spots have | one more, of another dimension, in every lit program and on Metal | the slot |
 | Tiles of two sizes | free | a second array | free |
-| Seams | a tile sees 4 texels past its quarter | filtered by the sampler | one, round the middle |
+| Seams | a tile sees 4 per cent past its quarter | filtered by the sampler | one, round the middle |
 
 Every material's shadow variant (cut-outs, wind, skinning) draws into a tile without knowing whose it is. The fog reads the
 same texture. That decides it.
