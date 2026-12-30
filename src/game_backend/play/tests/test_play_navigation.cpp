@@ -17,6 +17,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cstdio>
+#include <initializer_list>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -697,9 +698,11 @@ struct Going {
 
 }  // namespace
 
-CY_TEST_CASE("a play that is gone on with is the one that was left, whenever that was") {
-    // The step the walkers were made in, and one before and after; the one the house came in, and
-    // fell in; the one the last were made in, where the house was; the one the walkers went in.
+namespace {
+
+/// Leaves `busy` in each of the steps `left`, and compares the rest of it with the one that went
+/// on.
+void goes_on_from(std::initializer_list<u32> left) {
     constexpr u32 kLast = 320;
     Going first;
     std::vector<std::string> steps(1);
@@ -711,26 +714,44 @@ CY_TEST_CASE("a play that is gone on with is the one that was left, whenever tha
     }
     CY_CHECK_EQ(first.yard.count(9, "made"), kWalkers);
     CY_CHECK(steps[60].find("shots 0") == std::string::npos);
-    for (const u32 left : {1U, 19U, 20U, 21U, 30U, 31U, 60U, 90U, 91U, 95U, 150U, 200U, 201U}) {
-        Going second(states[left]);
+    for (const u32 from : left) {
+        Going second(states[from]);
         second.yard.run(2);
-        CY_CHECK_EQ(second.yard.session->clock().tick(), left);
+        CY_CHECK_EQ(second.yard.session->clock().tick(), from);
         CY_CHECK_EQ(second.yard.count(kCaller, "refused"), 0);
         u32 same = 0;
-        for (u32 tick = left; tick <= kLast; ++tick) {
-            if (tick > left) {
+        for (u32 tick = from; tick <= kLast; ++tick) {
+            if (tick > from) {
                 second.yard.run(1);
             }
             // To the byte, and so in everything that is not to be read off it too.
             const bool seen = second.yard.game->describe() == steps[tick];
             if (!seen || second.saved() != states[tick]) {
-                CY_TEST_MESSAGE("left at ", left, ", another at ", tick, ", seen ", seen);
+                CY_TEST_MESSAGE("left at ", from, ", another at ", tick, ", seen ", seen);
                 break;
             }
             ++same;
         }
-        CY_CHECK_EQ(same, kLast - left + 1U);
+        CY_CHECK_EQ(same, kLast - from + 1U);
     }
+}
+
+}  // namespace
+
+// Three cases, as each has a budget and an unoptimised build took all of one.
+CY_TEST_CASE("a play that is gone on with is the one that was left: as the walkers are made") {
+    // The first step, the one before they are made, that one, and the one after.
+    goes_on_from({1U, 19U, 20U, 21U});
+}
+
+CY_TEST_CASE("a play that is gone on with is the one that was left: while the house stands") {
+    // The step it came in, the one after, and one in between.
+    goes_on_from({30U, 31U, 60U});
+}
+
+CY_TEST_CASE("a play that is gone on with is the one that was left: when things are gone") {
+    // The steps the house fell in, the last were made in where it was, and the walkers went in.
+    goes_on_from({90U, 91U, 95U, 150U, 200U, 201U});
 }
 
 CY_TEST_CASE("what is no state of this world changes nothing in it") {
