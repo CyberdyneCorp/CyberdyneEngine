@@ -3,6 +3,8 @@
 
 #include "authored_fog.h"
 
+#include "authored_wind.h"
+
 #include <cy/core/math/scalar.h>
 #include <cy/rendering/assembly/frame_assembly.h>
 #include <cy/scene/serialization/component_reader.h>
@@ -83,6 +85,18 @@ constexpr f32 kFarthestFog = 20000.0F;
            });
 }
 
+/// The banks a component asks for. `scale` is what they are wide where it does not say.
+[[nodiscard]] fog::FogNoise read_noise(const ComponentReader& from, f32 scale) noexcept {
+    fog::FogNoise noise;
+    noise.strength = number(from, "noise_strength", 0.0F, 0.0F, 1.0F);
+    noise.scale = number(from, "noise_scale_metres", scale, 0.25F, 1000.0F);
+    return noise;
+}
+
+[[nodiscard]] f32 read_noise_speed(const ComponentReader& from) noexcept {
+    return number(from, "noise_speed", 1.0F, -20.0F, 20.0F);
+}
+
 void read_height(const ComponentReader& from, AuthoredFogSettings& out) {
     out.quality = quality_named(from.text("quality"));
     out.max_distance = number(from, "max_distance_metres", 500.0F, 1.0F, kFarthestFog);
@@ -91,6 +105,8 @@ void read_height(const ComponentReader& from, AuthoredFogSettings& out) {
     out.height.scale_height = number(from, "falloff_height_metres", 40.0F, 0.1F, kFarthestFog);
     out.height.albedo = colour(from, "albedo", 0.95F, 1.0F);
     out.height.anisotropy = number(from, "anisotropy", 0.2F, -0.95F, 0.95F);
+    out.height.noise = read_noise(from, 12.0F);
+    out.noise_speed = read_noise_speed(from);
 }
 
 [[nodiscard]] fog::FogVolume read_volume(const ComponentReader& from) {
@@ -101,6 +117,7 @@ void read_height(const ComponentReader& from, AuthoredFogSettings& out) {
     volume.albedo = colour(from, "albedo", 0.95F, 1.0F);
     volume.emission = colour(from, "emission", 0.0F, 1.0e6F);
     volume.anisotropy = number(from, "anisotropy", 0.2F, -0.95F, 0.95F);
+    volume.noise = read_noise(from, 3.0F);
     return volume;
 }
 
@@ -139,15 +156,30 @@ void AuthoredFogSettings::append_to(std::vector<f32>& out) const {
     };
     out.insert(out.end(),
                {static_cast<f32>(quality), max_distance, height.base_height, height.scale_height});
+    const auto banks = [&out](const fog::FogNoise& noise, f32 speed) {
+        out.insert(out.end(), {noise.strength, noise.scale, speed});
+    };
     medium(height.extinction, height.albedo, height.anisotropy);
+    banks(height.noise, noise_speed);
     for (const AuthoredFogVolume& authored : volumes) {
         const fog::FogVolume& volume = authored.volume;
         medium(volume.extinction, volume.albedo, volume.anisotropy);
+        banks(volume.noise, authored.noise_speed);
         out.insert(out.end(),
                    {static_cast<f32>(volume.shape), volume.edge, volume.centre.x, volume.centre.y,
                     volume.centre.z, volume.size.x, volume.size.y, volume.size.z, volume.rotation.x,
                     volume.rotation.y, volume.rotation.z, volume.rotation.w, volume.emission.x,
                     volume.emission.y, volume.emission.z});
+    }
+}
+
+void drift_fog(AuthoredFogSettings& settings, f64 seconds) noexcept {
+    const auto carry = [seconds](fog::FogNoise& noise, f32 speed) {
+        noise.drift = fog::fog_noise_drift(kWorldWind * speed, seconds, noise.scale);
+    };
+    carry(settings.height.noise, settings.noise_speed);
+    for (AuthoredFogVolume& authored : settings.volumes) {
+        carry(authored.volume.noise, authored.noise_speed);
     }
 }
 
@@ -241,7 +273,7 @@ AuthoredFogSettings read_fog(const ser::World& world) {
         if (carries(node, volume_type)) {
             const ComponentReader from(world, node, kVolumeType);
             if (from.flag("enabled", true)) {
-                AuthoredFogVolume volume{node.identity, read_volume(from)};
+                AuthoredFogVolume volume{node.identity, read_volume(from), read_noise_speed(from)};
                 Transform stands;
                 (void)ser::world_transform_of(world, node, stands);
                 fog_volume_at(stands, volume.volume);
@@ -278,14 +310,16 @@ u32 choose_fog_volumes(const AuthoredFogSettings& settings, Vec3 eye, Vec3 forwa
     return static_cast<u32>(seen.size()) - out.volume_count;
 }
 
-Status AuthoredFog::update(const ser::World& world, rhi::Format color) noexcept {
+Status AuthoredFog::update(const ser::World& world, f64 seconds, rhi::Format color,
+                           rendering::TemporalFramework& temporal) noexcept {
     settings_ = read_fog(world);
+    drift_fog(settings_, seconds);
     left_out_ = 0;
     active_ = settings_.present() && fog::FogPass::supported(*device_);
     if (!active_) {
         return ok();
     }
-    if (Status made = make_pass(); !made) {
+    if (Status made = make_pass(temporal); !made) {
         active_ = false;
         return made;
     }
@@ -301,13 +335,23 @@ Status AuthoredFog::update(const ser::World& world, rhi::Format color) noexcept 
     return ok();
 }
 
-Status AuthoredFog::make_pass() noexcept {
+Status AuthoredFog::make_pass(rendering::TemporalFramework& temporal) noexcept {
     const QualityLevel level = level_for(settings_.quality, *device_);
     if (pass_ != nullptr && made_for_ == level) {
         return ok();
     }
     fog::FogPassDescription description;
     description.settings = fog::fog_settings_for(level, settings_.max_distance);
+    if (!consumer_.valid()) {
+        // Not one that needs the projection jittered: its samples are the volume's own.
+        auto registered = temporal.register_consumer("volumetric fog", false);
+        if (!registered) {
+            return make_unexpected(registered.error());
+        }
+        consumer_ = *registered;
+    }
+    description.temporal = &temporal;
+    description.consumer = consumer_;
     auto pass = std::make_unique<fog::FogPass>();
     if (Status made = pass->create(*allocator_, *device_, description); !made) {
         return made;
@@ -343,12 +387,42 @@ Status AuthoredFog::attach(rendering::RenderGraph& graph, const fog::FogView& vi
     return ok();
 }
 
+Status AuthoredFog::light_by(const AuthoredGi* gi) noexcept {
+    if (gi == nullptr || !active_) {
+        bounced_.clear();
+        return ok();
+    }
+    if (bounced_.empty() || gi_system_ != gi->system || gi_generation_ != gi->generation) {
+        gi_system_ = gi->system;
+        gi_generation_ = gi->generation;
+        gi_frame_ = gi->frame;
+        return bounced_.build(*gi->system, gi->bounds, {});
+    }
+    // A frame drawn again is of the same moment.
+    if (gi_frame_ != gi->frame) {
+        gi_frame_ = gi->frame;
+        bounced_.update(*gi->system);
+    }
+    return ok();
+}
+
 Status AuthoredFog::relight(const fog::FogLight& light, const fog::FogLampBuffers& lamps) noexcept {
     frame_.light = light;
     frame_.lamp_buffers = lamps;
+    fog::FogIndirect grid;
+    if (!bounced_.empty()) {
+        grid.origin = bounced_.origin();
+        grid.spacing = bounced_.spacing();
+        for (u32 axis = 0; axis < 3; ++axis) {
+            grid.dimensions[axis] = bounced_.dimension(axis);
+        }
+        grid.radiance = bounced_.light(light.ambient_radiance);
+        frame_.light.indirect = &grid;
+    }
     const Status set = pass_->set_frame(frame_);
-    // The lamps are the caller's, and are not read after this.
+    // The lamps are the caller's and the grid is this call's, and neither is read after this.
     frame_.light.lamps = nullptr;
+    frame_.light.indirect = nullptr;
     return set;
 }
 

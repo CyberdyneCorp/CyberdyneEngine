@@ -34,6 +34,20 @@ namespace window = cy::sample::editor_window;
 
 }  // namespace
 
+Status light_by(window::AuthoredFrame& frame, window::AuthoredGiWorld* gi, Vec3 eye,
+                bool studio_light) noexcept {
+    if (gi == nullptr || !frame.global_illumination_supported()) {
+        return frame.set_global_illumination(nullptr);
+    }
+    // As the editor's viewport does: the GI's sky is the ambient that it takes the place of.
+    gi->set_sky_radiance(frame.ambient_radiance(studio_light));
+    window::AuthoredGi lit;
+    if (!gi->lights_frame() || !gi->advance(eye, lit)) {
+        return frame.set_global_illumination(nullptr);
+    }
+    return frame.set_global_illumination(&lit);
+}
+
 Vec3 Eye::forward() const noexcept {
     return Vec3{std::sin(yaw) * std::cos(pitch), std::sin(pitch), -std::cos(yaw) * std::cos(pitch)};
 }
@@ -74,10 +88,22 @@ Status WorldView::start(const AuthoredWorld& world, const std::string& directory
         !ready) {
         return ready;
     }
-    return frame_.set_foliage(&world.foliage.painted, world.foliage.keys.span());
+    if (Status ready = frame_.set_foliage(&world.foliage.painted, world.foliage.keys.span());
+        !ready) {
+        return ready;
+    }
+    if (window::names_global_illumination(world.world) && frame_.global_illumination_supported()) {
+        gi_ = std::make_unique<window::AuthoredGiWorld>(*allocator_, project_);
+        gi_->bind(&world.world);
+        // Read and lit here, where a game loads, and not in its first picture.
+        gi_->set_sky_radiance(frame_.ambient_radiance(studio_light_));
+        (void)gi_->lights_frame();
+    }
+    return cy::ok();
 }
 
-Status WorldView::draw(const Eye& eye, cy::f32 seconds, WorldPresence& presence) noexcept {
+Status WorldView::draw(const Eye& eye, cy::f32 seconds, WorldPresence& presence,
+                       cy::gameplay::PlaySession& play) noexcept {
     frame_.set_animated_nodes(presence.posed());
     cy::sample::first_light::Camera camera;
     camera.position[0] = static_cast<cy::f64>(eye.position.x);
@@ -87,6 +113,13 @@ Status WorldView::draw(const Eye& eye, cy::f32 seconds, WorldPresence& presence)
     camera.up = Vec3{0.0F, 1.0F, 0.0F};
     camera.fov_y_radians = eye.fov_y;
     frame_.look_through(eye.camera);
+    if (gi_ != nullptr) {
+        // The bodies move their objects in the GI before the frame that shows them moved.
+        (void)gi_->follow_play(play);
+        if (Status lit = light_by(frame_, gi_.get(), eye.position, studio_light_); !lit) {
+            return lit;
+        }
+    }
     const Status drawn =
         frame_.render(world_->world, camera, studio_light_, nullptr, seconds, presence.effects());
     name_unshadowed_spots();

@@ -1159,6 +1159,8 @@ Status FrameAssembly::assemble(const SpatialIndex& index, const AssemblyView& vi
     temporal_view.camera_position = view.cull.camera_position;
     if (view.cut) {
         temporal_.signal_cut(TemporalInvalidation::Explicit);
+    } else if (view.cut_surfaces) {
+        temporal_.signal_cut(TemporalInvalidation::Surfaces);
     }
     temporal_.begin_frame(temporal_view);
     out.temporal_frame = temporal_.frame();

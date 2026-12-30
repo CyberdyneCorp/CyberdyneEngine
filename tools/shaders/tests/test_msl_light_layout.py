@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MIT
-"""The lights and cluster elements a Metal shader reads are laid out as the CPU writes them.
+"""The lights, cluster elements and fog words a Metal shader reads are laid out as the CPU writes them.
 
 `GpuLight` keeps each float3 in 12 bytes beside a scalar. Metal's float3 takes 16, so a generated
 `Light` that is not packed reads its range, kind and intensity from the wrong offsets, and its lights
-go dark. Only a Metal device shows that, and this needs none: it lays out the committed text.
+go dark. Only a Metal device shows that, and this needs none: it lays out the committed text. The
+fog's block, and the grid of indirect light after it, are `Vec4`s to the CPU.
 
     python3 tools/shaders/tests/test_msl_light_layout.py
 """
@@ -24,6 +25,7 @@ EXPECTED = ([0, 12, 16, 28, 32, 44, 48, 56, 60], 64)
 #: `GpuClusterElement`, rendering/lights_gpu/light_assignment.h.
 EXPECTED_ELEMENT = ([0, 12, 16, 28, 32, 36, 40], 48)
 LIGHT = re.compile(r"struct Light_\d+\s*\{(.*?)\};", re.DOTALL)
+FOG_WORDS = re.compile(r"^\s*(\w+) device\* words_\d+;", re.MULTILINE)
 ELEMENT = re.compile(r"struct CyClusterElement_\d+\s*\{(.*?)\};", re.DOTALL)
 
 
@@ -56,6 +58,9 @@ def main() -> int:
     elements = ELEMENT.findall(assignment.read_text(encoding="utf-8"))
     if not elements or any(layout(body) != EXPECTED_ELEMENT for body in elements):
         failures.append(f"{assignment.name}: a cluster element's fields are not where the CPU writes them")
+    marches = FOG_WORDS.findall((ROOT / "src/rendering/fog/src/fog_msl.h").read_text(encoding="utf-8"))
+    if len(marches) < 4 or set(marches) != {"float4"}:
+        failures.append(f"fog_msl.h: the fog's words are {marches}, and the CPU writes four floats each")
     if seen < 6:
         failures.append(f"only {seen} headers with lights were found")
     for failure in failures:

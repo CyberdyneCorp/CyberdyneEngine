@@ -133,11 +133,12 @@ void AuthoredExposure::attach(rendering::RenderGraph& graph, bool metered,
 
 Status AuthoredExposure::meter(rendering::RenderGraph& graph,
                                const rendering::FrameResources& resources, u32 width, u32 height,
-                               const ExposureMoment& moment) noexcept {
+                               const ExposureMoment& moment, f32 dither_steps) noexcept {
     if (!attached_) {
         return ok();
     }
     renderer_->set_delta_seconds(clock_.step(moment));
+    renderer_->set_dither(dither_steps);
     return renderer_->declare_metering(graph, resources, width, height);
 }
 

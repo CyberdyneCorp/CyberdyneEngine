@@ -63,6 +63,11 @@ enum class TemporalInvalidation : u8 {
     SceneLoad,
     /// An application-triggered cut. `signal_cut()`.
     Explicit,
+    /// The surfaces in the picture are not to be followed from the last frame: the camera turned
+    /// too fast, or they are shaded another way. The same place in the same world all the same, so
+    /// a history declared `of_the_world` keeps. Signalled, never detected, and any other cause of
+    /// the same frame goes before it. Appended.
+    Surfaces,
     Count,
 };
 
@@ -137,6 +142,10 @@ public:
     /// Declare a history resource. The framework allocates, resizes, invalidates and releases it.
     [[nodiscard]] Expected<HistoryId, Error> declare_history(
         ConsumerId consumer, const HistoryDeclaration& declaration) noexcept;
+
+    /// Give a history up: the effect was turned off, or remade at another quality. Its memory
+    /// leaves the diagnostics, its handle answers null from here on and is not minted again.
+    void release_history(HistoryId id) noexcept;
 
     /// One frame. Detects invalidation, advances the jitter once, and resizes every history.
     void begin_frame(const TemporalView& view) noexcept;

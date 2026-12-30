@@ -37,6 +37,9 @@ character plays: motion vectors follow those. A quicker turn moves the picture b
 anti-aliasing's movement, and with the average kept it left ghosts of near objects on the grass behind
 them.
 
+The volumetric fog keeps an average of its own through most of that. It is of places in the world and looks for changes of
+the light itself, so only another camera, a step of more than 4 metres or an explicit cut ends it.
+
 Water is drawn without the average: waves run through each other, and foam and ripples blur in it.
 
 Anything new the frame is shaded with has to be signed (`AuthoredFrame::sign_shading`) before
@@ -480,14 +483,23 @@ Create > Volumetric Fog and Create > Fog Volume, or `scene.create-fog` and `scen
   colour, how much it scatters forward, how far it is drawn, its quality, and a switch for every fog in the world.
 - **`FogVolume`**, any number: a box, sphere, cylinder or cone. The gizmo moves and turns it, and its scale is its size
   in metres. The viewport outlines each. A frame takes the sixteen nearest in view.
+- **Drifting mist.** `noise_strength` above zero, on either, gathers the fog into banks `noise_scale_metres` wide that the
+  wind carries at `noise_speed` times its own speed. It is the wind that moves the painted plants and grass,
+  `runtime/authored_wind.h`; a world cannot set it yet. The banks move by the time the frame is drawn at, as the grass
+  does, so they stop with a paused packaged game and go on in the viewport while Play is paused. An older world's fog gets
+  the three fields when Create > Volumetric Fog selects it.
 - **One picture.** The viewport, Play and a packaged game read the components from the world on every frame. A world
   without them is the frame it was.
 - **Point and spot lights glow in it.** The eight spots that matter most have shadows in the fog, as they have on
   surfaces; other spots and all point lights shine through walls there. A lamp as bright as a real one shows only in a
   world whose [exposure](#exposure) is set for it.
+- **It takes the light that surfaces throw back**, in a world whose "Global Illumination" node lights its surfaces: red
+  before a red wall, dark in a room without a lamp. A wall keeps light in to about the spacing of the grid that it is
+  read from, 4096 points over the whole world, so a thin wall in a large world leaks. A world without the node, or
+  in mode `none`, `baked` or `probe`, has the flat ambient light in its fog, as it has on its surfaces.
 - **Not in the fog**: the authored ocean and particles.
 
-`smoke.editor_volumetric_fog` draws it, and with `CY_EDITOR_FOG_CAPTURE=<path>` keeps the pictures.
+`smoke.editor_volumetric_fog` and `smoke.editor_fog_bounce` draw it, and with `CY_EDITOR_FOG_CAPTURE=<path>` keeps the pictures.
 
 ## Exposure
 
@@ -537,8 +549,8 @@ open world with CyberGI; the runtime only reads the document into it:
 
 - **Components.** `GiSettings` (one per world), `GiVolume` (the node's transform is the box: its
   translation the centre, its scale the size, so the transform gizmo places and sizes it),
-  `GiObject` (a class override) and `GiEmission` (a per-material emitter rule). `gi_runtime.h`
-  lists every field. A `MeshRenderer` is an object; with a `RigidBody` or `KinematicBody` it moves.
+  `GiObject` (a class override) and `GiEmission` (a per-material emitter rule).
+  `authored_gi_world.h`, which a packaged game reads them with too, lists every field. A `MeshRenderer` is an object; with a `RigidBody` or `KinematicBody` it moves.
 - **The Lit view, lit by the device GI.** A world whose `GiSettings` mode admits the dynamic GI is
   lit by the engine's `gi_gpu::GpuGiFrame` over the preview's system (`AuthoredFrame::
   set_global_illumination`; `main.cpp`'s `prepare_gi` advances the GI one frame from the camera
@@ -846,7 +858,7 @@ Neither is in this artefact's files.
 |---|---|
 | `window.py` | the artefact |
 | `animation_window.py` | the animation panel's preview (#29) against the real runtime, over MCP |
-| `runtime/` | **the engine on the far end of the transport.** M3's scene and renderer, the viewport publisher, the editor bridge, the gizmo geometry, the CPU compositor that draws it into the frame, and — since M8.a — the editor's own world. Since issue #28 also the navigation seam (`nav_runtime.*`) and the navmesh overlay (`nav_overlay.*`); since issue #35 the GI views and volumes (`gi_runtime.*`) and the authored-component readers they share with navigation (`authored_components.*`) |
+| `runtime/` | **the engine on the far end of the transport.** M3's scene and renderer, the viewport publisher, the editor bridge, the gizmo geometry, the CPU compositor that draws it into the frame, and — since M8.a — the editor's own world. Since issue #28 also the navigation seam (`nav_runtime.*`) and the navmesh overlay (`nav_overlay.*`); since issue #35 the GI views and volumes (`gi_runtime.*`), over the world's GI that a packaged game shares (`authored_gi_world.*`), and the authored-component readers they share with navigation (`authored_components.*`) |
 | `one_world.py` | the M8.a probe: it speaks the editor's protocol to the runtime, creates an object, asks where the gizmo is and picks it there |
 | `project/` | a project with a world in it — three entities in `worlds/city.cyworld`, written by the engine's own authoring schema. Copied into the work directory on every run, so a run never edits it |
 | `CMakeLists.txt` | the CTest entry, and why the runtime is declared before the `CY_BUILD_TESTS` guard |

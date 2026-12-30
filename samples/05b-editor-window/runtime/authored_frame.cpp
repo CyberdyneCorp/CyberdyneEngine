@@ -1143,8 +1143,7 @@ Status AuthoredFrame::bind_scene_textures() noexcept {
     // reads it, and with it two slots for its targets. The state is part of what the frame shades
     // with, so turning it on or off cuts the temporal history as a change of lighting does.
     const bool device_view = gi_device_mode_ != render::DebugViewMode::Off && gi_frame_ != nullptr;
-    const bool gi_composites =
-        gi_frame_ != nullptr && gi_system_ != nullptr && gi_composite_ && gi_frame_->composites();
+    const bool gi_composites = gi_lights_surfaces();
     const bool gi_attached =
         gi_frame_ != nullptr && gi_system_ != nullptr && (gi_composites || device_view);
     sign_shading(gi_composites);
@@ -2251,6 +2250,7 @@ Status AuthoredFrame::set_global_illumination(const AuthoredGi* gi) noexcept {
     }
     gi_system_ = gi->system;
     gi_generation_ = gi->generation;
+    gi_bounds_ = gi->bounds;
     gi_frame_index_ = gi->frame;
     gi_slice_height_ = gi->field_slice_height;
     if (gi_composite_ != gi->composite) {
@@ -3209,8 +3209,13 @@ Status AuthoredFrame::render(const ser::World& world, const first_light::Camera&
         sign_shading(exposure_.settings().sky_stops);
         sign_shading(studio_fill());
     }
-    if (Status made = fog_.update(world, assembly_.description().color_format); !made) {
+    if (Status made = fog_.update(world, static_cast<f64>(seconds),
+                                  assembly_.description().color_format, assembly_.temporal());
+        !made) {
         return made;
+    }
+    if (Status lit = bounce_into_fog(); !lit) {
+        return lit;
     }
     if (fog_.active()) {
         std::vector<f32> said;
@@ -3515,7 +3520,8 @@ Status AuthoredFrame::capture(u32 slot, const ser::World& world, const first_lig
     view.lights = lights_.span();
     view.sun_direction = Vec3{0.28F, 0.82F, 0.50F};
     view.atmosphere.stellar_illuminance *= exposure_.settings().sky_scale();
-    view.cut = history_.settle({view_identity_, eye, forward});
+    view.cut_surfaces = history_.settle({view_identity_, eye, forward});
+    view.cut = history_.cuts_world();
     TextureRequest output;
     output.name = "editor authored output";
     output.format = kOutputFormat;
@@ -3705,8 +3711,9 @@ Status AuthoredFrame::capture(u32 slot, const ser::World& world, const first_lig
     previous_frame_time_ = globals.time_seconds;
     has_frame_time_ = true;
     globals.exposure_stops = exposure_.settings().stops();
-    if (Status metered = exposure_.meter(graph_, assembly_.resources(), width_, height_,
-                                         {view_identity_, eye, globals.time_seconds});
+    if (Status metered =
+            exposure_.meter(graph_, assembly_.resources(), width_, height_,
+                            {view_identity_, eye, globals.time_seconds}, dither_steps());
         !metered) {
         return metered;
     }
@@ -3823,6 +3830,25 @@ void AuthoredFrame::note_unshadowed_spots(const ser::World& world, const Frustum
     }
 }
 
+bool AuthoredFrame::gi_lights_surfaces() const noexcept {
+    return gi_frame_ != nullptr && gi_system_ != nullptr && gi_composite_ &&
+           gi_frame_->composites();
+}
+
+Status AuthoredFrame::bounce_into_fog() noexcept {
+    // The fog takes the light the surfaces take, or neither does: a world of baked light, and one
+    // of none, has the ambient on both.
+    if (!gi_lights_surfaces()) {
+        return fog_.light_by(nullptr);
+    }
+    AuthoredGi gi;
+    gi.system = gi_system_;
+    gi.generation = gi_generation_;
+    gi.frame = gi_frame_index_;
+    gi.bounds = gi_bounds_;
+    return fog_.light_by(&gi);
+}
+
 Status AuthoredFrame::light_fog(u32 shadow_light, bool editor_lighting) noexcept {
     if (!fog_.active()) {
         return ok();
@@ -3910,6 +3936,7 @@ void AuthoredFrame::apply_lighting(FrameUpload& data, Vec3 eye, bool editor_ligh
     }
     if (fog_.active()) {
         data.view.volumetric_fog_control[0] = fog_slot_;
+        data.view.temporal_feedback[2] = dither_steps();
     }
     for (u32 index = 0; index < spot_shadow_count_; ++index) {
         spot_clips_[index] = spot_shadows_[index].relative_to_clip;
@@ -3919,7 +3946,7 @@ void AuthoredFrame::apply_lighting(FrameUpload& data, Vec3 eye, bool editor_ligh
     write_spot_shadows(spot_shadow_slot_, {spot_shadows_, spot_shadow_count_}, data.view);
     if (gi_attached) {
         gi_frame_->set_jitter(Vec2{data.view.temporal_jitter[0], data.view.temporal_jitter[1]});
-        if (gi_composite_ && gi_frame_->composites()) {
+        if (gi_lights_surfaces()) {
             gi_frame_->write_control(gi_diffuse_slot_, gi_specular_slot_, data.view.gi_control);
         }
     }

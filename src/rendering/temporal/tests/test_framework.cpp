@@ -415,3 +415,91 @@ CY_TEST_CASE("the jitter is a fraction of a rendered pixel, and a render extent 
     CY_CHECK(relative == framework.view().projection * framework.view().view);
     CY_CHECK(cy::rendering::previous_camera_relative_to_clip(framework) == relative);
 }
+
+CY_TEST_CASE("a history of its own extent keeps it through a resize, and one released is gone") {
+    TemporalFramework framework(allocator());
+    CY_REQUIRE(framework.initialize(TemporalConfig{}).has_value());
+    const auto colour = framework.register_consumer("taa", true);
+    const auto fog = framework.register_consumer("volumetric fog", false);
+    CY_REQUIRE(colour.has_value());
+    CY_REQUIRE(fog.has_value());
+    framework.begin_frame(view_at(cy::Vec3{}, 1280, 720));
+    HistoryDeclaration volume;
+    volume.format = HistoryFormat::Rgba16F;
+    volume.fixed_width = 160;
+    volume.fixed_height = 5760;
+    const auto screen = framework.declare_history(*colour, HistoryDeclaration{});
+    const auto froxels = framework.declare_history(*fog, volume);
+    CY_REQUIRE(screen.has_value());
+    CY_REQUIRE(froxels.has_value());
+    constexpr cy::u64 kFroxelBytes = 160ULL * 5760ULL * 8ULL * 2ULL;
+    CY_CHECK_EQ(framework.history_bytes(*fog), kFroxelBytes);
+    framework.mark_history_written(*froxels);
+
+    framework.begin_frame(view_at(cy::Vec3{}, 1920, 1080));
+    CY_CHECK_EQ(framework.history(*froxels)->width, 160U);
+    CY_CHECK_EQ(framework.history(*froxels)->height, 5760U);
+    // Of its own extent, and of another picture all the same.
+    CY_CHECK(!framework.history(*froxels)->valid);
+    CY_CHECK_EQ(framework.history(*screen)->width, 1920U);
+
+    const cy::u64 all = framework.statistics().history_bytes;
+    framework.release_history(*froxels);
+    CY_CHECK(framework.history(*froxels) == nullptr);
+    CY_CHECK_EQ(framework.history_bytes(*fog), 0U);
+    CY_CHECK_EQ(framework.statistics().history_bytes, all - kFroxelBytes);
+    framework.mark_history_written(*froxels);
+    framework.release_history(*froxels);
+    // A resize counts what is left, and the next to be declared is not taken for the released one.
+    framework.begin_frame(view_at(cy::Vec3{}, 1280, 720));
+    CY_CHECK_EQ(framework.statistics().history_bytes, framework.history_bytes(*colour));
+    const auto again = framework.declare_history(*fog, volume);
+    CY_REQUIRE(again.has_value());
+    CY_CHECK(again->value != froxels->value);
+    CY_CHECK(framework.history(*screen) != nullptr);
+}
+
+CY_TEST_CASE("a change of the surfaces ends their histories and leaves one of the world") {
+    TemporalFramework framework(allocator());
+    CY_REQUIRE(framework.initialize(TemporalConfig{}).has_value());
+    const auto consumer = framework.register_consumer("taa", true);
+    CY_REQUIRE(consumer.has_value());
+    framework.begin_frame(view_at(cy::Vec3{}, 1280, 720));
+    HistoryDeclaration world;
+    world.of_the_world = true;
+    const auto surface = framework.declare_history(*consumer, HistoryDeclaration{});
+    const auto place = framework.declare_history(*consumer, world);
+    CY_REQUIRE(surface.has_value());
+    CY_REQUIRE(place.has_value());
+    const auto next = [&](cy::u32 width) {
+        framework.mark_history_written(*surface);
+        framework.begin_frame(view_at(cy::Vec3{}, width, 720));
+        CY_CHECK(framework.invalidated_this_frame());
+        CY_CHECK(!framework.history(*surface)->valid);
+    };
+    // Nothing written is not made valid by being kept.
+    framework.signal_cut(TemporalInvalidation::Surfaces);
+    next(1280);
+    CY_CHECK(!framework.history(*place)->valid);
+    framework.mark_history_written(*place);
+    framework.signal_cut(TemporalInvalidation::Surfaces);
+    next(1280);
+    CY_CHECK(framework.history(*place)->valid);
+    CY_CHECK(framework.statistics().last_cause == TemporalInvalidation::Surfaces);
+    // In whichever order they were signalled, and beside a resize, the cause that ends all does.
+    for (const bool first : {false, true}) {
+        framework.mark_history_written(*place);
+        framework.signal_cut(first ? TemporalInvalidation::Explicit
+                                   : TemporalInvalidation::Surfaces);
+        framework.signal_cut(first ? TemporalInvalidation::Surfaces
+                                   : TemporalInvalidation::Explicit);
+        next(1280);
+        CY_CHECK(!framework.history(*place)->valid);
+        CY_CHECK(framework.statistics().last_cause == TemporalInvalidation::Explicit);
+    }
+    framework.mark_history_written(*place);
+    framework.signal_cut(TemporalInvalidation::Surfaces);
+    next(1920);
+    CY_CHECK(!framework.history(*place)->valid);
+    CY_CHECK(framework.statistics().last_cause == TemporalInvalidation::ResolutionChange);
+}

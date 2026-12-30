@@ -43,6 +43,9 @@ fn the_inspector_saves_the_fog_world_the_viewport_reads() {
             ("falloff_height_metres", Value::Float(12.0)),
             ("albedo.b", Value::Float(1.0)),
             ("anisotropy", Value::Float(0.75)),
+            ("noise_strength", Value::Float(0.75)),
+            ("noise_scale_metres", Value::Float(16.0)),
+            ("noise_speed", Value::Float(0.5)),
             ("max_distance_metres", Value::Float(300.0)),
             ("quality", Value::Text("high".into())),
         ],
@@ -63,6 +66,8 @@ fn the_inspector_saves_the_fog_world_the_viewport_reads() {
         &[
             ("edge_metres", Value::Float(0.25)),
             ("emission.g", Value::Float(50.0)),
+            ("noise_strength", Value::Float(0.5)),
+            ("noise_scale_metres", Value::Float(2.0)),
         ],
     );
     let saved = worldfile::write_world(editor.documents.get(id).unwrap());

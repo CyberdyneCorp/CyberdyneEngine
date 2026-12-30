@@ -43,7 +43,8 @@ function(cy_editor_window_runtime_declare_tests)
         SOURCES
             "${tests_dir}/test_authored_fog.cpp"
             "${tests_dir}/../authored_fog.cpp"
-        DEPENDENCIES cy::rendering-assembly cy::rendering-fog cy::scene cy::scene-serialization
+        DEPENDENCIES cy::rendering-assembly cy::rendering-fog cy::rendering-gi cy::scene
+                     cy::scene-serialization
         DEFINITIONS "CY_FOG_WORLD=\"${tests_dir}/data/fog_objects.cyworld\"")
     target_include_directories(cy_test_unit_editor_fog_settings PRIVATE "${tests_dir}/..")
 
@@ -126,6 +127,7 @@ function(cy_editor_window_runtime_declare_tests)
                 "${tests_dir}/../ground_images_source.cpp"
                 "${tests_dir}/../terrain_ground.cpp"
                 "${tests_dir}/../gi_runtime.cpp"
+                "${tests_dir}/../authored_gi_world.cpp"
                 "${tests_dir}/../overlay.cpp"
                 "${tests_dir}/../material_runtime.cpp"
                 "${tests_dir}/../scene_program.cpp"
@@ -174,6 +176,7 @@ function(cy_editor_window_runtime_declare_tests)
                 "${tests_dir}/../ground_images_source.cpp"
                 "${tests_dir}/../terrain_ground.cpp"
                 "${tests_dir}/../gi_runtime.cpp"
+                "${tests_dir}/../authored_gi_world.cpp"
                 "${tests_dir}/../overlay.cpp"
                 "${tests_dir}/../material_runtime.cpp"
                 "${tests_dir}/../scene_program.cpp"
@@ -200,6 +203,55 @@ function(cy_editor_window_runtime_declare_tests)
         set_tests_properties(smoke.editor_volumetric_fog PROPERTIES
             SKIP_REGULAR_EXPRESSION "no requested graphics device on this machine")
 
+        # The light that a world's surfaces throw back, in its fog.
+        cy_add_test(
+            NAME editor_fog_bounce
+            KIND smoke
+            SOURCES
+                "${tests_dir}/test_editor_fog_bounce.cpp"
+                "${tests_dir}/../authored_components.cpp"
+                "${tests_dir}/../authored_exposure.cpp"
+                "${tests_dir}/../authored_fog.cpp"
+                "${tests_dir}/../authored_frame.cpp"
+                "${tests_dir}/../model_materials.cpp"
+                "${tests_dir}/../skinned_characters.cpp"
+                "${tests_dir}/../graph_surface.cpp"
+                "${tests_dir}/../surface_programs.cpp"
+                "${tests_dir}/../ground_materials.cpp"
+                "${tests_dir}/../painted_plants.cpp"
+                "${tests_dir}/../terrain_detail.cpp"
+                "${tests_dir}/../ground_images.cpp"
+                "${tests_dir}/../ground_images_source.cpp"
+                "${tests_dir}/../terrain_ground.cpp"
+                "${tests_dir}/../gi_runtime.cpp"
+                "${tests_dir}/../authored_gi_world.cpp"
+                "${tests_dir}/../overlay.cpp"
+                "${tests_dir}/../material_runtime.cpp"
+                "${tests_dir}/../scene_program.cpp"
+                "${tests_dir}/../wind_field_preview.cpp"
+                "${tests_dir}/../world_view.cpp"
+                "${CMAKE_SOURCE_DIR}/tests/render/golden.cpp"
+            DEPENDENCIES
+                cy::rendering-layered-ground cy::rendering-layered-surface cy::terrain
+                cy::foliage cy::foliage-grass cy::rendering-foliage-surface cy_sample_plants
+                cy::rendering-model-surface
+                cy::rendering-pipeline cy::rendering-sky-gpu cy::rendering-skinning
+                cy::import cy::core-assets cy::graph-material cy::sample-first-light
+                cy::scene-serialization cy::scene cy::editor-backend cy::rendering-material-slang
+                cy::shader cy::rendering-lightmaps cy::rendering-fog cy::rendering-grading cy::rendering-gi-gpu
+                cy::game-backend-illumination cy::gameplay-play cy::weather
+                cy::rhi-null ${cloud_test_backend}
+            DEFINITIONS
+                "CY_GI_TEST_DATA=\"${tests_dir}/data\""
+                "CY_TEST_PROJECT=\"${CMAKE_SOURCE_DIR}\""
+                "CY_COOKED_PLANTS=\"${cooked_plants}\""
+                "CY_EDITOR_ENGINE_ROOT=\"${CMAKE_SOURCE_DIR}\""
+                "CY_SHADER_STAGE_PARENT=\"${CMAKE_SOURCE_DIR}/src/rendering\"")
+        target_include_directories(cy_test_smoke_editor_fog_bounce PRIVATE
+                                   "${tests_dir}/.." "${CMAKE_SOURCE_DIR}/tests/render")
+        set_tests_properties(smoke.editor_fog_bounce PROPERTIES
+            SKIP_REGULAR_EXPRESSION "no requested graphics device on this machine")
+
         # What spot shadow maps do to surfaces: measured in the same frame.
         cy_add_test(
             NAME editor_spot_shadows
@@ -221,6 +273,7 @@ function(cy_editor_window_runtime_declare_tests)
                 "${tests_dir}/../ground_images_source.cpp"
                 "${tests_dir}/../terrain_ground.cpp"
                 "${tests_dir}/../gi_runtime.cpp"
+                "${tests_dir}/../authored_gi_world.cpp"
                 "${tests_dir}/../overlay.cpp"
                 "${tests_dir}/../material_runtime.cpp"
                 "${tests_dir}/../scene_program.cpp"
@@ -268,6 +321,7 @@ function(cy_editor_window_runtime_declare_tests)
                 "${tests_dir}/../ground_images_source.cpp"
                 "${tests_dir}/../terrain_ground.cpp"
                 "${tests_dir}/../gi_runtime.cpp"
+                "${tests_dir}/../authored_gi_world.cpp"
                 "${tests_dir}/../overlay.cpp"
                 "${tests_dir}/../material_runtime.cpp"
                 "${tests_dir}/../scene_program.cpp"
@@ -319,6 +373,7 @@ function(cy_editor_window_runtime_declare_tests)
                 "${tests_dir}/../ground_images_source.cpp"
                 "${tests_dir}/../terrain_ground.cpp"
                 "${tests_dir}/../gi_runtime.cpp"
+                "${tests_dir}/../authored_gi_world.cpp"
                 "${tests_dir}/../overlay.cpp"
                 "${tests_dir}/../material_runtime.cpp"
                 "${tests_dir}/../scene_program.cpp"
@@ -393,6 +448,7 @@ function(cy_editor_window_runtime_declare_tests)
                 "${tests_dir}/../ground_images_source.cpp"
                 "${tests_dir}/../terrain_ground.cpp"
                 "${tests_dir}/../gi_runtime.cpp"
+                "${tests_dir}/../authored_gi_world.cpp"
                 "${tests_dir}/../overlay.cpp"
                 "${tests_dir}/../material_runtime.cpp"
                 "${tests_dir}/../scene_program.cpp"
@@ -437,6 +493,7 @@ function(cy_editor_window_runtime_declare_tests)
                 "${tests_dir}/../ground_images_source.cpp"
                 "${tests_dir}/../terrain_ground.cpp"
                 "${tests_dir}/../gi_runtime.cpp"
+                "${tests_dir}/../authored_gi_world.cpp"
                 "${tests_dir}/../overlay.cpp"
                 "${tests_dir}/../material_runtime.cpp"
                 "${tests_dir}/../scene_program.cpp"
@@ -481,6 +538,7 @@ function(cy_editor_window_runtime_declare_tests)
                 "${tests_dir}/../ground_images_source.cpp"
                 "${tests_dir}/../terrain_ground.cpp"
                 "${tests_dir}/../gi_runtime.cpp"
+                "${tests_dir}/../authored_gi_world.cpp"
                 "${tests_dir}/../overlay.cpp"
                 "${tests_dir}/../material_runtime.cpp"
                 "${tests_dir}/../scene_program.cpp"
@@ -530,6 +588,7 @@ function(cy_editor_window_runtime_declare_tests)
                 "${tests_dir}/../ground_images_source.cpp"
                 "${tests_dir}/../terrain_ground.cpp"
                 "${tests_dir}/../gi_runtime.cpp"
+                "${tests_dir}/../authored_gi_world.cpp"
                 "${tests_dir}/../overlay.cpp"
                 "${tests_dir}/../material_runtime.cpp"
                 "${tests_dir}/../scene_program.cpp"
@@ -582,6 +641,7 @@ function(cy_editor_window_runtime_declare_tests)
                 "${tests_dir}/../ground_images_source.cpp"
                 "${tests_dir}/../terrain_ground.cpp"
                 "${tests_dir}/../gi_runtime.cpp"
+                "${tests_dir}/../authored_gi_world.cpp"
                 "${tests_dir}/../overlay.cpp"
                 "${tests_dir}/../material_runtime.cpp"
                 "${tests_dir}/../scene_program.cpp"
@@ -664,6 +724,7 @@ function(cy_editor_window_runtime_declare_tests)
                 "${tests_dir}/../ground_images_source.cpp"
                 "${tests_dir}/../terrain_ground.cpp"
                 "${tests_dir}/../gi_runtime.cpp"
+                "${tests_dir}/../authored_gi_world.cpp"
                 "${tests_dir}/../overlay.cpp"
                 "${tests_dir}/../material_runtime.cpp"
                 "${tests_dir}/../scene_program.cpp"
@@ -752,6 +813,7 @@ function(cy_editor_window_runtime_declare_tests)
             "${tests_dir}/test_gi_runtime.cpp"
             "${tests_dir}/../authored_components.cpp"
             "${tests_dir}/../gi_runtime.cpp"
+            "${tests_dir}/../authored_gi_world.cpp"
             "${tests_dir}/../overlay.cpp"
         DEPENDENCIES cy::editor-backend cy::import cy::core-assets cy::scene-serialization
                      cy::scene cy::servers-render cy::game-backend-illumination cy::gameplay-play
@@ -771,6 +833,7 @@ function(cy_editor_window_runtime_declare_tests)
             "${tests_dir}/test_play_gi_bodies.cpp"
             "${tests_dir}/../authored_components.cpp"
             "${tests_dir}/../gi_runtime.cpp"
+            "${tests_dir}/../authored_gi_world.cpp"
             "${tests_dir}/../overlay.cpp"
         DEPENDENCIES cy::editor-backend cy::import cy::core-assets cy::scene-serialization
                      cy::scene cy::servers-render cy::game-backend-illumination cy::rendering-gi-gpu
@@ -792,6 +855,7 @@ function(cy_editor_window_runtime_declare_tests)
                 "${tests_dir}/test_play_illumination.cpp"
                 "${tests_dir}/../authored_components.cpp"
                 "${tests_dir}/../gi_runtime.cpp"
+                "${tests_dir}/../authored_gi_world.cpp"
                 "${tests_dir}/../overlay.cpp"
                 "${tests_dir}/../script_runtime.cpp"
             DEPENDENCIES cy::editor-backend cy::import cy::core-assets cy::scene-serialization
@@ -1018,7 +1082,8 @@ function(cy_editor_window_runtime_declare_tests)
                    cy_test_smoke_editor_terrain_detail cy_test_smoke_editor_foliage
                    cy_test_smoke_editor_surface_materials
                    cy_test_smoke_editor_volumetric_clouds
-                   cy_test_smoke_editor_volumetric_fog cy_test_smoke_editor_spot_shadows
+                   cy_test_smoke_editor_volumetric_fog cy_test_smoke_editor_fog_bounce
+                   cy_test_smoke_editor_spot_shadows
                    cy_test_smoke_editor_exposure
                    cy_test_smoke_editor_authored_frame_metal
                    cy_test_smoke_editor_authored_frame_vulkan)

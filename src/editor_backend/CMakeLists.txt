@@ -33,6 +33,7 @@ cy_add_module(
         # The editor's global illumination (#35): the authored world lit by CyberGI, and the
         # triangle tracer its debug views and its picked point are traced through.
         cy::rendering-gi
+        cy::rendering-gi-world
         cy::rendering-lightmap-bake
     # The editor bakes a project's navigation, so it holds the voxeliser a game does not.
     PRIVATE_DEPENDENCIES cy::navigation-recast)

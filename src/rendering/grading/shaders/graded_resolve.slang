@@ -33,7 +33,7 @@ import cy.tonemap;
 struct CyGradedResolvePush
 {
     /// x: the stops to expose by when not metered. y: 1 to read the metered EV100 instead.
-    /// z: log2(1.2), the saturation constant's stops. w: unused.
+    /// z: log2(1.2), the saturation constant's stops. w: the eight-bit steps to dither over, 0 for none.
     float4 exposure;
     /// x: 1 when a grading table is applied. y: the table's edge. zw: unused.
     float4 lut;
@@ -99,6 +99,10 @@ float4 cyGradedResolve(CyGradedFragment input) : SV_Target
     if (cyGradedPush.lut.x > 0.5)
     {
         mapped = cyGradedLookup(mapped, cyGradedPush.lut.y);
+    }
+    if (cyGradedPush.exposure.w > 0.0)
+    {
+        mapped = ditherForSrgb8(mapped, input.position.xy, cyGradedPush.exposure.w);
     }
     return float4(mapped, 1.0);
 }

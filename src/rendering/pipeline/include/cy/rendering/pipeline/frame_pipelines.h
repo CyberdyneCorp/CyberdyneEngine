@@ -258,7 +258,8 @@ struct alignas(16) FrameViewData {
     /// Word offsets into a material block: base colour, roughness, metallic, emission. DERIVED from
     /// the `MaterialProgram` the table was described with, never hardcoded.
     u32 material_offsets[4] = {0, 0, 0, 0};
-    /// x: history valid, y: history feedback. z/w reserved.
+    /// x: history valid, y: history feedback, z: how many steps of its eight-bit sRGB target the
+    /// resolve dithers over, zero — the default — being none. w reserved.
     f32 temporal_feedback[4] = {};
     /// current jitter in xy and previous jitter in zw, in pixel units.
     f32 temporal_jitter[4] = {};

@@ -27,6 +27,7 @@ and `rendering-culling-and-lod`.
 | `lightmap_bake/` | `cy::rendering-lightmap-bake` | the lightmap bake: shared atlas pages, every texel path traced by `gi::PathTracer`, denoised, dilated and stitched, the caches' seeds from the same run, and the cooked payload |
 | `lightmaps/` | `cy::rendering-lightmaps` | a baked lightmap in the frame: the atlas planes as textures, the view-block words, and the ambient-source rule read off `gi::exclusion_for()` |
 | `viewmodel/` | `cy::rendering-viewmodel` | the first-person weapon view: the viewmodel's own projection with its depth squeezed against the eye, the assembly's second cull and the mark its draws carry, the view-block words the frame's `cyViewmodel*` entries read, and last frame's lens for its motion vectors |
+| `gi_world/` | `cy::rendering-gi-world` | a world of placed meshes, lights, volumes and settings kept as a `gi::IlluminationSystem`: what the editor's viewport and a packaged game are both lit from |
 | `assembly/` | `cy::rendering-assembly` | **the frame**: one view of one world, culled, sorted, clustered, declared as passes and executed. M8.b task 11.2 — the module that links the eight M7's closing gate found were linked by nothing but their own tests |
 
 ## Why layer 4 and not layer 2

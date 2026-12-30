@@ -329,6 +329,9 @@ public:
     /// The Editor view's flat light, which no game has. A world that sets its exposure and has
     /// lights is seen without it, as its game is.
     [[nodiscard]] f32 studio_fill() const noexcept;
+    /// How many steps of the output the resolve dithers over. Fog is the smoothest thing a frame
+    /// draws, and a dark sky of it shows every step.
+    [[nodiscard]] f32 dither_steps() const noexcept { return fog_.active() ? 1.0F : 0.0F; }
     [[nodiscard]] static bool scene_camera(const scene::serialization::World& world, u64 identity,
                                            first_light::Camera& camera) noexcept;
 
@@ -472,10 +475,14 @@ private:
         Span<rendering::ShadowCullView> casters) noexcept;
     void note_unshadowed_spots(const scene::serialization::World& world,
                                const Frustum& view) noexcept;
-    /// This frame's fog stage, seen through `relative_view` from `eye`.
+    /// Whether the frame's surfaces take the GI, and not only a view of it.
+    [[nodiscard]] bool gi_lights_surfaces() const noexcept;
+    /// The fog's grid of the GI's light, one frame on, or none where the surfaces take none.
+    [[nodiscard]] Status bounce_into_fog() noexcept;
     /// Light the fog with the assembled frame's sky, sun and lamps. After the frame's upload.
     [[nodiscard]] Status light_fog(u32 shadow_light, bool editor_lighting) noexcept;
     [[nodiscard]] rendering::fog::FogLamps fog_lamps() const noexcept;
+    /// This frame's fog stage, seen through `relative_view` from `eye`.
     [[nodiscard]] Status attach_fog(const Mat4& relative_view, f32 fov, Vec3 eye, u32 shadow_light,
                                     rendering::ResourceId lamp_shadows, bool editor_lighting,
                                     rendering::assembly::AssemblyView& view,
@@ -655,6 +662,8 @@ private:
     std::unique_ptr<rendering::gi_gpu::GpuGiFrame> gi_frame_;
     rendering::gi::IlluminationSystem* gi_system_ = nullptr;
     u64 gi_generation_ = 0;
+    /// The box of what the GI holds.
+    Aabb gi_bounds_{};
     u64 gi_frame_index_ = 0;
     f32 gi_slice_height_ = 0.0F;
     bool gi_composite_ = false;

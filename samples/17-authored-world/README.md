@@ -6,11 +6,19 @@
 broadleaf trees, shrubs, ferns and grass painted on the ground. This sample turns it, or any project
 like it, into a game that holds the same ground and the same plants.
 
-The project's second world, `worlds/dusk.cyworld`, is a path through a wood at dusk with a haze, two lamp posts, a
+The project's second world, `worlds/dusk.cyworld`, is a path through a wood at dusk in a drifting mist, two lamp posts, a
 lantern and a floodlight over a slatted roof. `dusk.cyscript` makes it. Its lamps are as bright as real ones, 2200 candela
 in a post and 9000 in the floodlight, under an `Exposure` of EV 3.7.
 
 ![The dusk world: cones under the lamps, and the floodlight cut into shafts by the slats](../../docs/design/images/volumetric-fog-lamps.png)
+
+The third, `worlds/abbey.cyworld`, is a ruined abbey by moonlight, for the pictures of the README and the
+[volumetric fog guide](../../docs/guides/volumetric-fog.md). `abbey.cyscript` makes it: it imports the models and the
+stone's image that `tools/content/make_abbey_kit.py` made, and gives them the graphs in `project/materials/`. The stone
+and the boulder come from the CC0 rock in `content/terrain` and `content/rocks`. `just photograph-abbey` draws its
+pictures.
+
+![The abbey with the fog off and on](../../docs/design/images/volumetric-fog-abbey-off-on.png)
 
 `playable/` is a second project, a level to play: a road, a pit, crates, a gate and a player, a relic and its
 guard, driven by five Swift behaviours in `playable/game/`. Its `project.json` declares a name, a version and an
@@ -24,7 +32,7 @@ guide](../../docs/guides/shipping.md#a-world-made-in-the-editor) says how.
 ```
 just package world linux                                     the sample, packaged
 just package world linux --project <dir> --world <file>      a world of your own
-just author-sample-world                                     make project/ again from its two scripts
+just author-sample-world                                     make project/ again from its three scripts
 just author-playable-world                                   make playable/ again from its author.cyscript
 ctest -R "authored_world|packaged_world|playable_world"      the tests below
 ```
@@ -53,6 +61,7 @@ the same code.
 |---|---|
 | `ScriptBehaviour` | An instance of its Swift class, with the exports its author set, ticked at 60 Hz |
 | `Collider`, `RigidBody`, `StaticBody`, `KinematicBody`, joints | Bodies in the solver. A behaviour moves one with `RigidBody`: the solver writes its node, so writing the node does nothing |
+| "Global Illumination" | Lights the surfaces and the fog as it does in the viewport, in a mode that lights a frame. The bodies that move, move in it. A world without the node pays nothing for it |
 | The terrain | Solid where it is drawn, open where a hole is cut |
 | A character a behaviour creates | Walks the ground; its node is the capsule's centre |
 | A rig a behaviour attaches with `Animator` | Animated after the behaviours in each tick, and drawn as it is posed. Its events come with the next `onUpdate`, each once |
@@ -132,7 +141,7 @@ it with the same code.
   as many motes as the effect's object asks for, and a parameter the behaviour changes.
 - `smoke.packaged_materials` (`tools/ship/test_packaged_materials.py`): the level cooked twice, the game
   searched for a compiler, broken shaders refused at launch, and the game's picture compared with the
-  viewport's.
+  viewport's. `smoke.packaged_light` compares the level's with GI, and the abbey's.
 - `integration.authored_play`: the runtime over a real solver, with a module in C.
 - `integration.authored_trunks`: a character goes round a painted tree and through a bush, an erased tree is gone, and an agent crosses a grove on a baked mesh without touching a tree.
 - `smoke.gltf_textures` and `smoke.gltf_editor` (`tools/ship/`): a textured glTF in the wood, imported from the
@@ -167,6 +176,8 @@ it with the same code.
 - The simulation is drawn as its last tick left it, with no smoothing above 60 frames a second.
 - The navigation mesh stays as it was baked, but for its obstacles, which come, go and move with their objects.
 - Cut-out and see-through graphs cannot be packaged; the viewport does not draw them either.
+- A behaviour cannot ask or change the Global Illumination, as it can in the editor's Play mode.
+- Terrain, plants and characters throw back no light, and a material graph throws it back grey, as in the viewport.
 - Linux with Vulkan only.
 - One icon size, which desktops scale, and one name for every language.
 - One terrain, unrotated and unscaled, as in the viewport.

@@ -333,6 +333,13 @@ public:
     [[nodiscard]] TracedCacheSamples sample_traced(Vec3 position, Vec3 normal, Vec3 reflection,
                                                    u64 frame,
                                                    const DistanceField& field) const noexcept;
+    /// What a participating medium at `position` receives: the mean over the whole sphere of the
+    /// probes within a spacing of it that `occluder` lets it see. One gather rather than the six
+    /// `media_indirect_radiance` makes, and one that a thin wall stops, as `sample_traced`'s is.
+    /// False, and `mean` untouched, where no probe answers.
+    [[nodiscard]] bool sample_medium(Vec3 position, const Occluder& occluder,
+                                     Vec3& mean) const noexcept;
+
     /// The probes `sample(position, normal, ...)` combines and the weight it gives each, by
     /// handle. Writes up to `out.size()` and returns how many there are. The same function computes
     /// both, so a diagnostic built on this cannot disagree with the answer it explains.

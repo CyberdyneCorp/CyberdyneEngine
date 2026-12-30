@@ -37,27 +37,28 @@ const std::string kSample = std::string(CY_TEST_ENGINE_ROOT) + "/samples/17-auth
     return cy::system_allocator(cy::MemoryDomain::Assets);
 }
 
-/// The sample's world with one source more, "Mill", at x = 10.
-constexpr std::string_view kSourceType = R"(type 15 runtime "cy::audio::AudioSource"
-  field 55 text "cue" ""
-  field 56 float "min_distance" ""
-  field 57 float "max_distance" ""
-  field 58 text "attenuation" ""
-  field 59 bool "autoplay" ""
-  field 60 bool "enabled" ""
+/// The sample's world with one source more, "Mill", at x = 10. Its type and fields are numbered
+/// well past the world's own, which grow with the types that the project declares.
+constexpr std::string_view kSourceType = R"(type 915 runtime "cy::audio::AudioSource"
+  field 955 text "cue" ""
+  field 956 float "min_distance" ""
+  field 957 float "max_distance" ""
+  field 958 text "attenuation" ""
+  field 959 bool "autoplay" ""
+  field 960 bool "enabled" ""
 )";
 constexpr std::string_view kSource = R"(node 16 - "" "Mill"
   component 3
     field 3 0 0 0 1
     field 4 10 0 0
     field 5 1 1 1
-  component 15
-    field 55 "sounds/mill.cycue"
-    field 56 1
-    field 57 40
-    field 58 "inverse"
-    field 59 true
-    field 60 true
+  component 915
+    field 955 "sounds/mill.cycue"
+    field 956 1
+    field 957 40
+    field 958 "inverse"
+    field 959 true
+    field 960 true
 )";
 
 [[nodiscard]] std::string slurp(const files::path& path) {

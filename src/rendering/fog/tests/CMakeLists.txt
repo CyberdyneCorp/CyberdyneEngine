@@ -23,6 +23,11 @@
 #                     src/rendering/pipeline/tests/frame_scene.cpp — the one scene — and
 #                     tests/render/golden.cpp for the PNG encoder.
 #
+#   volumetric_fog_history KIND render, Vulkan only. The march alone, frame after frame, with a lamp
+#                     and a gap that move and a camera that turns: nearer to the integral with a
+#                     history than without, settled to the same bytes every time, begun again by
+#                     whatever ends it, and nothing left of a light that is gone.
+#
 # Declared with cy_add_test(), deferred to the end of the top-level directory for the reason
 # src/rendering/pipeline/tests/CMakeLists.txt gives.
 set_property(GLOBAL PROPERTY CY_FOG_TESTS_DIR "${CMAKE_CURRENT_SOURCE_DIR}")
@@ -46,7 +51,8 @@ function(cy_fog_declare_tests)
     cy_add_test(
         NAME rendering_fog
         KIND unit
-        SOURCES "${tests_dir}/test_fog.cpp" "${tests_dir}/test_fog_lamps.cpp"
+        SOURCES "${tests_dir}/test_fog.cpp" "${tests_dir}/test_fog_history.cpp"
+                "${tests_dir}/test_fog_lamps.cpp" "${tests_dir}/test_fog_mist.cpp"
         DEPENDENCIES cy::rendering-fog cy::rendering-sky)
     cy_add_test(
         NAME rendering_fog_march
@@ -79,7 +85,12 @@ function(cy_fog_declare_tests)
     target_compile_definitions(cy_test_render_volumetric_fog
                                PRIVATE CY_TEST_BINARY_DIR="${CMAKE_CURRENT_BINARY_DIR}"
                                        CY_FOG_TEST_DIR="${tests_dir}")
-    set_tests_properties(render.volumetric_fog PROPERTIES
+    cy_add_test(
+        NAME volumetric_fog_history
+        KIND render
+        SOURCES "${tests_dir}/test_fog_history_device.cpp"
+        DEPENDENCIES cy::rendering-fog cy::rhi-null cy::rhi-vulkan)
+    set_tests_properties(render.volumetric_fog render.volumetric_fog_history PROPERTIES
                          SKIP_REGULAR_EXPRESSION "no requested graphics device on this machine")
 endfunction()
 
