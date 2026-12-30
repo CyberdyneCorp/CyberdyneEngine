@@ -2,7 +2,7 @@
 # The ids below survive re-import: a sub-asset keeps the id its name already had.
 import_version = 1
 importer = "gltf"
-importer_version = 4
+importer_version = 5
 source_hash = "7432e622ac1eadd889590ec641dd68741118827d425edf5d3b2c87d35e89db20"
 sub_asset."material/timber" = "8c4d8c773ab0e8fc25065c9b8c051baf"
 sub_asset."mesh/post" = "c98a4527c791a8e544efc9a85ab1a029"
