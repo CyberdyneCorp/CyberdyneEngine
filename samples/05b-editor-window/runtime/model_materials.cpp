@@ -130,6 +130,12 @@ Status AuthoredFrame::write_cooked_material(u32 slot,
     model::SurfaceTraits traits;
     traits.cutoff = material.alpha_mode == 1U ? material.alpha_cutoff : 0.0F;
     traits.two_sided = material.double_sided;
+    if (material.see_through) {
+        const bool glass = material.transmission > 0.0F;
+        traits.see_through = glass ? model::SeeThrough::Glass : model::SeeThrough::Blend;
+        traits.transmission = material.transmission;
+        traits.alpha_is_cover = material.alpha_mode != 0U;
+    }
     for (usize map = 0; written && map < import::kStandardMapCount; ++map) {
         written = write_cooked_map(slot, map, material.maps[map], traits.maps[map]);
     }

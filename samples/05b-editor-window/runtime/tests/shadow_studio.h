@@ -96,6 +96,16 @@ public:
         return mesh("block", base,
                     Vec3{size.x / kBlockSide, size.y / kBlockHeight, size.z / kBlockSide}, turn);
     }
+    /// The mesh said last, in a material of the project's.
+    Scene& made_of(const std::string& material) {
+        text_ += "    field 12 \"" + material + "\"\n";
+        return *this;
+    }
+    Scene& fog(f32 visibility) {
+        node("Fog", Vec3{}, Vec3{1.0F, 1.0F, 1.0F}, Quat{0.0F, 0.0F, 0.0F, 1.0F});
+        text_ += "  component 4\n    field 13 true\n    field 14 " + number(visibility) + "\n";
+        return *this;
+    }
     /// Its top at zero.
     Scene& ground() { return box(Vec3{0.0F, -0.5F, 0.0F}, Vec3{60.0F, 1.0F, 60.0F}); }
     Scene& spot(const Spot& spot) {
@@ -149,6 +159,7 @@ type 1 runtime "Transform"
   field 3 vec3 "scale" ""
 type 2 runtime "MeshRenderer"
   field 4 text "mesh" ""
+  field 12 text "material" ""
 type 3 runtime "LightSource"
   field 5 int "kind" ""
   field 6 float "intensity" ""
@@ -157,6 +168,9 @@ type 3 runtime "LightSource"
   field 9 float "outer_cone" ""
   field 10 bool "casts_shadow" ""
   field 11 float "source_width" ""
+type 4 runtime "VolumetricFog"
+  field 13 bool "enabled" ""
+  field 14 float "visibility_metres" ""
 )";
 };
 
@@ -204,7 +218,9 @@ inline void count_errors(rhi::ValidationSeverity severity, const char* message,
 /// A device and a frame on it.
 class Studio {
 public:
-    Studio() : allocator_(system_allocator(MemoryDomain::Gpu)), schema_(allocator_) {
+    /// `project` is where the meshes and the materials are.
+    explicit Studio(const std::string& project = CY_TEST_PROJECT)
+        : allocator_(system_allocator(MemoryDomain::Gpu)), schema_(allocator_) {
         CY_REQUIRE(reflect::register_scene_types(types_).has_value());
         CY_REQUIRE(ser::build_authoring_schema(types_, schema_).has_value());
 #if defined(CY_RENDERER_METAL)
@@ -227,7 +243,7 @@ public:
         device_ = *made;
         device_->set_validation_callback(&count_errors, &errors_);
         frame_ = std::make_unique<AuthoredFrame>(allocator_, *device_);
-        CY_REQUIRE(frame_->initialize(kWidth, kHeight, CY_TEST_PROJECT, false).has_value());
+        CY_REQUIRE(frame_->initialize(kWidth, kHeight, project.c_str(), false).has_value());
     }
     ~Studio() {
         CY_CHECK_EQ(errors_, 0U);
@@ -241,6 +257,16 @@ public:
 
     [[nodiscard]] bool usable() const noexcept { return frame_ != nullptr; }
     [[nodiscard]] const AuthoredFrame& frame() const noexcept { return *frame_; }
+
+    [[nodiscard]] Status add_overlay(cy::sample::editor_window::FrameOverlay& overlay) {
+        return frame_->add_overlay(overlay);
+    }
+    /// How the frame knows a node of a scene.
+    [[nodiscard]] static u64 identity(const Scene& scene, usize node) {
+        ser::World world(system_allocator(MemoryDomain::Renderer));
+        CY_REQUIRE(ser::read_world(scene.text(), "spots.cyworld", world).has_value());
+        return world.nodes()[node].identity;
+    }
 
     [[nodiscard]] Picture draw(const Scene& scene, const Camera& camera,
                                const char* name = nullptr) {

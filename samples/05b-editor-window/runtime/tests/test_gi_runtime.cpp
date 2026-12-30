@@ -36,6 +36,7 @@
 using namespace cy;
 using namespace cy::sample::editor_window;
 namespace gi = cy::rendering::gi;
+namespace gi_world = cy::rendering::gi_world;
 namespace ser = cy::scene::serialization;
 
 namespace {
@@ -72,22 +73,34 @@ struct Project {
         glass.emissive[0] = 60.0F;
         glass.emissive[1] = 55.0F;
         glass.emissive[2] = 50.0F;
-        Array<u8> payload(allocator());
-        CY_REQUIRE(import::write_cooked_material(glass, payload).has_value());
-        Array<u8> cooked(allocator());
-        CY_REQUIRE(assets::write_cooked_asset(assets::AssetKind::Material, assets::VariantKey{},
-                                              payload.span(), cooked)
-                       .has_value());
-        const std::string path = (root / ".cy/cooked/lampglass.cyasset").string();
-        CY_REQUIRE(
-            assets::fs::write_atomic(path.c_str(), cooked.data(), cooked.size()).has_value());
+        cook("lampglass", glass);
     }
     ~Project() {
         std::error_code ignored;
         std::filesystem::remove_all(root, ignored);
     }
+    void cook(const char* name, const import::StandardMaterial& material) const {
+        Array<u8> payload(allocator());
+        CY_REQUIRE(import::write_cooked_material(material, payload).has_value());
+        write(name, assets::AssetKind::Material, payload);
+    }
+    void cook(const char* name, const import::MeshData& mesh) const {
+        Array<u8> payload(allocator());
+        CY_REQUIRE(import::write_cooked_mesh(mesh, payload).has_value());
+        write(name, assets::AssetKind::Mesh, payload);
+    }
     Project(const Project&) = delete;
     Project& operator=(const Project&) = delete;
+
+private:
+    void write(const std::string& name, assets::AssetKind kind, const Array<u8>& payload) const {
+        Array<u8> cooked(allocator());
+        CY_REQUIRE(assets::write_cooked_asset(kind, assets::VariantKey{}, payload.span(), cooked)
+                       .has_value());
+        const std::string path = (root / ".cy/cooked").string() + "/" + name + ".cyasset";
+        CY_REQUIRE(
+            assets::fs::write_atomic(path.c_str(), cooked.data(), cooked.size()).has_value());
+    }
 };
 
 struct Runtime {
@@ -212,6 +225,67 @@ CY_TEST_CASE("every authored GI word in the world reaches the engine's GI") {
     CY_CHECK_EQ(lamp->override_mode, gi::EmitterOverride::CacheOnly);
     CY_CHECK_EQ(lamp->classification, gi::EmitterClass::CacheOnly);
     CY_CHECK_GT(lamp->power, 1.0F);
+}
+
+CY_TEST_CASE("bounced light goes by what is see-through, and by that part of a mesh alone") {
+    Runtime runtime;
+    import::StandardMaterial glass;
+    glass.transmission = 1.0F;
+    runtime.project.cook("window", glass);
+    import::StandardMaterial frame;
+    frame.base_colour[0] = 0.25F;
+    frame.base_colour[1] = frame.base_colour[2] = 0.0F;
+    frame.metallic = 0.0F;
+    runtime.project.cook("frame", frame);
+    // Two triangles, the first of glass.
+    import::MeshData pane;
+    for (const Vec3 corner : {Vec3{0.0F, 0.0F, 0.0F}, Vec3{1.0F, 0.0F, 0.0F},
+                              Vec3{1.0F, 1.0F, 0.0F}, Vec3{0.0F, 1.0F, 0.0F}}) {
+        CY_REQUIRE(pane.positions.push_back(corner).has_value());
+        CY_REQUIRE(pane.normals.push_back(Vec3{0.0F, 0.0F, 1.0F}).has_value());
+    }
+    for (const u32 index : {0U, 1U, 2U, 0U, 2U, 3U}) {
+        CY_REQUIRE(pane.indices.push_back(index).has_value());
+    }
+    CY_REQUIRE(pane.sections.push_back(import::MeshSection{0, 3, 0}).has_value());
+    CY_REQUIRE(pane.sections.push_back(import::MeshSection{3, 3, 1}).has_value());
+    runtime.project.cook("pane", pane);
+
+    const std::string crate = "    field 4 \"gi_box.cyprim\"\n    field 5 \"\"\n";
+    const auto crate_made_of = [&](const std::string& words) {
+        std::string next = runtime.text;
+        const std::string::size_type at = next.find(crate);
+        CY_REQUIRE(at != std::string::npos);
+        next.replace(at, crate.size(), words);
+        const std::string first = "node 0 ";
+        next.insert(next.find(first),
+                    "type 90 authoring \"ImportedMaterialSlots\"\n"
+                    "  field 90 text \"slot_0\" \"\"\n"
+                    "  field 91 text \"slot_1\" \"\"\n");
+        runtime.reload(next);
+        CY_REQUIRE(runtime.source.preview() != nullptr);
+    };
+    const auto crate_of = [&runtime]() -> const gi_world::IlluminationObject* {
+        for (const auto& object : runtime.source.scene().objects) {
+            if (object.node == runtime.identity("Crate")) {
+                return &object;
+            }
+        }
+        return nullptr;
+    };
+    crate_made_of(crate);
+    CY_REQUIRE(crate_of() != nullptr);
+    crate_made_of("    field 4 \"gi_box.cyprim\"\n    field 5 \"window\"\n");
+    CY_CHECK(crate_of() == nullptr);
+
+    const std::string slots = "  component 90\n    field 90 \"window\"\n    field 91 \"frame\"\n";
+    crate_made_of("    field 4 \"pane\"\n    field 5 \"\"\n" + slots);
+    const gi_world::IlluminationObject* const framed = crate_of();
+    CY_REQUIRE(framed != nullptr);
+    const auto& scene = runtime.source.scene();
+    CY_REQUIRE_EQ(scene.meshes[framed->mesh].indices.size(), usize{3});
+    CY_CHECK_EQ(scene.meshes[framed->mesh].indices[2], 3U);
+    CY_CHECK_NEAR(scene.materials[framed->material].albedo.x, 0.25F, 1.0e-6F);
 }
 
 CY_TEST_CASE("a document change to the GI's words is applied in place") {

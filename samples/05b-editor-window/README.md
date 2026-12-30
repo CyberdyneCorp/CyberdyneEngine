@@ -281,7 +281,7 @@ compile holds the frame.
 
 **A material that cannot be drawn costs its own object.** The object is drawn in magenta, the rest of the
 world as authored, and the runtime's log names the object, the material and the reason. That is what a
-broken graph, a missing image, and a cut-out, see-through or light-transmitting graph get. A build
+broken graph, a missing image, and a cut-out, see-through or light-transmitting graph get. (An imported material can be all three.) A build
 without Slang (`CY_SHADER_SLANG=OFF`) draws a graph of one constant colour and reports every other.
 `smoke.editor_surface_materials` compares each kind of graph with the imported material that says the
 same; `CY_SURFACE_SHOTS=<directory>` keeps its pictures.
@@ -605,6 +605,20 @@ A light with a size, `source_width`, throws shadows that are sharp where they be
 
 `smoke.editor_spot_shadows` holds the edges against rays traced to every part of the light
 (`test_editor_soft_shadows.cpp`).
+
+## See-through models
+
+An imported material that is blended or transmits light is drawn after everything solid, the farthest object first
+(`runtime/authored_glass.cpp`; the pipelines are `src/rendering/model_surface`). What the importer carries is in
+[importing models](../../docs/guides/importing-models.md#windows-bottles-and-leaves).
+
+- **It is lit as the rest**: sun, lamps and their shadows, bounced light, fog, exposure and bloom, and it reflects the sky.
+- **It can be picked and has its outline.** The bounced light goes through it, unless it is more than half opaque.
+- **Nothing of it runs in a world without one.** `AuthoredFrame::glass_device_ms` is its pass's time.
+- Vulkan only. Elsewhere such a material is solid.
+
+`smoke.editor_spot_shadows` measures it (`test_editor_glass.cpp`), and `smoke.gltf_textures` compares the packaged game with
+the viewport.
 
 ## Global illumination views and volumes
 

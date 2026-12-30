@@ -330,6 +330,8 @@ public:
     [[nodiscard]] f64 gi_device_ms() const noexcept;
     /// The last frame's opaque pass on the device, or zero without timestamps.
     [[nodiscard]] f64 opaque_device_ms() const noexcept;
+    /// And of its see-through pass, or zero in a world with nothing seen through.
+    [[nodiscard]] f64 glass_device_ms() const noexcept;
     /// Device time of the newest frame's spot shadow maps, milliseconds; 0 for none.
     [[nodiscard]] f64 spot_shadow_device_ms() const noexcept { return spot_atlas_.device_ms(); }
     /// The shadow maps of the point lamps, and of the spots while there is one of those.
@@ -392,6 +394,14 @@ private:
     [[nodiscard]] Status write_cooked_map(u32 slot, usize map, const import::StandardMapLink& link,
                                           rendering::model::MapTraits& traits) noexcept;
     [[nodiscard]] Status place_models(u32 frame_slot) noexcept;
+    // See-through imported models: authored_glass.cpp.
+    /// Move what is seen through to the transparent layer, and add what of it casts a shadow.
+    void see_through_surfaces(std::vector<rendering::DrawSurface>& surfaces) const;
+    /// Whether all of an object is, by the materials of its sections.
+    [[nodiscard]] bool seen_through(const std::vector<u32>& materials) const noexcept;
+    void attach_glass(rendering::assembly::FrameSinks& sinks) noexcept;
+    static void record_glass(const rendering::PassContext& context, void* user) noexcept;
+    void surround_glass(bool editor_lighting) noexcept;
     void drop_texture(AssetId identity) noexcept;
     /// Every material keeps its slot, and finds its textures again.
     void rewrite_cooked_materials() noexcept;
@@ -634,6 +644,8 @@ private:
     std::vector<std::pair<std::string, std::optional<GroundLook>>> cooked_looks_;
     rendering::FrameTimestamps opaque_timer_;
     rendering::FramePassCallback opaque_pass_;
+    rendering::FrameTimestamps glass_timer_;
+    rendering::FramePassCallback glass_pass_;
     std::vector<Instance> instances_;
     std::vector<std::pair<u64, Mat4>> current_models_;
     std::vector<std::pair<u64, Mat4>> previous_models_;
@@ -731,6 +743,9 @@ private:
     rhi::BindlessIndex lamp_blocks_slot_ = rhi::kInvalidBindlessIndex;
     /// The mean radiance of the sky this frame draws. Zero for one that draws none.
     Vec3 drawn_sky_;
+    /// And overhead and at the horizon.
+    Vec3 drawn_zenith_;
+    Vec3 drawn_horizon_;
     f64 last_frame_ms_ = 0.0;
     u32 material_offsets_[4]{};
     /// The standard material's four textures: their parameters, where in a material's block each

@@ -277,6 +277,7 @@ set(authored_frame_sources
     "${authored_viewport}/authored_lamp_shadows.cpp"
     "${authored_viewport}/authored_gi_world.cpp"
     "${authored_viewport}/ground_materials.cpp"
+    "${authored_viewport}/authored_glass.cpp"
     "${authored_viewport}/model_materials.cpp"
     "${authored_viewport}/ocean_preview.cpp"
     "${authored_viewport}/painted_plants.cpp"

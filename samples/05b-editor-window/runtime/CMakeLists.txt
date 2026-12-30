@@ -74,6 +74,7 @@ cy_add_module(
         layout_file.cpp
         main.cpp
         material_runtime.cpp
+        authored_glass.cpp
         model_materials.cpp
         scene_program.cpp
         nav_overlay.cpp

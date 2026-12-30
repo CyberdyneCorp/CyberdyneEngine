@@ -753,6 +753,22 @@ struct AuthoredFrame::CloudPreview {
         return (above + drawn(kHorizon)) * (0.5F * kSkyRadiance * sky_scale);
     }
 
+    /// The same sky overhead and at the horizon, for glass to reflect: the clouds as a veil that is
+    /// thinner towards the horizon, where they are not drawn one behind the other.
+    static void gradient(const CloudActorSettings& settings, f32 sky_scale, Vec3& zenith,
+                         Vec3& horizon) noexcept {
+        const f32 diffuse = diffuse_blend(settings);
+        const f32 cover = math::clamp(settings.coverage, 0.0F, 1.0F);
+        const auto seen = [&](Vec3 clear, f32 veil) {
+            const f32 grey = dot(clear, Vec3{0.2126F, 0.7152F, 0.0722F});
+            return lerp(lerp(clear, Vec3{grey, grey, grey}, diffuse), Vec3{0.23F, 0.25F, 0.29F},
+                        veil) *
+                   (kSkyRadiance * sky_scale);
+        };
+        zenith = seen(Vec3{0.09F, 0.26F, 0.61F}, cover);
+        horizon = seen(Vec3{0.58F, 0.69F, 0.80F}, cover * 0.5F);
+    }
+
     /// The radiance of the shader's one: a clear noon's sky, at the exposure it was painted for.
     static constexpr f32 kSkyRadiance = 65536.0F;
 
@@ -903,6 +919,7 @@ AuthoredFrame::~AuthoredFrame() {
     plants_.reset();
     model_surface_.destroy();
     opaque_timer_.destroy();
+    glass_timer_.destroy();
     texture_table_.shutdown();
     texture_server_.shutdown();
     release_geometry();
@@ -1086,7 +1103,7 @@ Status AuthoredFrame::initialize(u32 width, u32 height, const char* project, boo
     sun_blocks_slot_ = kMaterialTextureSlots - 7U;
     lamp_blocks_slot_ = kMaterialTextureSlots - 8U;
     terrain_ground_ = std::make_unique<TerrainGround>(
-        *allocator_, *device_, texture_server_, texture_table_, pipelines_, spot_shadow_slot_);
+        *allocator_, *device_, texture_server_, texture_table_, pipelines_, lamp_blocks_slot_);
     PlantTables tables;
     tables.server = &texture_server_;
     tables.textures = &texture_table_;
@@ -1095,7 +1112,7 @@ Status AuthoredFrame::initialize(u32 width, u32 height, const char* project, boo
     tables.pipelines = &pipelines_;
     tables.first_material = kFirstPlantMaterial;
     tables.material_count = kPlantMaterials;
-    tables.texture_limit = spot_shadow_slot_;
+    tables.texture_limit = lamp_blocks_slot_;
     plants_ = std::make_unique<PaintedPlants>(*allocator_, *device_, tables);
     if (ground_materials_) {
         terrain_ground_->set_content_root(ground_materials_->root());
@@ -1626,8 +1643,8 @@ Expected<rhi::BindlessIndex, Error> AuthoredFrame::texture_slot(AssetId identity
         texture_server_.destroy_texture(*handle);
         return make_unexpected(status.error());
     }
-    if (texture_table_.slot_of(*handle) >= spot_shadow_slot_) {
-        // The slots from the spot maps' on are the frame's own.
+    if (texture_table_.slot_of(*handle) >= lamp_blocks_slot_) {
+        // The slots from the lamps' blocks on are the frame's own.
         (void)texture_table_.release(texture_server_, *handle);
         texture_server_.destroy_texture(*handle);
         textures_full_ = true;
@@ -2862,6 +2879,9 @@ Span<const DrawSurface> AuthoredFrame::surfaces(const VisibleInstance& instance,
                                            : static_cast<u32>(section);
         surface.blend = render::BlendMode::Opaque;
     }
+    if (frame.model_surface_.sees_through()) {
+        frame.see_through_surfaces(surfaces);
+    }
     return {surfaces.data(), surfaces.size()};
 }
 
@@ -3351,7 +3371,8 @@ Status AuthoredFrame::publish(const first_light::Camera& camera,
             return status;
         }
         render::DrawKeyInputs key;
-        key.layer = render::SortLayer::Opaque;
+        key.layer = seen_through(visible.materials) ? render::SortLayer::Transparent
+                                                    : render::SortLayer::Opaque;
         key.view_depth = length(centre);
         render::DrawItem item;
         item.key = render::make_sort_key(key);
@@ -3679,6 +3700,8 @@ Status AuthoredFrame::capture(u32 slot, const ser::World& world, const first_lig
         sky_pass = FramePassCallback{&CloudPreview::record, cloud_preview_.get(), {}};
         sky_pass.reads = Span<const FrameResourceRead>(&cloud_preview_->read, 1);
         drawn_sky_ = CloudPreview::mean_radiance(*clouds, exposure_.settings().sky_scale());
+        CloudPreview::gradient(*clouds, exposure_.settings().sky_scale(), drawn_zenith_,
+                               drawn_horizon_);
     }
     // After whatever draws the sky, which the fog stands in front of.
     if (fog_.active()) {
@@ -3702,6 +3725,7 @@ Status AuthoredFrame::capture(u32 slot, const ser::World& world, const first_lig
     exposure_.attach(graph_, shows_light,
                      sinks.passes[static_cast<usize>(FramePassKind::PostProcess)]);
     bloom_.time(sinks.passes[static_cast<usize>(FramePassKind::Bloom)]);
+    attach_glass(sinks);
     AssemblyReport report;
     if (Status status = assembly_.assemble(index_, view, sinks, graph_, report); !status) {
         return status;
@@ -3730,6 +3754,7 @@ Status AuthoredFrame::capture(u32 slot, const ser::World& world, const first_lig
                                   transforms_.span(), globals, material_offsets_);
     data.instance_ids = row_identities_.span();
     apply_lighting(data, editor_lighting, gi_attached);
+    surround_glass(editor_lighting);
     if (ocean_enabled_) {
         if (auto status = ocean_->prepare(data, assembly_.sky(), lights_.span(), field_camera_);
             !status) {
