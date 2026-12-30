@@ -161,8 +161,10 @@ final class Realm {
         try archive.keep(&self.soldiers)
         try archive.keep(&self.workers, among: workers)
         try archive.keep(&self.buildings, among: buildings)
-        guard Set(soldiers) == Set(self.soldiers), workers.count == self.workers.count,
-            buildings.count == self.buildings.count
+        let leaving = Session.leaving
+        guard Set(soldiers).subtracting(leaving) == Set(self.soldiers),
+            Set(workers.map(\.entity)).subtracting(leaving) == Set(self.workers.map(\.entity)),
+            Set(buildings.map(\.entity)).subtracting(leaving) == Set(self.buildings.map(\.entity))
         else { throw Archive.Spoilt() }
         try archive.keep(&fallen)
         try archive.keep(&word)

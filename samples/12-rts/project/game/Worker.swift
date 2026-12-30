@@ -94,7 +94,7 @@ final class Worker: Behaviour, Keeper {
         try wounds.keep(in: &archive)
         try keepTask(in: &archive)
         var (source, seat) = (place?.source, place?.seat ?? 0)
-        try archive.keep(&source, among: Source.all)
+        try archive.keep(&source, among: Source.everKnown)
         try archive.keep(&seat)
         if archive.isReading { place = source.map { ($0, seat) } }
         try archive.keep(&worked)

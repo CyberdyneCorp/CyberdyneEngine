@@ -117,6 +117,8 @@ final class Commander: Behaviour, Keeper {
     func keep(in archive: inout Archive) throws {
         try quartermaster?.keep(in: &archive)
         try selection.keep(in: &archive)
+        // One that fell in this step is let go of in the frame after.
+        if !archive.isReading, let one = post, realm.building(one.entity) == nil { post = nil }
         try archive.keep(&post, among: realm.buildings)
         try archive.keep(&mourned)
         var notes = given.map(OrderNote.init)

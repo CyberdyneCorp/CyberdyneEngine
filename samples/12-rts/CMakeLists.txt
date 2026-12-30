@@ -9,10 +9,10 @@
 # tools/ship/test_rts_match.py.
 # smoke.rts_sound and _minimap: what the player hears, and the minimap with the control groups.
 # tools/ship/test_rts_sound.py.
-# smoke.rts_menu and _saves: the menu and the pause, and a match saved and gone on with.
+# smoke.rts_menu, _saves, _saves_any_step and _save_files: the menu and the pause, and a match saved and gone on with.
 # tools/ship/test_rts_saves.py.
 # smoke.rts_looks: what the soldiers, workers and buildings are seen to do. tools/ship/test_rts_looks.py.
-# Twelve entries, each inside the smoke tier's time on a hosted runner.
+# Fourteen entries, each inside the smoke tier's time on a hosted runner.
 get_property(rts_profile GLOBAL PROPERTY CY_PLAYABLE_WORLD_PROFILE)
 if(NOT rts_profile)
     message(STATUS "samples/12-rts: smoke.rts_game needs what smoke.playable_world does; "
@@ -58,7 +58,9 @@ foreach(rts_play IN ITEMS match duel fair_play)
     list(APPEND rts_smokes smoke.rts_${rts_play})
 endforeach()
 set(rts_mode_menu --menu)
-foreach(rts_act IN ITEMS menu saves)
+set(rts_mode_saves_any_step --any-step)
+set(rts_mode_save_files --files)
+foreach(rts_act IN ITEMS menu saves saves_any_step save_files)
     add_test(NAME smoke.rts_${rts_act}
              COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tools/ship/test_rts_saves.py"
                      --build-dir "${CMAKE_BINARY_DIR}" --profile "${rts_profile}" ${rts_mode_${rts_act}}

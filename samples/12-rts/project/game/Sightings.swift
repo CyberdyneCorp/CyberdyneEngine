@@ -59,7 +59,7 @@ struct Sightings {
             try $0.keep(&centre)
             $1 = Post(entity: entity, plan: plan, ground: Footprint(centre: centre, half: plan.half))
         }
-        try archive.keep(&sources, among: Source.all)
+        try archive.keep(&sources, among: Source.everKnown)
         try archive.keep(&met)
     }
 
