@@ -119,6 +119,22 @@ struct FogLight {
     const FogLamps* lamps = nullptr;
 };
 
+/// The most cascades the sun has before the world's map: `cy::rendering::kMaxSunCascades`.
+inline constexpr u32 kMaxFogShadowCascades = 4;
+
+/// One finer map about the camera, a tile of the texture the world's map is in.
+struct FogShadowCascade {
+    /// From the world's map's (u, v) to this one's: `uv * scale + (offset_u, offset_v)`.
+    f32 scale = 1.0F;
+    f32 offset_u = 0.0F;
+    f32 offset_v = 0.0F;
+    /// It shadows what is nearer the eye than this, metres.
+    f32 reach = 0.0F;
+    /// Its first texel.
+    u32 x = 0;
+    u32 y = 0;
+};
+
 /// The directional shadow map as the march reads it. Absent (`enabled` false), every point is lit.
 struct FogShadow {
     bool enabled = false;
@@ -130,6 +146,17 @@ struct FogShadow {
     f32 bias = 0.0F;
     /// Texels along one side of the square map.
     u32 extent = 1;
+    /// The map's first texel, in a texture that holds others as well.
+    u32 x = 0;
+    u32 y = 0;
+    /// The cascades, nearest first, and their side in texels. None is one map for everything.
+    u32 cascade_count = 0;
+    u32 cascade_extent = 1;
+    /// The last part of a cascade's reach over which the next takes over, and how much of the last
+    /// cascade is used: `SunCascadeSettings::blend`, `SunShadowFit::last_strength`.
+    f32 cascade_blend = 0.0F;
+    f32 last_strength = 1.0F;
+    FogShadowCascade cascades[kMaxFogShadowCascades];
 };
 
 /// A reversed-Z shadow projection folded into texture coordinates: `u = ndc.x / 2 + 1/2` and
@@ -154,7 +181,12 @@ inline constexpr u32 kFogConstantHeaderWords = 17;
 inline constexpr u32 kFogVolumeWords = 5;
 /// The lamps' words follow the volumes'.
 inline constexpr u32 kFogLampBase = kFogConstantHeaderWords + (kFogVolumeWords * kMaxFogVolumes);
-inline constexpr u32 kFogConstantWords = kFogLampBase + kFogLampWords;
+/// The sun's cascades follow the lamps': a header of two words and two for each.
+inline constexpr u32 kFogSunBase = kFogLampBase + kFogLampWords;
+inline constexpr u32 kFogSunHeaderWords = 2;
+inline constexpr u32 kFogSunCascadeWords = 2;
+inline constexpr u32 kFogConstantWords =
+    kFogSunBase + kFogSunHeaderWords + (kFogSunCascadeWords * kMaxFogShadowCascades);
 
 /// The texels of the stored volume's first row that describe it, in order: forward and enabled,
 /// right and tan x, up and tan y, the volume's shape, its planes and sub-steps, and the eye.
@@ -230,14 +262,16 @@ struct FogAtPoint {
 // --- The two integrals --------------------------------------------------------------------------
 
 /// The directional shadow map on the processor: `width = height = extent` depths, row-major,
-/// reversed Z, read the way the march reads it.
+/// reversed Z, read the way the march reads it. A texture of several maps gives its rows' length.
 struct HostShadowMap {
     Span<const f32> depth;
     u32 extent = 0;
+    u32 row_length = 0;
 };
 
-/// The march's shadow lookup: 1 lit, 0 shadowed, a bilinear blend of four comparisons between.
-/// Outside the map, or with the shadow off, 1.
+/// The march's shadow lookup: 1 lit, 0 shadowed, a bilinear blend of four comparisons between, in
+/// the first cascade that reaches the point and in the world's map past them all. Outside the map,
+/// or with the shadow off, 1.
 [[nodiscard]] f32 fog_shadow_visibility(const FogShadow& shadow, const HostShadowMap& map,
                                         Vec3 relative_position) noexcept;
 

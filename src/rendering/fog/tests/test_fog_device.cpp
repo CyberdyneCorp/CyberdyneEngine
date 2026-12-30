@@ -269,6 +269,8 @@ struct FogCase {
     bool applied = false;
     /// The march reads the shadow map; off, every froxel is lit.
     bool shadowed_fog = true;
+    /// The middle of the sun's map is handed over a second time, as a cascade.
+    bool cascaded = false;
     /// The medium lit by the frame's ambient term as well as the sun.
     bool fog_ambient = true;
     /// The radiance cache's grid, which replaces the ambient term in the march.
@@ -407,6 +409,22 @@ void place_box(u32 which, Vec3& centre, f32& half, void* user) noexcept {
     }
 }
 
+/// A cascade cut from the sun's own map: all of it but a rim, near the eye and far.
+void add_cascade(cy::rendering::fog::FogShadow& shadow) {
+    constexpr u32 kRim = 8;
+    constexpr u32 kSide = kShadowExtent - (2U * kRim);
+    shadow.cascade_count = 1;
+    shadow.cascade_extent = kSide;
+    shadow.cascade_blend = 0.15F;
+    cy::rendering::fog::FogShadowCascade& cascade = shadow.cascades[0];
+    cascade.x = kRim;
+    cascade.y = kRim;
+    cascade.scale = static_cast<f32>(kShadowExtent) / static_cast<f32>(kSide);
+    cascade.offset_u = -static_cast<f32>(kRim) / static_cast<f32>(kSide);
+    cascade.offset_v = cascade.offset_u;
+    cascade.reach = 1000.0F;
+}
+
 Status before_assemble(rendering::RenderGraph& graph, rendering::assembly::AssemblyView& view,
                        rendering::assembly::FrameSinks& sinks, void* user) noexcept {
     auto* frame = static_cast<FogCase*>(user);
@@ -440,6 +458,9 @@ Status before_assemble(rendering::RenderGraph& graph, rendering::assembly::Assem
     frame->fog.shadow.relative_to_uv = cy::rendering::fog::shadow_uv_rows(shadow_to_clip(), true);
     frame->fog.shadow.bias = kShadowBias;
     frame->fog.shadow.extent = kShadowExtent;
+    if (frame->cascaded) {
+        add_cascade(frame->fog.shadow);
+    }
     frame->fog.shadow_resource = view.shadow_color;
     if (frame->lamps && frame->lamp_shadows) {
         declare_lamp_shadows(*frame, graph, view);
@@ -521,6 +542,7 @@ public:
         bool attached = false;
         bool applied = false;
         bool shadowed_fog = true;
+        bool cascaded = false;
         bool fog_ambient = true;
         bool lamps = false;
         bool lamp_shadows = false;
@@ -536,6 +558,7 @@ public:
         frame_.attached = options.attached;
         frame_.applied = options.applied;
         frame_.shadowed_fog = options.shadowed_fog;
+        frame_.cascaded = options.cascaded;
         frame_.fog_ambient = options.fog_ambient;
         frame_.indirect = options.indirect;
         frame_.lamps = options.lamps;
@@ -968,6 +991,47 @@ CY_TEST_CASE("the device's volume is the single-scattering integral over the med
     CY_CHECK_LT(worst_reference, 1e-2F);
     CY_CHECK_LT(worst_reference_t, 2e-3F);
     CY_CHECK_LT(worst_march, 1e-3F);
+    CY_CHECK_EQ(fixture.validation_errors(), 0U);
+}
+
+CY_TEST_CASE(
+    "a cascade of the sun is found where it says it is, as deep as the map it is cut from") {
+    DeviceFixture fixture;
+    if (!fixture.has_gpu()) {
+        fixture.report_skip();
+        return;
+    }
+    FrameRun::Options options;
+    options.attached = true;
+    options.applied = true;
+    options.fog_ambient = false;
+    options.medium.height.extinction = cy::rendering::fog::extinction_for_visibility(80.0F);
+    options.medium.height.base_height = 1000.0F;
+    FrameRun one(fixture, options);
+    CY_REQUIRE(one.render());
+    options.cascaded = true;
+    FrameRun cascaded(fixture, options);
+    CY_REQUIRE(cascaded.render());
+    options.cascaded = false;
+    options.shadowed_fog = false;
+    FrameRun open(fixture, options);
+    CY_REQUIRE(open.render());
+
+    // The same texels by another road are the same shadow, and it is one worth having.
+    f32 worst = 0.0F;
+    f32 shadowed = 0.0F;
+    f32 most = 0.0F;
+    for (usize texel = 0; texel < one.volume().size(); ++texel) {
+        const f32 light = luminance(one.volume()[texel].xyz());
+        most = std::max(most, light);
+        worst = std::max(worst, std::fabs(light - luminance(cascaded.volume()[texel].xyz())));
+        shadowed = std::max(shadowed, luminance(open.volume()[texel].xyz()) - light);
+    }
+    std::fprintf(
+        stderr, "(j) the shadow takes %.4g of %.4g; read from a cascade it differs by %.4g\n",
+        static_cast<double>(shadowed), static_cast<double>(most), static_cast<double>(worst));
+    CY_CHECK_GT(shadowed, most * 0.05F);
+    CY_CHECK_LT(worst, shadowed * 0.02F);
     CY_CHECK_EQ(fixture.validation_errors(), 0U);
 }
 

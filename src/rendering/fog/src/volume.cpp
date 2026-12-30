@@ -197,6 +197,70 @@ Mat4 shadow_uv_rows(const Mat4& relative_to_shadow_clip, bool flip_v) noexcept {
     return out;
 }
 
+namespace {
+
+void pack_cascades(const FogShadow& shadow, Span<Vec4> out) noexcept {
+    const u32 count = math::min(shadow.cascade_count, kMaxFogShadowCascades);
+    out[0] = Vec4{static_cast<f32>(count), shadow.cascade_blend, shadow.last_strength,
+                  static_cast<f32>(math::max(shadow.cascade_extent, 1U))};
+    out[1] = Vec4{static_cast<f32>(shadow.x), static_cast<f32>(shadow.y), 0.0F, 0.0F};
+    for (u32 index = 0; index < count; ++index) {
+        const FogShadowCascade& cascade = shadow.cascades[index];
+        const usize at = kFogSunHeaderWords + (static_cast<usize>(index) * kFogSunCascadeWords);
+        out[at] = Vec4{cascade.scale, cascade.offset_u, cascade.offset_v, cascade.reach};
+        out[at + 1U] = Vec4{static_cast<f32>(cascade.x), static_cast<f32>(cascade.y), 0.0F, 0.0F};
+    }
+}
+
+/// A place in the world's map: its (u, v) and its depth with the bias yet to be added.
+struct MapPlace {
+    f32 u = 0.0F;
+    f32 v = 0.0F;
+    f32 depth = 0.0F;
+};
+
+/// `fogMapVisibility`: one of the sun's maps, `index == cascade_count` being the world's.
+[[nodiscard]] f32 map_visibility(const FogShadow& shadow, const HostShadowMap& map, u32 index,
+                                 MapPlace place) noexcept {
+    u32 corner_x = shadow.x;
+    u32 corner_y = shadow.y;
+    f32 size = static_cast<f32>(math::max(shadow.extent, 1U));
+    f32 bias = shadow.bias;
+    if (index < shadow.cascade_count) {
+        const FogShadowCascade& cascade = shadow.cascades[index];
+        const f32 side = static_cast<f32>(math::max(shadow.cascade_extent, 1U));
+        // As many texels of its own as the world's map has of its.
+        bias *= size / (side * cascade.scale);
+        size = side;
+        corner_x = cascade.x;
+        corner_y = cascade.y;
+        place.u = (place.u * cascade.scale) + cascade.offset_u;
+        place.v = (place.v * cascade.scale) + cascade.offset_v;
+    }
+    if (place.u < 0.0F || place.u > 1.0F || place.v < 0.0F || place.v > 1.0F) {
+        return 1.0F;
+    }
+    const f32 reference = place.depth + bias;
+    const f32 tx = (place.u * size) - 0.5F;
+    const f32 ty = (place.v * size) - 0.5F;
+    const f32 fx = std::floor(tx);
+    const f32 fy = std::floor(ty);
+    const usize row = map.row_length != 0U ? map.row_length : map.extent;
+    const auto at = [&](f32 x, f32 y) {
+        const auto column = corner_x + static_cast<u32>(math::clamp(x, 0.0F, size - 1.0F));
+        const auto line = corner_y + static_cast<u32>(math::clamp(y, 0.0F, size - 1.0F));
+        const usize texel = (line * row) + column;
+        return texel < map.depth.size() ? lit(reference, map.depth[texel]) : 1.0F;
+    };
+    const f32 ax = tx - fx;
+    const f32 ay = ty - fy;
+    const f32 top = math::lerp(at(fx, fy), at(fx + 1.0F, fy), ax);
+    const f32 bottom = math::lerp(at(fx, fy + 1.0F), at(fx + 1.0F, fy + 1.0F), ax);
+    return math::lerp(top, bottom, ay);
+}
+
+}  // namespace
+
 Expected<FogConstants, Error> pack_fog_constants(const FogSettings& settings, const FogView& view,
                                                  const FogLight& light, const FogShadow& shadow,
                                                  const FogMedium& medium) noexcept {
@@ -250,6 +314,7 @@ Expected<FogConstants, Error> pack_fog_constants(const FogSettings& settings, co
     if (light.lamps != nullptr) {
         pack_fog_lamps(*light.lamps, Span<Vec4>(w + kFogLampBase, kFogLampWords));
     }
+    pack_cascades(shadow, Span<Vec4>(w + kFogSunBase, kFogConstantWords - kFogSunBase));
     return constants;
 }
 
@@ -354,39 +419,29 @@ FogAtPoint fog_at(Span<const Vec4> texels, FogTextureExtent extent,
 f32 fog_shadow_visibility(const FogShadow& shadow, const HostShadowMap& map,
                           Vec3 relative_position) noexcept {
     if (!shadow.enabled || map.extent == 0U ||
-        map.depth.size() < static_cast<usize>(map.extent) * map.extent) {
+        map.depth.size() < static_cast<usize>(shadow.extent) * shadow.extent) {
         return 1.0F;
     }
     const Vec4 q = transform(shadow.relative_to_uv, relative_position);
     if (q.w <= 0.0F) {
         return 1.0F;
     }
-    const f32 u = q.x / q.w;
-    const f32 v = q.y / q.w;
-    if (u < 0.0F || u > 1.0F || v < 0.0F || v > 1.0F) {
-        return 1.0F;
+    const MapPlace place{q.x / q.w, q.y / q.w, q.z / q.w};
+    const f32 away = length(relative_position);
+    u32 index = 0;
+    while (index < shadow.cascade_count && away >= shadow.cascades[index].reach) {
+        ++index;
     }
-    const f32 reference = (q.z / q.w) + shadow.bias;
-    const f32 size = static_cast<f32>(map.extent);
-    const f32 tx = (u * size) - 0.5F;
-    const f32 ty = (v * size) - 0.5F;
-    const f32 fx = std::floor(tx);
-    const f32 fy = std::floor(ty);
-    const auto clamp_texel = [&](f32 value) {
-        return static_cast<u32>(math::clamp(value, 0.0F, size - 1.0F));
-    };
-    const u32 x0 = clamp_texel(fx);
-    const u32 x1 = clamp_texel(fx + 1.0F);
-    const u32 y0 = clamp_texel(fy);
-    const u32 y1 = clamp_texel(fy + 1.0F);
-    const auto at = [&](u32 x, u32 y) {
-        return lit(reference, map.depth[(static_cast<usize>(y) * map.extent) + x]);
-    };
-    const f32 ax = tx - fx;
-    const f32 ay = ty - fy;
-    const f32 top = math::lerp(at(x0, y0), at(x1, y0), ax);
-    const f32 bottom = math::lerp(at(x0, y1), at(x1, y1), ax);
-    return math::lerp(top, bottom, ay);
+    if (index >= shadow.cascade_count) {
+        return map_visibility(shadow, map, index, place);
+    }
+    const f32 reach = shadow.cascades[index].reach;
+    const f32 band = math::max(reach * shadow.cascade_blend, 1.0e-3F);
+    const f32 most = index + 1U == shadow.cascade_count ? shadow.last_strength : 1.0F;
+    const f32 own = (1.0F - math::clamp((away - (reach - band)) / band, 0.0F, 1.0F)) * most;
+    const f32 near_map = own > 0.0F ? map_visibility(shadow, map, index, place) : 0.0F;
+    const f32 next_map = own < 1.0F ? map_visibility(shadow, map, index + 1U, place) : 0.0F;
+    return (near_map * own) + (next_map * (1.0F - own));
 }
 
 Vec3 fog_column_direction(const FogSettings& settings, const FogView& view, u32 x, u32 y) noexcept {

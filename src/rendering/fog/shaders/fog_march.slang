@@ -81,8 +81,13 @@ static const uint kCyFogMaxLampShadows = 8u;
 static const uint kCyFogMaxLamps = 64u;
 /// `fog::kFogLampRadius`.
 static const float kCyFogLampRadius = 0.05;
-static const uint kCyFogIndirectBase =
+/// The sun's cascades' words, after the lamps': how many, their blend, how much of the last is used
+/// and their side; the corner of the world's map; and for each its scale, offset and reach, and its
+/// corner. `fog::kFogSunBase`, `kMaxFogShadowCascades`.
+static const uint kCyFogSunBase =
     kCyFogLampBase + kCyFogLampHeaderWords + (kCyFogLampShadowWords * kCyFogMaxLampShadows);
+static const uint kCyFogMaxCascades = 4u;
+static const uint kCyFogIndirectBase = kCyFogSunBase + 2u + (2u * kCyFogMaxCascades);
 
 struct CyFogSet
 {
@@ -259,10 +264,45 @@ FogMediumSample fogSampleMedium(float3 world, float cosToSun)
     return sample;
 }
 
-float fogLit(float reference, int2 texel, int extent)
+float fogLit(float reference, int2 corner, int2 texel, int extent)
 {
     const int2 clamped = clamp(texel, int2(0, 0), int2(extent - 1, extent - 1));
-    return reference >= cyFogSet.shadowMap.Load(int3(clamped, 0)) ? 1.0 : 0.0;
+    return reference >= cyFogSet.shadowMap.Load(int3(corner + clamped, 0)) ? 1.0 : 0.0;
+}
+
+/// `map_visibility`: one of the sun's maps, `index == count` being the world's. `place` is where in
+/// the world's map the point is, and its depth there.
+float fogMapVisibility(uint index, uint count, float3 place)
+{
+    float2 corner = fogWord(kCyFogSunBase + 1u).xy;
+    float size = fogWord(14u).y;
+    float bias = fogWord(14u).x;
+    float2 uv = place.xy;
+    if (index < count)
+    {
+        const float4 cascade = fogWord(kCyFogSunBase + 2u + (2u * index));
+        const float side = fogWord(kCyFogSunBase).w;
+        bias *= size / (side * cascade.x);
+        size = side;
+        corner = fogWord(kCyFogSunBase + 3u + (2u * index)).xy;
+        uv = (uv * cascade.x) + cascade.yz;
+    }
+    if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0)
+    {
+        return 1.0;
+    }
+    const float reference = place.z + bias;
+    const int extent = int(size);
+    const int2 first = int2(corner);
+    const float2 t = (uv * size) - 0.5;
+    const float2 f = floor(t);
+    const int2 base = int2(f);
+    const float2 a = t - f;
+    const float top = lerp(fogLit(reference, first, base, extent),
+                           fogLit(reference, first, base + int2(1, 0), extent), a.x);
+    const float bottom = lerp(fogLit(reference, first, base + int2(0, 1), extent),
+                              fogLit(reference, first, base + int2(1, 1), extent), a.x);
+    return lerp(top, bottom, a.y);
 }
 
 /// `fog_shadow_visibility`: a bilinear blend of four comparisons, 1 outside the map.
@@ -279,24 +319,35 @@ float fogShadowVisibility(float3 relative)
     {
         return 1.0;
     }
-    const float2 uv = q.xy / q.w;
-    if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0)
+    const float3 place = q.xyz / q.w;
+    const float4 cascades = fogWord(kCyFogSunBase);
+    const uint count = min(uint(cascades.x), kCyFogMaxCascades);
+    const float away = length(relative);
+    uint index = 0u;
+    while (index < count && away >= fogWord(kCyFogSunBase + 2u + (2u * index)).w)
     {
-        return 1.0;
+        ++index;
     }
-    const float4 control = fogWord(14u);
-    const float reference = (q.z / q.w) + control.x;
-    const float size = control.y;
-    const int extent = int(size);
-    const float2 t = (uv * size) - 0.5;
-    const float2 f = floor(t);
-    const int2 base = int2(f);
-    const float2 a = t - f;
-    const float top = lerp(fogLit(reference, base, extent), fogLit(reference, base + int2(1, 0), extent),
-                           a.x);
-    const float bottom = lerp(fogLit(reference, base + int2(0, 1), extent),
-                              fogLit(reference, base + int2(1, 1), extent), a.x);
-    return lerp(top, bottom, a.y);
+    float own = 1.0;
+    if (index < count)
+    {
+        const float reach = fogWord(kCyFogSunBase + 2u + (2u * index)).w;
+        const float band = max(reach * cascades.y, 1e-3);
+        own = 1.0 - saturate((away - (reach - band)) / band);
+        own *= index + 1u == count ? cascades.z : 1.0;
+    }
+    float visible = 0.0;
+    // The next map only in the band between the two. A loop, so that the lookup is in the program
+    // once.
+    for (uint step = 0u; step < 2u; ++step)
+    {
+        const float share = step == 0u ? own : 1.0 - own;
+        if (share > 0.0)
+        {
+            visible += share * fogMapVisibility(index + step, count, place);
+        }
+    }
+    return visible;
 }
 
 /// Which cluster's lights a column's point takes, as `clusterCoordOf` answers a fragment: the tiles
