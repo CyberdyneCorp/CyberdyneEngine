@@ -103,7 +103,7 @@ static uint32_t player_serialize(CyInstance self, uint8_t* buffer, uint32_t capa
 static int32_t player_deserialize(CyInstance instance, const uint8_t* buffer, uint32_t size,
                                   uint32_t from_schema, void* user_data) {
     Player* self = (Player*)instance;
-    const CyEngine engine = self->engine;
+    CyEngine engine = self->engine;
     const CyEntity entity = self->entity;
     (void)from_schema;
     (void)user_data;
