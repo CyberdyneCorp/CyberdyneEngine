@@ -104,6 +104,11 @@ class Hand:
         self.at = frame
         return self
 
+    def close(self) -> Hand:
+        """Closes the window by its close button, in the last frames of the hand. What comes after is not played."""
+        self.lines.append(f"{self.at - 2} close")
+        return self
+
     def save(self, slot: int) -> Hand:
         """Pauses, saves in the slot and leaves the menu open. A slot with a match in it is asked about."""
         return self.tap("escape", "down", "enter").rest(BEAT).tap(*["down"] * (slot - 1), "enter")
@@ -154,6 +159,13 @@ class Player:
                              frames=frames or hand.at)
         way = [Moment((self.game.scratch / f"{self.name}.state.{tick}").read_text()) for tick in at]
         return Moment(state), way, said.stdout + said.stderr
+
+
+def closed_and_saved(file: Path, end: Moment, before: int, said: str) -> None:
+    """The window was closed at `end`, and that is what the autosave has now, and not the one of second `before`."""
+    expect(" closed=1 " in said, "the window was not closed")
+    seconds, now = Save.of(file.read_bytes()).fields[SECONDS], end.tick // 60
+    expect(seconds == now > before, f"closed in second {now}, and the autosave is of second {seconds}")
 
 
 def world_of(moment: Moment) -> list[str]:
@@ -357,14 +369,17 @@ def gone_on(game: Game, name: str, first: bytes, tick: int) -> tuple[Moment, byt
 def act_goes_on(game: Game, report: Report) -> bytes:
     """Gives the first save."""
     first = Player(game, "saves").given()
-    hand = played_on(SAVED).save(1).rest(4).tap("escape").rest(LONGER).save(2).rest(4)
+    hand = played_on(SAVED).save(1).rest(4).tap("escape").rest(LONGER).save(2).rest(4).close()
     began = int(time.time())
-    end, _, _ = first.play(hand, in_match=True)
+    end, _, said = first.play(hand, in_match=True)
     content = first.file("slot-1").read_bytes()
     save, again = Save.of(content), Save.of(first.file("slot-2").read_bytes())
     expect(save.sealed() == content, "the save is not what SaveFile.swift says")
     expect(save.fields[VERSION] == 1 and save.fields[LEVEL] == NORMAL and save.fields[SECONDS] == SAVED // 60
            and began <= save.fields[DATE] <= time.time(), f"the head of the save says {save.fields}")
+
+    closed_and_saved(first.file("autosave"), end, end.tick // OFTEN * AUTOSAVE, said)
+    report.did("a match whose window is closed in the pause is saved", f"at tick {end.tick}")
 
     loaded, second = gone_on(game, "loads", content, end.tick)
     same(loaded, end, "the match that was saved and gone on with, and the one that was never left")
@@ -396,38 +411,16 @@ def act_autosave(game: Game, report: Report) -> None:
     expect(head[SECONDS] == 2 * AUTOSAVE, f"the autosave is of second {head[SECONDS]}")
     expect([file.name for file in player.saves.iterdir()] == ["autosave.cyridge"], "a slot was written by itself")
 
-    act_closed(game, report)
-
     # Main menu is the fifth button of the pause. Then Continue.
     hand = Hand(at=200).tap("escape", *["down"] * 4, "enter").rest(20)
     left = hand.at
-    hand.tap("enter").rest(60)
-    end, (menu,), _ = player.given().play(hand, at=(left - 40,), in_match=True)
+    hand.tap("enter").rest(60).close()
+    end, (menu,), said = player.given().play(hand, at=(left - 40,), in_match=True)
     expect(menu.one("Menu.page") == TITLE, f"Main menu led to page {menu.one('Menu.page')}")
     expect(end.one("Menu.page") == NONE and end.tick > 200, f"Continue led to tick {end.tick}")
-    report.did("the match is saved by itself without changing, and when it is left, and Continue finds it",
-               f"left at second {Save.of(player.file('autosave').read_bytes()).fields[SECONDS]}, at tick {end.tick}")
-
-
-def act_closed(game: Game, report: Report) -> None:
-    """The window closed, by its close button: in a match, in a pause and on the title."""
-    def closed(name: str, hand: Hand, in_match: bool) -> tuple[Moment, Path]:
-        hand.lines.append(f"{hand.at} close")
-        player = Player(game, name).given()
-        end, _, said = player.play(hand, hand.at + 200, in_match=in_match)
-        expect(" closed=1 " in said, f"{name}: the window was not closed")
-        return end, player.file("autosave")
-
-    (match, kept), (paused, held), (_, none) = together(
-        lambda: closed("closes", Hand(at=200), True),
-        lambda: closed("closes-paused", Hand(at=200).tap("escape").rest(20), True),
-        lambda: closed("closes-title", Hand(at=40), False))
-    for end, file in ((match, kept), (paused, held)):
-        expect(file.is_file(), "a match whose window is closed is not saved")
-        seconds = Save.of(file.read_bytes()).fields[SECONDS]
-        expect(end.tick < 210 and seconds == end.tick // 60, f"closed at tick {end.tick}, saved at second {seconds}")
-    expect(not none.exists(), "closing the title saved the match behind it")
-    report.did("a match whose window is closed is saved, paused or not", f"at tick {match.tick}")
+    closed_and_saved(player.file("autosave"), end, 200 // 60, said)
+    report.did("the match is saved by itself without changing, and when it is left, and Continue finds it; and when its "
+               "window is closed", f"at tick {end.tick}")
 
 
 def act_refused(game: Game, content: bytes, report: Report) -> None:
@@ -453,9 +446,12 @@ def act_refused(game: Game, content: bytes, report: Report) -> None:
     }
 
     def shown() -> str:
-        hand = Hand(at=30).tap("down", "down", "enter").rest(20).tap("enter").rest(20)
-        end, _, said = Player(game, "listed").given(**{name: file for name, (file, _) in listed.items()}).play(hand)
+        hand = Hand(at=30).tap("down", "down", "enter").rest(20).tap("enter").rest(20).close()
+        player = Player(game, "listed").given(**{name: file for name, (file, _) in listed.items()})
+        end, _, said = player.play(hand)
         expect(end.one("Menu.page") == TITLE, "the page of saves with nothing to load did not lead back")
+        expect(" closed=1 " in said and player.file("autosave").read_bytes() == listed["autosave"][0],
+               "closing the title saved the match behind it")
         return said
 
     def tried(index: int, file: bytes) -> tuple[Moment, Moment, str]:
