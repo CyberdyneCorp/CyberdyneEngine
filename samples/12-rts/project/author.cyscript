@@ -475,3 +475,9 @@ scene.add-component entity=a70d915e794d6351f5aa8a4639ed6645 component=ScriptBeha
 scene.set-field entity=a70d915e794d6351f5aa8a4639ed6645 component=ScriptBehaviour field=class value=Building
 script.set-export entity=a70d915e794d6351f5aa8a4639ed6645 export=kind kind=string value=storehouse
 script.set-export entity=a70d915e794d6351f5aa8a4639ed6645 export=side kind=i64 value=1
+# What the player hears of it: game/Soundscape.swift.
+scene.create-entity
+scene.rename-entity entity=dca20618b14d634231e68fc3ef618aa2 name=Soundscape
+scene.set-field entity=dca20618b14d634231e68fc3ef618aa2 component=Transform field=translation value="48 0 48"
+scene.add-component entity=dca20618b14d634231e68fc3ef618aa2 component=ScriptBehaviour
+scene.set-field entity=dca20618b14d634231e68fc3ef618aa2 component=ScriptBehaviour field=class value=Soundscape

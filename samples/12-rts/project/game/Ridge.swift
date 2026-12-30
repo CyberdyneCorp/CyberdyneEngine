@@ -80,9 +80,18 @@ enum Ground {
     }
 
     /// Its surface straight under or over `point`.
-    static func under(_ point: Vec3) throws -> Vec3? {
+    static func under(_ point: Vec3) throws -> Vec3? { try top(at: point)?.point }
+
+    /// Its height there, and none where something was built or is to be gathered.
+    static func height(at point: Vec3) throws -> Float {
+        let taken = Realm.everyBuilding.map(\.ground) + Source.all.map(\.ground)
+        return taken.contains { $0.distance(to: point) == 0 } ? 0 : try under(point)?.y ?? 0
+    }
+
+    /// What is highest straight under or over `point`, whether it stands on the ground or is the ground.
+    static func top(at point: Vec3) throws -> Physics.Hit? {
         let above = Vec3(x: point.x, y: point.y + 50, z: point.z)
-        return try hit(by: Ray(origin: above, direction: Vec3(x: 0, y: -1, z: 0), maxDistance: 100))
+        return try met(by: Ray(origin: above, direction: Vec3(x: 0, y: -1, z: 0), maxDistance: 100))
     }
 }
 
@@ -100,6 +109,6 @@ enum Spread {
 enum RidgeGame: GameModule {
     static let behaviours: [any BehaviourClass.Type] = [
         Commander.self, Soldier.self, Worker.self, Source.self, Building.self, Match.self, Opponent.self,
-        Temper.self,
+        Temper.self, Soundscape.self,
     ]
 }

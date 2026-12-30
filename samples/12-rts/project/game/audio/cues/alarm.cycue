@@ -1,0 +1,8 @@
+cycue 1
+clip game/audio/clips/alarm.wav
+bus World
+volume 3
+pitch 1
+volume_variation 0
+pitch_variation 0
+looping 0

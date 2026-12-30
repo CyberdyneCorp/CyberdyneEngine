@@ -1,0 +1,60 @@
+{
+  "licence": "CC0-1.0",
+  "read": "2026-12-29",
+  "files": {
+    "swords.zip": {
+      "page": "https://opengameart.org/content/20-sword-sound-effects-attacks-and-clashes",
+      "author": "StarNinjas",
+      "file": "https://opengameart.org/sites/default/files/sword_clash_-_starninjas_0.zip",
+      "sha256": "f363c80ea1627548d336370750651b0d2d092978148ecfb3642717c2efb54b6b"
+    },
+    "swishes.zip": {
+      "page": "https://opengameart.org/content/swishes-sound-pack",
+      "author": "artisticdude",
+      "file": "https://opengameart.org/sites/default/files/swishes.zip",
+      "sha256": "7980215241b739a787dcf26f660ce510bb237900968789395a86911619795693"
+    },
+    "wood-metal.zip": {
+      "page": "https://opengameart.org/content/100-cc0-metal-and-wood-sfx",
+      "author": "rubberduck",
+      "file": "https://opengameart.org/sites/default/files/100-CC0-wood-metal-SFX.zip",
+      "sha256": "be6eba63b03409ac0c77787a956b1503a7c186403d04aef9725c52644a4b7878"
+    },
+    "grunts.wav": {
+      "page": "https://opengameart.org/content/grunts-male-death-and-pain",
+      "author": "thebardofblasphemy",
+      "file": "https://opengameart.org/sites/default/files/death%20pain%20grunts.wav",
+      "sha256": "3f00fba827f20ff9ccea1bc07d2c21ab8d3a36e81b48a6005cf8459f02779586"
+    },
+    "mining.ogg": {
+      "page": "https://opengameart.org/content/mining-sample",
+      "author": "jordan4ibanez",
+      "file": "https://opengameart.org/sites/default/files/mining_1.ogg",
+      "sha256": "20902ac5912292e82799a95cd667296b7f0f163c8ca7d64107ab2f97c4cce10f"
+    },
+    "tree.ogg": {
+      "page": "https://opengameart.org/content/tree-chop-fall-thud",
+      "author": "kheetor",
+      "file": "https://opengameart.org/sites/default/files/chop-tree-fall.ogg",
+      "sha256": "21842dd004b46315a5d52be80997773421d8b1d3a0d473ddbcad388efd93b33a"
+    },
+    "horn.ogg": {
+      "page": "https://opengameart.org/content/their-coming-generic-horn-sound",
+      "author": "StumpyStrust",
+      "file": "https://opengameart.org/sites/default/files/theircoming3_0.ogg",
+      "sha256": "4f2e3500b4f06470727012e36709931d3edfc186d78999cee59674a521d06538"
+    },
+    "jingles.zip": {
+      "page": "https://opengameart.org/content/85-short-music-jingles",
+      "author": "Kenney",
+      "file": "https://opengameart.org/sites/default/files/jingleSounds_Kenney.zip",
+      "sha256": "be324b6cf26e35c95c2a344569a2470512819d0246cc81328bef3499de3682e5"
+    },
+    "interface.zip": {
+      "page": "https://opengameart.org/content/51-ui-sound-effects-buttons-switches-and-clicks",
+      "author": "Kenney",
+      "file": "https://opengameart.org/sites/default/files/UI_SFX_Set.zip",
+      "sha256": "66026b9e39859b85964dbb3ee7a2d1fc46a6a406bb3e97c8b0defee0e25fb369"
+    }
+  }
+}

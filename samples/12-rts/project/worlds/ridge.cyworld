@@ -10879,3 +10879,10 @@ node 588 - "" "Red Storehouse"
     field 117 1
     field 118 3.6 3 3.2
     field 119 63
+node 589 - "" "Soundscape"
+  component 3
+    field 3 0 0 0 1
+    field 4 48 0 48
+    field 5 1 1 1
+  component 18
+    field 55 "Soundscape"
