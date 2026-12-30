@@ -773,8 +773,9 @@ CY_TEST_CASE("what is no state of this world changes nothing in it") {
     };
     std::vector<cy::u8> cut = state;
     cut.pop_back();
-    std::vector<cy::u8> longer = state;
-    longer.push_back(0);
+    // Sized once: GCC 13 under ThreadSanitizer takes the growth of a full copy for an overflow.
+    std::vector<cy::u8> longer(state.size() + 1U, 0U);
+    std::ranges::copy(state, longer.begin());
     CY_CHECK_EQ(answered({1, 2, 3}), CY_RESULT_INVALID_ARGUMENT);
     CY_CHECK_EQ(answered(changed(0)), CY_RESULT_INVALID_ARGUMENT);
     CY_CHECK_EQ(answered(cut), CY_RESULT_INVALID_ARGUMENT);
