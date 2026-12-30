@@ -27,8 +27,6 @@
 //
 // REGENERATING: see motion_blur_tile_max.slang.
 
-#include "motion_blur_common.slang"
-
 struct CyMotionBlurGatherSet
 {
     /// The temporal resolve's output — linear HDR scene colour.
@@ -40,6 +38,9 @@ struct CyMotionBlurGatherSet
 };
 
 [[vk::binding(0, 0)]] ParameterBlock<CyMotionBlurGatherSet> cyMotionBlurGatherSet;
+
+// After the set, so that on Metal the push constants follow it, where the backend puts them.
+#include "motion_blur_common.slang"
 
 /// Interleaved gradient noise at the pixel centre: the fraction of a step every tap is offset by.
 /// `contact_shadows`' noise, fixed in screen space.

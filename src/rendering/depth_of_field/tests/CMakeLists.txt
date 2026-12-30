@@ -39,8 +39,10 @@ function(cy_dof_declare_tests)
     cy_add_test(
         NAME render_dof
         KIND unit
-        SOURCES "${tests_dir}/test_focus.cpp"
+        SOURCES "${tests_dir}/test_focus.cpp" "${tests_dir}/test_modules.cpp"
         DEPENDENCIES cy::rendering-depth-of-field)
+    # The embedded modules, for test_modules.cpp.
+    target_include_directories(cy_test_unit_render_dof PRIVATE "${tests_dir}/../src")
 
     if(NOT CY_RENDERER_VULKAN)
         return()

@@ -610,6 +610,42 @@ CY_TEST_CASE("the near field's blur extends over the focused plane beside it") {
     CY_CHECK_EQ(fixture.validation_errors(), 0U);
 }
 
+CY_TEST_CASE("a near thing thinner than its blur is not left sharp in the middle of it") {
+    DeviceFixture fixture;
+    if (!fixture.has_gpu()) {
+        fixture.report_skip();
+        return;
+    }
+    Bench bench(fixture.device());
+    CY_REQUIRE(bench.build().has_value());
+
+    // A bright bar, four pixels wide, at 1.2 m before a dim plane in focus.
+    constexpr f32 kBright = 1.0F;
+    constexpr f32 kDim = 0.25F;
+    constexpr u32 kHalfWidth = 2;
+    Scene scene;
+    scene.fill(0, kSize, kDim, kFocus);
+    scene.fill(kEdge - kHalfWidth, kEdge + kHalfWidth, kBright, kNear);
+    Result result;
+    CY_REQUIRE(bench.run(scene, bench_settings(), result).has_value());
+    write_strip("depth-of-field-near-bar.png", result);
+
+    // Where the bar is, its light is spread as beside it: the share of its discs that the bar
+    // fills.
+    const f32 radius =
+        -0.5F * circle_of_confusion(bench_settings().lens, kNear) * static_cast<f32>(kSize);
+    const auto half = static_cast<f32>(kHalfWidth);
+    const f32 share = disc_share(half, radius) - disc_share(-half, radius);
+    const auto coverage = [&result](u32 x) { return (result.column(x) - kDim) / (kBright - kDim); };
+    std::fprintf(stderr, "near bar: covers %.3f in its middle and %.3f beside it, discs %.3f\n",
+                 static_cast<f64>(coverage(kEdge)), static_cast<f64>(coverage(kEdge + 4U)),
+                 static_cast<f64>(share));
+    CY_CHECK_LT(coverage(kEdge), share + 0.15F);
+    CY_CHECK_GT(coverage(kEdge), share * 0.5F);
+    CY_CHECK_LT(std::fabs(coverage(kEdge) - coverage(kEdge + 4U)), 0.15F);
+    CY_CHECK_EQ(fixture.validation_errors(), 0U);
+}
+
 CY_TEST_CASE("the far field does not bleed onto a nearer focused object") {
     DeviceFixture fixture;
     if (!fixture.has_gpu()) {

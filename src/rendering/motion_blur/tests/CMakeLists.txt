@@ -46,8 +46,10 @@ function(cy_motion_blur_declare_tests)
     cy_add_test(
         NAME rendering_motion_blur
         KIND unit
-        SOURCES "${tests_dir}/test_instance_history.cpp"
+        SOURCES "${tests_dir}/test_instance_history.cpp" "${tests_dir}/test_modules.cpp"
         DEPENDENCIES cy::rendering-motion-blur cy::rendering-pipeline)
+    # The embedded modules, for test_modules.cpp.
+    target_include_directories(cy_test_unit_rendering_motion_blur PRIVATE "${tests_dir}/../src")
     cy_add_test(
         NAME rendering_motion_blur
         KIND integration

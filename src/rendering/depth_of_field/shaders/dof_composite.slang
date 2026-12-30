@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: MIT
 // Depth of field, dispatch 5 of 5: the fields over the sharp image, at full resolution.
 //
-//   result = lerp(sharp, far, defocus(r))   where the pixel is behind the focus plane
+//   result = lerp(sharp, far, defocus(r))   where the pixel is behind the focus plane, and where it
+//                                           is in front of it, whose `far` is what is behind it
 //   result = result (1 - near.a) + near.rgb  the near field over everything, by its coverage
 //
 // `r` is the pixel's own radius from the full-resolution depth, so the focus band is decided per
 // pixel rather than per half-resolution texel. The far field is upsampled BILATERALLY: of the
-// four half-resolution texels around the pixel, only those that are themselves in the far field
+// four half-resolution texels around the pixel, only those on the pixel's own side of the focus
 // contribute, so a focused silhouette's texel never leaks into the background beside it. The near
 // field is upsampled plainly — premultiplied, so the interpolation is of light rather than of a
 // colour and a coverage separately — because spreading is what it is for.
@@ -16,8 +17,6 @@
 // identity. render.depth_of_field asserts both.
 //
 // See dof_gather.slang for how these files are compiled.
-
-#include "dof_common.slang"
 
 struct CyDofCompositeSet
 {
@@ -30,6 +29,9 @@ struct CyDofCompositeSet
 };
 
 [[vk::binding(0, 0)]] ParameterBlock<CyDofCompositeSet> cyDofCompositeSet;
+
+// After the set, so that on Metal the push constants follow it, where the backend puts them.
+#include "dof_common.slang"
 
 [shader("compute")]
 [numthreads(8, 8, 1)]
@@ -50,7 +52,8 @@ void cyDofComposite(uint3 thread : SV_DispatchThreadID)
     let last = int2(cyDof.extent.zw) - 1;
 
     float3 result = sharp.rgb;
-    let defocus = radius > 0.0 ? cyDofDefocus(radius) : 0.0;
+    let defocus = cyDofDefocus(radius);
+    let side = sign(radius);
     if (defocus > 0.0)
     {
         float3 colour = float3(0.0);
@@ -61,7 +64,8 @@ void cyDofComposite(uint3 thread : SV_DispatchThreadID)
             let texel = clamp(base + offset, int2(0), last);
             let bilinear = (offset.x == 0 ? 1.0 - fraction.x : fraction.x) *
                            (offset.y == 0 ? 1.0 - fraction.y : fraction.y);
-            if (cyDofCompositeSet.layer.Load(int3(texel, 0)).a > cyDof.lens.w && bilinear > 0.0)
+            if (cyDofCompositeSet.layer.Load(int3(texel, 0)).a * side > cyDof.lens.w &&
+                bilinear > 0.0)
             {
                 colour += cyDofCompositeSet.farField.Load(int3(texel, 0)).rgb * bilinear;
                 weight += bilinear;

@@ -12,8 +12,6 @@
 //
 // See dof_gather.slang for how these files are compiled.
 
-#include "dof_common.slang"
-
 struct CyDofSetupSet
 {
     Texture2D<float4> source;
@@ -24,6 +22,9 @@ struct CyDofSetupSet
 };
 
 [[vk::binding(0, 0)]] ParameterBlock<CyDofSetupSet> cyDofSetupSet;
+
+// After the set, so that on Metal the push constants follow it, where the backend puts them.
+#include "dof_common.slang"
 
 [shader("compute")]
 [numthreads(8, 8, 1)]
