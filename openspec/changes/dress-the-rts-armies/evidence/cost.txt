@@ -26,6 +26,23 @@ nodes, and a worker a node with a hat; each unit is one mesh now. A keep was two
 Single frames go over the budget with either, one to three of 1,240 where any do, and not the same ones in two runs of the same game.
 
 
+THE SAME AGAIN ON THE FINAL MAP
+
+All above and the battle below were measured before the middle of the map was opened. This is after, with other work on the machine all the
+while (a load of 18 to 25 on 24 threads), each pair in turn.
+
+                     before                                     after
+ridge, mean          12.5  10.7                                  9.6  10.2
+ridge, p99           20.9  13.4                                 11.8  17.1
+ridge, worst         22.6  18.7                                 14.7  17.9
+match, mean           6.7   7.8   7.7   9.8   7.8   7.2          9.6   6.5   7.2   9.5   9.3   7.6
+match, median         6.5   7.6   6.9   7.8   7.1   6.5          8.7   6.3   6.8   8.9   7.4   6.9
+match, p99            8.9  11.3  11.7  17.3  12.7  13.2         16.1   9.0  13.6  18.0  19.5  14.9
+match, worst         10.8  13.3  14.6  24.0  15.7  20.5         18.7  12.7  16.1  24.0  27.5  20.7
+
+The ridge is cheaper. The match is not: over the six its mean is 7.8 before and 8.3 after, and its p99 12.5 and 15.2. The runs of one game
+differ by more than that, so whether it costs some tenths of a millisecond is open until it is measured on a machine at rest.
+
 THE BATTLE
 
 1280x720, samples/12-rts/play/storm-the-keep.input as far as frame 2700: 200 against 72, with the bodies.
