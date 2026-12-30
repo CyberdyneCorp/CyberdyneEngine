@@ -40,6 +40,7 @@
 #include <cy/rendering/fog/fog_pass.h>
 #include <cy/rendering/gi/media.h>
 #include <cy/rendering/graph/executor.h>
+#include <cy/rendering/pipeline/lamp_shadows.h>
 #include <cy/rendering/pipeline/spot_shadows.h>
 #include <cy/rendering/sky/atmosphere.h>
 #include <cy/rendering/sky/tables.h>
@@ -289,6 +290,10 @@ struct FogCase {
     Mat4 spot_clips[rendering::pipeline::kMaxSpotShadows];
     u32 spot_count = 0;
     cy::rendering::fog::FogLamps fog_lamps{};
+    /// Two point lamps instead, whose maps are drawn and read.
+    bool point_shadows = false;
+    rendering::pipeline::LampShadowAtlas point_atlas;
+    rendering::pipeline::LampShadowMaps point_maps{allocator()};
 };
 
 /// A spot straight above the hanging box, wide enough to pass it on every side, and a point lamp to
@@ -296,6 +301,23 @@ struct FogCase {
 constexpr u32 kPointLamp = 1;
 constexpr u32 kSpotLamp = 2;
 const Vec3 kSpotAt{kHangingCentre.x, 2.4F, kHangingCentre.z};
+
+/// A point lamp among the boxes, and one over it that is too dim to tell and has a map too.
+const Vec3 kShadowedPointAt{-0.2F, 0.35F, kHangingCentre.z + 0.35F};
+/// What stands on the sides of it that the two boxes do not: up, behind it and before it. None is
+/// in the middle of its side, or a face that was turned over would pass.
+constexpr Vec3 kAroundPoint[] = {{0.35F, 1.1F, 0.2F}, {0.3F, 0.25F, -1.2F}, {-0.35F, 0.3F, 1.2F}};
+constexpr f32 kAroundHalf = 0.22F;
+void place_point_lamps(render::LightDescription& lamp, render::LightDescription& other) noexcept {
+    lamp.transform = Transform::from_translation(kShadowedPointAt);
+    lamp.intensity = 20000.0F;
+    lamp.casts_shadow = true;
+    lamp.source_width = 0.1F;
+    other = lamp;
+    other.stable_id = lamp.stable_id + 1000U;
+    other.transform = Transform::from_translation(kShadowedPointAt + Vec3{0.0F, 3.0F, 0.0F});
+    other.intensity = 0.01F;
+}
 
 void place_lamps(cy::Array<render::LightDescription>& lights, void* user) noexcept {
     if (!static_cast<const FogCase*>(user)->lamps) {
@@ -305,6 +327,10 @@ void place_lamps(cy::Array<render::LightDescription>& lights, void* user) noexce
     point.transform = Transform::from_translation(kPointAt);
     point.intensity = 6000.0F;
     point.range = 6.0F;
+    if (static_cast<const FogCase*>(user)->point_shadows) {
+        place_point_lamps(point, lights[kSpotLamp]);
+        return;
+    }
     if (static_cast<const FogCase*>(user)->lamp_shadows) {
         // Where the spot's shadow is looked for the spot shines alone, so that a froxel's light is
         // its. This one has a map too, dim and turned to the sky.
@@ -343,6 +369,36 @@ void declare_lamp_shadows(FogCase& frame, rendering::RenderGraph& graph,
         frame.atlas.declare(graph, frame.scene->recorder(), frame.spot_count, {});
 }
 
+/// The point lamps' maps, as the engine chooses and draws them.
+Status declare_point_shadows(FogCase& frame, rendering::RenderGraph& graph,
+                             rendering::assembly::AssemblyView& view) noexcept {
+    rendering::pipeline::LampShadowMaps& maps = frame.point_maps;
+    rendering::pipeline::ShadowMoment moment;
+    moment.eye = view.cull.camera_position;
+    moment.view = view.cull.frustum;
+    maps.set_cells(4);
+    // The dim one first by itself, so that the other has the second cell.
+    Status planned = maps.plan({view.lights.data() + kSpotLamp, 1}, {}, {}, {}, moment);
+    maps.forget();
+    planned = planned ? maps.plan(view.lights, {}, {}, {}, moment) : planned;
+    if (!planned) {
+        return planned;
+    }
+    view.spot_shadow_casters = maps.casters();
+    frame.fog.lamp_shadows = frame.point_atlas.declare(graph, frame.scene->recorder(), maps, {});
+    return ok();
+}
+
+void upload_point_shadows(FogCase& frame, rendering::pipeline::FrameUpload& upload) noexcept {
+    for (const rendering::pipeline::LampShadow& lamp : frame.point_maps.lamps()) {
+        frame.scene->assembly().set_light_shadow_slot(lamp.light, lamp.cell);
+        const rendering::pipeline::LampCell cell = rendering::pipeline::lamp_cell(lamp.cell);
+        frame.fog_lamps.points[lamp.cell] = {cell.x, cell.y, cell.side, lamp.strength};
+    }
+    frame.fog_lamps.point_count = frame.point_maps.cells();
+    upload.spot_shadows = frame.point_maps.clips();
+}
+
 void upload_lamps(FogCase& frame, rendering::pipeline::FrameUpload& upload) noexcept {
     rendering::assembly::FrameAssembly& assembly = frame.scene->assembly();
     cy::rendering::fog::FogLamps& lamps = frame.fog_lamps;
@@ -357,6 +413,9 @@ void upload_lamps(FogCase& frame, rendering::pipeline::FrameUpload& upload) noex
         lamps.shadows[index].size = rendering::pipeline::kSpotShadowTile;
     }
     upload.spot_shadows = {frame.spot_clips, frame.spot_count};
+    if (frame.point_shadows) {
+        upload_point_shadows(frame, upload);
+    }
     lamps.shadow_count = frame.spot_count;
     lamps.lights = assembly.lights();
     lamps.grid = assembly.cluster_grid();
@@ -391,6 +450,11 @@ void place_box(u32 which, Vec3& centre, f32& half, void* user) noexcept {
         // Over the first lamp and above the picture: only that lamp's map has it.
         centre = kPointAt + Vec3{0.0F, 4.2F, 0.0F};
         half = 0.3F;
+        return;
+    }
+    if (which >= 3 && which < 6 && static_cast<const FogCase*>(user)->point_shadows) {
+        centre = kShadowedPointAt + kAroundPoint[which - 3];
+        half = kAroundHalf;
         return;
     }
     switch (which) {
@@ -464,6 +528,11 @@ Status before_assemble(rendering::RenderGraph& graph, rendering::assembly::Assem
     frame->fog.shadow_resource = view.shadow_color;
     if (frame->lamps && frame->lamp_shadows) {
         declare_lamp_shadows(*frame, graph, view);
+    }
+    if (frame->point_shadows) {
+        if (Status declared = declare_point_shadows(*frame, graph, view); !declared) {
+            return declared;
+        }
     }
     if (Status set = frame->pass->set_frame(frame->fog); !set) {
         return set;
@@ -547,6 +616,7 @@ public:
         bool lamps = false;
         bool lamp_shadows = false;
         bool spot_first = false;
+        bool point_shadows = false;
         FogMedium medium{};
         const cy::rendering::fog::FogIndirect* indirect = nullptr;
     };
@@ -564,8 +634,11 @@ public:
         frame_.lamps = options.lamps;
         frame_.lamp_shadows = options.lamp_shadows;
         frame_.spot_first = options.spot_first;
+        frame_.point_shadows = options.point_shadows;
         ready_ = create_shadow_map() &&
-                 (!options.lamp_shadows || frame_.atlas.create(fixture.device()).has_value());
+                 (!options.lamp_shadows || frame_.atlas.create(fixture.device()).has_value()) &&
+                 (!options.point_shadows ||
+                  frame_.point_atlas.make_room(fixture.device(), 4).has_value());
         if (options.attached) {
             FogPassDescription description;
             description.settings = fog_settings();
@@ -594,6 +667,7 @@ public:
         (void)device_->wait_idle();
         pass_.destroy();
         frame_.atlas.destroy();
+        frame_.point_atlas.destroy();
         scene_.release();
         if (!frame_.shadow_view.is_null()) {
             device_->destroy_texture_view(frame_.shadow_view);
@@ -1582,5 +1656,115 @@ CY_TEST_CASE("(i) froxels a box hides from a spot are dark and the rest of its c
         CY_CHECK_GT(static_cast<f32>(cone.shadowed_dark), 0.95F * static_cast<f32>(cone.shadowed));
         CY_CHECK_GT(static_cast<f32>(cone.open_lit), 0.95F * static_cast<f32>(cone.open));
     }
+    CY_CHECK_EQ(fixture.validation_errors(), 0U);
+}
+
+namespace {
+
+/// The face of a point lamp's maps that a direction from it is on: +x, -x, +y, -y, +z, -z.
+[[nodiscard]] u32 face_toward(Vec3 from) noexcept {
+    u32 axis = 0;
+    for (u32 other = 1; other < 3U; ++other) {
+        axis = std::fabs(from[other]) > std::fabs(from[axis]) ? other : axis;
+    }
+    return (axis * 2U) + (from[axis] < 0.0F ? 1U : 0U);
+}
+
+/// What the froxels one face of the lamp looks at hold, by what the geometry puts before them.
+struct FaceCount {
+    usize shadowed = 0;
+    usize shadowed_dark = 0;
+    usize open = 0;
+    usize open_lit = 0;
+};
+
+/// `count_cone` for a lamp that shines all round.
+void count_faces(FrameRun& run, u32 x, u32 y, Span<const Vec3> full, FaceCount (&out)[6]) {
+    const FogSettings settings = fog_settings();
+    const FogView view = run.fog().view;
+    const Vec3 direction = cy::rendering::fog::fog_column_direction(settings, view, x, y);
+    const f32 cosine = dot(direction, view.forward);
+    f32 previous = 0.0F;
+    f32 seen_before = 0.0F;
+    f32 full_before = 0.0F;
+    for (u32 slice = 0; slice < settings.volume.depth; ++slice) {
+        const f32 distance = cy::rendering::froxel_slice_depth(settings.volume, slice) / cosine;
+        const f32 seen = luminance(froxel_at(run.volume(), x, y, slice).in_scattering);
+        const f32 whole = luminance(full[slice]);
+        constexpr u32 kProbes = 8;
+        u32 reached = 0;
+        bool counts = true;
+        const u32 face =
+            face_toward((direction * ((previous + distance) * 0.5F)) - kShadowedPointAt);
+        for (u32 probe = 0; probe < kProbes; ++probe) {
+            const Vec3 point =
+                direction *
+                (previous + ((static_cast<f32>(probe) + 0.5F) * (distance - previous) / kProbes));
+            const Vec3 from_lamp = point - kShadowedPointAt;
+            counts = counts && !inside_solid(run.scene(), point) && length(from_lamp) > 0.3F &&
+                     length(from_lamp) < 4.0F && face_toward(from_lamp) == face;
+            reached +=
+                std::ranges::none_of(run.scene().boxes(),
+                                     [&](const Aabb& box) {
+                                         return ray_aabb(point, from_lamp * -1.0F, box) <= 1.0F;
+                                     })
+                    ? 1U
+                    : 0U;
+        }
+        const f32 fraction = (seen - seen_before) / std::max(whole - full_before, 1e-6F);
+        if (counts && reached == 0U) {
+            ++out[face].shadowed;
+            out[face].shadowed_dark += fraction < 0.1F ? 1U : 0U;
+        } else if (counts && reached == kProbes) {
+            ++out[face].open;
+            out[face].open_lit += fraction > 0.9F ? 1U : 0U;
+        }
+        previous = distance;
+        seen_before = seen;
+        full_before = whole;
+    }
+}
+
+}  // namespace
+
+CY_TEST_CASE("(l) froxels a box hides from a point lamp are dark, on whichever side of it") {
+    DeviceFixture fixture;
+    if (!fixture.has_gpu()) {
+        fixture.report_skip();
+        return;
+    }
+    FrameRun::Options options = lamp_options(false);
+    options.point_shadows = true;
+    FrameRun run(fixture, options);
+    CY_REQUIRE(run.render());
+    save("volumetric_fog_point_lamp.png", run.pixels());
+    const FogSettings settings = fog_settings();
+    std::vector<Vec3> t(settings.volume.depth);
+    std::vector<Vec3> s(settings.volume.depth);
+    FaceCount faces[6];
+    for (u32 y = 0; y < settings.volume.height; ++y) {
+        for (u32 x = 0; x < settings.volume.width; ++x) {
+            // Without an atlas the host march is the lamp with nothing round it.
+            CY_REQUIRE(cy::rendering::fog::integrate_fog_column(
+                           settings, run.fog().view, run.fog().light, run.fog().shadow,
+                           HostShadowMap{}, run.pass().medium(), x, y, Span<Vec3>(t), Span<Vec3>(s))
+                           .has_value());
+            count_faces(run, x, y, s, faces);
+        }
+    }
+    u32 throwing = 0;
+    for (u32 face = 0; face < 6U; ++face) {
+        const FaceCount& count = faces[face];
+        std::fprintf(stderr,
+                     "(l) face %u: %zu froxels behind a box, %zu below a tenth of the lamp; %zu in "
+                     "the open, %zu above nine tenths\n",
+                     face, count.shadowed, count.shadowed_dark, count.open, count.open_lit);
+        throwing += count.shadowed > 20U ? 1U : 0U;
+        CY_CHECK_GE(static_cast<f32>(count.shadowed_dark),
+                    0.95F * static_cast<f32>(count.shadowed));
+        CY_CHECK_GE(static_cast<f32>(count.open_lit), 0.95F * static_cast<f32>(count.open));
+        CY_CHECK_GT(count.open, 20U);
+    }
+    CY_CHECK_EQ(throwing, 6U);
     CY_CHECK_EQ(fixture.validation_errors(), 0U);
 }
