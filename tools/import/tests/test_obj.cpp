@@ -27,6 +27,7 @@
 #include <cy/import/report.h>
 #include <cy/test/test.h>
 
+#include <algorithm>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -87,7 +88,9 @@ public:
                                           entry.contents.size());
             }
         }
-        return cy::fail(cy::ErrorCode::NotFound, "no such file in this table");
+        return outside == path
+                   ? cy::fail(cy::ErrorCode::PermissionDenied, "a link that leaves the project")
+                   : cy::fail(cy::ErrorCode::NotFound, "no such file in this table");
     }
 
     [[nodiscard]] cy::Status observe(std::string_view,
@@ -96,6 +99,8 @@ public:
     }
 
     std::vector<std::string> asked;
+    /// The one that is there and refused.
+    std::string outside;
 
 private:
     struct Entry {
@@ -387,6 +392,24 @@ CY_TEST_CASE("obj: a missing material library is a warning naming it, and the me
                           std::string_view(diagnostic.subject) == "quad.mtl");
     }
     CY_CHECK(named);
+}
+
+CY_TEST_CASE("obj: a file that a link takes out of the project is not said to be missing") {
+    const auto says = [](TableResolver& resolver, std::string_view code) {
+        const ImportResult result = import_document(kQuad, nullptr, &resolver);
+        CY_CHECK(!result.has_errors());
+        return std::ranges::any_of(result.diagnostics(), [&](const ImportDiagnostic& diagnostic) {
+            return std::string_view(diagnostic.code) == code &&
+                   std::string_view(diagnostic.subject) == resolver.outside;
+        });
+    };
+    TableResolver library;
+    library.outside = "quad.mtl";
+    CY_CHECK(says(library, "mtl-outside-project"));
+    TableResolver image;
+    image.add("quad.mtl", "newmtl Oak\nmap_Kd oak.png\n");
+    image.outside = "oak.png";
+    CY_CHECK(says(image, "texture-outside-project"));
 }
 
 CY_TEST_CASE("obj: a z-up source is converted at import") {

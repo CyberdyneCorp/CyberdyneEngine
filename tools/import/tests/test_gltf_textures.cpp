@@ -592,6 +592,35 @@ CY_TEST_CASE("gltf textures: what is not carried is said, and the rest is") {
     CY_CHECK(glass.map(StandardMap::Emissive).name.empty());
 }
 
+CY_TEST_CASE("gltf textures: a primitive without a material is said to take the first one") {
+    Model model;
+    model.materials = {kBaseOnly, R"({"name":"Ash"})"};
+    model.images = {embedded(solid(200, 0, 0), "wood")};
+    std::string text = model.json("data:application/octet-stream;base64," + base64(model.buffer()));
+    CY_CHECK(said(imported({text.begin(), text.end()}), "no-material") == nullptr);
+    const std::string named = R"("indices":2,"material":1)";
+    const usize at = text.find(named);
+    CY_REQUIRE(at != std::string::npos);
+    text.replace(at, named.size(), R"("indices":2)");
+    const ImportResult result = imported({text.begin(), text.end()});
+    CY_CHECK(subject_of(result, "no-material") == "mesh/Panel");
+    CY_CHECK(mesh_of(result).sections[1].material == 0U);
+}
+
+CY_TEST_CASE("gltf textures: hard texels and vertex colours are said to be left out") {
+    Model model;
+    model.materials = {kBaseOnly};
+    model.images = {embedded(solid(200, 0, 0), "wood")};
+    CY_CHECK(imported(model.gltf()).diagnostics().empty());
+    model.samplers = R"({"magFilter":9728})";
+    std::string text = model.json("data:application/octet-stream;base64," + base64(model.buffer()));
+    const std::string position = R"("POSITION":0,)";
+    text.insert(text.find(position), R"("COLOR_0":0,)");
+    const ImportResult result = imported({text.begin(), text.end()});
+    CY_CHECK(subject_of(result, "filter-not-carried") == "Oak");
+    CY_CHECK(subject_of(result, "vertex-colours-not-carried") == "mesh/Panel");
+}
+
 CY_TEST_CASE("gltf textures: a path that leaves the project is refused and never read") {
     for (const char* uri : {"../../secret.png", "%2e%2e/%2E%2E/secret.png", "/etc/passwd",
                             "file:///etc/passwd", "http://example.com/a.png", "C:/secret.png",

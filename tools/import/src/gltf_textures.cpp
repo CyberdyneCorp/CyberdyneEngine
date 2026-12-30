@@ -292,6 +292,16 @@ Status GltfTextures::read_map(JsonRef reference, std::string_view material, Gltf
                   static_cast<usize>(json_->integer_or(json_->member(texture, "sampler"), -1)));
     map.wrap[0] = wrap_of(json_->integer_or(json_->member(sampler, "wrapS"), 0));
     map.wrap[1] = wrap_of(json_->integer_or(json_->member(sampler, "wrapT"), 0));
+    constexpr i64 kNearest = 9728;
+    if (json_->integer_or(json_->member(sampler, "magFilter"), 0) == kNearest) {
+        if (Status said = out_->report(ImportSeverity::Info, "filter-not-carried",
+                                       "a texture asks for hard texels; every texture is drawn "
+                                       "filtered",
+                                       material);
+            !said) {
+            return said;
+        }
+    }
     const JsonRef offset = json_->member(transform, "offset");
     const JsonRef scale = json_->member(transform, "scale");
     for (usize lane = 0; lane < 2; ++lane) {

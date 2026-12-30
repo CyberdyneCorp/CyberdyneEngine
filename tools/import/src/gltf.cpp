@@ -642,6 +642,30 @@ struct ImportState {
 // record's. Every influence read from a mesh goes through it. Getting this wrong is not a crash: it
 // is a character whose left arm moves when its right leg does.
 
+/// What of a primitive's look is not carried.
+///
+/// glTF gives one that names no material a white one of its own. Here a section always has one of
+/// the file's, and a model without textures is cooked as it always was, so it is said.
+[[nodiscard]] Status report_primitive_look(const JsonDocument& json, JsonRef primitive,
+                                           bool has_materials, std::string_view mesh,
+                                           ImportResult& out) noexcept {
+    if (has_materials && json.member(primitive, "material") == JsonDocument::kNone) {
+        if (Status reported = out.report(
+                ImportSeverity::Warning, "no-material",
+                "a part of this mesh names no material, and is drawn in the file's first one",
+                mesh);
+            !reported) {
+            return reported;
+        }
+    }
+    if (json.member(json.member(primitive, "attributes"), "COLOR_0") == JsonDocument::kNone) {
+        return ok();
+    }
+    return out.report(ImportSeverity::Info, "vertex-colours-not-carried",
+                      "a part of this mesh has vertex colours, and no material here reads them",
+                      mesh);
+}
+
 /// KHR_materials_emissive_strength: what the emissive factor, at most 1, is multiplied by. The
 /// product is in candela per square metre, as the engine's emissive colour is.
 [[nodiscard]] f64 emissive_strength(const JsonDocument& json, JsonRef material) noexcept {
@@ -1665,6 +1689,11 @@ Status GltfImporter::import(const ImportRequest& request, ImportResult& out) noe
                     slot_map = &rig.slot_to_joint[static_cast<usize>(skin)];
                 }
             }
+            if (Status reported = report_primitive_look(json, primitive, !material_names.empty(),
+                                                        mesh_names.back(), out);
+                !reported) {
+                return reported;
+            }
             const i64 material_index = json.integer_or(json.member(primitive, "material"), 0);
             const GltfTransform placed =
                 textures.transform_of(static_cast<usize>(std::max(material_index, i64{0})));
@@ -1791,8 +1820,7 @@ Status GltfImporter::import(const ImportRequest& request, ImportResult& out) noe
             MeshSection section;
             section.first_index = first_index;
             section.index_count = static_cast<u32>(built.indices.size()) - first_index;
-            section.material =
-                static_cast<u32>(json.integer_or(json.member(primitive, "material"), 0));
+            section.material = static_cast<u32>(material_index);
             if (Status pushed = built.sections.push_back(section); !pushed) {
                 return pushed;
             }
