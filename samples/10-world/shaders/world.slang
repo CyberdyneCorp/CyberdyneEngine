@@ -228,6 +228,10 @@ struct WorldDecalSource : ICyDecalSource
     {
         return 1.0;
     }
+    float4 image(uint slot, float2 uv, float3 axisX, float3 axisY)
+    {
+        return float4(1.0);
+    }
 };
 
 /// The lit radiance as the eye receives it, through the air between. See the header comment.

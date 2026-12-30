@@ -321,6 +321,10 @@ struct BeautyDecalSource : ICyDecalSource
     {
         return cyMaterialSampleTextureLevel(slot, uv, 0.0).a;
     }
+    float4 image(uint slot, float2 uv, float3 axisX, float3 axisY)
+    {
+        return cyMaterialSampleTextureLevel(slot, uv, 0.0);
+    }
 };
 
 /// The decals that reach this pixel, applied to the material's surface and to the shading normal

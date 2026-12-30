@@ -64,6 +64,10 @@ public interface ICyDecalSource
     uint word(uint index);
     /// The mask texture in bindless slot `slot` at `uv`: coverage in alpha.
     float mask(uint slot, float2 uv);
+    /// The same texture as a picture: colour, linear, and coverage. `axisX` and `axisY` are the
+    /// decal's, scaled as its record has them, for a source that knows how large a pixel is on the
+    /// receiver and so which level to read.
+    float4 image(uint slot, float2 uv, float3 axisX, float3 axisY);
 };
 
 /// The receiver as the decal sees it: where it is, which way it faces, how far from the eye, and
@@ -104,6 +108,8 @@ public static const uint kCyDecalShapeRing = 2u;
 public static const uint kCyDecalShapePatches = 3u;
 /// "No mask texture": `kCyNoMaterialTexture`, the bindless table's own sentinel.
 public static const uint kCyDecalNoMask = 0xFFFFFFFFu;
+/// Set in a mask's slot when the texture's colour is the decal's too, times the material's albedo.
+public static const uint kCyDecalMaskIsImage = 0x80000000u;
 
 float wordFloat<S : ICyDecalSource>(S source, uint index)
 {
@@ -258,15 +264,26 @@ public void cyApplyDecal<S : ICyDecalSource>(S source, uint rank, CyDecalReceive
     let b = wordFloat(source, base + 31u);
     let seed = source.word(base + 35u);
     let maskSlot = source.word(base + 32u);
-    let maskAt = (maskSlot == kCyDecalNoMask) ? 1.0 : source.mask(maskSlot, uv);
-    let coverage = cyDecalShapeCoverage(shape, uv, a, b, seed) * maskAt;
+    var painted = float4(1.0);
+    if (maskSlot != kCyDecalNoMask)
+    {
+        if ((maskSlot & kCyDecalMaskIsImage) != 0u)
+        {
+            painted = source.image(maskSlot & ~kCyDecalMaskIsImage, uv, axisX, axisY);
+        }
+        else
+        {
+            painted.a = source.mask(maskSlot, uv);
+        }
+    }
+    let coverage = cyDecalShapeCoverage(shape, uv, a, b, seed) * painted.a;
     let amount = weight * coverage;
     if (amount <= 0.0)
     {
         return;
     }
 
-    let albedo = wordFloat3(source, base + 16u);
+    let albedo = wordFloat3(source, base + 16u) * painted.rgb;
     let emission = wordFloat3(source, base + 20u);
     surface.albedo = lerp(surface.albedo, albedo, amount * wordFloat(source, base + 7u));
     surface.roughness = lerp(surface.roughness, wordFloat(source, base + 19u),

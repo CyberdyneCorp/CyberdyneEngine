@@ -103,6 +103,9 @@ void write_record(const DecalInstance& decal, const DecalMaterial& material, Vec
     put(record, kShapeA, material.shape_a);
     put(record, kShapeB, material.shape_b);
     record[kMask] = material.mask_texture;
+    if (material.mask_is_image && material.mask_texture != pipeline::kNoMaterialTexture) {
+        record[kMask] |= kDecalMaskIsImage;
+    }
     put(record, kRelief, material.relief_metres);
     put(record, kEdgeSoftness, material.edge_softness);
     record[kSeed] = material.seed + static_cast<u32>(decal.id);
