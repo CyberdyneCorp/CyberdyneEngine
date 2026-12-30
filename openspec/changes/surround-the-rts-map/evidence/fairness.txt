@@ -7,7 +7,19 @@ against 5 to 8, with the seeds exchanged. All came to an end, after 16,189 to 77
   both hard        16          16         0                  16,  14,  2
   together         31          31         2                  37,  25,  2
 
-The levels against each other were not played again beyond what smoke.rts_duel plays.
+The levels against each other, 16 matches a pair: normal beat easy in 16, and hard beat normal in 13. Before the hills
+these were 16 and 15. All came to an end.
+
+  seeds (weaker, stronger)     normal against easy             hard against normal
+                               stronger is red   is blue       stronger is red   is blue
+  1, 5                         won  13,816       won  13,895   won  17,405       won  16,910
+  2, 6                         won  14,548       won  16,292   won  16,416       won  17,560
+  3, 7                         won  13,232       won  15,915   won  19,852       won  27,825
+  4, 8                         won  13,478       won  17,654   won  19,251       won  22,322
+  5, 1                         won  13,613       won  18,877   won  18,536       lost 29,921
+  6, 2                         won  13,353       won  18,072   won  21,563       lost 19,659
+  7, 3                         won  13,933       won  16,852   won  21,815       won  21,456
+  8, 4                         won  14,180       won  16,472   won  20,662       lost 19,488
 
   seeds (blue, red)     normal: winner, last step     hard: winner, last step
   1, 5                  blue   37,344                red    25,072

@@ -110,8 +110,8 @@ How good it is, is a node of the map with a `Temper` on it. Change the numbers i
 | Scouts every | 70 s | 40 s | 25 s |
 
 What it does follows from the state, the tick and its `seed`: the same match every time you do the same. Normal beat
-easy in 16 matches of 16 and hard beat normal in 15 of 16, from either side, before the hills were round the map
-(`openspec/changes/play-against-an-opponent/evidence/fairness.txt`).
+easy in 16 matches of 16 and hard beat normal in 13 of 16, from either side
+(`openspec/changes/surround-the-rts-map/evidence/fairness.txt`).
 
 **The map favours neither side**, as far as 64 matches between equals, with the seeds exchanged, can say: blue won 31, red
 31, and 2 were drawn (`openspec/changes/surround-the-rts-map/evidence/fairness.txt`). Keeps, towers, gold and timber are
@@ -193,7 +193,7 @@ recorded hand selects all two hundred and sends them through the pass, where eve
 a wall; and a second run gives the same digest over every tick, and so does the editor's Play mode.
 `smoke.rts_game_controls`: a click takes one soldier, Shift adds and lets go, and F takes all; and the camera moves,
 turns, zooms and stops at the edge of the map; from every corner of it, as far away as it goes and all the way round, no
-corner of the picture is past the end of the ground, in a window of 21:9 either; and an order given on the hills goes to
+corner of the picture is past the end of the ground, in a window of 21:9 or of 32:9 either; and an order given on the hills goes to
 the nearest place on the map.
 `smoke.rts_game_economy` (`tools/ship/test_rts_economy.py`): the other hand gathers, is refused a building, builds two,
 and trains two soldiers and an archer and sends them. At eleven moments the stock is what was dug less what is carried
@@ -244,6 +244,8 @@ groups are made, added to, selected and visited, the dead leave them, and no num
 - Nobody goes to the hills round the map: the navigation mesh, the minimap and the orders end with its 96 m. The ground
   goes on for 156 m more on every side. In a window wider than 16:9 the camera does not go as far away as in others, as
   its corners would see past that.
+- From high up the shadows are softer than they are close by: 13 cm a texel from as far away as the camera goes, 7 where the
+  game starts, 2 or 3 near the ground.
 - A match takes about a second longer to load, and 330 MB more memory, than when the ground ended with the map.
 - Workers who gather walk through soldiers and each other. Whoever else is stopped by a crowd that stands waits a
   second and walks through it: a recruit whose way is behind the army does so at the door.

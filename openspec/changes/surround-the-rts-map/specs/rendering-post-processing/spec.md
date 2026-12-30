@@ -13,7 +13,7 @@ outside 0 to 1 SHALL be refused. The host's reference shading SHALL agree with t
 - **WHEN** the style is the default one
 - **THEN** a never-explored surface SHALL be the unexplored colour
 
-### Requirement: A resting cell costs no work
+### Requirement: A resting cell is not packed again
 The visibility field SHALL pack again only the cells whose levels change in a frame, and a cell that changes after a rest
 SHALL be packed.
 

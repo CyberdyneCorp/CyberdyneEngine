@@ -18,7 +18,9 @@ than the point looked at. In a wider window they would need more, so the camera'
 The alternative is ground for the widest window there may be, which everybody would pay for.
 
 The game counts how often a corner's ray meets no ground (`Commander.pastTheEnd`), so a test can ask a number and not a
-picture. 144 m with 3 m to spare was too little: 4 rays of the round trip, 8 in the packaged game, met nothing.
+picture. The test stands over the four corners at the farthest distance, which is enough for every place: a corner of the
+picture reaches a certain way from the point looked at, shorter from nearer, and both that point's range and the ground are
+squares. A window narrower than 16:9 sees less to the sides and no more ahead. 144 m with 3 m to spare was too little: 4 rays of the round trip, 8 in the packaged game, met nothing.
 
 ## The land under the fog
 
@@ -32,10 +34,12 @@ it was, and what red digs or builds is not to be seen.
 
 ## What the larger ground costs
 
-The grid has 166,464 cells and most of them rest. `VisibilityField::advance` packs a cell when it changes and passes
+The grid has 166,464 cells and most of them rest. `VisibilityField::advance` looks at every one, packs it when it changes and passes
 over one that has arrived, which took back most of the 1.1 ms a frame that the larger grid had cost. `FogOfWar::update` went over every cell in every
 tick, a fifth of an unoptimised match. It now marks and counts inside the discs it stamps, and only clears the grid as a
 whole. The bits are the same, and the committed digest says so.
+
+Still done for the whole grid in every frame: copying the states, that look, and the upload of the texture, 650 KB.
 
 The ground's collision mesh has 2.1 million triangles. Jolt's finer way of splitting its tree took 20 of the 25 seconds
 that an unoptimised game needed to start, so a mesh of more than 2^20 triangles is split at the mean. The world after 2,800 ticks of

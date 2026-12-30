@@ -1,16 +1,18 @@
 What the ground round the strategy map costs. "Before" is the commit that the branch starts from, d5bcde2e0, and so without the
-sun's cascades either. An NVIDIA desktop GPU under Vulkan, the dev profile, 1270 frames of 1920 x 1080 without vertical
-sync, a fixed clock, on a machine that others were using. Two runs of each, milliseconds.
+sun's cascades either. An NVIDIA desktop GPU under Vulkan, the dev profile, 1270 frames full screen at 1920 x 1080 without
+vertical sync, a fixed clock, on a machine that others were using a little. Two runs of each, taken in turn, milliseconds.
 
-                                          before                       after
-                                          mean         p99             mean          p99           draw calls
-ridge, 240 units, as it starts            9.6   9.9    10.7  11.5      11.9  12.0    13.5  14.8    1312 -> 4167
-ridge, as far away as it goes             9.2   9.2    10.6  11.2      11.0  10.7    14.1  12.8    1340 -> 2964
-match, 12 units, as it starts             5.4   4.8     7.1   6.4       6.7   6.4     8.4   8.9     221 -> 1880
-match, as far away as it goes             4.7   4.3     6.4   6.1       7.4   6.9     9.0  11.5     248 -> 1334
+                                   before                                     after
+                                   mean         p99           worst           mean         p99            worst        draw calls
+ridge, 240 units, as it starts     6.8   6.8    10.1   8.4    12.8  13.2      8.6   8.6    12.3  11.3     22.3  14.1   1303 -> 4062
+ridge, as far away as it goes      6.4   6.3     8.5   7.5    12.2   9.6      8.5   8.5    11.1  11.0     19.7  15.4   1340 -> 2895
+match, 12 units, as it starts      3.4   3.4     5.2   5.3     8.4   8.5      4.8   4.9     7.3   8.2     11.0  12.7    212 -> 1790
+match, as far away as it goes      3.1   3.0     4.7   4.9     7.9   5.3      4.9   4.9     7.6   8.7     10.8  17.0    248 -> 1301
 
-The frame's budget is 16.7. Single frames went over it: 18.1 once on the ridge and 18.0 once in the match, where before
-the worst was 16.4.
+The frame's budget is 16.7. Single frames go over it. In three more runs of the ridge from far away the worst was 13.8, 21.4 and
+15.3, never at the same frame: with a fixed clock every run has the same frames, so it is not the work of one of them.
+
+The sun's pass is 0.65 to 0.66 of it on the ridge as it starts and 0.41 from far away, and 0.28 and 0.20 in the match.
 
 A tick without a picture, 3,000 of the match: 0.33 to 0.37 before, 0.35 to 0.36 after.
 A game without a picture, from its start to the end of those: 1.4 to 1.7 s before, 2.3 to 2.7 s after.

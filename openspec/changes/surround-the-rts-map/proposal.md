@@ -15,7 +15,8 @@ would have cost the soldiers their shadows. `fit-sun-shadows-to-the-view` has ta
 - **An order given on the hills goes to the nearest place on the map.**
 - **Land nobody has been to is a dim, blue haze that its shape shows through**, in an authored world. The fog of war's
   style has a tint for it, zero by default, which is the black it was.
-- The fog's grid is stepped where units see and packed where something changes, not cell by cell, and a mesh of more than a million triangles builds its
+- The fog's grid is marked and counted only where units see, and a cell is packed for the graphics card only when it changes. Every
+  cell is still looked at, and all of the texture is uploaded, in every frame. A mesh of more than a million triangles builds its
   collision tree in the faster of Jolt's two ways.
 
 ## Impact
@@ -24,4 +25,6 @@ would have cost the soldiers their shadows. `fit-sun-shadows-to-the-view` has ta
   `src/rendering/fog_of_war`, `src/gameplay/fog`, `samples/05b-editor-window/runtime/war_fog.cpp`, `src/backends/physics-jolt`, the guides.
 - A world packaged earlier has to be packaged again: the fog's shader has changed.
 - What the black hid shows dimly: the ridge, the woods, and gold and timber. Units and buildings of the enemy do not.
+- From as far away as the camera goes, a shadow on the map has 13 cm a texel, where one map of the smaller world had 8. From
+  54 metres on it is so; nearer it is finer than before, 7 cm at the distance the game starts at and 2 to 3 close by.
 - A quad of the ground is 0.4 m, where it was 0.25, and the relief and trees of the played ground are placed anew.
