@@ -9,6 +9,9 @@ asset.import path=models/jar.gltf place=true at="50 0 82"
 
 ![A copper jar on a stone pillar in the wood of samples/17-authored-world, both with a colour, a normal and an occlusion-roughness-metallic image](../design/images/gltf-textures.png)
 
+The jar is `tools/content/make_jar_model.py`'s, whose images are the engine's own, from
+[content/beauty](../../content/beauty/textures/PROVENANCE.md).
+
 A file from outside the project is copied into it first, with the buffers and images it names below its own
 folder. Without the editor, `cy_import_cli --project . --out .cy/cooked models/jar.gltf` cooks the same.
 
@@ -37,17 +40,20 @@ wall in the sun is about 15000. Give the material an emissive strength.
 
 A UV set above the first, a transform that differs between a material's maps, occlusion wrapped otherwise than
 metallic-roughness, KTX2, WebP and progressive JPEG images, and every other material extension.
-`alphaMode: BLEND` is drawn opaque. A sampler's filters and vertex colours are left out without a word.
+`alphaMode: BLEND` is drawn opaque. A part of a mesh that names no material is drawn in the file's first one.
+Vertex colours and a sampler's nearest filter are noted and left out.
 
 An image that is missing, damaged, larger than 16384 texels a side, or outside the project is named in the report
 and never read outside it. A base colour that could not be read is a magenta checker, so that it is seen; any
-other map is left out.
+other map is left out. A link that leads out of the project is refused in the same way, for FBX and OBJ too: put
+the file in the project, or the whole model behind the link.
 
 ## Changing a model
 
 Import it again. The cook cache knows which images a model was made of, and cooks what changed under the
 identities it had. An open viewport shows it within a second; a skinned mesh's new geometry waits until the
-world is opened again.
+world is opened again. What cannot be drawn any more is magenta and named, and a mesh that cannot be read stays
+as it was.
 
 ## Limits
 
@@ -58,4 +64,5 @@ world is opened again.
   repeats. A single-sided sheet casts no shadow on the side the light is on, as every mesh here.
 
 `smoke.gltf_textures` draws the wall that `tools/content/make_textured_model.py` writes in the viewport and in the
-packaged game, and compares every swatch with one made without a texture.
+packaged game, and compares every swatch with one made without a texture. `smoke.gltf_editor` has the editor's
+command import and place it, and compares the game with the viewport and with Play.

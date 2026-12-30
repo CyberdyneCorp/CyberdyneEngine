@@ -30,10 +30,15 @@ An image used in the same way by several materials SHALL be cooked once.
   alpha mode, an image format that is neither PNG nor JPEG, or another material extension
 - **THEN** the import report SHALL name it, and the rest of the material SHALL be imported
 
+#### Scenario: A primitive without a material
+- **WHEN** a primitive names no material in a file that has some
+- **THEN** the import report SHALL name its mesh, which is drawn in the first of them
+
 ### Requirement: Images a glTF model may not have
 An image reference SHALL be resolved inside the project only. One that is absolute, has a scheme, or leaves the
 project through `..` or a link SHALL be refused by name and never opened. An image that is missing, damaged,
 truncated, or larger than 16384 texels a side SHALL be reported by name, and the model SHALL still be imported.
+This holds for every importer that names other files.
 A base colour that could not be read SHALL be drawn as a magenta checker; any other map SHALL be left out.
 
 #### Scenario: A path that leaves the project

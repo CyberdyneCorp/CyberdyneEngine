@@ -19,5 +19,6 @@
 - [x] 4.1 A test model made by a script
 - [x] 4.2 Unit and integration tests; the faults put back
 - [x] 4.3 `smoke.gltf_textures`: viewport, game and expected colours
-- [x] 4.4 Memory and frame cost
-- [x] 4.5 Guides, READMEs, the regenerated samples
+- [x] 4.4 `smoke.gltf_editor`: the editor's command, the viewport, Play and the game
+- [x] 4.5 Memory and frame cost
+- [x] 4.6 Guides, READMEs, the regenerated samples

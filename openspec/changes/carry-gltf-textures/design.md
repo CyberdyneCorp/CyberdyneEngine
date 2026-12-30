@@ -41,21 +41,34 @@ hardly a bias, so those pipelines write a sheet three texels of its slope furthe
 
 Each model cooks its own textures, so thirteen models that hold the same four images make forty-six. The frame
 keeps one texture for each distinct content, and the package gets one file, named by the first, and the materials
-that name it. The identities in the project stay each model's own.
+that name it. The identities in the project stay each model's own. A package reads each material and texture once,
+however many objects show it.
 
 ## Taking up an import
 
 The viewport asks twice a second whether a cooked file it read has another time or size, then waits for the device
 and reads those again. A material keeps its slot. A game never asks.
 
+One pass takes up everything that changed, whatever fails in it. The replaced textures are gone before the first
+material is written, so a pass that stopped early would leave a material with another's image. A material that
+cannot be written is the error material, named every frame, and the next import tries it again. A mesh that
+cannot be read stays as it was.
+
 ## Paths
 
 The importer decodes the percent escapes of a URI, then resolves it as a virtual path from the model's folder.
 What `VirtualPath` refuses is refused before any file is opened. The file resolver also refuses a file whose real
-place is outside both the project and the model's own folder, which a link can lead to.
+place is outside both the project and the model's own folder, which a link can lead to. That resolver is every
+importer's, so an FBX's or OBJ's texture, library or buffer behind such a link is refused too, and said to be
+outside rather than missing.
 
 A missing image is recorded as a dependency that is not there. The cache then misses until it is, which costs
 an import of a broken model each time and nothing for a whole one.
+
+## A primitive without a material
+
+glTF draws it white. The importer has always given it the file's first material, and cooked meshes depend on that.
+It is now reported, because the first material may have an image that was not meant for it.
 
 ## Rejected
 
