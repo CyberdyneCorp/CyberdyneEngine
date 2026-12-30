@@ -73,9 +73,9 @@ struct FogLampShadow {
 /// The most point lamps with shadows: `pipeline::kMaxLampShadows`.
 inline constexpr u32 kMaxFogPointShadows = 32;
 /// The nearest a caster is to a point lamp, metres, and what a face sees past its quarter of the
-/// sphere on each side, texels: `pipeline::kLampShadowNear` and `kLampShadowGuard`.
+/// sphere on each side, of its own: `pipeline::kLampShadowNear` and `kLampShadowGuard`.
 inline constexpr f32 kFogPointNear = 0.1F;
-inline constexpr f32 kFogPointGuard = 4.0F;
+inline constexpr f32 kFogPointGuard = 10.0F / 256.0F;
 
 /// One point lamp's six faces of the shadow atlas, three across and two down.
 struct FogPointShadow {

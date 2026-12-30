@@ -12,35 +12,12 @@
 
 #include "frame_msl.h"
 #include "frame_spirv.h"
+#include "shadow_module.h"
 
 #include <algorithm>
 
 namespace cy::rendering::pipeline {
 namespace {
-
-template <usize Words>
-[[nodiscard]] Span<const u32> words(const u32 (&code)[Words]) noexcept {
-    return {code, Words};
-}
-
-[[nodiscard]] Expected<rhi::ShaderModuleHandle, Error> make_module(rhi::Device& device,
-                                                                   rhi::ShaderStage stage,
-                                                                   const char* entry,
-                                                                   Span<const u32> spirv,
-                                                                   Span<const char> msl) noexcept {
-    rhi::ShaderModuleDescription description;
-    description.name = "shadow tile clear";
-    description.stage = stage;
-    if (device.capabilities().native_shader_format() == rhi::ShaderFormat::Msl) {
-        description.entry_point = entry;
-        description.native = {reinterpret_cast<const u8*>(msl.data()), msl.size()};
-        description.native_format = rhi::ShaderFormat::Msl;
-    } else {
-        description.entry_point = "main";
-        description.spirv = spirv;
-    }
-    return device.create_shader_module(description);
-}
 
 [[nodiscard]] rhi::Rect2D bounds_of(Span<const rhi::Rect2D> tiles) noexcept {
     i32 left = tiles[0].x;
@@ -103,16 +80,16 @@ void LampShadowAtlas::destroy() noexcept {
 }
 
 Status LampShadowAtlas::create_clear() noexcept {
-    Expected<rhi::ShaderModuleHandle, Error> vertex = make_module(
-        *device_, rhi::ShaderStage::Vertex, "fullscreenVertex", words(kFrameResolveVertexSpirv),
-        {kFrameResolveVertexMsl, sizeof(kFrameResolveVertexMsl) - 1U});
+    Expected<rhi::ShaderModuleHandle, Error> vertex = make_shadow_module(
+        *device_, rhi::ShaderStage::Vertex, "fullscreenVertex",
+        shader_words(kFrameResolveVertexSpirv), shader_text(kFrameResolveVertexMsl));
     if (!vertex) {
         return make_unexpected(vertex.error());
     }
     clear_modules_[0] = *vertex;
-    Expected<rhi::ShaderModuleHandle, Error> fragment = make_module(
-        *device_, rhi::ShaderStage::Fragment, "shadowTileClear", words(kFrameShadowTileClearSpirv),
-        {kFrameShadowTileClearMsl, sizeof(kFrameShadowTileClearMsl) - 1U});
+    Expected<rhi::ShaderModuleHandle, Error> fragment = make_shadow_module(
+        *device_, rhi::ShaderStage::Fragment, "shadowTileClear",
+        shader_words(kFrameShadowTileClearSpirv), shader_text(kFrameShadowTileClearMsl));
     if (!fragment) {
         return make_unexpected(fragment.error());
     }

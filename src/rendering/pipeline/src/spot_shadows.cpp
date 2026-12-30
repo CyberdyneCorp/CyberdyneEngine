@@ -43,7 +43,8 @@ SpotShadow spot_shadow_of(const render::LightDescription& light, u32 index, Vec3
     // From the camera, not through the world: far from the origin the difference is what is exact.
     const Vec3 relative = at - eye;
     return SpotShadow{index, projection * look_at(relative, relative + forward, up),
-                      projection * look_at(at, at + forward, up)};
+                      projection * look_at(at, at + forward, up),
+                      math::max(light.source_width, 0.0F)};
 }
 
 u32 choose_spot_shadows(Span<const render::LightDescription> lights, Vec3 eye, const Frustum& view,
@@ -109,12 +110,15 @@ Status spots_without_map(Span<const render::LightDescription> lights, const Frus
 }
 
 void write_spot_shadows(rhi::BindlessIndex texture_slot, Span<const SpotShadow> chosen,
-                        FrameViewData& view) noexcept {
+                        FrameViewData& view, rhi::BindlessIndex blocks_slot) noexcept {
     const u32 count = math::min(static_cast<u32>(chosen.size()), kMaxSpotShadows);
     view.spot_shadow_control[0] = count == 0U ? kNoMaterialTexture : texture_slot;
     view.spot_shadow_control[1] = count;
+    view.spot_shadow_control[2] = blocks_slot;
     for (u32 index = 0; index < count; ++index) {
         const Mat4& to_clip = chosen[index].relative_to_clip;
+        view.spot_shadow_sizes[index] =
+            blocks_slot != kNoMaterialTexture ? chosen[index].size : 0.0F;
         for (u32 row = 0; row < 4; ++row) {
             for (u32 column = 0; column < 4; ++column) {
                 view.spot_shadow_to_clip[index][(row * 4U) + column] = to_clip.at(row, column);

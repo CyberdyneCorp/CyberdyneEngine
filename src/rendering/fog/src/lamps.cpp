@@ -106,7 +106,7 @@ struct PointFace {
         return 1.0F;
     }
     const f32 size = static_cast<f32>(shadow.size);
-    const f32 focal = 1.0F - ((2.0F * kFogPointGuard) / size);
+    const f32 focal = 1.0F - (2.0F * kFogPointGuard);
     const f32 reference =
         (kFogPointNear / (lamp.range - kFogPointNear)) * ((lamp.range / face.along) - 1.0F);
     const f32 x = (((face.x * focal / face.along) * 0.5F) + 0.5F) * size;

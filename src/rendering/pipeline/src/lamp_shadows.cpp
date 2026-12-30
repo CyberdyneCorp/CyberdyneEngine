@@ -98,10 +98,9 @@ Status lamps_without_map(Span<const render::LightDescription> lights, const Frus
     return ok();
 }
 
-Mat4 lamp_face_clip(Vec3 origin, f32 range, u32 face, u32 side) noexcept {
+Mat4 lamp_face_clip(Vec3 origin, f32 range, u32 face) noexcept {
     const FaceAxes axes = face_axes(face);
-    const f32 half = static_cast<f32>(side) * 0.5F;
-    const f32 focal = (half - static_cast<f32>(kLampShadowGuard)) / half;
+    constexpr f32 focal = 1.0F - (2.0F * kLampShadowGuard);
     const f32 depth = kLampShadowNear / (range - kLampShadowNear);
     // Reversed Z: 1 at the near plane and 0 at the lamp's range.
     Vec4 toward = row_about(axes.along, -depth, origin);
@@ -356,10 +355,9 @@ Status LampShadowMaps::list_views(Span<const render::LightDescription> lights,
             view.tile = kMaxSpotShadows + (lamp.cell * kLampShadowFaces) + face;
             view.rect = lamp_tile(cell, face);
             view.content = content;
-            view.relative_to_clip =
-                lamp_face_clip(lamp.position - moment.eye, lamp.range, face, cell.side);
-            view.frustum = Frustum::from_view_projection(
-                lamp_face_clip(lamp.position, lamp.range, face, cell.side));
+            view.relative_to_clip = lamp_face_clip(lamp.position - moment.eye, lamp.range, face);
+            view.frustum =
+                Frustum::from_view_projection(lamp_face_clip(lamp.position, lamp.range, face));
             // The pyramid's box: the lamp, and the square its sides reach at the range.
             const FaceAxes axes = face_axes(face);
             const Vec3 far_corner = (axes.along + axes.right + axes.up) * lamp.range;

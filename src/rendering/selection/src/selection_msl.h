@@ -10,13 +10,13 @@
 
 namespace cy::rendering::selection {
 
-/// cyOutlineMaskVertex.metal, 5579 bytes.
+/// cyOutlineMaskVertex.metal, 5624 bytes.
 inline constexpr char kOutlineMaskVertexMsl[] = R"cy_msl(#include <metal_stdlib>
 #include <metal_math>
 #include <metal_texture>
 using namespace metal;
 
-#line 411 "src/rendering/shaders/cy/frame.slang"
+#line 417 "src/rendering/shaders/cy/frame.slang"
 struct CyInstanceTransform_0
 {
     float4 row0_0;
@@ -26,7 +26,7 @@ struct CyInstanceTransform_0
 };
 
 
-#line 502
+#line 508
 float3 transformToRelative_0(const CyInstanceTransform_0 thread* instance_0, float3 modelPosition_0)
 {
     float4 _S1 = float4(modelPosition_0, 1.0);
@@ -108,6 +108,7 @@ struct CyFrameData_0
     array<float4, int(4)> sunCascades_0;
     uint4 lampShadowControl_0;
     array<uint4, int(32)> lampShadows_0;
+    array<float4, int(2)> spotShadowSizes_0;
 };
 
 
@@ -126,7 +127,7 @@ struct Light_0
 };
 
 
-#line 398 "src/rendering/shaders/cy/frame.slang"
+#line 404 "src/rendering/shaders/cy/frame.slang"
 struct CyDrawInstance_0
 {
     uint instanceSlot_0;
@@ -140,7 +141,7 @@ struct CyDrawInstance_0
 };
 
 
-#line 420
+#line 426
 struct CyFrameViewSet_default_0
 {
     CyFrameData_0 constant* frame_0;
@@ -153,7 +154,7 @@ struct CyFrameViewSet_default_0
 };
 
 
-#line 476
+#line 482
 struct CyDrawPush_0
 {
     uint drawIndex_0;
@@ -168,7 +169,7 @@ struct KernelContext_0
 };
 
 
-#line 486 "src/rendering/shaders/cy/frame.slang"
+#line 492 "src/rendering/shaders/cy/frame.slang"
 float4 transformToClip_0(float3 relative_0, KernelContext_0 thread* kernelContext_0)
 {
     float4 _S2 = float4(relative_0, 1.0);
@@ -176,14 +177,14 @@ float4 transformToClip_0(float3 relative_0, KernelContext_0 thread* kernelContex
 }
 
 
-#line 489
+#line 495
 struct cyOutlineMaskVertex_Result_0
 {
     float4 position_0 [[position]];
 };
 
 
-#line 489
+#line 495
 struct vertexInput_0
 {
     float3 modelPosition_1 [[attribute(0)]];
@@ -248,7 +249,7 @@ struct pixelOutput_0
 };
 
 
-#line 476 "src/rendering/shaders/cy/frame.slang"
+#line 482 "src/rendering/shaders/cy/frame.slang"
 struct CyDrawPush_0
 {
     uint drawIndex_0;

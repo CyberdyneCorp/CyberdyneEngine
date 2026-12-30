@@ -91,6 +91,13 @@ CY_TEST_CASE("the frame is told of the maps that were drawn, and of none by defa
     // Rows, as the shader takes them: the last is the distance along the lamp's axis.
     const f32* const w = &view.spot_shadow_to_clip[1][12];
     CY_CHECK_NEAR((w[0] * -3.0F) + (w[1] * 2.0F) + (w[2] * -15.0F) + w[3], 6.0F, 1e-3F);
+    // A size is told only with the blocks the filter of one needs.
+    chosen[1].size = 0.4F;
+    write_spot_shadows(122, chosen, view);
+    CY_CHECK_EQ(view.spot_shadow_sizes[1], 0.0F);
+    write_spot_shadows(122, chosen, view, 120);
+    CY_CHECK_EQ(view.spot_shadow_sizes[1], 0.4F);
+    CY_CHECK_EQ(view.spot_shadow_control[2], 120U);
     // With no map drawn the slot is not named, for what is bound there then may be anything.
     write_spot_shadows(122, {}, view);
     CY_CHECK_EQ(view.spot_shadow_control[0], kNoMaterialTexture);

@@ -37,6 +37,7 @@ cy_add_module(
         src/frame_recorder.cpp
         src/instance_history.cpp
         src/lamp_shadow_atlas.cpp
+        src/shadow_blocks.cpp
         src/lamp_shadows.cpp
         src/material_textures.cpp
         src/spot_shadows.cpp

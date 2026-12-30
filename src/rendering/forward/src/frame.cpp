@@ -680,7 +680,12 @@ void ForwardFrame::declare_prepare_and_depth(RenderGraph& graph, BuildState& sta
     // 1. Prepare.
     stage(FramePassKind::Prepare, "prepare", declare_prepare(graph, state));
 
-    stage(FramePassKind::Shadow, "directional shadow", declare_shadow(graph, state));
+    const PassId shadow = declare_shadow(graph, state);
+    stage(FramePassKind::Shadow, "directional shadow", shadow);
+    const ShadowDrawnDeclaration& drawn = state.description->shadow_drawn;
+    if (shadow != kInvalidPass && drawn.declare != nullptr) {
+        drawn.declare(graph, state.description->shadow_color, drawn.user);
+    }
 
     // 2. Depth prepass, and its MSAA resolve — "plus MSAA depth resolve if required", so that the
     // screen-space passes below work at single-sample resolution.

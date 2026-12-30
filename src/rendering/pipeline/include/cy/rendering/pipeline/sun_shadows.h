@@ -37,6 +37,7 @@
 #include <cy/rendering/graph/graph.h>
 #include <cy/rendering/lighting/cascades.h>
 #include <cy/rendering/pipeline/frame_pipelines.h>
+#include <cy/rendering/pipeline/soft_shadows.h>
 
 namespace cy::rendering::pipeline {
 
@@ -47,9 +48,10 @@ inline constexpr u32 kSunCascadeTile = 1536;
 inline constexpr u32 kSunAtlasWidth = 3U * kSunCascadeTile;
 inline constexpr u32 kSunAtlasHeight = kSunCascadeTile + kSunWorldTile;
 
-/// The settings that go with those tiles.
-[[nodiscard]] constexpr SunCascadeSettings sun_cascade_settings() noexcept {
+/// The settings that go with those tiles. `soft` for a sun that has a size.
+[[nodiscard]] constexpr SunCascadeSettings sun_cascade_settings(bool soft = false) noexcept {
     SunCascadeSettings settings;
+    settings.step_texels = soft ? kSoftShadowStep : 1U;
     settings.resolution = kSunCascadeTile;
     settings.world_resolution = kSunWorldTile;
     return settings;
@@ -77,9 +79,12 @@ inline constexpr u32 kSunAtlasHeight = kSunCascadeTile + kSunWorldTile;
                                                  const Frustum& camera) noexcept;
 
 /// Have the frame's shaders read the maps `fit` describes, from the texture bound at
-/// `texture_slot`, for directional light `light`. `atlas_grown` is `SunShadowAtlas::grown`.
+/// `texture_slot`, for directional light `light`. `atlas_grown` is `SunShadowAtlas::grown`,
+/// `softness` is `sun_softness` of the light, which needs the texture's `ShadowBlocks` at
+/// `blocks_slot`.
 void write_sun_shadows(rhi::BindlessIndex texture_slot, u32 light, const SunShadowFit& fit,
-                       f32 blend, bool atlas_grown, FrameViewData& view) noexcept;
+                       f32 blend, bool atlas_grown, FrameViewData& view, f32 softness = 0.0F,
+                       rhi::BindlessIndex blocks_slot = kNoMaterialTexture) noexcept;
 
 struct SunShadowTargets {
     ResourceId color = kInvalidResource;
@@ -103,6 +108,7 @@ public:
     /// Hold cascades from now on, if `cascades` is not zero. The first time the texture is made
     /// again, and `view()` is another: call it with no frame in flight, before the view is bound.
     [[nodiscard]] Status make_room(u32 cascades) noexcept;
+    [[nodiscard]] rhi::Extent3D extent() const noexcept;
     /// Whether the texture has the cascades' tiles.
     [[nodiscard]] bool grown() const noexcept { return grown_; }
 

@@ -100,7 +100,7 @@ static const uint kCyFogMaxLampShadows = 8u;
 /// `fog::kMaxFogPointShadows`, `kFogPointNear`, `kFogPointGuard`, and `FogLampShadow::bias`'s default.
 static const uint kCyFogMaxPointShadows = 32u;
 static const float kCyFogPointNear = 0.1;
-static const float kCyFogPointGuard = 4.0;
+static const float kCyFogPointGuard = 0.0390625;
 static const float kCyFogPointBias = 0.05;
 static const uint kCyFogPointBase =
     kCyFogLampBase + kCyFogLampHeaderWords + (kCyFogLampShadowWords * kCyFogMaxLampShadows);
@@ -569,7 +569,7 @@ float fogPointVisibility(Light lamp, float3 toLamp, float distance)
     {
         return 1.0;
     }
-    const float focal = 1.0 - ((2.0 * kCyFogPointGuard) / cell.z);
+    const float focal = 1.0 - (2.0 * kCyFogPointGuard);
     const float reference = (kCyFogPointNear / (lamp.range - kCyFogPointNear)) *
                             ((lamp.range / face.z) - 1.0);
     const float2 place = face.xy * (focal / face.z);

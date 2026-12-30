@@ -104,7 +104,7 @@ CY_TEST_CASE("a lamp's six faces see every direction, and each a little of the n
         u32 seen = 0;
         for (u32 face = 0; face < kLampShadowFaces; ++face) {
             const Vec4 clip =
-                lamp_face_clip(lamp, 10.0F, face, 512) * Vec4{place.x, place.y, place.z, 1.0F};
+                lamp_face_clip(lamp, 10.0F, face) * Vec4{place.x, place.y, place.z, 1.0F};
             if (clip.w > 0.0F && std::fabs(clip.x) <= clip.w && std::fabs(clip.y) <= clip.w) {
                 ++seen;
                 CY_CHECK((clip.z > 0.0F && clip.z < clip.w));
@@ -113,7 +113,7 @@ CY_TEST_CASE("a lamp's six faces see every direction, and each a little of the n
         CY_CHECK(seen >= 1U);
     }
     // Reversed: the near plane is 1 and the lamp's range 0.
-    const Mat4 face = lamp_face_clip(Vec3{}, 10.0F, 0, 512);
+    const Mat4 face = lamp_face_clip(Vec3{}, 10.0F, 0);
     const Vec4 near_by = face * Vec4{kLampShadowNear, 0.0F, 0.0F, 1.0F};
     const Vec4 far_off = face * Vec4{10.0F, 0.0F, 0.0F, 1.0F};
     CY_CHECK(std::fabs((near_by.z / near_by.w) - 1.0F) < 1e-4F);

@@ -393,6 +393,8 @@ struct FrameSinks {
     /// The producer that declares the contact shadow stage. Required when the description asks
     /// for contact shadows; the frame refuses to build without it.
     FrameStageDeclaration contact_shadows;
+    /// `FrameDescription::shadow_drawn`.
+    ShadowDrawnDeclaration shadow_drawn;
     /// The producer that declares the selection outline stage. Required when the description asks
     /// for selection outlines; the frame refuses to build without it.
     FrameStageDeclaration selection_outlines;

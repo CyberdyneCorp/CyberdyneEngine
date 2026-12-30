@@ -50,9 +50,10 @@ inline constexpr u32 kLampAtlasRow = 1024;
 inline constexpr u32 kLargeLampCells = 8;
 inline constexpr u32 kLargeLampTile = 512;
 inline constexpr u32 kSmallLampTile = 256;
-/// A tile sees this many texels past its own quarter of the sphere on each side, so that a filter
-/// at the edge between two tiles finds in the one what stands in the other. `kCyLampShadowGuard`.
-inline constexpr u32 kLampShadowGuard = 4;
+/// A tile sees this share of its side past its own quarter of the sphere on each side, so that a
+/// filter at the edge between two tiles finds in the one what stands in the other.
+/// `kCyLampShadowGuard`.
+inline constexpr f32 kLampShadowGuard = 10.0F / 256.0F;
 /// What stands nearer a lamp than this is its own housing. `kCyLampShadowNear`.
 inline constexpr f32 kLampShadowNear = 0.1F;
 
@@ -116,8 +117,8 @@ struct LampShadow;
                                        Array<u32>& out) noexcept;
 
 /// From space about the lamp (`origin` is where the lamp is in the space asked for) to face
-/// `face`'s clip space, for tiles of `side` texels. Mirrored, as a spot's: `spot_shadow_of`.
-[[nodiscard]] Mat4 lamp_face_clip(Vec3 origin, f32 range, u32 face, u32 side) noexcept;
+/// `face`'s clip space. Mirrored, as a spot's: `spot_shadow_of`.
+[[nodiscard]] Mat4 lamp_face_clip(Vec3 origin, f32 range, u32 face) noexcept;
 
 /// One thing that casts, as `CasterWatch` compares it with the frame before.
 struct Caster {

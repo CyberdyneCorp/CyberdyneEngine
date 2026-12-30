@@ -6,7 +6,7 @@
 
 namespace cy::rendering::fog {
 
-/// volumetric_fog.metal, 42050 bytes.
+/// volumetric_fog.metal, 42039 bytes.
 inline constexpr char kVolumetricFogMsl[] =
     R"cy_msl(#include <metal_stdlib>
 #include <metal_math>
@@ -1590,7 +1590,7 @@ float fogPointVisibility_0(const Light_0 thread* lamp_1, float3 toLamp_1, float 
 #line 573
     float reference_5 = 0.10000000149011612 / (lamp_1->range_0 - 0.10000000149011612) * (lamp_1->range_0 / _S149 - 1.0);
 
-    float2 place_1 = face_0.xy * float2(((1.0 - 8.0 / _S147) / _S149)) ;
+    float2 place_1 = face_0.xy * float2((0.921875 / _S149)) ;
 
 #line 575
     float2 _S150 = float2(0.5) ;
@@ -2263,7 +2263,7 @@ FogLitSample_0 fogLitAt_0(const FogFrameLight_0 thread* frame_2, const FogColumn
 
 )cy_msl";
 
-/// volumetric_fog_table.metal, 49692 bytes.
+/// volumetric_fog_table.metal, 49681 bytes.
 inline constexpr char kVolumetricFogTableMsl[] =
     R"cy_msl(#include <metal_stdlib>
 #include <metal_math>
@@ -4149,7 +4149,7 @@ float fogPointVisibility_0(const Light_0 thread* lamp_1, float3 toLamp_1, float 
 #line 573
     float reference_5 = 0.10000000149011612 / (lamp_1->range_0 - 0.10000000149011612) * (lamp_1->range_0 / _S181 - 1.0);
 
-    float2 place_1 = face_0.xy * float2(((1.0 - 8.0 / _S179) / _S181)) ;
+    float2 place_1 = face_0.xy * float2((0.921875 / _S181)) ;
 
 #line 575
     float2 _S182 = float2(0.5) ;
@@ -4882,7 +4882,7 @@ FogLitSample_0 fogLitAt_0(const FogFrameLight_0 thread* frame_2, const FogColumn
 
 )cy_msl";
 
-/// volumetric_fog_history.metal, 55203 bytes.
+/// volumetric_fog_history.metal, 55192 bytes.
 inline constexpr char kVolumetricFogHistoryMsl[] =
     R"cy_msl(#include <metal_stdlib>
 #include <metal_math>
@@ -6620,7 +6620,7 @@ float fogPointVisibility_0(const Light_0 thread* lamp_1, float3 toLamp_1, float 
 #line 573
     float reference_5 = 0.10000000149011612 / (lamp_1->range_0 - 0.10000000149011612) * (lamp_1->range_0 / _S164 - 1.0);
 
-    float2 place_1 = face_0.xy * float2(((1.0 - 8.0 / _S162) / _S164)) ;
+    float2 place_1 = face_0.xy * float2((0.921875 / _S164)) ;
 
 #line 575
     float2 _S165 = float2(0.5) ;
@@ -7892,7 +7892,7 @@ FogLitSample_0 fogResolve_0(uint3 froxel_3, const FogFrameLight_0 thread* frame_
 
 )cy_msl";
 
-/// volumetric_fog_moving.metal, 70779 bytes.
+/// volumetric_fog_moving.metal, 70768 bytes.
 inline constexpr char kVolumetricFogMovingMsl[] =
     R"cy_msl(#include <metal_stdlib>
 #include <metal_math>
@@ -10001,7 +10001,7 @@ float fogPointVisibility_0(const Light_0 thread* lamp_1, float3 toLamp_1, float 
 #line 573
     float reference_5 = 0.10000000149011612 / (lamp_1->range_0 - 0.10000000149011612) * (lamp_1->range_0 / _S195 - 1.0);
 
-    float2 place_4 = face_0.xy * float2(((1.0 - 8.0 / _S193) / _S195)) ;
+    float2 place_4 = face_0.xy * float2((0.921875 / _S195)) ;
 
 #line 575
     float2 _S196 = float2(0.5) ;

@@ -115,11 +115,11 @@ public static const uint kCyMaxSpotShadows = 8u;
 public static const uint kCySpotShadowTile = 512u;
 public static const uint kCySpotShadowColumns = 4u;
 static const uint kCySpotShadowRows = kCyMaxSpotShadows * 4u;
-/// The most point lamps with shadow maps, the texels a face sees past its quarter of the sphere on
-/// each side, and the nearest a caster is to a lamp. `pipeline::kMaxLampShadows`,
+/// The most point lamps with shadow maps, the share of its side a face sees past its quarter of
+/// the sphere on each side, and the nearest a caster is to a lamp. `pipeline::kMaxLampShadows`,
 /// `kLampShadowGuard` and `kLampShadowNear` are the same numbers.
 public static const uint kCyMaxLampShadows = 32u;
-static const float kCyLampShadowGuard = 4.0;
+static const float kCyLampShadowGuard = 0.0390625;
 static const float kCyLampShadowNear = 0.1;
 /// The most cascades the sun has before the world's own map. `kMaxSunCascades` is the same number.
 public static const uint kCyMaxSunCascades = 4u;
@@ -297,7 +297,8 @@ public struct CyFrameData
     public uint4 viewmodelControl;
     /// The spot shadow maps, appended for the reason `materialTextures` gives. x: the frame texture
     /// slot of `pipeline::SpotShadowAtlas`, or `kCyNoMaterialTexture` — the default, in which every
-    /// spot shines through what stands in its way. y: how many tiles were drawn. zw: reserved.
+    /// spot shines through what stands in its way. y: how many tiles were drawn. z: the
+    /// slot of the blocks of that atlas or of the point lamps', for lights that have a size.
     /// `pipeline::write_spot_shadows` fills this and the field after it.
     public uint4 spotShadowControl;
     /// Camera-relative space to each tile's clip space, four rows a tile.
@@ -305,13 +306,15 @@ public struct CyFrameData
     /// The sun's cascades, appended for the reason `materialTextures` gives. x: how many, with
     /// `kCySunShadowTiled` set when the texture `shadowControl.x` names holds the world's map as a
     /// tile among others. Zero, the default, is one map that fills its texture. y: that tile's
-    /// corner, x in the low half. z: a cascade's side in texels. w: reserved.
+    /// corner, x in the low half. z: a cascade's side in texels. w: the
+    /// slot of the texture's blocks, for a sun that has a size.
     /// `pipeline::write_sun_shadows` fills this and the three fields after it.
     public uint4 sunCascadeControl;
     /// Each cascade's corner, as above.
     public uint4 sunCascadeCorners;
     /// x: the last part of a cascade's reach over which the next takes over. y: how much of the last
-    /// cascade is used. zw: reserved.
+    /// cascade is used. z: the tangent of half the angle the sun is wide, zero for a shadow's edge of
+    /// one width everywhere. w: the widest half of an edge, metres as a depth.
     public float4 sunCascadeBlend;
     /// From the clip space of `shadowToClip` to each cascade's: scale, offset x, offset y. w: the
     /// distance from the eye it reaches.
@@ -325,6 +328,9 @@ public struct CyFrameData
     /// For each: x, the corner of its six faces, x in the low half; y, a face's side in texels, zero
     /// for none; z, the lamp's diameter in metres and w, how much of the shadow is used, as floats.
     public uint4 lampShadows[kCyMaxLampShadows];
+    /// Each spot tile's lamp's diameter in metres, appended for the reason `materialTextures` gives:
+    /// zero, the default, has the edge it always had. `pipeline::write_spot_shadows` fills it.
+    public float4 spotShadowSizes[2];
 };
 
 /// `CyDrawInstance::flags`' bit for a draw in the weapon view. `cy::render::kInstanceViewmodel` is
@@ -823,6 +829,186 @@ float contactShadowVisibility(float2 fragmentCentre)
     return cyMaterialSampleTextureLevel(cyFrame.softShadowControl.y, uv, 0.0).r;
 }
 
+// --- Shadows from a light that has a size ----------------------------------------------------------
+//
+// `pipeline/soft_shadows.h` says what this is. In short: how far away what is in the way is says how
+// wide the edge is, and that much of the map says how much of the light is let through.
+//
+// THE TEXELS ARE THE MAP'S OWN, every second, fourth or eighth of them where the disc is wide,
+// and the disc slides over them with a soft rim. So an edge is a smooth function of where the
+// surface is and of nothing on the screen: it has no noise for a temporal filter to clear, and it
+// stands still while the camera moves.
+//
+// WHAT IS IN THE WAY MUST BE AS FAR UP AS IT IS ASIDE, by the light's own angle: nearer, it hides
+// nothing of the light. A slope under a wide disc does not darken itself by that.
+
+/// The half width of the narrowest edge, texels: the tent's below.
+static const float kCySoftShadowNarrowest = 1.83;
+/// The most half an edge is wide, texels, and how wide a block of `shadowBlocks` is.
+static const float kCySoftShadowWidest = 22.4;
+static const int kCySoftShadowBlock = 16;
+
+/// One map, and one place that asks it.
+struct CySoftMap
+{
+    uint slot;
+    /// The atlas's blocks, `cy/shadow_blocks.slang`.
+    uint blocks;
+    int2 corner;
+    int side;
+    /// The place, in texels of the map from the middle of its first, and its depth.
+    float2 at;
+    float reference;
+    /// A texel towards the light, as a depth.
+    float step;
+    /// How much wider half the edge is, texels, for each unit of depth to what is in the way.
+    float slope;
+    /// Half of the widest edge, texels.
+    float widest;
+    /// How the surface's own depth changes from texel to texel, for a map that holds the faces the
+    /// lamp lights: the surface that asks is in it then, and is not in its own way.
+    float2 lean;
+};
+
+/// `CySoftMap::lean`. `plane` is the surface's, `from` the place from the lamp, `depth` what the map
+/// adds to its far plane's for the place times how far along the axis that is, `across` and `down`
+/// the map's axes over the focal length, and `side` its texels.
+float2 softMapLean(float3 plane, float3 from, float depth, float3 across, float3 down, float side)
+{
+    // One over the distance along the axis is linear over a map, and so is a plane's depth.
+    let off = dot(plane, from);
+    let share = 2.0 * depth / (side * (abs(off) < 1e-4 ? 1e-4 : off));
+    return float2(dot(plane, across), dot(plane, down)) * share;
+}
+
+/// The way back from `cyLampFace`.
+float3 cyLampFacePlace(int face, float2 at, float along)
+{
+    switch (face)
+    {
+    case 0: return float3(along, at.y, -at.x);
+    case 1: return float3(-along, at.y, at.x);
+    case 2: return float3(-at.x, along, at.y);
+    case 3: return float3(at.x, -along, at.y);
+    case 4: return float3(at.x, at.y, along);
+    default: return float3(-at.x, at.y, -along);
+    }
+}
+
+/// One texel of `slot`, whose texels are `block` of the map's wide, kept inside the map.
+float softMapDepth(CySoftMap map, uint slot, int block, int2 texel)
+{
+    let last = map.side / block - 1;
+    let inside = (map.corner / block) + clamp(texel, int2(0, 0), int2(last, last));
+    return cyMaterialLoadTexture(slot, uint2(inside)).r;
+}
+
+/// Half the edge at a place, texels, from how far away the things in its light's way are, in the
+/// `Count` by `Count` blocks that the widest edge can reach. Zero for a place with nothing in the way:
+/// `shadowBlocks` misses nothing. The narrowest where all there is may be the surface itself, or
+/// something low on it.
+float softMapEdge<let Count : int>(CySoftMap map)
+{
+    let wide = float(kCySoftShadowBlock);
+    let first = int2(floor((map.at + 0.5 - map.widest) / wide));
+    let rise = 0.5 / map.slope;
+    // The surface's own nearest in a block it is in.
+    let own = map.reference + (0.5 * wide * (abs(map.lean.x) + abs(map.lean.y)));
+    float found = 0.0;
+    float depth = 0.0;
+    float nearest = 0.0;
+    [unroll] for (int y = 0; y < Count; ++y)
+    {
+        [unroll] for (int x = 0; x < Count; ++x)
+        {
+            let block = first + int2(x, y);
+            let middle = (float2(block) + 0.5) * wide - 0.5 - map.at;
+            let aside = length(max(abs(middle) - 0.5 * wide, 0.0));
+            let stored = softMapDepth(map, map.blocks, kCySoftShadowBlock, block);
+            let above = max(own + dot(map.lean, middle),
+                            map.reference + rise * (aside - kCySoftShadowNarrowest));
+            let hidden = stored > above ? saturate((map.widest - aside) / wide) : 0.0;
+            nearest = max(nearest, stored);
+            found += hidden;
+            depth += hidden * stored;
+        }
+    }
+    let edge = map.slope * ((depth / max(found, 1e-6)) - map.reference);
+    let narrow = nearest > map.reference ? kCySoftShadowNarrowest : 0.0;
+    return found > 0.0 ? clamp(edge, kCySoftShadowNarrowest, map.widest) : narrow;
+}
+
+/// The narrowest edge: a tent of four by four comparisons, as a spot's without a size. Where a wall
+/// meets a floor each is under the other's filter, and is as much nearer the lamp there as it is
+/// further aside.
+float softMapTent(CySoftMap map)
+{
+    let base = floor(map.at);
+    let part = map.at - base;
+    let weightX = float4(1.0 - part.x, 1.0, 1.0, part.x) / 3.0;
+    let weightY = float4(1.0 - part.y, 1.0, 1.0, part.y) / 3.0;
+    float visible = 0.0;
+    [unroll] for (int y = 0; y < 4; ++y)
+    {
+        [unroll] for (int x = 0; x < 4; ++x)
+        {
+            let stored = softMapDepth(map, map.slot, 1, int2(base) + int2(x - 1, y - 1));
+            let aside = abs(float2(float(x - 1), float(y - 1)) - part);
+            let lit = map.reference + (map.step * max(aside.x, aside.y)) >= stored;
+            visible += lit ? weightX[x] * weightY[y] : 0.0;
+        }
+    }
+    return visible;
+}
+
+/// A wider one, of `Across` by `Across` texels: eight for one that has no more, and sixteen that stand
+/// one, two or four apart. With fewer the edge is found to the nearest of them, and comes out
+/// scalloped. They weigh the less the farther out they are, as far out as makes an edge as wide as a
+/// disc of `radius` does: a disc's own rim falls between texels, and the edge would step where they
+/// come to stand twice as far apart. A fixed number of them, which a device reads ten times as fast as
+/// a loop that finds out how many it needs.
+float softMapDisc<let Across : int>(CySoftMap map, float radius)
+{
+    let whole = 1.25 * radius;
+    let stride = whole <= 7.5 ? 1 : (whole <= 15.0 ? 2 : 4);
+    let first = int2(ceil((map.at / float(stride)) - (0.5 * float(Across - 1))));
+    let rise = 0.5 / map.slope;
+    float all = 0.0;
+    float hidden = 0.0;
+    for (int y = 0; y < Across; ++y)
+    {
+        [unroll] for (int x = 0; x < Across; ++x)
+        {
+            let texel = (first + int2(x, y)) * stride;
+            let aside = length(float2(texel) - map.at);
+            let weight = saturate(1.0 - ((aside * aside) / (whole * whole)));
+            let lift = max(map.step * aside, rise * (aside - kCySoftShadowNarrowest));
+            let stored = softMapDepth(map, map.slot, 1, texel);
+            // What is above the surface and yet too low to be before the light is beside the way to
+            // it. It says nothing of what is behind it, and the texels about it answer.
+            let above = stored > map.reference + (map.step * aside);
+            let before = stored > map.reference + lift;
+            all += above && !before ? 0.0 : weight;
+            hidden += before ? weight : 0.0;
+        }
+    }
+    return 1.0 - (hidden / max(all, 1e-6));
+}
+
+float softMapVisibility<let Count : int>(CySoftMap map)
+{
+    let radius = softMapEdge<Count>(map);
+    if (radius <= 0.0)
+    {
+        return 1.0;
+    }
+    if (radius <= kCySoftShadowNarrowest)
+    {
+        return softMapTent(map);
+    }
+    return 1.25 * radius <= 3.5 ? softMapDisc<8>(map, radius) : softMapDisc<16>(map, radius);
+}
+
 // --- The sun's cascades ---------------------------------------------------------------------------
 //
 // `pipeline::SunShadowAtlas`: the world's map and up to four finer ones about the camera, all in one
@@ -920,6 +1106,24 @@ float sunMapVisibility(uint map, float3 relativePosition)
     if (!place.inside)
     {
         return 1.0;
+    }
+    if (cyFrame.sunCascadeBlend.z > 0.0)
+    {
+        CySoftMap soft;
+        soft.slot = cyFrame.shadowControl.x;
+        soft.blocks = cyFrame.sunCascadeControl.w;
+        soft.corner = place.corner;
+        soft.side = place.side;
+        soft.at = place.texel;
+        soft.reference = place.reference;
+        soft.step = place.texelDepth;
+        soft.slope = cyFrame.sunCascadeBlend.z / place.texelDepth;
+        soft.widest = max(min(min(cyFrame.sunCascadeBlend.w / place.texelDepth,
+                                  kCySoftShadowWidest),
+                              soft.slope * (1.0 - place.reference)),
+                          kCySoftShadowNarrowest);
+        soft.lean = float2(0.0, 0.0);
+        return softMapVisibility<4>(soft);
     }
     let base = floor(place.texel);
     let part = place.texel - base;
@@ -1050,6 +1254,9 @@ float3 receiverPlane(float3 relativePosition, float3 fallback)
     return squared > 0.0 ? across * rsqrt(squared) : fallback;
 }
 
+/// The widest half of a lamp's soft edge, as a part of its map's side.
+static const float kCyLampShadowWidest = 1.0 / 32.0;
+
 float spotShadowDepth(uint map, int2 texel)
 {
     let side = int(kCySpotShadowTile);
@@ -1069,9 +1276,9 @@ struct CySpotReceiver
 };
 
 /// How much of map `map`'s lamp reaches a surface: 1 for all of it, and for a lamp without a map.
-/// A tent of four by four comparisons. `towards` is the lamp's direction.
+/// A tent of four by four comparisons. `towards` is the lamp's direction, `lamp` where it is.
 float spotShadowVisibility(uint map, float3 relativePosition, CySpotReceiver receiver,
-                           float3 towards)
+                           float3 towards, float3 lamp)
 {
     if (map >= min(cyFrame.spotShadowControl.y, kCyMaxSpotShadows) ||
         cyFrame.spotShadowControl.x == kCyNoMaterialTexture)
@@ -1104,6 +1311,29 @@ float spotShadowVisibility(uint map, float3 relativePosition, CySpotReceiver rec
         return 1.0;  // Outside the map, which is wider than the cone.
     }
     let at = float2(ndc.x * 0.5 + 0.5, 0.5 - ndc.y * 0.5) * side - 0.5;
+    let size = cyFrame.spotShadowSizes[map / 4u][map % 4u];
+    if (size > 0.0)
+    {
+        // A perspective map's depth is `far + rest / w`, and `far` is what its rows agree in.
+        let far = dot(row2.xyz, row3.xyz) / max(dot(row3.xyz, row3.xyz), 1e-12);
+        let nearer = max(ndc.z - far, 1e-9);
+        CySoftMap soft;
+        soft.slot = cyFrame.spotShadowControl.x;
+        soft.blocks = cyFrame.spotShadowControl.z;
+        soft.corner = int2(int(map % kCySpotShadowColumns), int(map / kCySpotShadowColumns)) *
+                      int(kCySpotShadowTile);
+        soft.side = int(kCySpotShadowTile);
+        soft.at = at;
+        soft.reference = ndc.z;
+        soft.step = nearer * texel / along;
+        soft.slope = 0.5 * size / (texel * nearer);
+        soft.widest = side * kCyLampShadowWidest;
+        // The rows are the axes times the focal length.
+        let squared = max(dot(row0.xyz, row0.xyz), 1e-12);
+        soft.lean = softMapLean(receiver.plane, relativePosition - lamp, nearer * along,
+                                row0.xyz / squared, -row1.xyz / squared, side);
+        return softMapVisibility<3>(soft);
+    }
     let base = floor(at);
     let part = at - base;
     // A tent three texels wide, slid under the texels: smooth in where the surface is.
@@ -1146,12 +1376,6 @@ public float4 cyLampFace(float3 from)
                          : float4(-from.x, from.y, size.z, 5.0);
 }
 
-float lampShadowDepth(uint2 corner, int side, int2 texel)
-{
-    let inside = clamp(texel, int2(0, 0), int2(side - 1, side - 1));
-    return cyMaterialLoadTexture(cyFrame.lampShadowControl.x, corner + uint2(inside)).r;
-}
-
 /// How much of a point lamp reaches a surface: `spotShadowVisibility` in the face the surface is in.
 float lampShadowVisibility(Light lamp, float3 relativePosition, CySpotReceiver receiver,
                            float3 towards)
@@ -1167,7 +1391,7 @@ float lampShadowVisibility(Light lamp, float3 relativePosition, CySpotReceiver r
         return 1.0;
     }
     let side = float(record.y);
-    let focal = 1.0 - ((2.0 * kCyLampShadowGuard) / side);
+    let focal = 1.0 - (2.0 * kCyLampShadowGuard);
     let place = relativePosition - lamp.positionRelativeToCamera;
     let away = max(max(abs(place.x), abs(place.y)), abs(place.z));
     let texel = 2.0 * away / (focal * side);
@@ -1185,24 +1409,20 @@ float lampShadowVisibility(Light lamp, float3 relativePosition, CySpotReceiver r
     let index = uint(face.w);
     let corner = uint2(record.x & 0xFFFFu, record.x >> 16u) +
                  uint2(index % 3u, index / 3u) * record.y;
-    let at = float2(ndc.x * 0.5 + 0.5, 0.5 - ndc.y * 0.5) * side - 0.5;
-    let base = floor(at);
-    let part = at - base;
-    let weightX = float4(1.0 - part.x, 1.0, 1.0, part.x) / 3.0;
-    let weightY = float4(1.0 - part.y, 1.0, 1.0, part.y) / 3.0;
-    float visible = 0.0;
-    for (int y = 0; y < 4; ++y)
-    {
-        for (int x = 0; x < 4; ++x)
-        {
-            let stored = lampShadowDepth(corner, int(record.y), int2(base) + int2(x - 1, y - 1));
-            // Where a wall meets a floor each is under the other's filter, and is as much nearer the
-            // lamp there as it is further aside.
-            let aside = abs(float2(float(x - 1), float(y - 1)) - part);
-            let lit = reference + (step * max(aside.x, aside.y)) >= stored;
-            visible += lit ? weightX[x] * weightY[y] : 0.0;
-        }
-    }
+    CySoftMap soft;
+    soft.slot = cyFrame.lampShadowControl.x;
+    soft.blocks = cyFrame.spotShadowControl.z;
+    soft.corner = int2(corner);
+    soft.side = int(record.y);
+    soft.at = float2(ndc.x * 0.5 + 0.5, 0.5 - ndc.y * 0.5) * side - 0.5;
+    soft.reference = reference;
+    soft.step = step;
+    soft.slope = 0.5 * asfloat(record.z) / (texel * (reference + nearness));
+    soft.widest = side * kCyLampShadowWidest;
+    soft.lean = softMapLean(receiver.plane, place, (reference + nearness) * face.z,
+                            cyLampFacePlace(int(index), float2(1.0, 0.0), 0.0) / focal,
+                            cyLampFacePlace(int(index), float2(0.0, -1.0), 0.0) / focal, side);
+    let visible = softMapVisibility<3>(soft);
     return lerp(1.0, visible, asfloat(record.w));
 }
 
@@ -1329,7 +1549,8 @@ LightSample shadowedLightSample(uint index, float3 relativePosition, CySpotRecei
         {
             visibility = min(visibility, spotShadowVisibility(cyLights[index].shapeWord,
                                                               relativePosition, receiver,
-                                                              sample.direction));
+                                                              sample.direction,
+                                                              cyLights[index].positionRelativeToCamera));
         }
         else if (cyLights[index].kind == kLightPoint)
         {

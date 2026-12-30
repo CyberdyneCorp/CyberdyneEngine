@@ -169,6 +169,9 @@ struct SunCascadeSettings {
     f32 nearest_reach = 8.0F;
     /// The last part of a cascade's reach, as a fraction of it, over which the next takes over.
     f32 blend = 0.15F;
+    /// A cascade follows the camera by so many of its texels at a time. More than one for a filter
+    /// that reads every so-manieth texel, which would otherwise see others after each step.
+    u32 step_texels = 1;
 };
 
 /// What the shadows are fitted to.

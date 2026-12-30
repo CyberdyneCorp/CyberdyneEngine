@@ -403,8 +403,9 @@ struct alignas(16) FrameViewData {
     u32 viewmodel_control[4] = {0, 0, 0, 0};
     /// The spot shadow maps. x: the set 0 texture slot of `SpotShadowAtlas`, or
     /// `kNoMaterialTexture` — the default, and the frame every caller that predates the field
-    /// draws. y: how many tiles were drawn. zw: reserved. `write_spot_shadows` fills this and the
-    /// field after it.
+    /// draws. y: how many tiles were drawn. z: the slot of the `ShadowBlocks` of that atlas
+    /// or of the point lamps', for lights that have a size. `write_spot_shadows` fills this and
+    /// the field after it.
     ///
     /// APPENDED, for the reason `material_textures` gives.
     u32 spot_shadow_control[4] = {kNoMaterialTexture, 0, 0, 0};
@@ -421,7 +422,8 @@ struct alignas(16) FrameViewData {
     /// Each cascade's corner, as above.
     u32 sun_cascade_corners[kMaxSunCascades] = {};
     /// x: the last part of a cascade's reach over which the next takes over. y: how much of the
-    /// last cascade is used. zw: reserved.
+    /// last cascade is used. z: `sun_softness`, zero for an edge of one width everywhere. w:
+    /// `kWidestSunEdge` as a depth.
     f32 sun_cascade_blend[4] = {};
     /// From the clip space of `shadow_to_clip` to each cascade's: scale, offset x, offset y. w: the
     /// distance from the eye it reaches.
@@ -437,6 +439,9 @@ struct alignas(16) FrameViewData {
     /// zero for none; z, the lamp's diameter in metres and w, how much of the shadow is used, both
     /// as `f32` bits.
     u32 lamp_shadows[kMaxLampShadows][4] = {};
+    /// Each spot tile's lamp's diameter in metres. Zero has the edge a spot's shadow always had.
+    /// `write_spot_shadows` fills it. APPENDED, for the reason `material_textures` gives.
+    f32 spot_shadow_sizes[kMaxSpotShadows] = {};
 };
 
 /// `directional_lights[3]`'s flag, `cy/frame.slang`'s `kCyDirectionalListed`.
@@ -475,7 +480,8 @@ inline constexpr u32 kNoPreviousInstances = 0xFFFFFFFFU;
 inline constexpr u32 kSoftShadowPcss = 1U;
 inline constexpr u32 kSoftShadowContact = 2U;
 
-static_assert(sizeof(FrameViewData) == 2000, "CyFrameData's std140 block is 2000 bytes");
+static_assert(sizeof(FrameViewData) == 2032, "CyFrameData's std140 block is 2032 bytes");
+static_assert(offsetof(FrameViewData, spot_shadow_sizes) == 2000);
 static_assert(offsetof(FrameViewData, lamp_shadow_control) == 1472);
 static_assert(offsetof(FrameViewData, lamp_shadows) == 1488);
 static_assert(offsetof(FrameViewData, sun_cascade_control) == 1360);

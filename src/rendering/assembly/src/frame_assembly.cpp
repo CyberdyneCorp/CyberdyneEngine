@@ -1105,6 +1105,7 @@ Status FrameAssembly::declare_frame(const AssemblyView& view, const FrameFeature
     description.ambient_occlusion_stage = sinks.ambient_occlusion;
     description.contact_shadows_target = view.contact_shadows;
     description.contact_shadows_stage = sinks.contact_shadows;
+    description.shadow_drawn = sinks.shadow_drawn;
     description.selection_outlines_stage = sinks.selection_outlines;
     description.depth_of_field_stage = sinks.depth_of_field;
     description.fog_of_war_stage = sinks.fog_of_war;
