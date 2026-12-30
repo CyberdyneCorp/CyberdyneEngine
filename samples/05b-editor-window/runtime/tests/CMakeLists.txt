@@ -390,13 +390,16 @@ function(cy_editor_window_runtime_declare_tests)
                 cy::import cy::core-assets cy::graph-material cy::sample-first-light
                 cy::scene-serialization cy::scene cy::editor-backend cy::rendering-material-slang
                 cy::shader cy::rendering-lightmaps cy::rendering-fog cy::rendering-grading cy::rendering-gi-gpu cy::rendering-selection
-                cy::game-backend-illumination cy::gameplay-play cy::weather
+                cy::game-backend-illumination cy::gameplay-play cy::weather cy::physics-reference
                 cy::rhi-null ${cloud_test_backend}
             DEFINITIONS
                 "CY_TEST_PROJECT=\"${CMAKE_SOURCE_DIR}\""
                 "CY_COOKED_PLANTS=\"${cooked_plants}\""
                 "CY_EDITOR_ENGINE_ROOT=\"${CMAKE_SOURCE_DIR}\""
                 "CY_SHADER_STAGE_PARENT=\"${CMAKE_SOURCE_DIR}/src/rendering\"")
+        if(CY_UI)
+            target_link_libraries(cy_test_smoke_editor_bloom PRIVATE cy::ui cy::ui-render)
+        endif()
         target_include_directories(cy_test_smoke_editor_bloom PRIVATE
                                    "${tests_dir}/.." "${CMAKE_SOURCE_DIR}/tests/render")
         set_tests_properties(smoke.editor_bloom PROPERTIES

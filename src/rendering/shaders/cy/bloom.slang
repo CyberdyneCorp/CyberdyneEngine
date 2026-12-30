@@ -260,6 +260,10 @@ float2 longest(float2 motion, float2 uv)
     return result;
 }
 
+/// How many times the light about a texel may grow in a frame and still be the same light, moved by a
+/// part of a texel, and how many times is certainly a light that was not there.
+static const float2 kArrived = float2(2.0, 4.0);
+
 /// Level 0, steadied. Its source is the prefilter's and its detail is what this wrote last frame.
 [shader("fragment")]
 public float4 bloomSteady(BloomFragment input) : SV_Target
@@ -272,22 +276,37 @@ public float4 bloomSteady(BloomFragment input) : SV_Target
     // is its motion. Where no surface was drawn, depth is zero and there is no motion to read.
     float2 motion = float2(0.0, 0.0);
     float3 most = present;
+    float now = 0.0;
     for (int y = -2; y <= 2; ++y)
     {
         for (int x = -2; x <= 2; ++x)
         {
             let at = uv + float2(x, y) * texel;
             motion = longest(motion, at);
-            most = max(most, bloomSet.source.SampleLevel(bloomSet.linearClamp, at, 0.0).rgb);
+            let near = bloomSet.source.SampleLevel(bloomSet.linearClamp, at, 0.0).rgb;
+            most = max(most, near);
+            now += luminance(near) * float((3 - abs(x)) * (3 - abs(y)));
         }
     }
     let before = uv + motion;
     let inside = all(before >= float2(0.0, 0.0)) && all(before <= float2(1.0, 1.0));
-    let share = inside ? bloomPush.blend.x : 0.0;
+    float share = inside ? bloomPush.blend.x : 0.0;
     if (share <= 0.0)
     {
         return float4(present, 1.0);
     }
+    float then = 0.0;
+    for (int row = -2; row <= 2; ++row)
+    {
+        for (int column = -2; column <= 2; ++column)
+        {
+            let at = before + float2(column, row) * texel;
+            let near = bloomSet.detail.SampleLevel(bloomSet.linearClamp, at, 0.0).rgb;
+            then += luminance(near) * float((3 - abs(column)) * (3 - abs(row)));
+        }
+    }
+    // A light that was switched on or uncovered glows at once, however short it shines.
+    share *= 1.0 - smoothstep(kArrived.x, kArrived.y, now / max(then, 1e-6));
     let kept = bloomSet.detail.SampleLevel(bloomSet.linearClamp, before, 0.0).rgb;
     return float4(lerp(present, min(kept, most * kKeptOverPresent), share), 1.0);
 }

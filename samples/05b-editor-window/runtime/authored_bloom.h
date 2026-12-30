@@ -8,8 +8,8 @@
 //   intensity        (float) how much of the light above the threshold is spread, 0 to 1. It is
 //                    moved and not added: what glows gives it
 //   threshold_stops  (float) how many stops above the picture's white something must be to glow,
-//                    -8 to 8. It follows the exposure, automatic or not, so one number does by
-//                    day and by night
+//                    -8 to 8. The line is soft: a faint glow starts a stop below it. It follows the
+//                    exposure, automatic or not, so one number does by day and by night
 //   scatter          (float) how far the glow reaches, 0 to 1
 //
 // A world without one, or with one that is off, draws the frame it always drew, byte for byte.

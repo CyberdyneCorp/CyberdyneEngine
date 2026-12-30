@@ -106,12 +106,15 @@ public:
 
     // --- Steadying ---------------------------------------------------------------------------
     //
-    //   keep_history(w, h)         once, for the extent the chain runs at
-    //   import_history(graph)      each frame, into `AssemblyView::bloom_previous` /
-    //   `bloom_current` set_history_valid(…)       before recording: whether what is kept is of
-    //   this same view history_executed()         once the frame has run; a frame that did not
-    //   leaves it alone
+    //   1. keep_history(w, h)         once, for the extent the chain runs at
     //
+    //   2. import_history(graph)      each frame, for `AssemblyView`'s bloom_previous and _current
+    //
+    //   3. set_history_valid(same)    before recording: whether what is kept is of this same view
+    //
+    //   4. history_executed()         once the frame has run, and not when it did not
+    //
+    // The share kept is of a frame and not of a second, as the temporal resolve's is.
     // A caller that asks for none has the chain it always had.
 
     [[nodiscard]] Status keep_history(u32 width, u32 height) noexcept;

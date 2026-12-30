@@ -13,10 +13,12 @@
 #include <cy/core/assets/file.h>
 #include <cy/core/memory/system_allocator.h>
 #include <cy/core/reflect/registry.h>
+#include <cy/gameplay/play/session.h>
 #include <cy/import/model.h>
 #include <cy/scene/serialization/authoring_schema.h>
 #include <cy/scene/serialization/resolve.h>
 #include <cy/scene/serialization/worldfile.h>
+#include <cy/servers/physics/reference/server.h>
 #include <cy/test/test.h>
 #include <cy_features.h>
 #include <cy_reflect_generated_scene.h>
@@ -25,6 +27,13 @@
 #    include <cy/backends/rhi-metal/backend.h>
 #elif defined(CY_RENDERER_VULKAN)
 #    include <cy/backends/rhi/vulkan/vulkan_backend.h>
+#endif
+
+#if defined(CY_UI)
+#    include <cy/ui/layout.h>
+#    include <cy/ui/paint.h>
+#    include <cy/ui/render/ui_renderer.h>
+#    include <cy/ui/store.h>
 #endif
 
 #include <algorithm>
@@ -318,11 +327,19 @@ public:
 
     [[nodiscard]] bool usable() const noexcept { return frame_ != nullptr; }
     [[nodiscard]] AuthoredFrame& frame() noexcept { return *frame_; }
+    [[nodiscard]] const ser::AuthoringSchema& schema() const noexcept { return schema_; }
+
+    void read(const Scene& scene, ser::World& world) const {
+        CY_REQUIRE(ser::read_world(scene.text(), "bloom.cyworld", world).has_value());
+        CY_REQUIRE(ser::resolve_against(world, schema_).has_value());
+    }
 
     [[nodiscard]] Picture draw(const Scene& scene, const Shot& shot = {}) {
         ser::World world(allocator());
-        CY_REQUIRE(ser::read_world(scene.text(), "bloom.cyworld", world).has_value());
-        CY_REQUIRE(ser::resolve_against(world, schema_).has_value());
+        read(scene, world);
+        return draw(world, shot);
+    }
+    [[nodiscard]] Picture draw(const ser::World& world, const Shot& shot = {}) {
         CY_REQUIRE(frame_->render(world, shot.camera, false, nullptr, shot.seconds).has_value());
         CY_CHECK(frame_->material_problems().empty());
         const auto pixels = frame_->pixels();
@@ -488,7 +505,9 @@ CY_TEST_CASE("what is brighter than the frame can hold glows, and leaves no hole
     CY_CHECK_GT(ring(with, Extent{}, kMiddle, 20.0F, 30.0F), 200.0);
 }
 
-// A viewport of another size is another runtime, with a frame of its own.
+// A frame has one size for as long as its device has it: an editor's runtime and a packaged game
+// are given theirs when they start, and a window that is resized stretches the finished picture
+// (samples/play/presenter.h).
 CY_TEST_CASE("a picture of any size has it") {
     constexpr Extent kExtents[] = {{1, 1},    {2, 3},     {7, 5},    {401, 17},
                                    {17, 401}, {641, 359}, {1279, 33}};
@@ -524,6 +543,34 @@ CY_TEST_CASE("the widest glow is the same share of a picture of any height") {
     CY_CHECK_NEAR(shares[0], shares[1], shares[0] * 0.15);
 }
 
+/// How many texels a mark drawn over the picture covers, and how many beyond it changed because of
+/// it in the picture with a bloom.
+struct Marked {
+    u32 line = 0;
+    u32 beyond = 0;
+};
+/// The threshold is so low that a white mark would glow if bloom saw it.
+constexpr Glow kAllGlows{.intensity = 1.0F, .threshold_stops = -6.0F};
+
+template <class Mark>
+Marked marked(Studio& studio, const char* name, const Mark& mark) {
+    const Scene plain = night(lamp());
+    const Scene bloomed = Scene(plain).bloom(kAllGlows);
+    const Picture without = studio.draw(plain);
+    const Picture glowing = studio.draw(bloomed);
+    mark(plain);
+    const Picture over = studio.draw(plain);
+    const Picture both = studio.draw(bloomed, {.name = name});
+    Marked out;
+    for (usize at = 0; at < both.size(); ++at) {
+        const bool covered = over[at] != without[at];
+        out.line += covered ? 1U : 0U;
+        out.beyond += !covered && both[at] != glowing[at] ? 1U : 0U;
+    }
+    std::printf("%s: %u texels of it, %u changed beyond it\n", name, out.line, out.beyond);
+    return out;
+}
+
 CY_TEST_CASE("a selection's outline does not glow") {
     Studio studio;
     if (!studio.usable()) {
@@ -531,26 +578,128 @@ CY_TEST_CASE("a selection's outline does not glow") {
     }
     SelectionOverlay outline(allocator());
     CY_REQUIRE(studio.frame().add_overlay(outline).has_value());
-    // The threshold is so low that a white line would glow if bloom saw it.
-    const Scene plain = night(lamp());
-    const Scene bloomed = night(lamp()).bloom({.intensity = 1.0F, .threshold_stops = -6.0F});
-    const Picture without = studio.draw(plain);
-    const Picture glowing = studio.draw(bloomed);
-    CY_REQUIRE(outline.marks()
-                   .select(studio.identity(plain, 1), rendering::selection::HighlightColour{})
-                   .has_value());
-    const Picture outlined = studio.draw(plain);
-    const Picture both = studio.draw(bloomed, {.name = "outline"});
-    u32 line = 0;
-    u32 beyond = 0;
-    for (usize at = 0; at < both.size(); ++at) {
-        const bool marked = outlined[at] != without[at];
-        line += marked ? 1U : 0U;
-        beyond += !marked && both[at] != glowing[at] ? 1U : 0U;
+    const Marked seen = marked(studio, "outline", [&](const Scene& scene) {
+        CY_REQUIRE(outline.marks()
+                       .select(Studio::identity(scene, 1), rendering::selection::HighlightColour{})
+                       .has_value());
+    });
+    CY_CHECK_GT(seen.line, 100U);
+    CY_CHECK_EQ(seen.beyond, 0U);
+}
+
+#if defined(CY_UI)
+/// A white panel, drawn where `ViewportInterface` draws a game's interface.
+class Panel final : public cy::sample::editor_window::FrameOverlay {
+public:
+    Panel() : store_(allocator()), buffer_(allocator()), renderer_(allocator()) {
+        const auto screen = store_.create(ui::kNoElement, Name::intern("screen"));
+        CY_REQUIRE(screen.has_value());
+        store_.layout_input(*screen)->model = ui::LayoutModel::Absolute;
+        const auto panel = store_.create(*screen, Name::intern("panel"));
+        CY_REQUIRE(panel.has_value());
+        ui::LayoutInput* const placed = store_.layout_input(*panel);
+        placed->model = ui::LayoutModel::Absolute;
+        placed->offset_min = Vec2{40.0F, 40.0F};
+        placed->offset_max = Vec2{130.0F, 100.0F};
+        store_.paint(*panel)->background = 0xFFFFFFFFU;
     }
-    std::printf("outline: %u texels of line, %u changed beyond it\n", line, beyond);
-    CY_CHECK_GT(line, 100U);
-    CY_CHECK_EQ(beyond, 0U);
+
+    void show() noexcept { shown_ = true; }
+
+    [[nodiscard]] Status create(
+        const cy::sample::editor_window::OverlayTarget& target) noexcept override {
+        viewport_ = Vec2{static_cast<f32>(target.width), static_cast<f32>(target.height)};
+        ui::render::UiRendererDescription description;
+        description.width = target.width;
+        description.height = target.height;
+        description.output_format = target.format;
+        return renderer_.create(*target.device, description);
+    }
+    [[nodiscard]] Status declare(const rendering::pipeline::FrameRecorder& /*recorder*/,
+                                 Span<const rendering::ResourceId> /*skinned*/,
+                                 rendering::assembly::FrameSinks& sinks) noexcept override {
+        if (!shown_) {
+            return ok();
+        }
+        ui::ScaleSettings scale;
+        scale.mode = ui::ScaleMode::FixedPixel;
+        ui::LayoutReport laid;
+        ui::FlattenReport flat;
+        Status made = ui::layout(store_, scale, viewport_, nullptr, laid);
+        made = made ? ui::flatten(store_, ui::Rect{0.0F, 0.0F, viewport_.x, viewport_.y}, buffer_,
+                                  flat)
+                    : made;
+        made = made ? renderer_.submit(buffer_, 1.0F) : made;
+        sinks.ui = renderer_.stage();
+        return made;
+    }
+
+private:
+    ui::ElementStore store_;
+    ui::PrimitiveBuffer buffer_;
+    ui::render::UiRenderer renderer_;
+    Vec2 viewport_;
+    bool shown_ = false;
+};
+
+CY_TEST_CASE("a game's interface does not glow") {
+    Studio studio;
+    if (!studio.usable()) {
+        return;
+    }
+    Panel panel;
+    CY_REQUIRE(studio.frame().add_overlay(panel).has_value());
+    const Marked seen = marked(studio, "interface", [&](const Scene& /*scene*/) { panel.show(); });
+    CY_CHECK_EQ(seen.line, 90U * 60U);
+    CY_CHECK_EQ(seen.beyond, 0U);
+}
+#endif
+
+CY_TEST_CASE("a world that is played glows as it does in the editor, where its lamps are now") {
+    Studio studio;
+    if (!studio.usable()) {
+        return;
+    }
+    // The floor, the block and the sun are before the lamp.
+    constexpr usize kLamp = 3;
+    constexpr f32 kAside = -2.0F;
+    const Scene scene = night(lamp()).bloom();
+    const Picture edited = studio.draw(scene);
+    const Picture moved = studio.draw(
+        night(ground().mesh("sphere", "lamp", Vec3{kAside, 1.5F, 0.0F}, Vec3{0.3F, 0.3F, 0.3F}))
+            .bloom());
+    CY_REQUIRE(moved != edited);
+
+    ser::World world(allocator());
+    studio.read(scene, world);
+    const auto solver = physics::reference::create_server(allocator());
+    CY_REQUIRE(solver.has_value());
+    CY_REQUIRE((*solver)->initialize().has_value());
+    {
+        gameplay::PlaySession session(allocator(), world);
+        gameplay::PlayConfiguration configuration;
+        configuration.physics = *solver;
+        configuration.schema = &studio.schema();
+        CY_REQUIRE(session.enter(configuration).has_value());
+        studio.frame().set_playing(true);
+        CY_REQUIRE(session.tick().has_value());
+        CY_CHECK(studio.draw(world) == edited);
+        CY_CHECK(studio.frame().bloom().active());
+
+        const scene::Node played =
+            session.tree()->node(session.entity_for(world.nodes()[kLamp].identity));
+        Transform stands = played.local_transform();
+        stands.translation.x = kAside;
+        CY_REQUIRE(played.set_local_transform(stands).has_value());
+        CY_REQUIRE(session.tick().has_value());
+        CY_CHECK(studio.draw(world, {.name = "played"}) == moved);
+
+        CY_REQUIRE(session.stop().has_value());
+        studio.frame().set_playing(false);
+        CY_CHECK(studio.draw(world) == edited);
+    }
+    (*solver)->shutdown();
+    physics::reference::destroy_server(*solver, allocator());
 }
 
 CY_TEST_CASE("a view of the GI does not glow") {
@@ -643,6 +792,52 @@ CY_TEST_CASE("a small lamp's glow holds still while the camera moves") {
         // It was 0.54, 0.49 and 0.16 before the glow had a history.
         CY_CHECK_LT(lit.step, 0.12);
         CY_CHECK_LT(lit.range, 0.6);
+    }
+}
+
+CY_TEST_CASE("a light that appears glows at once") {
+    // One that is switched on, and one that a wall in front of it no longer hides.
+    const auto walled = [](f32 aside) {
+        return lamp().mesh("block", "grey", Vec3{0.0F, 0.5F, aside}, Vec3{2.0F, 2.0F, 0.2F});
+    };
+    struct Arrival {
+        const char* name;
+        Scene before;
+        Scene after;
+    };
+    const Arrival arrivals[] = {{"switched on", night(lamp("dim")), night(lamp())},
+                                {"uncovered", night(walled(3.0F)), night(walled(60.0F))}};
+    constexpr u32 kDark = 20;
+    Studio studio({}, true);
+    if (!studio.usable()) {
+        return;
+    }
+    u64 camera = 1;
+    for (const auto& [name, before, after] : arrivals) {
+        std::vector<f64> levels[2];
+        for (const bool bloomed : {false, true}) {
+            studio.frame().look_through(camera++);
+            for (u32 frame = 0; frame < kDark + 40; ++frame) {
+                Scene scene = frame < kDark ? before : after;
+                const Picture picture = studio.draw(bloomed ? scene.bloom() : scene,
+                                                    {.seconds = static_cast<f32>(frame) / 60.0F});
+                levels[bloomed ? 1 : 0].push_back(ring(picture, Extent{}, kMiddle, 20.0F, 30.0F));
+            }
+        }
+        const auto glow = [&levels](u32 frame) {
+            return levels[1][kDark + frame] - levels[0][kDark + frame];
+        };
+        std::printf(
+            "%s: a glow of %.1f levels in the first frame, %.1f in the second, %.1f in the "
+            "tenth and %.1f in the end\n",
+            name, glow(0), glow(1), glow(9), glow(39));
+        CY_CHECK_GT(glow(39), 20.0);
+        // The picture's own history hides a little of what appears. A glow without a history has
+        // 0.87 of itself in its first frame here; a tenth of the light, as it had, was 0.22 to
+        // 0.29.
+        CY_CHECK_GT(glow(0), glow(39) * 0.75);
+        CY_CHECK_GT(glow(9), glow(39) * 0.85);
+        CY_CHECK_LT(glow(0), glow(39) * 1.2);
     }
 }
 

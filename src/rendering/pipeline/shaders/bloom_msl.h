@@ -1484,7 +1484,7 @@ struct pixelInput_0
 
 )cy_msl";
 
-/// bloomSteady.metal, 5077 bytes.
+/// bloomSteady.metal, 6477 bytes.
 inline constexpr char kBloomSteadyMsl[] = R"cy_msl(#include <metal_stdlib>
 #include <metal_math>
 #include <metal_texture>
@@ -1602,174 +1602,251 @@ float2 longest_0(float2 motion_0, float2 uv_1, KernelContext_0 thread* kernelCon
 }
 
 
-#line 260
+#line 24 "./cy/color.slang"
+float luminance_0(float3 linear_0)
+{
+    return dot(linear_0, float3(0.2125999927520752, 0.71520000696182251, 0.07220000028610229));
+}
+
+
+#line 26
 struct pixelOutput_0
 {
     float4 output_0 [[color(0)]];
 };
 
 
-#line 260
+#line 26
 struct pixelInput_0
 {
     float2 uv_2 [[user(TEXCOORD)]];
 };
 
+
+#line 269 "cy/bloom.slang"
 [[fragment]] pixelOutput_0 bloomSteady(pixelInput_0 _S6 [[stage_in]], float4 position_1 [[position]], BloomPush_0 constant* bloomPush_1 [[buffer(3)]], BloomPassSet_default_0 constant* bloomSet_1 [[buffer(2)]])
 {
 
-#line 265
+#line 269
+    int x_0;
+
+#line 269
     thread KernelContext_0 kernelContext_2;
 
-#line 265
+#line 269
     (&kernelContext_2)->bloomPush_0 = bloomPush_1;
 
-#line 265
+#line 269
     (&kernelContext_2)->bloomSet_0 = bloomSet_1;
 
-#line 265
+#line 269
     thread BloomFragment_0 _S7;
 
-#line 265
+#line 269
     (&_S7)->position_0 = position_1;
 
-#line 265
+#line 269
     (&_S7)->uv_0 = _S6.uv_2;
 
-#line 265
+#line 269
     float2 _S8 = targetUv_0(&_S7, &kernelContext_2);
 
 
     float2 _S9 = (&kernelContext_2)->bloomPush_0->extents_0.zw;
     int3 _S10 = int3(int2(position_1.xy), int(0));
 
-#line 269
+#line 273
     float3 _S11 = (((&kernelContext_2)->bloomSet_0->source_0).read(vec<uint,2>(((_S10)).xy), uint(((_S10)).z))).xyz;
 
 
 
     float2 _S12 = float2(0.0, 0.0);
 
-#line 273
+#line 277
     float2 motion_1 = _S12;
 
-#line 273
+#line 277
     float3 most_0 = _S11;
 
-#line 273
+#line 277
     int y_0 = int(-2);
+
+#line 277
+    float now_0 = 0.0;
+
 
     for(;;)
     {
 
-#line 275
+#line 280
         if(y_0 <= int(2))
         {
         }
         else
         {
 
-#line 275
+#line 280
             break;
         }
 
-#line 275
-        int x_0 = int(-2);
+#line 280
+        x_0 = int(-2);
 
         for(;;)
         {
 
-#line 277
+#line 282
             if(x_0 <= int(2))
             {
             }
             else
             {
 
-#line 277
+#line 282
                 break;
             }
             float2 _S13 = _S8 + float2(float(x_0), float(y_0)) * _S9;
 
-#line 279
+#line 284
             float2 _S14 = longest_0(motion_1, _S13, &kernelContext_2);
 
-            float3 _S15 = max(most_0, (((&kernelContext_2)->bloomSet_0->source_0).sample(((&kernelContext_2)->bloomSet_0->linearClamp_0), (_S13), level((0.0)))).xyz);
+            float3 _S15 = (((&kernelContext_2)->bloomSet_0->source_0).sample(((&kernelContext_2)->bloomSet_0->linearClamp_0), (_S13), level((0.0)))).xyz;
+            float3 _S16 = max(most_0, _S15);
+            float now_1 = now_0 + luminance_0(_S15) * float((int(3) - abs(x_0)) * (int(3) - abs(y_0)));
 
-#line 277
+#line 282
             int x_1 = x_0 + int(1);
 
-#line 277
+#line 282
             motion_1 = _S14;
 
-#line 277
-            most_0 = _S15;
+#line 282
+            most_0 = _S16;
 
-#line 277
+#line 282
             x_0 = x_1;
 
-#line 277
+#line 282
+            now_0 = now_1;
+
+#line 282
         }
 
-#line 275
+#line 280
         y_0 = y_0 + int(1);
 
-#line 275
+#line 280
     }
 
-#line 284
-    float2 _S16 = _S8 + motion_1;
+#line 291
+    float2 _S17 = _S8 + motion_1;
 
-#line 284
-    bool _S17;
-    if(all(_S16 >= _S12))
+#line 291
+    bool _S18;
+    if(all(_S17 >= _S12))
     {
 
-#line 285
-        _S17 = all(_S16 <= float2(1.0, 1.0));
+#line 292
+        _S18 = all(_S17 <= float2(1.0, 1.0));
 
-#line 285
-    }
-    else
-    {
-
-#line 285
-        _S17 = false;
-
-#line 285
-    }
-
-#line 285
-    float _S18;
-    if(_S17)
-    {
-
-#line 286
-        _S18 = (&kernelContext_2)->bloomPush_0->blend_0.x;
-
-#line 286
+#line 292
     }
     else
     {
 
-#line 286
-        _S18 = 0.0;
+#line 292
+        _S18 = false;
 
-#line 286
+#line 292
     }
-    if(_S18 <= 0.0)
+
+#line 292
+    float share_0;
+    if(_S18)
     {
 
-#line 287
+#line 293
+        share_0 = (&kernelContext_2)->bloomPush_0->blend_0.x;
+
+#line 293
+    }
+    else
+    {
+
+#line 293
+        share_0 = 0.0;
+
+#line 293
+    }
+    if(share_0 <= 0.0)
+    {
+
+#line 294
         pixelOutput_0 _S19 = { float4(_S11, 1.0) };
 
         return _S19;
     }
 
-#line 289
-    pixelOutput_0 _S20 = { float4(mix(_S11, min((((&kernelContext_2)->bloomSet_0->detail_1).sample(((&kernelContext_2)->bloomSet_0->linearClamp_0), (_S16), level((0.0)))).xyz, most_0 * float3(4.0) ), float3(_S18) ), 1.0) };
+#line 296
+    x_0 = int(-2);
+
+#line 296
+    float then_0 = 0.0;
 
 
+    for(;;)
+    {
+
+#line 299
+        if(x_0 <= int(2))
+        {
+        }
+        else
+        {
+
+#line 299
+            break;
+        }
+
+#line 299
+        int column_0 = int(-2);
+
+        for(;;)
+        {
+
+#line 301
+            if(column_0 <= int(2))
+            {
+            }
+            else
+            {
+
+#line 301
+                break;
+            }
+
+
+            float then_1 = then_0 + luminance_0((((&kernelContext_2)->bloomSet_0->detail_1).sample(((&kernelContext_2)->bloomSet_0->linearClamp_0), (_S17 + float2(float(column_0), float(x_0)) * _S9), level((0.0)))).xyz) * float((int(3) - abs(column_0)) * (int(3) - abs(x_0)));
+
+#line 301
+            column_0 = column_0 + int(1);
+
+#line 301
+            then_0 = then_1;
+
+#line 301
+        }
+
+#line 299
+        x_0 = x_0 + int(1);
+
+#line 299
+    }
+
+#line 299
+    pixelOutput_0 _S20 = { float4(mix(_S11, min((((&kernelContext_2)->bloomSet_0->detail_1).sample(((&kernelContext_2)->bloomSet_0->linearClamp_0), (_S17), level((0.0)))).xyz, most_0 * float3(4.0) ), float3((share_0 * (1.0 - smoothstep(2.0, 4.0, now_0 / max(then_0, 9.99999997475242708e-07))))) ), 1.0) };
+
+#line 311
     return _S20;
 }
 

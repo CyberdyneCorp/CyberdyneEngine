@@ -106,9 +106,11 @@ outlier is suppressed in a sun-lit scene measured in thousands as in a dim one m
 
 **A small light's glow is steadied, for a caller that asks.** `BloomRenderer::keep_history` keeps the chain's first level from one
 frame to the next, moved along the motion vectors and held to a few times what is there now. Without it the glow of a lamp a few
-texels across changes by half of itself as the camera moves. Authored worlds ask for it; every other caller has the passes it had.
+texels across changes by half of itself as the camera moves. Where the light about a texel is more than twice what was kept, less is
+kept, and at four times nothing: a lamp that is switched on or uncovered glows at once. Authored worlds ask for it; every other caller
+has the passes it had.
 
-**What the format cannot hold is taken as the most it can.** An infinite texel would otherwise be infinity over infinity in the
+**What the format cannot hold is taken as the most it can,** in the shader and in `bloom_prefilter`. An infinite texel would otherwise be infinity over infinity in the
 prefilter, and the chain would spread that over the whole picture.
 
 **What D3D12 needs.** The five fragment entry points compile to HLSL and to DXIL
