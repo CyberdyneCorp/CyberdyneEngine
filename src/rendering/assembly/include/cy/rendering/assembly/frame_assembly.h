@@ -364,9 +364,9 @@ struct AssemblyView {
     /// casters of `cull_shadow_casters` the camera did not see are drawn there too, and nowhere
     /// else. `layer_mask` loses the weapon view's layers. The processor cull only. Appended.
     const ShadowCullView* shadow_casters = nullptr;
-    /// The views of the frame's spot shadow maps (`pipeline/spot_shadows.h`), at most 28: which
-    /// draws each one takes is `FrameAssembly::spot_casts`, and the casters no other pass draws are
-    /// `spot_casters()`. The processor cull only. Appended.
+    /// The views of the shadow maps of the frame's spots and lamps (`pipeline/spot_shadows.h`,
+    /// `pipeline/lamp_shadows.h`): which draws each one takes is `FrameAssembly::spot_casts`, and
+    /// the casters no other pass draws are `spot_casters()`. The processor cull only. Appended.
     Span<const ShadowCullView> spot_shadow_casters;
     /// The views of the sun's cascades (`pipeline/sun_shadows.h`), at most four, each a part of
     /// `shadow_casters`: every caster it takes is already among the draws of the frame, and which
@@ -642,11 +642,11 @@ public:
     [[nodiscard]] Span<const render::DrawItem> spot_casters() const noexcept;
     /// Whether the draws of a GPU scene slot are in spot shadow view `view`'s map.
     [[nodiscard]] bool spot_casts(u32 gpu_slot, u32 view) const noexcept {
-        return gpu_slot < spot_views_.size() && ((spot_views_[gpu_slot] >> view) & 1U) != 0U;
+        return casts_in(gpu_slot, kFirstSpotView + view);
     }
     /// Whether they are in cascade `cascade` of the sun's maps.
     [[nodiscard]] bool cascade_casts(u32 gpu_slot, u32 cascade) const noexcept {
-        return spot_casts(gpu_slot, kFirstCascadeView + cascade);
+        return casts_in(gpu_slot, cascade);
     }
     /// Say which shadow tile a light of the assembled frame was given, before it is uploaded.
     void set_light_shadow_slot(u32 light, u32 slot) noexcept {
@@ -750,14 +750,20 @@ private:
     [[nodiscard]] Status append_unseen_casters(const SpatialIndex& index, const AssemblyView& view,
                                                const FrameSinks& sinks,
                                                AssemblyReport& out) noexcept;
-    /// The draws the spot shadow views need and the frame does not have yet, and `spot_views_`.
+    /// The draws the spot shadow views need and the frame does not have yet, and `shadow_views_`.
     [[nodiscard]] Status append_spot_casters(const SpatialIndex& index, const AssemblyView& view,
                                              const FrameSinks& sinks) noexcept;
-    /// `spot_views_` for the sun's cascades.
+    /// `shadow_views_` for the sun's cascades.
     [[nodiscard]] Status mark_cascade_casters(const SpatialIndex& index,
                                               const AssemblyView& view) noexcept;
     /// Mark `casters_` as drawn in shadow view `view_bit`.
     [[nodiscard]] Status mark_casters(u32 view_bit) noexcept;
+    /// Whether a GPU scene slot was marked so.
+    [[nodiscard]] bool casts_in(u32 gpu_slot, u32 view_bit) const noexcept {
+        const usize word = (usize{gpu_slot} * shadow_view_words_) + (view_bit / 32U);
+        return view_bit / 32U < shadow_view_words_ && word < shadow_views_.size() &&
+               ((shadow_views_[word] >> (view_bit % 32U)) & 1U) != 0U;
+    }
     /// `casters_` without what `seen_` marks, as draws at the end of the list. How many.
     [[nodiscard]] Expected<u32, Error> append_caster_draws(const FrameSinks& sinks) noexcept;
     [[nodiscard]] Status check_materials(AssemblyReport& out) noexcept;
@@ -788,10 +794,12 @@ private:
     /// The shadow view's casters, and which spatial slots the camera saw.
     Array<VisibleInstance> casters_;
     Array<u8> seen_;
-    static constexpr u32 kFirstCascadeView = 28;
-    /// For each GPU scene slot, the shadow views it casts in, a bit each: the spots', and from
-    /// `kFirstCascadeView` the sun's cascades. And where the draws only the spots need begin.
-    Array<u32> spot_views_;
+    /// The shadow views: the sun's cascades, and from here on the spots' and the lamps'.
+    static constexpr u32 kFirstSpotView = 4;
+    /// For each GPU scene slot, the shadow views it casts in, a bit each, in as many words as this
+    /// frame's views need. And where the draws only the spots need begin.
+    Array<u32> shadow_views_;
+    u32 shadow_view_words_ = 1;
     u32 spot_begin_ = 0;
     Array<u32> previous_lod_levels_;
 

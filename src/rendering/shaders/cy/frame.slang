@@ -115,6 +115,12 @@ public static const uint kCyMaxSpotShadows = 8u;
 public static const uint kCySpotShadowTile = 512u;
 public static const uint kCySpotShadowColumns = 4u;
 static const uint kCySpotShadowRows = kCyMaxSpotShadows * 4u;
+/// The most point lamps with shadow maps, the texels a face sees past its quarter of the sphere on
+/// each side, and the nearest a caster is to a lamp. `pipeline::kMaxLampShadows`,
+/// `kLampShadowGuard` and `kLampShadowNear` are the same numbers.
+public static const uint kCyMaxLampShadows = 32u;
+static const float kCyLampShadowGuard = 4.0;
+static const float kCyLampShadowNear = 0.1;
 /// The most cascades the sun has before the world's own map. `kMaxSunCascades` is the same number.
 public static const uint kCyMaxSunCascades = 4u;
 
@@ -310,6 +316,15 @@ public struct CyFrameData
     /// From the clip space of `shadowToClip` to each cascade's: scale, offset x, offset y. w: the
     /// distance from the eye it reaches.
     public float4 sunCascades[kCyMaxSunCascades];
+    /// The shadow maps of the point lamps, appended for the reason `materialTextures` gives. x: the
+    /// frame texture slot of `pipeline::LampShadowAtlas`, or `kCyNoMaterialTexture` — the default,
+    /// in which every point lamp shines through what stands in its way. y: how many of the records
+    /// below to read. zw: reserved. `pipeline::write_lamp_shadows` fills this and the field after
+    /// it.
+    public uint4 lampShadowControl;
+    /// For each: x, the corner of its six faces, x in the low half; y, a face's side in texels, zero
+    /// for none; z, the lamp's diameter in metres and w, how much of the shadow is used, as floats.
+    public uint4 lampShadows[kCyMaxLampShadows];
 };
 
 /// `CyDrawInstance::flags`' bit for a draw in the weapon view. `cy::render::kInstanceViewmodel` is
@@ -1106,6 +1121,91 @@ float spotShadowVisibility(uint map, float3 relativePosition, CySpotReceiver rec
     return visible;
 }
 
+// --- Point lamps' shadow maps ---------------------------------------------------------------------
+//
+// `pipeline::LampShadowAtlas`: six perspective maps a lamp, as a spot's, each a little wider than a
+// quarter of the sphere. Which one a place is in and where follows from its direction and needs no
+// matrix; the filter never leaves the one, because of that little.
+
+/// `pipeline::lamp_face_clip`'s axes: the face a direction points at, and its place on it. xy is the
+/// place, z how far along the face's axis, w the face.
+public float4 cyLampFace(float3 from)
+{
+    let size = abs(from);
+    if (size.x >= size.y && size.x >= size.z)
+    {
+        return from.x >= 0.0 ? float4(-from.z, from.y, size.x, 0.0)
+                             : float4(from.z, from.y, size.x, 1.0);
+    }
+    if (size.y >= size.z)
+    {
+        return from.y >= 0.0 ? float4(-from.x, from.z, size.y, 2.0)
+                             : float4(from.x, from.z, size.y, 3.0);
+    }
+    return from.z >= 0.0 ? float4(from.x, from.y, size.z, 4.0)
+                         : float4(-from.x, from.y, size.z, 5.0);
+}
+
+float lampShadowDepth(uint2 corner, int side, int2 texel)
+{
+    let inside = clamp(texel, int2(0, 0), int2(side - 1, side - 1));
+    return cyMaterialLoadTexture(cyFrame.lampShadowControl.x, corner + uint2(inside)).r;
+}
+
+/// How much of a point lamp reaches a surface: `spotShadowVisibility` in the face the surface is in.
+float lampShadowVisibility(Light lamp, float3 relativePosition, CySpotReceiver receiver,
+                           float3 towards)
+{
+    if (lamp.shapeWord >= min(cyFrame.lampShadowControl.y, kCyMaxLampShadows) ||
+        cyFrame.lampShadowControl.x == kCyNoMaterialTexture)
+    {
+        return 1.0;
+    }
+    let record = cyFrame.lampShadows[lamp.shapeWord];
+    if (record.y == 0u)
+    {
+        return 1.0;
+    }
+    let side = float(record.y);
+    let focal = 1.0 - ((2.0 * kCyLampShadowGuard) / side);
+    let place = relativePosition - lamp.positionRelativeToCamera;
+    let away = max(max(abs(place.x), abs(place.y)), abs(place.z));
+    let texel = 2.0 * away / (focal * side);
+    let off = cySpotShadowOffset(receiver.plane, receiver.normal, towards, kCySpotShadowReach);
+    let face = cyLampFace(place + (off + towards * kCySpotShadowLift) * texel);
+    if (face.z <= kCyLampShadowNear)
+    {
+        return 1.0;
+    }
+    let ndc = face.xy * (focal / face.z);
+    let nearness = kCyLampShadowNear / (lamp.range - kCyLampShadowNear);
+    let reference = nearness * ((lamp.range / face.z) - 1.0);
+    // As a depth, a texel towards the lamp.
+    let step = nearness * lamp.range * texel / (face.z * face.z);
+    let index = uint(face.w);
+    let corner = uint2(record.x & 0xFFFFu, record.x >> 16u) +
+                 uint2(index % 3u, index / 3u) * record.y;
+    let at = float2(ndc.x * 0.5 + 0.5, 0.5 - ndc.y * 0.5) * side - 0.5;
+    let base = floor(at);
+    let part = at - base;
+    let weightX = float4(1.0 - part.x, 1.0, 1.0, part.x) / 3.0;
+    let weightY = float4(1.0 - part.y, 1.0, 1.0, part.y) / 3.0;
+    float visible = 0.0;
+    for (int y = 0; y < 4; ++y)
+    {
+        for (int x = 0; x < 4; ++x)
+        {
+            let stored = lampShadowDepth(corner, int(record.y), int2(base) + int2(x - 1, y - 1));
+            // Where a wall meets a floor each is under the other's filter, and is as much nearer the
+            // lamp there as it is further aside.
+            let aside = abs(float2(float(x - 1), float(y - 1)) - part);
+            let lit = reference + (step * max(aside.x, aside.y)) >= stored;
+            visible += lit ? weightX[x] * weightY[y] : 0.0;
+        }
+    }
+    return lerp(1.0, visible, asfloat(record.w));
+}
+
 /// What the lightmap says about the lights, for one surface: whether the surface is lightmapped at
 /// all, and its shadow mask, sampled once outside the light loop.
 struct CyBakedLights
@@ -1135,7 +1235,7 @@ float bakedLightFactor(uint index, float4 mask)
 CySpotReceiver spotReceiverOf(uint instanceFlags, float3 relativePosition, float3 normal)
 {
     CySpotReceiver receiver;
-    receiver.active = cyFrame.spotShadowControl.y != 0u &&
+    receiver.active = (cyFrame.spotShadowControl.y != 0u || cyFrame.lampShadowControl.y != 0u) &&
                       (instanceFlags & kCyInstanceReceivesShadow) != 0u;
     receiver.plane = normal;
     receiver.normal = normal;
@@ -1223,12 +1323,19 @@ LightSample shadowedLightSample(uint index, float3 relativePosition, CySpotRecei
     var sample = evaluateLight(cyLights[index], relativePosition);
     float visibility = baked.active ? bakedLightFactor(index, baked.mask) : 1.0;
     // Only a lit surface asks its map. A light of another kind carries something else in the word.
-    if (receiver.active && cyLights[index].kind == kLightSpot && sample.attenuation > 0.0 &&
-        dot(receiver.normal, sample.direction) > 0.0)
+    if (receiver.active && sample.attenuation > 0.0 && dot(receiver.normal, sample.direction) > 0.0)
     {
-        visibility = min(visibility, spotShadowVisibility(cyLights[index].shapeWord,
-                                                          relativePosition, receiver,
-                                                          sample.direction));
+        if (cyLights[index].kind == kLightSpot)
+        {
+            visibility = min(visibility, spotShadowVisibility(cyLights[index].shapeWord,
+                                                              relativePosition, receiver,
+                                                              sample.direction));
+        }
+        else if (cyLights[index].kind == kLightPoint)
+        {
+            visibility = min(visibility, lampShadowVisibility(cyLights[index], relativePosition,
+                                                              receiver, sample.direction));
+        }
     }
     if (visibility != 1.0)
     {

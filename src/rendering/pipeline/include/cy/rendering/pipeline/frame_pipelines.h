@@ -115,6 +115,11 @@ inline constexpr u32 kMaterialTextureSlots = 128;
 /// How many spot shadow maps one frame draws (`spot_shadows.h`). `cy/frame.slang`'s
 /// `kCyMaxSpotShadows`.
 inline constexpr u32 kMaxSpotShadows = 8;
+/// The most point lamps with shadow maps (`lamp_shadows.h`). `kCyMaxLampShadows`.
+inline constexpr u32 kMaxLampShadows = 32;
+inline constexpr u32 kLampShadowFaces = 6;
+/// The most views of its own one frame draws into the maps of its spots and lamps.
+inline constexpr u32 kMaxLocalShadowViews = kMaxSpotShadows + (kMaxLampShadows * kLampShadowFaces);
 /// `sun_cascade_control[0]`'s flag, `cy/frame.slang`'s `kCySunShadowTiled`.
 inline constexpr u32 kSunShadowTiled = 0x80000000U;
 
@@ -421,6 +426,17 @@ struct alignas(16) FrameViewData {
     /// From the clip space of `shadow_to_clip` to each cascade's: scale, offset x, offset y. w: the
     /// distance from the eye it reaches.
     f32 sun_cascades[kMaxSunCascades][4] = {};
+    /// The shadow maps of the point lamps. x: the set 0 texture slot of their atlas
+    /// (`LampShadowAtlas`), or `kNoMaterialTexture` — the default, in which every point lamp shines
+    /// through what stands in its way. y: how many of the records below to read. zw: reserved.
+    /// `write_lamp_shadows` fills this and the field after it.
+    ///
+    /// APPENDED, for the reason `material_textures` gives.
+    u32 lamp_shadow_control[4] = {kNoMaterialTexture, 0, 0, 0};
+    /// For each: x, the corner of its six faces, x in the low half; y, a face's side in texels,
+    /// zero for none; z, the lamp's diameter in metres and w, how much of the shadow is used, both
+    /// as `f32` bits.
+    u32 lamp_shadows[kMaxLampShadows][4] = {};
 };
 
 /// `directional_lights[3]`'s flag, `cy/frame.slang`'s `kCyDirectionalListed`.
@@ -459,7 +475,9 @@ inline constexpr u32 kNoPreviousInstances = 0xFFFFFFFFU;
 inline constexpr u32 kSoftShadowPcss = 1U;
 inline constexpr u32 kSoftShadowContact = 2U;
 
-static_assert(sizeof(FrameViewData) == 1472, "CyFrameData's std140 block is 1472 bytes");
+static_assert(sizeof(FrameViewData) == 2000, "CyFrameData's std140 block is 2000 bytes");
+static_assert(offsetof(FrameViewData, lamp_shadow_control) == 1472);
+static_assert(offsetof(FrameViewData, lamp_shadows) == 1488);
 static_assert(offsetof(FrameViewData, sun_cascade_control) == 1360);
 static_assert(offsetof(FrameViewData, sun_cascade_corners) == 1376);
 static_assert(offsetof(FrameViewData, sun_cascade_blend) == 1392);

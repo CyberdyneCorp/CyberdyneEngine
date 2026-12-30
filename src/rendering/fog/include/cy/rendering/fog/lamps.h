@@ -36,8 +36,10 @@
 // ================================================================================================
 //
 // `GpuLight::shadow_slot` names a tile of the frame's spot shadow atlas
-// (`pipeline/spot_shadows.h`). A lamp without one shines through what stands in its way: every
-// point light, and the spots past the atlas' eight. Area and baked lights are not in the fog.
+// (`pipeline/spot_shadows.h`), and for a point light one of the cells of the lamps
+// (`pipeline/lamp_shadows.h`), in the same texture. A lamp without one shines through what stands
+// in its way: a point light with no size, and those past the atlas' tiles. Area and baked lights
+// are not in the fog.
 
 #include <cy/core/base/types.h>
 #include <cy/core/math/matrix.h>
@@ -68,12 +70,31 @@ struct FogLampShadow {
     f32 bias = 0.05F;
 };
 
+/// The most point lamps with shadows: `pipeline::kMaxLampShadows`.
+inline constexpr u32 kMaxFogPointShadows = 32;
+/// The nearest a caster is to a point lamp, metres, and what a face sees past its quarter of the
+/// sphere on each side, texels: `pipeline::kLampShadowNear` and `kLampShadowGuard`.
+inline constexpr f32 kFogPointNear = 0.1F;
+inline constexpr f32 kFogPointGuard = 4.0F;
+
+/// One point lamp's six faces of the shadow atlas, three across and two down.
+struct FogPointShadow {
+    u32 x = 0;
+    u32 y = 0;
+    /// A face's side, texels; zero for none.
+    u32 size = 0;
+    /// How much of the shadow is used.
+    f32 strength = 1.0F;
+};
+
 /// The frame's lamps.
 struct FogLamps {
     /// The frame's light records, camera-relative, in the order its cluster lists index them.
     Span<const GpuLight> lights;
     FogLampShadow shadows[kMaxFogLampShadows];
     u32 shadow_count = 0;
+    FogPointShadow points[kMaxFogPointShadows];
+    u32 point_count = 0;
     /// The grid the lists were assigned on, and how long the two buffers are.
     ClusterGrid grid{};
     u32 header_count = 0;
@@ -111,11 +132,12 @@ struct FogStretch {
 [[nodiscard]] Vec3 fog_lamp_light(const FogLamps& lamps, const MediumSample& medium,
                                   const FogStretch& stretch) noexcept;
 
-/// The words the march reads the lamps from: four, and five for each shadow.
+/// The words the march reads the lamps from: four, five for each spot's shadow and one for each
+/// point lamp's.
 inline constexpr u32 kFogLampHeaderWords = 4;
 inline constexpr u32 kFogLampShadowWords = 5;
 inline constexpr u32 kFogLampWords =
-    kFogLampHeaderWords + (kFogLampShadowWords * kMaxFogLampShadows);
+    kFogLampHeaderWords + (kFogLampShadowWords * kMaxFogLampShadows) + kMaxFogPointShadows;
 
 /// Pack them. The grid's exact fields are small enough for a float to hold.
 void pack_fog_lamps(const FogLamps& lamps, Span<Vec4> words) noexcept;

@@ -97,6 +97,13 @@ static const uint kCyFogLampBase = kCyFogHeaderWords + (kCyFogVolumeWords * kCyF
 static const uint kCyFogLampHeaderWords = 4u;
 static const uint kCyFogLampShadowWords = 5u;
 static const uint kCyFogMaxLampShadows = 8u;
+/// `fog::kMaxFogPointShadows`, `kFogPointNear`, `kFogPointGuard`, and `FogLampShadow::bias`'s default.
+static const uint kCyFogMaxPointShadows = 32u;
+static const float kCyFogPointNear = 0.1;
+static const float kCyFogPointGuard = 4.0;
+static const float kCyFogPointBias = 0.05;
+static const uint kCyFogPointBase =
+    kCyFogLampBase + kCyFogLampHeaderWords + (kCyFogLampShadowWords * kCyFogMaxLampShadows);
 /// `fog::kMaxFogLampsPerFroxel`: no walk is longer, whatever a buffer says.
 static const uint kCyFogMaxLamps = 64u;
 /// `fog::kFogLampRadius`.
@@ -109,7 +116,7 @@ static const uint kCyFogMaxLampChanges = 16u;
 /// those lamps, as it was and as it is, where it stands and how far it reaches, its axis and the cosine
 /// of its cone's edge.
 static const uint kCyFogHistoryBase =
-    kCyFogLampBase + kCyFogLampHeaderWords + (kCyFogLampShadowWords * kCyFogMaxLampShadows);
+    kCyFogPointBase + kCyFogMaxPointShadows;
 /// The sun's cascades' words, after the history's: how many, their blend, how much of the last is used
 /// and their side; the corner of the world's map; and for each its scale, offset and reach, and its
 /// corner. `fog::kFogSunBase`, `kMaxFogShadowCascades`.
@@ -530,6 +537,55 @@ float fogLampVisibility(uint slot, float3 relative, float3 toLamp, float distanc
     return lerp(top, bottom, a.y);
 }
 
+/// Where a direction from a point lamp is on the face it points at: `cyLampFace` in cy/frame.slang. xy
+/// the place, z how far along the face's axis, w the face.
+float4 fogPointFace(float3 from)
+{
+    const float3 size = abs(from);
+    if (size.x >= size.y && size.x >= size.z)
+    {
+        return from.x >= 0.0 ? float4(-from.z, from.y, size.x, 0.0)
+                             : float4(from.z, from.y, size.x, 1.0);
+    }
+    if (size.y >= size.z)
+    {
+        return from.y >= 0.0 ? float4(-from.x, from.z, size.y, 2.0)
+                             : float4(from.x, from.z, size.y, 3.0);
+    }
+    return from.z >= 0.0 ? float4(from.x, from.y, size.z, 4.0)
+                         : float4(-from.x, from.y, size.z, 5.0);
+}
+
+/// `fog_lamp_visibility` for a point lamp.
+float fogPointVisibility(Light lamp, float3 toLamp, float distance)
+{
+    if (lamp.shapeWord >= min(uint(fogWord(kCyFogLampBase + 3u).z), kCyFogMaxPointShadows))
+    {
+        return 1.0;
+    }
+    const float4 cell = fogWord(kCyFogPointBase + lamp.shapeWord);
+    const float4 face = fogPointFace(-toLamp * (1.0 - (kCyFogPointBias / max(distance, 1e-4))));
+    if (cell.z == 0.0 || distance <= kCyFogPointBias || face.z <= kCyFogPointNear)
+    {
+        return 1.0;
+    }
+    const float focal = 1.0 - ((2.0 * kCyFogPointGuard) / cell.z);
+    const float reference = (kCyFogPointNear / (lamp.range - kCyFogPointNear)) *
+                            ((lamp.range / face.z) - 1.0);
+    const float2 place = face.xy * (focal / face.z);
+    const float2 t = ((float2(place.x, -place.y) * 0.5) + 0.5) * cell.z - 0.5;
+    const float2 f = floor(t);
+    const float2 a = t - f;
+    const float index = face.w;
+    const float row = index >= 3.0 ? 1.0 : 0.0;
+    const float4 tile = float4(cell.xy + (float2(index - (3.0 * row), row) * cell.z), cell.z, 0.0);
+    const float top = lerp(fogLampLit(reference, f, tile),
+                           fogLampLit(reference, f + float2(1.0, 0.0), tile), a.x);
+    const float bottom = lerp(fogLampLit(reference, f + float2(0.0, 1.0), tile),
+                              fogLampLit(reference, f + float2(1.0, 1.0), tile), a.x);
+    return lerp(1.0, lerp(top, bottom, a.y), cell.w);
+}
+
 /// `mean_inverse_square`: 1 / d^2 averaged over a stretch, `towards` from its middle to the lamp.
 float fogMeanInverseSquare(float3 towards, float3 direction, float length, float radius)
 {
@@ -585,7 +641,8 @@ float3 fogLampAt(Light lamp, float3 middle, float3 direction, float length, floa
     const float strength = lamp.intensity * shape *
                            fogMeanInverseSquare(towards, direction, length, radius) *
                            fogPhase(g, dot(direction, toLamp)) *
-                           fogLampVisibility(lamp.shapeWord, middle, towards, sqrt(squared));
+                           (cone ? fogLampVisibility(lamp.shapeWord, middle, towards, sqrt(squared))
+                                 : fogPointVisibility(lamp, towards, sqrt(squared)));
     return lamp.color * strength;
 }
 

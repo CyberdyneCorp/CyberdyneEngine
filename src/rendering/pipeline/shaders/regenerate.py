@@ -55,6 +55,8 @@ MODULES = (
      "kFrameResolveFragment", False),
     ("cy/fullscreen.slang", "temporalResolve", "fragment", "TemporalFragment",
      "kFrameTemporalFragment", False),
+    ("cy/fullscreen.slang", "shadowTileClear", "fragment", "ShadowTileClear",
+     "kFrameShadowTileClear", False),
 )
 
 

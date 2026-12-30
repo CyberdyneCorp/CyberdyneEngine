@@ -96,14 +96,14 @@ Span<const rhi::DescriptorSetHandle> FrameBindings::spot_shadow_sets(u32 view) c
     if (view >= spot_view_count_) {
         return {};
     }
-    return {shadow_sets_[view], kSetCount};
+    return {shadow_sets_[kMaxSunCascades + view], kSetCount};
 }
 
 Span<const rhi::DescriptorSetHandle> FrameBindings::sun_cascade_sets(u32 index) const noexcept {
     if (index >= cascade_view_count_) {
         return {};
     }
-    return {shadow_sets_[kMaxSpotShadows + index], kSetCount};
+    return {shadow_sets_[index], kSetCount};
 }
 
 LightBuffers FrameBindings::light_buffers() const noexcept {
@@ -140,7 +140,7 @@ Status FrameBindings::create_slot(rhi::Device& device, u32 index) noexcept {
          rhi::BufferUsage::Storage, &slot.instances},
         {"cy frame materials", u64{capacity_.material_bytes}, rhi::BufferUsage::Storage,
          &slot.materials},
-        {"cy frame shadow views", kShadowViewStride * kShadowViews, rhi::BufferUsage::Uniform,
+        {"cy frame shadow views", kShadowViewStride * kUsualShadowViews, rhi::BufferUsage::Uniform,
          &slot.shadow_views},
     };
     for (const Request& request : requests) {
@@ -151,7 +151,7 @@ Status FrameBindings::create_slot(rhi::Device& device, u32 index) noexcept {
         }
         *request.out = *made;
     }
-    (void)index;
+    slot.shadow_view_room = kUsualShadowViews;
     return ok();
 }
 
@@ -272,6 +272,22 @@ Status FrameBindings::write_view_set(rhi::DescriptorSetHandle set, const Slot& s
         set, Span<const rhi::DescriptorWrite>(view, kViewBindingCount));
 }
 
+Status FrameBindings::make_room_for_views(Slot& slot, u32 views) noexcept {
+    if (views <= slot.shadow_view_room) {
+        return ok();
+    }
+    Expected<rhi::BufferHandle, Error> made = make_buffer(
+        *device_, "cy frame shadow views", kShadowViewStride * views, rhi::BufferUsage::Uniform);
+    if (!made.has_value()) {
+        return make_unexpected(made.error());
+    }
+    // The slot's last frame has ended, or this one would not be writing into it.
+    device_->destroy_buffer(slot.shadow_views);
+    slot.shadow_views = *made;
+    slot.shadow_view_room = views;
+    return ok();
+}
+
 Status FrameBindings::write_shadow_views(u32 frame_slot, const FrameViewData& view, u32 first,
                                          Span<const Mat4> to_clip) noexcept {
     if (to_clip.empty()) {
@@ -371,16 +387,21 @@ Status FrameBindings::upload(u32 frame_slot, const FrameUpload& upload) noexcept
     }
     spot_view_count_ = 0;
     cascade_view_count_ = 0;
-    if (upload.spot_shadows.size() > kMaxSpotShadows ||
+    if (upload.spot_shadows.size() > kMaxLocalShadowViews ||
         upload.sun_cascades.size() > kMaxSunCascades) {
         return fail(ErrorCode::OutOfRange, "frame bindings: more shadow maps than a frame has");
     }
-    if (Status written = write_shadow_views(frame_slot, view, 0, upload.spot_shadows); !written) {
+    if (Status room = make_room_for_views(
+            slots_[frame_slot], kMaxSunCascades + static_cast<u32>(upload.spot_shadows.size()));
+        !room) {
+        return room;
+    }
+    if (Status written = write_shadow_views(frame_slot, view, kMaxSunCascades, upload.spot_shadows);
+        !written) {
         return written;
     }
     spot_view_count_ = static_cast<u32>(upload.spot_shadows.size());
-    if (Status written = write_shadow_views(frame_slot, view, kMaxSpotShadows, upload.sun_cascades);
-        !written) {
+    if (Status written = write_shadow_views(frame_slot, view, 0, upload.sun_cascades); !written) {
         return written;
     }
     cascade_view_count_ = static_cast<u32>(upload.sun_cascades.size());
