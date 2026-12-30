@@ -132,6 +132,9 @@ public:
     /// A cooked material and its textures. Two models that hold the same image have a texture of
     /// their own each; the game gets the first, and the materials that name it.
     [[nodiscard]] Status carry_material(const std::string& reference) {
+        if (!materials_.insert(reference).second) {
+            return cy::ok();
+        }
         const std::string path = cooked_path(reference);
         Array<u8> cooked(scratch());
         if (Status read = read_cooked(path, cooked); !read) {
@@ -181,6 +184,7 @@ public:
         return cy::fail(ErrorCode::Io, "the file could not be written");
     }
 
+    [[nodiscard]] u32 surfaces_read() const noexcept { return surfaces_read_; }
     [[nodiscard]] std::vector<std::string> carried() const {
         return {carried_.begin(), carried_.end()};
     }
@@ -195,6 +199,7 @@ private:
             *detail_ = path;
             return cy::fail(ErrorCode::InvalidArgument, "a file outside the project");
         }
+        ++surfaces_read_;
         const Status read = assets::fs::read_whole((request_->project + "/" + path).c_str(), out);
         if (!read) {
             *detail_ = path;
@@ -204,6 +209,9 @@ private:
 
     /// The texture the package has for `identity`: itself, or one of the same bytes before it.
     [[nodiscard]] cy::Expected<cy::AssetId, cy::Error> carry_texture(cy::AssetId identity) {
+        if (const auto known = held_as_.find(identity); known != held_as_.end()) {
+            return known->second;
+        }
         char reference[cy::AssetId::kTextLength + 1] = {};
         (void)identity.format(reference);
         Array<u8> cooked(scratch());
@@ -217,12 +225,17 @@ private:
                 return cy::make_unexpected(carried.error());
             }
         }
+        held_as_.emplace(identity, held->second);
         return held->second;
     }
 
     const CookRequest* request_;
     std::string* detail_;
     std::set<std::string> carried_;
+    std::set<std::string> materials_;
+    u32 surfaces_read_ = 0;
+    /// The texture that stands for each in the package.
+    std::map<cy::AssetId, cy::AssetId> held_as_;
     /// The materials' textures, by their bytes.
     std::map<assets::ContentHash, cy::AssetId> textures_;
     /// Compresses the ground's images. Asked for by the first.
@@ -592,6 +605,7 @@ Status cook_world(const CookRequest& request, CookReport& report, std::string& d
         }
     }
     std::vector<std::string> beside = carrier.carried();
+    report.surfaces_read = carrier.surfaces_read();
     if (cy::game_backend::has_behaviours(world)) {
         if (Status stated = write_module_manifest(request.out, detail); !stated) {
             return stated;

@@ -5,6 +5,7 @@
   1. IMPORTED   the wall tools/content/make_textured_model.py writes cooks to the same textures from files,
                 data URIs and a .glb, with nothing left out.
   2. PACKAGED   the game's folder holds each of its textures once, though two images are the same.
+                and packaging a model that stands there forty times reads its files once.
   3. THE SAME   the game's picture is, to the bit, that of the viewport's frame.
   4. EXPECTED   and every cell of every swatch is what the wall made without a map there shows.
   5. TAKEN UP   an image changed and imported again keeps its identity, and the game shows it.
@@ -105,11 +106,27 @@ def world_with(models: list[dict], out: Path) -> Path:
     return out
 
 
-def cook(build: package.Build, project: Path, models: list[dict], scratch: Path, name: str) -> Path:
+def cook(build: package.Build, project: Path, models: list[dict], scratch: Path, name: str,
+         said: list[str] | None = None) -> Path:
+    """Where the world with `models` was packaged. What the cook printed is added to `said`."""
     cooked = scratch / name
-    package.cook_world(build, package.AuthoredWorld(project, world_with(models, scratch / f"{name}.cyground")),
-                       cooked, package.host_target())
+    world = package.AuthoredWorld(project, world_with(models, scratch / f"{name}.cyground"))
+    printed = package.cook_world(build, world, cooked, package.host_target())
+    if said is not None:
+        said.append(printed)
     return cooked
+
+
+def act_read_once(build: package.Build, project: Path, source: dict, scratch: Path, report: Report) -> None:
+    """The work of a package does not grow with how often a model stands in the world."""
+    said: list[str] = []
+    for placed in (1, 40):
+        cook(build, project, [source] * placed, scratch, f"placed-{placed}", said)
+    once, often = (int(re.search(r"surfaces_read=(\d+)", line).group(1)) for line in said)
+    expect(once == len(assets(source, "material/")) + len(assets(source, "texture/")),
+           f"{once} files read for the wall's materials and textures")
+    expect(often == once, f"a wall reads {once} files, and forty of it {often}")
+    report.did("a model placed forty times is read once", f"{once} materials and textures")
 
 
 def act_packaged(project: Path, cooked: Path, source: dict, report: Report) -> None:
@@ -137,13 +154,16 @@ def game_picture(build: package.Build, cooked: Path, out: Path):
     return Image.open(out).convert("RGB")
 
 
-def act_same(build: package.Build, project: Path, cooked: Path, ours, out: Path, report: Report) -> None:
+def act_same(build: package.Build, project: Path, cooked: Path, ours, out: Path, report: Report,
+             play: bool = False) -> None:
     from PIL import Image, ImageChops
     package.run([build.directory / "samples/17-authored-world/cy_world_viewport_picture", cooked, project,
-                 build.directory / "samples/plants/vegetation.cyplants", EYE, LOOK, SECONDS, *SIZE, out])
+                 build.directory / "samples/plants/vegetation.cyplants", EYE, LOOK, SECONDS, *SIZE, out,
+                 *(["--play"] if play else [])])
     apart = ImageChops.difference(ours, Image.open(out).convert("RGB")).getbbox()
-    expect(apart is None, f"the game and the viewport differ in {apart}")
-    report.did("the game's picture is the viewport's", f"{SIZE[0]}x{SIZE[1]}, every pixel")
+    whose = "Play's" if play else "the viewport's"
+    expect(apart is None, f"the game's picture and {whose} differ in {apart}")
+    report.did(f"the game's picture is {whose}", f"{SIZE[0]}x{SIZE[1]}, every pixel")
 
 
 def cell_colour(picture, swatch: int, row: int, column: int) -> list[float]:
@@ -214,6 +234,7 @@ def main(argv: list[str] | None = None) -> int:
             source = sources["models/wall.gltf"]
             cooked = cook(build, project, [source], scratch, "textured")
             act_packaged(project, cooked, source, report)
+            act_read_once(build, project, source, scratch, report)
             try:
                 act_drawn(build, project, sources, cooked, scratch, report)
             finally:
