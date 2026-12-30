@@ -10,8 +10,9 @@ it. In the open the edge of a shadow is the first thing that says how far away i
 - The edge is worked out from the map without noise: a still picture is the same picture in every frame, with temporal
   smoothing and without it, and an edge stands still while the camera moves.
 - A sun or a spot without a size draws the bytes it drew. No world made before this has one.
-- `scene.set-light-size` and the Inspector's "Light size" take a sun too. A sun added in the editor from now on is 0.5
-  degrees wide.
+- `scene.set-light-size` and the Inspector's "Light size" take a sun too. The editor's menus give a
+  new one 0.5 degrees. `scene.create-light` gives the `size` it is asked for, and none when not asked, so a script that
+  adds lights makes the world it made.
 - Shadowed point lamps, which have a size to cast at all, get their soft edges with it.
 
 ## Impact

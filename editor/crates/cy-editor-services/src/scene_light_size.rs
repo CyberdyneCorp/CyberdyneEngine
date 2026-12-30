@@ -5,7 +5,9 @@
 //! The engine throws no shadow from a point light that has no size. Every point light made before
 //! there were such shadows has none, so this gives one, in the field the Inspector then shows.
 
-use cy_editor_commands::{Command, EffectClass, Metadata, Outcome, ParameterSpec, Registry};
+use cy_editor_commands::{
+    Arguments, Command, EffectClass, Metadata, Outcome, ParameterSpec, Registry,
+};
 use cy_editor_core::ids::NodeId;
 use cy_editor_core::problem::{Problem, Result};
 use cy_editor_core::value::{Value, ValueKind};
@@ -18,11 +20,23 @@ use crate::scene_actors::{active, give_fields};
 const SIZE: &str = "source_width";
 const ACTION: &str = "set a light's size";
 
-/// The size a new lamp has, metres across: a lantern's flame, or a large bulb.
+/// The size the menus give a new lamp, metres across: a lantern's flame, or a large bulb.
 pub const NEW_LAMP: f32 = 0.1;
 
-/// The size a new sun has, degrees across the sky: the real one's.
+/// The size the menus give a new sun, degrees across the sky: the real one's.
 pub const NEW_SUN: f32 = 0.5;
+
+/// What the menus ask of `scene.create-light`. The command itself gives a sun or a lamp no size
+/// unless asked, so that a script which adds one makes the world it always made.
+#[must_use]
+pub fn from_menu(kind: &str) -> Arguments {
+    let arguments = Arguments::new().with("kind", Value::Text(kind.into()));
+    match kind {
+        "directional" => arguments.with("size", Value::Float(NEW_SUN)),
+        "point" => arguments.with("size", Value::Float(NEW_LAMP)),
+        _ => arguments,
+    }
+}
 
 /// The size of one light that throws its shadow by it.
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -99,27 +113,32 @@ fn set_size() -> Command {
         let document = context
             .document_mut(id)
             .ok_or_else(|| Problem::not_found("the world"))?;
-        let known = size_of(document, node).ok_or_else(|| {
-            Problem::new(ACTION, "it is not a sun, a point or a spot light").with_remedy(
-                "name one of those; an area light's size is its source_width and source_height",
-            )
-        })?;
-        if !(0.0..=known.maximum).contains(&size) {
-            return Err(
-                Problem::new(ACTION, format!("{size} is not a size")).with_remedy(format!(
-                    "give one from 0 to {}{}",
-                    known.maximum, known.unit
-                )),
-            );
-        }
-        document.with_transaction("Set Light Size", actor, |document| {
-            write(document, node, size)
+        let unit = document.with_transaction("Set Light Size", actor, |document| {
+            give(document, node, size)
         })?;
         Ok(Outcome::new(format!(
-            "Set the light's size to {size}{}",
-            known.unit
+            "Set the light's size to {size}{unit}"
         )))
     })
+}
+
+/// Give the light `node` a size, inside the caller's transaction, and say what it is measured in.
+pub(crate) fn give(document: &mut Document, node: NodeId, size: f32) -> Result<&'static str> {
+    let known = size_of(document, node).ok_or_else(|| {
+        Problem::new(ACTION, "it is not a sun, a point or a spot light").with_remedy(
+            "name one of those; an area light's size is its source_width and source_height",
+        )
+    })?;
+    if !(0.0..=known.maximum).contains(&size) {
+        return Err(
+            Problem::new(ACTION, format!("{size} is not a size")).with_remedy(format!(
+                "give one from 0 to {}{}",
+                known.maximum, known.unit
+            )),
+        );
+    }
+    write(document, node, size)?;
+    Ok(known.unit)
 }
 
 fn write(document: &mut Document, node: NodeId, size: f32) -> Result<()> {
@@ -138,7 +157,7 @@ fn write(document: &mut Document, node: NodeId, size: f32) -> Result<()> {
 
 #[cfg(test)]
 mod tests {
-    use cy_editor_commands::{Arguments, Scope};
+    use cy_editor_commands::Scope;
 
     use super::*;
     use crate::editor::Editor;
@@ -155,24 +174,31 @@ mod tests {
         let mut registry = Registry::new();
         crate::builtin::register(&mut registry).unwrap();
         let id = editor.open_document("worlds/sun.cyworld").unwrap();
-        let mut create = |kind: &str| {
+        let mut create = |arguments: Arguments| {
             editor
                 .invoke(
                     &registry,
                     "scene.create-light",
                     &Scope::unrestricted(),
-                    &Arguments::new().with("kind", Value::Text(kind.into())),
+                    &arguments,
                 )
                 .unwrap();
             let node = editor.selection.get().nodes().next().unwrap();
             size_of(editor.documents.get(id).unwrap(), node)
         };
-        let sun = create("directional").unwrap();
+        let sun = create(from_menu("directional")).unwrap();
         assert_eq!(Value::Float(sun.size), Value::Float(NEW_SUN));
         assert_eq!(sun.unit, "\u{b0}");
-        let lamp = create("point").unwrap();
+        let lamp = create(from_menu("point")).unwrap();
+        assert_eq!(Value::Float(lamp.size), Value::Float(NEW_LAMP));
         assert!(sun.maximum > lamp.maximum);
-        assert_eq!(create("rect"), None);
+        assert_eq!(create(from_menu("rect")), None);
+        // A script that adds one and says no size makes the world it always made.
+        for kind in ["directional", "point", "spot"] {
+            let bare = Arguments::new().with("kind", Value::Text(kind.into()));
+            let light = create(bare).unwrap();
+            assert_eq!(Value::Float(light.size), Value::Float(0.0), "{kind}");
+        }
     }
 
     #[test]

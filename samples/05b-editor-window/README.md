@@ -579,7 +579,7 @@ game.
 A point light with `casts_shadow` and a size, `source_width` in metres, throws shadows all round it, from and on what a
 spot's are, and in the fog.
 
-- **A light added now has a size**, 0.1 m, and casts. One from before has none and shines through everything, as it did,
+- **A light added from the menus has a size**, 0.1 m, and casts; `scene.create-light` takes a `size`. One from before has none and shines through everything, as it did,
   until it is given one: "Light size" in the Inspector, or `scene.set-light-size`. An older world is the picture it was.
 - **Thirty-two at once.** Each has six maps, 512 texels wide for the eight lamps that matter most and 256 for the others. With
   more, those that matter most have them, a lamp keeps its own until another matters 1.3 times as much, and the change
@@ -596,7 +596,7 @@ spot's are, and in the fog.
 A light with a size, `source_width`, throws shadows that are sharp where they begin and softer the farther they fall
 (`pipeline/soft_shadows.h`): a sun's size is in degrees across the sky, a spot's and a point light's in metres.
 
-- **A sun or a spot without a size is drawn as it was.** A sun added in the editor now is 0.5 degrees wide, the real one's.
+- **A sun or a spot without a size is drawn as it was.** The menus give a new sun 0.5 degrees, the real one's.
 - **There is no noise in them** and nothing for a temporal filter to settle; an edge stands still under a moving camera.
 - **How wide.** Up to 22 texels of the map each way: about half a metre in all for a sun, a sixteenth of a lamp's tile.
 - **How it is found.** `ShadowBlocks` keeps the texel nearest the light of every 16 by 16, a pass after the maps; the

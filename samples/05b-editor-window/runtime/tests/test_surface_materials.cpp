@@ -670,11 +670,11 @@ CY_TEST_CASE("a graph with an image too many for the frame is refused, and the f
     };
     add_graph(8);
     add_graph(8);
-    add_graph(5);
+    add_graph(3);
     CY_REQUIRE(stage.render(objects, Light::Spot).has_value());
     CY_REQUIRE(stage.frame().material_problems().empty());
 
-    // The frame keeps the last six slots, and the spots' is the first of them.
+    // The frame keeps the last eight slots, and the lamps' nearest depths have the first of them.
     while (stage.frame().material_problems().empty() &&
            made < rendering::pipeline::kMaterialTextureSlots) {
         add_graph(1);
@@ -684,7 +684,7 @@ CY_TEST_CASE("a graph with an image too many for the frame is refused, and the f
     for (const MaterialProblem& problem : stage.frame().material_problems()) {
         std::printf("%s: %s\n", problem.material.c_str(), std::string(problem.reason).c_str());
     }
-    CY_CHECK_EQ(made, rendering::pipeline::kMaterialTextureSlots - 5U);
+    CY_CHECK_EQ(made, rendering::pipeline::kMaterialTextureSlots - 7U);
     CY_REQUIRE_EQ(stage.frame().material_problems().size(), 1U);
     CY_CHECK_NE(std::string_view(stage.frame().material_problems()[0].reason).find("no room"),
                 std::string_view::npos);
@@ -975,7 +975,7 @@ CY_TEST_CASE("more textures than the frame holds cost the objects beyond, and no
 CY_TEST_CASE("an import that no longer fits costs its own object, and the rest is taken up") {
     const Project project;
     // Every slot a material may have is held, two of the materials in one by their bytes.
-    constexpr u64 kHeld = rendering::pipeline::kMaterialTextureSlots - 6U;
+    constexpr u64 kHeld = rendering::pipeline::kMaterialTextureSlots - 8U;
     const AssetId specks = project.specks(kHeld - 1U);
     std::vector<Object> objects;
     const auto add = [&](const std::string& name, AssetId texture, AssetId glow, f32 x) {

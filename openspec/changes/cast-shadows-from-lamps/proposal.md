@@ -12,8 +12,9 @@ nothing stood in it.
   them, and a shadow that goes or comes fades.
 - A map that nothing has moved in is kept and not drawn again, a spot's too in a world that has shadowed lamps.
 - A point lamp casts when `casts_shadow` is on AND it has a size, `source_width`: its diameter in metres. Every world made
-  before this has `casts_shadow` on every point light and a size on none, so it draws the bytes it drew. A lamp added in
-  the editor from now on has a size and casts; `scene.set-light-size` gives an older one its size.
+  before this has `casts_shadow` on every point light and a size on none, so it draws the bytes it drew. A lamp added from
+  the editor's menus has a size and casts, one a script adds has the `size` it asks `scene.create-light` for, and
+  `scene.set-light-size` gives an older one its size.
 - A world may have 256 lights. With more than 16 its frame was refused, "more lights than the ring was sized for", and
   nothing was drawn.
 - A casting lamp that a frame has no map for is named on the error output, once, as a spot is.

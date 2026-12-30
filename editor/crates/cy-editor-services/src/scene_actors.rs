@@ -167,8 +167,8 @@ pub(crate) fn give_fields(
 }
 
 /// What `scene.create-light` makes of a kind keyword: the engine's `render::LightKind` number, the
-/// node's name, its intensity (lux, candela, or nits for an area light) and range, and its size:
-/// metres, or a sun's degrees across the sky.
+/// node's name, its intensity (lux, candela, or nits for an area light) and range, and an area
+/// light's size in metres.
 struct LightPreset {
     kind: i64,
     label: &'static str,
@@ -187,7 +187,7 @@ const LIGHT_PRESETS: [(&str, LightPreset); 7] = [
             label: "Directional Light",
             intensity: 100_000.0,
             range: 0.0,
-            size: Some([crate::scene_light_size::NEW_SUN, 0.0]),
+            size: None,
         },
     ),
     (
@@ -197,7 +197,7 @@ const LIGHT_PRESETS: [(&str, LightPreset); 7] = [
             label: "Point Light",
             intensity: 1000.0,
             range: 10.0,
-            size: Some([crate::scene_light_size::NEW_LAMP, 0.0]),
+            size: None,
         },
     ),
     (
@@ -252,9 +252,6 @@ const LIGHT_PRESETS: [(&str, LightPreset); 7] = [
     ),
 ];
 
-/// `render::LightKind::Rect`: it and those after it shine from an area.
-const FIRST_AREA_KIND: i64 = 3;
-
 fn light_preset(keyword: &str) -> Result<&'static LightPreset> {
     LIGHT_PRESETS
         .iter()
@@ -279,15 +276,13 @@ fn light_fields(preset: &LightPreset) -> Vec<(&'static str, Value)> {
         ("casts_shadow", Value::Bool(true)),
         ("enabled", Value::Bool(true)),
     ];
+    // Only an area light carries a size, so a punctual light's fields are what they always were.
     if let Some([width, height]) = preset.size {
-        fields.push(("source_width", Value::Float(width)));
-        // Only an area light has another side to its size.
-        if preset.kind >= FIRST_AREA_KIND {
-            fields.extend([
-                ("source_height", Value::Float(height)),
-                ("two_sided", Value::Bool(false)),
-            ]);
-        }
+        fields.extend([
+            ("source_width", Value::Float(width)),
+            ("source_height", Value::Float(height)),
+            ("two_sided", Value::Bool(false)),
+        ]);
     }
     fields
 }
@@ -307,10 +302,21 @@ fn create_light() -> Command {
         "kind",
         ValueKind::Text,
         "The light type: directional, point, spot, rect, disc, sphere, or tube.",
+    ))
+    .with(ParameterSpec::optional(
+        "size",
+        ValueKind::Float,
+        "How wide a sun, a point or a spot light is, as `scene.set-light-size` takes it; 0 for \
+         none, which is what one has when this is omitted.",
+        Value::Float(0.0),
     ));
     Command::new(position_argument(metadata), |context, arguments| {
         let preset = light_preset(arguments.text("kind").unwrap_or_default())?;
         let label = preset.label;
+        let size = arguments
+            .get("size")
+            .and_then(Value::as_float)
+            .unwrap_or(0.0);
         let id = active(context)?;
         let actor = context.actor();
         let document = context
@@ -321,6 +327,9 @@ fn create_light() -> Command {
             document.set_name(node, label)?;
             place(document, node, at(arguments), [0.0, 0.0, 0.0, 1.0])?;
             add_fields(document, node, "LightSource", &light_fields(preset))?;
+            if size != 0.0 {
+                crate::scene_light_size::give(document, node, size)?;
+            }
             Ok(node)
         })?;
         let mut selection = Selection::new();
@@ -791,7 +800,7 @@ mod tests {
                 Some(Value::Float(0.0))
             );
         }
-        // A lamp has a size, and no area light's other fields.
+        // A punctual light gains no area field.
         editor
             .invoke(
                 &registry,
@@ -805,11 +814,7 @@ mod tests {
             .documents
             .get(editor.workspace.active().unwrap())
             .unwrap();
-        assert_eq!(
-            light_field(document, point, "source_width"),
-            Some(Value::Float(crate::scene_light_size::NEW_LAMP))
-        );
-        assert_eq!(light_field(document, point, "source_height"), None);
+        assert_eq!(light_field(document, point, "source_width"), None);
 
         // Saved and reloaded, every area light is the light it was.
         let text = crate::worldfile::write_world(document);
@@ -833,7 +838,7 @@ mod tests {
         assert_eq!(
             kinds,
             vec![
-                (1, 0.1, 0.0),
+                (1, 0.0, 0.0),
                 (3, 1.0, 0.5),
                 (4, 0.5, 0.0),
                 (5, 0.1, 0.0),

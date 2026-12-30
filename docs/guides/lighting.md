@@ -43,7 +43,8 @@ in a wood, small.
 
 A light with a size throws shadows that are sharp where they begin and softer the farther they fall. The size is the
 "Light size" of the Inspector, or `scene.set-light-size entity=<id> size=<n>`: metres across for a lamp and a spot, degrees
-across the sky for a sun. A sun added now has 0.5, the real one's; 1 to 3 is a hazy day.
+across the sky for a sun. Create > Directional Light makes a sun of 0.5, the real one's; 1 to 3 is a hazy day.
+In a script `scene.create-light` takes the `size`, and without it the light has none.
 
 **A sun or a spot of an older world has no size and keeps its edges** until it is given one.
 

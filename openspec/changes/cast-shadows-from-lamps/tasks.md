@@ -13,7 +13,7 @@
 ## 3. The authored frame and the editor
 
 - [x] Casters watched, tiles planned, nothing new without a shadowed lamp
-- [x] A lamp's size in the inspector and in the lights that are added from now on
+- [x] A lamp's size in the inspector and in the lamps the menus add
 
 ## 4. Tests and records
 
