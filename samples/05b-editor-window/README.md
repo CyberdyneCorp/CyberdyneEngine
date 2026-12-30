@@ -585,7 +585,8 @@ spot's are, and in the fog.
   more, those that matter most have them, a lamp keeps its own until another matters 1.3 times as much, and the change
   fades over half a second. A lamp left without is named on the error output once.
 - **Maps are kept.** A map is drawn again only when its lamp, or something in it, has changed. Plants in the wind have
-  theirs drawn in turns, eight a frame. In a world with such lamps the spots' maps are kept too.
+  theirs drawn in turns, eight a frame. Terrain that is sculpted and files that are imported again count as changed. In a
+  world with such lamps the spots' maps are kept too.
 - **What is nearer the lamp than 10 cm casts nothing**: a lantern's own glass.
 - Within 5 cm of a corner between two walls a lamp may be up to 0.4 darker than it is: half a texel of its map.
 
@@ -601,6 +602,10 @@ A light with a size, `source_width`, throws shadows that are sharp where they be
 - **How wide.** Up to 22 texels of the map each way: about half a metre in all for a sun, a sixteenth of a lamp's tile.
 - **How it is found.** `ShadowBlocks` keeps the texel nearest the light of every 16 by 16, a pass after the maps; the
   filter asks it what is in the way, and reads the map only where something is.
+- **A world without a light that has a size draws with programs that are without all of this**, at the cost it had. Each
+  lighting pipeline has the two (`pipeline::kUnsizedLights`), so the first start with a new driver takes about a second longer.
+- `ShadowBlocks` takes texture slots that nothing else has in the frame. In a world that leaves none, lamps throw no shadow,
+  the sun's edges stay hard and the error output says so.
 - The fog's beams have the edges they had.
 
 `smoke.editor_spot_shadows` holds the edges against rays traced to every part of the light

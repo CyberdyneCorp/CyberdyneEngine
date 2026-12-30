@@ -210,6 +210,56 @@ CY_TEST_CASE("a spot's shadow is the same beside a lamp's, and is kept with it")
     CY_CHECK_EQ(studio.frame().lamp_shadows().tiles_drawn(), 0U);
 }
 
+CY_TEST_CASE("a lamp's smaller map gives very nearly the shadow of its larger one") {
+    Studio studio;
+    if (!studio.usable()) {
+        return;
+    }
+    const Camera camera = look(Vec3{0.0F, 6.0F, 3.0F}, Vec3{});
+    // Eight more lamps under the ground, whose light reaches nothing: dimmer than this one or
+    // brighter, and with the larger maps then.
+    const auto beside = [&](f32 bright, u32& cell, const char* name) {
+        Scene scene(Lamp::Casting);
+        scene.ground()
+            .box(Vec3{0.0F, 0.5F, 0.0F}, Vec3{1.0F, 1.0F, 1.0F})
+            .box(Vec3{0.0F, 1.5F, 1.2F}, Vec3{3.0F, 0.05F, 0.05F})
+            .lantern(Lantern{.at = Vec3{1.6F, 2.5F, 0.6F}, .intensity = 1.5e7F, .range = 9.0F});
+        for (u32 index = 0; index < 8U; ++index) {
+            scene.lantern(Lantern{.name = "Below " + std::to_string(index),
+                                  .at = Vec3{static_cast<f32>(index) - 3.5F, -5.0F, 0.0F},
+                                  .intensity = 1.5e7F * bright,
+                                  .range = 3.0F});
+        }
+        Picture picture = studio.draw(scene, camera, name);
+        // The frame lists its lights as the world does.
+        for (const rendering::pipeline::LampShadow& lamp : studio.frame().lamp_shadows().lamps()) {
+            cell = lamp.light == 0U ? lamp.cell : cell;
+        }
+        return picture;
+    };
+    u32 large = 99;
+    u32 small = 0;
+    const Picture fine = beside(0.01F, large, "map-512");
+    const Picture coarse = beside(1000.0F, small, "map-256");
+    CY_CHECK_LT(large, 8U);
+    CY_CHECK_GE(small, 8U);
+    f64 sum = 0.0;
+    u32 seen = 0;
+    for (usize at = 0; at < fine.size(); ++at) {
+        const i32 off =
+            std::abs(static_cast<i32>(fine[at] & 0xFFU) - static_cast<i32>(coarse[at] & 0xFFU));
+        sum += off;
+        seen += off > 16 ? 1U : 0U;
+    }
+    const f64 mean = sum / static_cast<f64>(fine.size());
+    std::printf(
+        "a map of 256 for one of 512: %.3f levels off on average, %u pixels by more than 16\n",
+        mean, seen);
+    CY_CHECK_GT(sum, 0.0);
+    CY_CHECK_LT(mean, 0.5);
+    CY_CHECK_LT(seen, 200U);
+}
+
 CY_TEST_CASE("thirty-two lamps have maps, and one more is named and lights without a shadow") {
     Studio studio;
     if (!studio.usable()) {

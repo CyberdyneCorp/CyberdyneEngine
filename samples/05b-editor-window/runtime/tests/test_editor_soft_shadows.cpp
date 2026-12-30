@@ -243,6 +243,41 @@ CY_TEST_CASE("a soft edge stands still while the camera moves") {
     CY_CHECK_LT(most, 0.04F);
 }
 
+CY_TEST_CASE("temporal smoothing leaves a soft edge as it is while the camera passes") {
+    Studio smoothed(CY_TEST_PROJECT, true);
+    Studio plain;
+    if (!plain.usable()) {
+        return;
+    }
+    const auto from = [](f32 aside) {
+        return look(Vec3{0.3F + aside, 5.0F, 2.5F}, Vec3{0.3F + aside, 0.0F, 0.2F});
+    };
+    const Scene scene = edges(Kind::Sun, 6.0F, Lamp::Casting);
+    constexpr u32 kFrames = 24;
+    Picture passing;
+    for (u32 frame = 0; frame <= kFrames; ++frame) {
+        passing = smoothed.draw(scene, from(0.02F * (static_cast<f32>(frame) - kFrames)));
+    }
+    const Picture still = plain.draw(scene, from(0.0F));
+    i32 most = 0;
+    i32 darkest = 255;
+    i32 lightest = 0;
+    for (u32 index = 0; index < 400U; ++index) {
+        const Vec3 place{0.6F + (0.06F * static_cast<f32>(index % 20U)), 0.0F,
+                         0.6F + (0.04F * static_cast<f32>(index / 20U))};
+        const Pixel pixel = pixel_of(from(0.0F), place);
+        const usize at = (static_cast<usize>(pixel.y) * kWidth) + pixel.x;
+        const i32 level = static_cast<i32>(still[at] & 0xFFU);
+        most = std::max(most, std::abs(static_cast<i32>(passing[at] & 0xFFU) - level));
+        darkest = std::min(darkest, level);
+        lightest = std::max(lightest, level);
+    }
+    std::printf("smoothed while passing: a soft edge is %d levels off, of %d\n", most,
+                lightest - darkest);
+    CY_CHECK_GT(lightest - darkest, 40);
+    CY_CHECK_LE(most, 6);
+}
+
 CY_TEST_CASE("a soft edge is as wide in one map of the sun as in the next, with no line between") {
     Studio studio;
     if (!studio.usable()) {
