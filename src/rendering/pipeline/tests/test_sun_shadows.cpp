@@ -15,7 +15,7 @@ SunShadowFit fitted(f32 side) {
     camera.position = Vec3{3.0F, 2.0F, 5.0F};
     SunShadowScene scene;
     scene.bounds = Aabb{Vec3{-side, -1.0F, -side}, Vec3{side, side, side}};
-    scene.nearest_seen = 2.0F;
+    scene.body = scene.bounds;
     scene.farthest_seen = side;
     return fit_sun_shadows(sun_cascade_settings(), camera, Vec3{-0.5F, -0.7F, 0.2F}, scene);
 }

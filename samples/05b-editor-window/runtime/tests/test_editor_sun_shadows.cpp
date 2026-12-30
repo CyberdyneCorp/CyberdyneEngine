@@ -10,8 +10,10 @@
 #include "golden.h"
 
 #include <cy/backends/rhi/backend.h>
+#include <cy/core/assets/cooked.h>
 #include <cy/core/memory/system_allocator.h>
 #include <cy/core/reflect/registry.h>
+#include <cy/import/model.h>
 #include <cy/rendering/pipeline/sun_shadows.h>
 #include <cy/scene/serialization/authoring_schema.h>
 #include <cy/scene/serialization/resolve.h>
@@ -27,9 +29,12 @@
 #endif
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <filesystem>
+#include <fstream>
 #include <memory>
 #include <string>
 #include <vector>
@@ -38,6 +43,7 @@ namespace {
 using namespace cy;
 namespace ser = cy::scene::serialization;
 using cy::sample::editor_window::AuthoredFrame;
+using cy::sample::editor_window::SkinnedPreview;
 using cy::sample::first_light::Camera;
 using Picture = std::vector<u32>;
 
@@ -71,11 +77,15 @@ public:
     }
 
     /// A box about its middle, `size` metres long each way.
-    Scene& box(Vec3 middle, Vec3 size, Quat turn = Quat{0.0F, 0.0F, 0.0F, 1.0F}) {
+    Scene& box(Vec3 middle, Vec3 size, Quat turn = Quat{0.0F, 0.0F, 0.0F, 1.0F},
+               const char* material = nullptr) {
         const Vec3 base = middle - turn * Vec3{0.0F, size.y * 0.5F, 0.0F};
         node("Box", base, Vec3{size.x / kBlockSide, size.y / kBlockHeight, size.z / kBlockSide},
              turn);
         text_ += "  component 2\n    field 4 \"content/beauty/meshes/block.cyprim\"\n";
+        if (material != nullptr) {
+            text_ += std::string("  component 4\n    field 11 \"") + material + "\"\n";
+        }
         return *this;
     }
     /// Its top at zero. A large world is the same ground a kilometre long.
@@ -105,6 +115,8 @@ type 3 runtime "LightSource"
   field 8 float "inner_cone" ""
   field 9 float "outer_cone" ""
   field 10 bool "casts_shadow" ""
+type 4 authoring "ImportedMaterialSlots"
+  field 11 text "slot_0" ""
 )";
 };
 
@@ -138,10 +150,58 @@ void count_errors(rhi::ValidationSeverity severity, const char* message, void* u
     }
 }
 
+/// A project with the block and two materials that the frame draws with shaders of their own: an
+/// imported one with two sides (`rendering/model_surface`) and a graph, compiled as it is asked
+/// for.
+class MaterialProject {
+public:
+    static constexpr const char* kTwoSided = "2f1c6a0e5b7d4c3a9e8f001122334455";
+    static constexpr const char* kGraph = "paint.cygraph";
+
+    MaterialProject()
+        : root_(std::filesystem::temp_directory_path() /
+                ("cy-sun-shadows-" +
+                 std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()))) {
+        const auto block = std::filesystem::path("content/beauty/meshes/block.cyprim");
+        std::filesystem::create_directories(root_ / ".cy/cooked");
+        std::filesystem::create_directories((root_ / block).parent_path());
+        std::filesystem::copy_file(std::filesystem::path(CY_TEST_PROJECT) / block, root_ / block);
+        std::filesystem::copy_file(std::filesystem::path(CY_TEST_PROJECT) /
+                                       "samples/17-authored-world/playable/materials/paint.cygraph",
+                                   root_ / kGraph);
+        import::StandardMaterial material;
+        material.metallic = 0.0F;
+        material.double_sided = true;
+        Array<u8> payload(system_allocator(MemoryDomain::Assets));
+        Array<u8> cooked(system_allocator(MemoryDomain::Assets));
+        CY_REQUIRE(import::write_cooked_material(material, payload).has_value());
+        CY_REQUIRE(
+            assets::write_cooked_asset(assets::AssetKind::Material, {}, payload.span(), cooked)
+                .has_value());
+        std::ofstream file(root_ / ".cy/cooked" / (std::string(kTwoSided) + ".cyasset"),
+                           std::ios::binary);
+        file.write(reinterpret_cast<const char*>(cooked.data()),
+                   static_cast<std::streamsize>(cooked.size()));
+        CY_REQUIRE(file.good());
+    }
+    ~MaterialProject() {
+        std::error_code ignored;
+        std::filesystem::remove_all(root_, ignored);
+    }
+    MaterialProject(const MaterialProject&) = delete;
+    MaterialProject& operator=(const MaterialProject&) = delete;
+
+    [[nodiscard]] std::string path() const { return root_.string(); }
+
+private:
+    std::filesystem::path root_;
+};
+
 /// A device and a frame on it.
 class Studio {
 public:
-    Studio() : allocator_(system_allocator(MemoryDomain::Gpu)), schema_(allocator_) {
+    explicit Studio(const std::string& project = CY_TEST_PROJECT)
+        : allocator_(system_allocator(MemoryDomain::Gpu)), schema_(allocator_) {
         CY_REQUIRE(reflect::register_scene_types(types_).has_value());
         CY_REQUIRE(ser::build_authoring_schema(types_, schema_).has_value());
 #if defined(CY_RENDERER_METAL)
@@ -164,7 +224,7 @@ public:
         device_ = *made;
         device_->set_validation_callback(&count_errors, &errors_);
         frame_ = std::make_unique<AuthoredFrame>(allocator_, *device_);
-        CY_REQUIRE(frame_->initialize(kWidth, kHeight, CY_TEST_PROJECT, false).has_value());
+        CY_REQUIRE(frame_->initialize(kWidth, kHeight, project.c_str(), false).has_value());
     }
     ~Studio() {
         CY_CHECK_EQ(errors_, 0U);
@@ -178,6 +238,10 @@ public:
 
     [[nodiscard]] bool usable() const noexcept { return frame_ != nullptr; }
     [[nodiscard]] const AuthoredFrame& frame() const noexcept { return *frame_; }
+    /// A skinned mesh in every picture from now on, or none.
+    void pose(const SkinnedPreview* mesh) {
+        CY_REQUIRE(frame_->set_skinned_preview(mesh).has_value());
+    }
 
     [[nodiscard]] Picture draw(const Scene& scene, const Camera& camera,
                                const char* name = nullptr) {
@@ -297,6 +361,58 @@ f32 edge_near(const Reached& light, const Camera& camera, f32 from, f32 to, f32 
     return to;
 }
 
+/// A box about its middle that is skinned: modelled a metre aside, and taken back by its one joint.
+class SkinnedBox {
+public:
+    SkinnedBox(Vec3 middle, Vec3 size)
+        : joints_(kInfluences, u16{0}), weights_(kInfluences, 0.0F), middle_(middle) {
+        const Vec3 modelled{1.0F, 0.5F, 1.0F};
+        const Vec3 half = size * 0.5F;
+        const Vec3 axes[3] = {{1.0F, 0.0F, 0.0F}, {0.0F, 1.0F, 0.0F}, {0.0F, 0.0F, 1.0F}};
+        for (u32 face = 0; face < 6; ++face) {
+            const f32 side = face < 3U ? 1.0F : -1.0F;
+            const Vec3 normal = axes[face % 3U] * side;
+            const Vec3 u = axes[(face + 1U) % 3U] * side;
+            const Vec3 v = axes[(face + 2U) % 3U];
+            const auto first = static_cast<u32>(positions_.size());
+            for (const Vec3 corner :
+                 {normal - u - v, normal + u - v, normal + u + v, normal - u + v}) {
+                weights_[positions_.size() * 4U] = 1.0F;
+                positions_.push_back(modelled + cwise_mul(corner, half));
+                normals_.push_back(normal);
+            }
+            for (const u32 index : {0U, 1U, 2U, 0U, 2U, 3U}) {
+                indices_.push_back(first + index);
+            }
+        }
+        matrix_ = Mat4::from_translation(modelled * -1.0F);
+    }
+    [[nodiscard]] SkinnedPreview preview(u64 identity) const {
+        SkinnedPreview out;
+        out.mesh_identity = identity;
+        out.positions = {positions_.data(), positions_.size()};
+        out.normals = {normals_.data(), normals_.size()};
+        out.joints = {joints_.data(), joints_.size()};
+        out.weights = {weights_.data(), weights_.size()};
+        out.indices = {indices_.data(), indices_.size()};
+        out.matrices = {&matrix_, 1};
+        out.position = middle_;
+        return out;
+    }
+
+private:
+    /// Four a vertex, four vertices a face.
+    static constexpr usize kInfluences = usize{6} * 4U * 4U;
+
+    std::vector<Vec3> positions_;
+    std::vector<Vec3> normals_;
+    std::vector<u16> joints_;
+    std::vector<f32> weights_;
+    std::vector<u32> indices_;
+    Mat4 matrix_ = Mat4::identity();
+    Vec3 middle_;
+};
+
 constexpr f32 kSmall = 24.0F;
 constexpr f32 kLarge = 1000.0F;
 
@@ -338,6 +454,78 @@ CY_TEST_CASE("a small thing near the camera has as sharp a shadow in a large wor
     }
 }
 
+CY_TEST_CASE("whatever shaders draw a mesh, it throws and takes the same shadow") {
+    const MaterialProject project;
+    Studio studio(project.path());
+    if (!studio.usable()) {
+        return;
+    }
+    if (!studio.frame().skinned_preview_supported()) {
+        std::puts("this device's frame draws neither");
+        return;
+    }
+    const Camera camera = look(Vec3{0.0F, 2.2F, 3.0F}, Vec3{0.0F, 0.0F, 0.0F});
+    const Vec3 slat_at{-2.0F, 1.0F, 0.0F};
+    const Vec3 slat_size{0.02F, 0.12F, 6.0F};
+    const Vec3 plate_at{0.0F, -0.1F, 0.0F};
+    const Vec3 plate_size{3.0F, 0.2F, 3.0F};
+    // Ground half a metre down, a plate over it and a slat over that. Skinned ones are not in the
+    // world.
+    enum class Drawn : u8 { Plain, Skinned, Imported, Compiled };
+    constexpr const char* kMaterials[] = {nullptr, nullptr, MaterialProject::kTwoSided,
+                                          MaterialProject::kGraph};
+    struct Case {
+        const char* name;
+        Drawn plate;
+        Drawn slat;
+    };
+    const auto light_on = [&](const Case& one) {
+        const auto stage = [&](Sun sun) {
+            Scene scene(sun);
+            scene.box(Vec3{0.0F, -1.0F, 0.0F}, Vec3{kLarge, 1.0F, kLarge});
+            const auto stand = [&](Drawn drawn, Vec3 at, Vec3 size) {
+                if (drawn != Drawn::Skinned) {
+                    scene.box(at, size, Quat{0.0F, 0.0F, 0.0F, 1.0F},
+                              kMaterials[static_cast<usize>(drawn)]);
+                }
+            };
+            stand(one.plate, plate_at, plate_size);
+            stand(one.slat, slat_at, slat_size);
+            return scene;
+        };
+        const bool plate = one.plate == Drawn::Skinned;
+        const SkinnedBox skinned(plate ? plate_at : slat_at, plate ? plate_size : slat_size);
+        const SkinnedPreview preview = skinned.preview(plate ? 1U : 2U);
+        const bool posed = plate || one.slat == Drawn::Skinned;
+        studio.pose(posed ? &preview : nullptr);
+        const Reached light = reached(studio, stage, camera, one.name);
+        CY_CHECK_EQ(studio.frame().skinned_draws() > 0U, posed);
+        CY_CHECK(studio.frame().material_problems().empty());
+        return light;
+    };
+    const Reached plain = light_on({"plain", Drawn::Plain, Drawn::Plain});
+    const Case cases[] = {
+        {"skinned-plate", Drawn::Skinned, Drawn::Plain},
+        {"skinned-slat", Drawn::Plain, Drawn::Skinned},
+        {"imported-plate", Drawn::Imported, Drawn::Plain},
+        {"imported-slat", Drawn::Plain, Drawn::Imported},
+#if CY_SHADER_SLANG
+        {"compiled-plate", Drawn::Compiled, Drawn::Plain},
+        {"compiled-slat", Drawn::Plain, Drawn::Compiled},
+#endif
+    };
+    for (const Case& one : cases) {
+        const Reached light = light_on(one);
+        for (const f32 z : {-1.0F, 0.0F, 1.0F}) {
+            CY_CHECK_LT(light_at(light, camera, Vec3{0.0F, 0.0F, z}), 0.05F);
+            CY_CHECK_GT(light_at(light, camera, Vec3{0.25F, 0.0F, z}), 0.95F);
+            CY_CHECK_GT(light_at(light, camera, Vec3{-0.25F, 0.0F, z}), 0.95F);
+            CY_CHECK_NEAR(edge_near(light, camera, 0.0F, 0.3F, z),
+                          edge_near(plain, camera, 0.0F, 0.3F, z), 0.004F);
+        }
+    }
+}
+
 CY_TEST_CASE("a shadow's edge stands still while the camera moves and turns") {
     Studio studio;
     if (!studio.usable()) {
@@ -347,7 +535,7 @@ CY_TEST_CASE("a shadow's edge stands still while the camera moves and turns") {
     f32 most = -1.0e9F;
     for (u32 step = 0; step < 24; ++step) {
         const f32 t = static_cast<f32>(step);
-        // 11 mm to the side and 7 mm on, and a third of a degree.
+        // A step is 11 mm to the side and 7 mm on, and a third of a degree.
         const Vec3 eye{0.011F * t, 2.2F, 3.0F - (0.007F * t)};
         const f32 turned = 0.006F * t;
         const Camera camera = look(eye, eye + Vec3{std::sin(turned), -0.72F, -std::cos(turned)});
@@ -362,6 +550,107 @@ CY_TEST_CASE("a shadow's edge stands still while the camera moves and turns") {
     // A pixel is 6 mm there. A lattice that moved with the eye would carry the edge half a texel
     // either way.
     CY_CHECK_LT(most - least, 0.002F);
+}
+
+CY_TEST_CASE("a shadow's edge stands still while the camera goes nearer") {
+    Studio studio;
+    if (!studio.usable()) {
+        return;
+    }
+    f32 least = 1.0e9F;
+    f32 most = -1.0e9F;
+    for (u32 step = 0; step < 24; ++step) {
+        // Three centimetres a step, from 3.7 metres to 3.
+        const f32 left = 1.0F - (0.008F * static_cast<f32>(step));
+        const Camera camera = look(Vec3{0.0F, 2.2F, 3.0F} * left, Vec3{});
+        const Reached light = reached(studio, [](Sun sun) { return slat(sun, kLarge); }, camera);
+        const f32 edge = edge_near(light, camera, 0.0F, 0.3F, 0.0F);
+        least = std::min(least, edge);
+        most = std::max(most, edge);
+    }
+    std::printf("going nearer, the edge is between %.1f and %.1f mm\n",
+                static_cast<double>(least * 1000.0F), static_cast<double>(most * 1000.0F));
+    CY_CHECK_LT(most, 0.3F);
+    CY_CHECK_LT(most - least, 0.002F);
+}
+
+CY_TEST_CASE("a zoom by the lens moves a shadow's edge only where the maps change size") {
+    Studio studio;
+    if (!studio.usable()) {
+        return;
+    }
+    f32 texel = 0.0F;
+    f32 before = 0.0F;
+    u32 sizes = 0;
+    for (u32 step = 0; step < 24; ++step) {
+        // A hundredth a step.
+        const Camera camera =
+            look(Vec3{0.0F, 2.2F, 3.0F}, Vec3{}, kFov * std::pow(0.99F, static_cast<f32>(step)));
+        const Reached light = reached(studio, [](Sun sun) { return slat(sun, kLarge); }, camera);
+        const f32 edge = edge_near(light, camera, 0.0F, 0.3F, 0.0F);
+        const f32 now = studio.frame().sun_shadows().cascades[0].texel_world_size;
+        const bool resized = now != texel;
+        sizes += resized ? 1U : 0U;
+        if (step > 0U) {
+            // Another lattice puts the edge elsewhere on it, by the texels of both.
+            CY_CHECK_LT(std::fabs(edge - before), resized ? now + texel : 0.002F);
+        }
+        if (resized) {
+            std::printf("texels of %.2f mm: the edge at %.1f mm\n",
+                        static_cast<double>(now * 1000.0F), static_cast<double>(edge * 1000.0F));
+        }
+        texel = now;
+        before = edge;
+    }
+    // By a fifth in all, and an eighth of a doubling at a time.
+    CY_CHECK_GE(sizes, 2U);
+    CY_CHECK_LE(sizes, 4U);
+}
+
+CY_TEST_CASE("something close to the camera comes into the picture and changes no distant shadow") {
+    Studio studio;
+    if (!studio.usable()) {
+        return;
+    }
+    // From forty metres up, a wall on the ground eighty metres away; and a balloon five metres from
+    // the eye, beside the picture and then in it.
+    const auto scene = [](Sun sun) {
+        Scene built(sun);
+        built.ground(kLarge)
+            .box(Vec3{-4.0F, 1.0F, -70.0F}, Vec3{0.5F, 2.0F, 60.0F})
+            .box(Vec3{1.8F, 37.5F, -4.3F}, Vec3{0.3F, 0.3F, 0.3F});
+        return built;
+    };
+    const Vec3 eye{0.0F, 40.0F, 0.0F};
+    struct Seen {
+        f32 edge = 0.0F;
+        f32 softness = 0.0F;
+        f32 texel = 0.0F;
+    };
+    const auto turned = [&](f32 aside) {
+        const Camera camera = look(eye, Vec3{aside, 0.0F, -70.0F}, 0.5F);
+        const Reached light =
+            reached(studio, scene, camera, aside > 0.0F ? "balloon-in" : "balloon-out");
+        const rendering::SunShadowFit& fit = studio.frame().sun_shadows();
+        const auto lookup =
+            rendering::select_sun_cascade({}, fit, length(eye - Vec3{0, 0, -70.0F}));
+        Seen seen;
+        seen.texel = lookup.index < fit.cascade_count ? fit.cascades[lookup.index].texel_world_size
+                                                      : fit.texel_world_size;
+        seen.edge = edge_near(light, camera, -2.0F, 2.0F, -70.0F);
+        seen.softness = edge_near(light, camera, -2.0F, 2.0F, -70.0F, 0.8F) -
+                        edge_near(light, camera, -2.0F, 2.0F, -70.0F, 0.2F);
+        return seen;
+    };
+    const Seen without = turned(-14.0F);
+    const Seen with = turned(14.0F);
+    std::printf(
+        "eighty metres off: texels of %.0f and %.0f mm, the edge at %.0f and %.0f mm\n",
+        static_cast<double>(without.texel * 1000.0F), static_cast<double>(with.texel * 1000.0F),
+        static_cast<double>(without.edge * 1000.0F), static_cast<double>(with.edge * 1000.0F));
+    CY_CHECK_EQ(with.texel, without.texel);
+    CY_CHECK_NEAR(with.edge, without.edge, 0.05F);
+    CY_CHECK_NEAR(with.softness, without.softness, 0.1F);
 }
 
 CY_TEST_CASE("a shadow runs from the camera's feet to the distance without a break") {

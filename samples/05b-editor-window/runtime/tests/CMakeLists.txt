@@ -293,6 +293,10 @@ function(cy_editor_window_runtime_declare_tests)
                                    "${tests_dir}/.." "${CMAKE_SOURCE_DIR}/tests/render")
         set_tests_properties(smoke.editor_sun_shadows PROPERTIES
             SKIP_REGULAR_EXPRESSION "no requested graphics device on this machine")
+        if(CY_SHADER_SLANG)
+            target_link_libraries(cy_test_smoke_editor_sun_shadows PRIVATE cy::shader-slang)
+            target_compile_definitions(cy_test_smoke_editor_sun_shadows PRIVATE CY_SHADER_SLANG=1)
+        endif()
 
         # The exposure of a world, in the same frame.
         cy_add_test(

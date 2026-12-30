@@ -519,8 +519,12 @@ four finer ones about the camera. How sharp a shadow is depends on how far from 
 is: a texel is 7 mm within 8 metres, and twice that for each doubling of the distance, up to what one map of the world gives. It is
 the same in the viewport, Play and a packaged game, for terrain, objects, characters, compiled materials, plants, grass and fog.
 
-- **Shadows stand still** while the camera moves, turns and zooms, and one map gives way to the next over a band.
-- **What is out of the picture casts into it.**
+- **Shadows stand still** while the camera moves, turns and goes nearer or farther, and one map gives way to the next over a
+  band. A zoom by the lens moves an edge by about a texel each time the field of view has narrowed by a twelfth or so.
+- **What is out of the picture casts into it**, and what comes into the picture changes no shadow that was there.
+- The finest map begins 8 metres from the camera where the camera is no higher than the world's highest object. From above
+  that it begins farther off, so what is far away is sharper too. Below it, and past 64 metres, a shadow is as sharp as one map
+  of the world gives.
 - A world of up to some ten metres has one map, and 32 MiB for it. Larger ones take 126 MiB.
 - A packaged game says on leaving how it was: `world sun  cascades=3 texel=0.0074 world_texel=0.0462 bytes=132120576 device_ms=0.128`.
 

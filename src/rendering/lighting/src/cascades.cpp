@@ -165,6 +165,11 @@ struct ViewBall {
     return ViewBall{0.5F / cosine, 0.5F / cosine};
 }
 
+/// How far `at` is from `box`, metres; 0 inside it.
+[[nodiscard]] f32 distance_to(const Aabb& box, Vec3 at) noexcept {
+    return length(cwise_max(box.min, cwise_min(at, box.max)) - at);
+}
+
 }  // namespace
 
 Status compute_cascade_splits(const CascadeSettings& settings, f32 near_plane,
@@ -319,14 +324,15 @@ SunShadowFit fit_sun_shadows(const SunCascadeSettings& settings, const CascadeCa
     const u32 side = math::max(settings.resolution, 1U);
     const ViewBall ball = view_ball(camera);
     f32 reach = math::max(settings.nearest_reach, 1.0e-3F);
-    f32 released = 0.0F;  // the last rung below everything in the picture
+    const f32 nearest = distance_to(scene.body, camera.position);
+    f32 released = 0.0F;  // the last rung that ends before the world begins
     constexpr f32 kFarthestRung = 1.0e6F;
-    while (reach <= math::min(scene.nearest_seen, kFarthestRung)) {
+    while (reach <= math::min(nearest, kFarthestRung)) {
         released = reach;
         reach *= 2.0F;
     }
     f32 covered = 0.0F;
-    while (fit.cascade_count < most && covered <= scene.farthest_seen) {
+    while (fit.cascade_count < most && covered < scene.farthest_seen) {
         const f32 radius = with_margin(ball.radius * reach, side);
         const f32 texel = 2.0F * radius / static_cast<f32>(side);
         if (texel > kWorthwhile * fit.texel_world_size) {
@@ -346,8 +352,7 @@ SunShadowFit fit_sun_shadows(const SunCascadeSettings& settings, const CascadeCa
     }
     // Only a full set gains a rung by letting one go.
     if (fit.cascade_count == most && released > 0.0F) {
-        fit.last_strength =
-            math::clamp(((scene.nearest_seen / released) - 1.0F) * 4.0F, 0.0F, 1.0F);
+        fit.last_strength = math::clamp(((nearest / released) - 1.0F) * 4.0F, 0.0F, 1.0F);
     }
     return fit;
 }

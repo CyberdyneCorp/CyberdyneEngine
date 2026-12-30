@@ -202,10 +202,10 @@ shadow pass draw the world's tile and then each cascade's from the draws `FrameA
 
 - **One light space.** A cascade is the world map's clip space scaled and moved in x and y, so a reader transforms a place once.
 - **Chosen by distance from the eye**, for a surface, a blade and a sample of fog alike. In the last 15 per cent of its reach
-  a map gives way to the next.
+  a map gives way to the next. Which distances the maps have goes by the eye and the world's box, never by what is in view.
 - **The filter is the spots'**, a tent of 4 x 4 comparisons held inside the tile, and the bias two of the map's own texels. The
-  rotated disc and the blocker search are for a frame with one map that fills its texture, which is what a block that
-  says nothing of cascades has.
+  nine even comparisons, and the rotated disc with its blocker search, are for a frame with one map that fills its texture, which
+  is what a block that says nothing of cascades has.
 - **The maps hold the faces turned from the sun**, unlike a spot's: a sheet thinner than the filter reaches across its depth
   shades itself where the sun grazes it.
 - **Memory**: 32 MiB for the world's map alone, 126 with cascades. The larger texture is made when a world first needs one,

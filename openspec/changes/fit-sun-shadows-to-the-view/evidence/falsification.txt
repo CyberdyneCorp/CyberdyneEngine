@@ -2,11 +2,19 @@ Each change below was made, the shaders regenerated where it touches one, the su
 back. All pass without it.
 
 one map for the whole world, as before
-  unit.render_lighting: five cases, "a shadow near the camera is as fine in a large world as in a small one" among them;
-  smoke.editor_sun_shadows: five of seven
+  unit.render_lighting: seven cases, "a shadow near the camera is as fine in a large world as in a small one" among them;
+  smoke.editor_sun_shadows: eight of eleven
+the nearest thing in the picture chooses the first cascade
+  smoke.editor_sun_shadows: "something close to the camera comes into the picture and changes no distant shadow"
+the farthest thing in the picture chooses it
+  unit.render_lighting: "what comes into the picture changes no shadow in it", and two more
+an empty picture gets a cascade
+  unit.render_lighting: "an empty picture asks for the world's map alone"
 a cascade's middle is not snapped to its texels
   unit.render_lighting: "a cascade's texels stay where they are while the camera moves and turns";
-  smoke.editor_sun_shadows: "a shadow's edge stands still while the camera moves and turns"
+  smoke.editor_sun_shadows: "a shadow's edge stands still while the camera moves and turns", and "... goes nearer"
+a zoom by the lens resizes the maps in every frame
+  smoke.editor_sun_shadows: "a zoom by the lens moves a shadow's edge only where the maps change size"
 a cascade is kept however coarse
   unit.render_lighting: "no place gets a coarser shadow than the world's one map gives it";
   smoke.editor_sun_shadows: "a small world has one map and no memory for more, until a large one is drawn"
@@ -24,9 +32,13 @@ a cascade's casters go to a spot's view
   integration.render_assembly: the same case
 two cascades told to be in one tile
   integration.render_pipeline: "the frame is told of the sun's maps, and of one that fills its texture by default";
-  smoke.editor_sun_shadows: two cases
+  smoke.editor_sun_shadows: three cases
 the texture is bound before it grows
-  smoke.editor_sun_shadows: six cases
+  smoke.editor_sun_shadows: all eleven cases
+a cascade leaves out what is skinned; the shaders of imported materials know nothing of cascades (their old header)
+  smoke.editor_sun_shadows: "whatever shaders draw a mesh, it throws and takes the same shadow"
+the ground's shaders know nothing of cascades (their old header); light through a leaf, or through a blade, is not shaded
+  smoke.editor_foliage: "the ground, its plants and its grass take the sun's shadow from its cascades"
 the surfaces have no bias
   smoke.editor_sun_shadows: "a shadow runs from the camera's feet to the distance without a break"
 no band between two maps

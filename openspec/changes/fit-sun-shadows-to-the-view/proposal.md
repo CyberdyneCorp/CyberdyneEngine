@@ -12,10 +12,12 @@ specification asks for cascades; the engine has had their arithmetic, and the au
   and twice that for each doubling of the distance.
 - That holds in the editor's viewport, in Play and in a packaged game, and for everything that reads the sun's map: terrain,
   objects, skinned meshes, compiled materials, plants, grass and volumetric fog.
-- Shadows stand still while the camera moves, turns and zooms, and where one map ends the next takes over gradually.
+- Shadows stand still while the camera moves, turns and goes nearer or farther, and where one map ends the next takes over
+  gradually. A zoom by the lens changes the maps' size in steps, and an edge moves by about a texel at each.
+- What comes into the picture changes no shadow that was there: the maps are placed by the camera and the world's box.
 - What stands outside the picture still casts into it.
-- The sun's map is read with a tent of 4 x 4 comparisons at the map's own texels, as a spot's is, in place of a disc turned
-  by a noise of the pixel.
+- The sun's map is read with a tent of 4 x 4 comparisons at the map's own texels, as a spot's is, in place of nine
+  comparisons of one weight.
 - A world small enough for one map to be as fine keeps one map, and its memory.
 - A packaged game says on leaving how its sun was fitted and what the maps cost: a line `world sun`.
 

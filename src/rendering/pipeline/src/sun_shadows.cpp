@@ -11,7 +11,7 @@ namespace {
                  : rhi::Extent3D{kSunWorldTile, kSunWorldTile, 1};
 }
 
-/// A tile's corner in one word, as `sunCornerOf` in cy/frame.slang takes it apart.
+/// A tile's corner in one word, as `cySunPlace` in cy/frame.slang takes it apart.
 [[nodiscard]] u32 packed_corner(const rhi::Rect2D& tile) noexcept {
     return static_cast<u32>(tile.x) | (static_cast<u32>(tile.y) << 16U);
 }

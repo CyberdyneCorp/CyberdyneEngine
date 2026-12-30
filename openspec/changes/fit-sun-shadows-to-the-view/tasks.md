@@ -18,13 +18,13 @@
 
 ## 4. The authored frame
 
-- [x] The fit from what the camera sees of the frame's instances; the atlas before it is bound
+- [x] The fit from the camera, the box of the frame's instances and how far off the farthest in view is; the atlas before it is bound
 - [x] `world sun` from a packaged game
 
 ## 5. Tests and records
 
 - [x] `unit.render_lighting`, `unit.rendering_fog`, `integration.render_pipeline`, `integration.render_assembly`,
-  `render.volumetric_fog`, `smoke.editor_sun_shadows`
+  `render.volumetric_fog`, `smoke.editor_sun_shadows`, `smoke.editor_foliage`
 - [x] Mutations in `evidence/falsification.txt`, measurements in `evidence/measurements.txt`
 - [x] READMEs and the coverage map
 

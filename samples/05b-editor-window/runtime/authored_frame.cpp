@@ -3715,25 +3715,18 @@ void AuthoredFrame::fit_sun(const first_light::Camera& camera) noexcept {
         perspective_reversed_z(seen.fov_y_radians, seen.aspect, near_plane, 10000.0F) *
         look_at(seen.position, seen.position + seen.forward, camera.up));
     SunShadowScene scene;
-    scene.nearest_seen = std::numeric_limits<f32>::max();
-    // The plants stand on what is there already, so their bounds are the scene's and say nothing of
-    // how near one is.
-    scene.bounds = plants_->bounds();
+    scene.body = Aabb::empty();
     for (const Instance& instance : instances_) {
-        scene.bounds.min = cwise_min(scene.bounds.min, instance.bounds.min);
-        scene.bounds.max = cwise_max(scene.bounds.max, instance.bounds.max);
+        scene.body = merge(scene.body, instance.bounds);
         if (view.intersects(instance.bounds)) {
-            const Vec3 nearest =
-                cwise_max(instance.bounds.min, cwise_min(seen.position, instance.bounds.max));
             const Vec3 farthest =
                 cwise_max(seen.position - instance.bounds.min, instance.bounds.max - seen.position);
-            scene.nearest_seen = std::min(scene.nearest_seen, length(nearest - seen.position));
             scene.farthest_seen = std::max(scene.farthest_seen, length(farthest));
         }
     }
-    if (scene.farthest_seen <= 0.0F) {
-        scene.nearest_seen = 0.0F;  // Nothing in the picture; the world's map is enough.
-    }
+    // The tops of the trees are not what a camera over them looks at: with them in the box it would
+    // spend a rung on the air between them.
+    scene.bounds = merge(scene.body, plants_->bounds());
     const Quat turned = lights_[sun_light_].transform.rotation;
     sun_fit_ =
         fit_sun_shadows(sun_cascade_settings(), seen, turned * Vec3{0.0F, 0.0F, -1.0F}, scene);

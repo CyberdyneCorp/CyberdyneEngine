@@ -20,6 +20,26 @@ rule. It SHALL be the same in the editor's viewport, in Play and in a packaged g
 - **WHEN** the camera pans by millimetres and turns by fractions of a degree from frame to frame
 - **THEN** the edge of a shadow at rest SHALL stay within 4 mm, with no temporal accumulation
 
+#### Scenario: The camera goes nearer, or its lens zooms
+
+- **WHEN** the camera goes towards a shadow by centimetres from frame to frame
+- **THEN** the shadow's edge SHALL stay within 4 mm
+- **WHEN** its field of view narrows by a hundredth from frame to frame
+- **THEN** the edge SHALL stay as still in all but a few frames, those in which the maps change size, and move by less than the texels
+  of both sizes together in those
+
+#### Scenario: Something comes into the picture
+
+- **WHEN** a thing five metres from the camera comes into the picture, and is no higher than the world's highest thing was
+- **THEN** the shadow of a wall eighty metres away SHALL be read with texels of the size it had
+
+#### Scenario: Whatever draws it
+
+- **WHEN** a plate and the slat that shades it are drawn plain, skinned, with an imported material of two sides or with a
+  compiled graph
+- **THEN** the shadow's edge SHALL lie within 4 mm of the same place
+- **AND** ground, plants and grass under a board SHALL get none of the sun, through a leaf or a blade either
+
 #### Scenario: No seam
 
 - **WHEN** a shadow runs along the ground from the camera's feet to 150 metres

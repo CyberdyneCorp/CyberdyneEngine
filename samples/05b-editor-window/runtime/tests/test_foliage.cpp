@@ -88,9 +88,12 @@ node 1 - "test" "Sun"
     return text;
 }
 
+/// A light that casts, one that does not, and none.
+enum class Light : u8 { Casting, Through, Out };
+
 /// The same terrain after dark: a lamp nine metres over its middle, and a board across the half of
 /// its light at negative x.
-std::string lamplight(bool casts) {
+std::string lamplight(Light light) {
     const std::string sunlit = document(0.4F);
     return sunlit.substr(0, sunlit.find("node 1")) + R"(node 1 - "test" "Lamp"
   component 1
@@ -99,17 +102,43 @@ std::string lamplight(bool casts) {
     field 3 1 1 1
   component 3
     field 5 2
-    field 6 9000000
+    field 6 )" +
+           (light == Light::Out ? "0" : "9000000") + R"(
     field 7 30
     field 8 0.55
     field 9 0.6
     field 10 )" +
-           (casts ? "true" : "false") + R"(
+           (light == Light::Casting ? "true" : "false") + R"(
 node 2 - "test" "Board"
   component 1
     field 1 0 0 0 1
     field 2 62 7 64
     field 3 2.35 0.05 5
+  component 4
+    field 11 "content/beauty/meshes/block.cyprim"
+)";
+}
+
+/// The terrain with the sun beyond it, so that leaves and blades are lit through, and a board over
+/// the half of it at less than 64 metres across.
+std::string sunlight(Light light) {
+    const Quat turned =
+        Quat::look_rotation(normalize(Vec3{0.0F, -1.0F, 1.2F}), Vec3{0.0F, 1.0F, 0.0F});
+    const std::string lamplit = lamplight(light);
+    std::string text = lamplit.substr(0, lamplit.find("node 1")) + "node 1 - \"test\" \"Sun\"\n" +
+                       "  component 1\n    field 1 " + std::to_string(turned.x) + " " +
+                       std::to_string(turned.y) + " " + std::to_string(turned.z) + " " +
+                       std::to_string(turned.w) + "\n    field 2 0 0 0\n    field 3 1 1 1\n";
+    text += "  component 3\n    field 5 0\n    field 6 ";
+    text += light == Light::Out ? "0" : "60000";
+    text += light == Light::Casting ? "\n    field 10 true\n" : "\n    field 10 false\n";
+    // Eight metres to the edge at 64, and long enough that its shadow is under all that is
+    // measured.
+    return text + R"(node 2 - "test" "Board"
+  component 1
+    field 1 0 0 0 1
+    field 2 60 6 57
+    field 3 4.705882 0.1 12
   component 4
     field 11 "content/beauty/meshes/block.cyprim"
 )";
@@ -356,16 +385,17 @@ CY_TEST_CASE("painted grass grows where it is painted") {
     (void)away;
 }
 
-CY_TEST_CASE("the ground, its plants and its grass take a spot's shadow") {
-    Viewport view;
-    if (!view.usable()) {
-        return;
-    }
+namespace {
+
+/// The ground, the ferns on it and then the grass, before a light that a board keeps from the left
+/// half of the picture. `world` is the world with the light in a state,
+/// and `leak` how much brighter the shaded half may be than with no light at all.
+void check_shaded_half(const char* light, std::string (*world)(Light), f32 leak, Viewport& view) {
     const terrain::RegionSnapshot ground = flat(0.0F);
     view.show(ground, kExtent);
     constexpr Vec3 kNear{64.0F, 3.5F, 74.0F};
     constexpr Vec3 kDown{0.0F, -0.35F, -1.0F};
-    // The mean brightness of the left and the right of the lamp's circle.
+    // The mean brightness of the left and the right of the middle of the picture.
     struct Halves {
         f32 left = 0.0F;
         f32 right = 0.0F;
@@ -381,10 +411,14 @@ CY_TEST_CASE("the ground, its plants and its grass take a spot's shadow") {
         }
         return Halves{sum.left / 6000.0F, sum.right / 6000.0F};
     };
-    const auto check = [&](const char* name) {
-        view.show_world(lamplight(false));
+    const auto check = [&](const char* on) {
+        const std::string named = std::string(light) + "-" + on;
+        const char* const name = named.c_str();
+        view.show_world(world(Light::Out));
+        const Halves dark = halves(view.draw(kNear, kDown));
+        view.show_world(world(Light::Through));
         const Halves through = halves(view.draw(kNear, kDown));
-        view.show_world(lamplight(true));
+        view.show_world(world(Light::Casting));
         const std::vector<u32> picture = view.draw(kNear, kDown);
         keep(name, kWidth, kHeight, picture);
         const Halves cast = halves(picture);
@@ -393,18 +427,43 @@ CY_TEST_CASE("the ground, its plants and its grass take a spot's shadow") {
                     static_cast<double>(through.left), static_cast<double>(through.right));
         CY_CHECK_LT(cast.left, through.left - 15.0F);
         CY_CHECK_NEAR(cast.right, through.right, 6.0F);
+        // None of the light gets there, through a leaf or a blade either.
+        std::printf("  with no light: left %.2f and in shadow %.2f\n",
+                    static_cast<double>(dark.left), static_cast<double>(cast.left));
+        CY_CHECK_NEAR(cast.left, dark.left, leak);
     };
-    check("lamp-ground");
+    check("ground");
     for (const Kind kind : {Fern, Grass}) {
         Painter painter;
         painter.stroke(kind, 64.0F, 64.0F, 9.0F);
         painter.grow(ground);
         painter.show(view);
-        check(kind == Fern ? "lamp-ferns" : "lamp-grass");
+        check(kind == Fern ? "ferns" : "grass");
         CY_CHECK_GT(kind == Fern ? view.frame().foliage_drawn().plants
                                  : view.frame().foliage_drawn().grass_patches,
                     0U);
     }
+}
+
+}  // namespace
+
+CY_TEST_CASE("the ground, its plants and its grass take a spot's shadow") {
+    Viewport view;
+    if (view.usable()) {
+        // The tips of some blades are above the board's shadow.
+        check_shaded_half("lamp", &lamplight, 2.0F, view);
+    }
+}
+
+CY_TEST_CASE("the ground, its plants and its grass take the sun's shadow from its cascades") {
+    Viewport view;
+    if (!view.usable()) {
+        return;
+    }
+    check_shaded_half("sun", &sunlight, 0.4F, view);
+    // What was measured lies between eight and sixteen metres away.
+    CY_CHECK_GE(view.frame().sun_shadows().cascade_count, 2U);
+    CY_CHECK_EQ(view.frame().sun_shadows().cascades[1].reach, 16.0F);
 }
 
 CY_TEST_CASE("erasing everything leaves the picture as it was") {

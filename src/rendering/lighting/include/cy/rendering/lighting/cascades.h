@@ -140,10 +140,15 @@ struct CascadeLookup {
 // four finer ones fitted to the camera:
 //
 //   A LADDER OF DISTANCES that never moves: 8, 16, 32 ... metres. Cascade i shadows what is nearer
-//   the eye than its rung. The rungs in use are those between the nearest and the farthest thing in
-//   the picture, so a camera that rises lets go of the low ones when nothing is left below them.
-//   Nothing in the picture changes at that moment, and the size of a texel never changes gradually,
-//   which would make every shadow's edge crawl.
+//   the eye than its rung. The first in use is the first that reaches the world's box, so a
+//   camera that rises lets go of the low ones when nothing is left below them. Nothing in the
+//   picture changes at that moment, and the size of a texel never changes gradually, which would
+//   make every shadow's edge crawl.
+//
+//   THE BOX, AND NOT WHAT IS IN THE PICTURE. A thing close to the eye that comes into the picture
+//   would call for low rungs, take them from the far end, and every distant shadow would coarsen in
+//   that frame. The eye's distance to the box changes only as the eye does. What the picture holds
+//   decides how many rungs are worth drawing, and the ones left out are past all of it.
 //
 //   ONE LIGHT SPACE. Every map has the same axes and the same depth range, the world's own, so what
 //   casts from outside the picture is in each of them, and a cascade is the world's map scaled and
@@ -170,8 +175,10 @@ struct SunCascadeSettings {
 struct SunShadowScene {
     /// Everything that casts or receives.
     Aabb bounds;
-    /// How far from the eye the nearest and the farthest thing in the picture are, metres.
-    f32 nearest_seen = 0.0F;
+    /// The box the first rung is chosen by: `bounds`, or less of it. What stands out of it is
+    /// shadowed as finely as what is inside, by the first rung there is.
+    Aabb body;
+    /// How far from the eye the farthest thing in the picture is, metres; 0 for an empty picture.
     f32 farthest_seen = 0.0F;
 };
 
