@@ -107,9 +107,13 @@ every importer. D3D12 is not supported: no DXIL is embedded.
 
 The mask module imports `cy.frame`, so its committed SPIR-V and MSL are regenerated whenever
 `CyFrameData` changes. Adding the lightmap words (592 to 640 bytes, appended) regenerated both, and
-the MSL compiles and builds its functions with Apple's compiler on an M2 Max. MSL that compiles has
-not yet drawn an outline, though: `render.selection_outlines` given a Metal leg fails the same way
-on main as on that change. The mask comes back empty, and the reference is Vulkan's (#66).
+the MSL compiles and builds its functions with Apple's compiler on an M2 Max.
+
+On Metal the mask came back empty (#66): Slang numbers the buffers an entry point reads from 0, the mask reads
+only the frame's set 1, and so it took the globals for its view. `regenerate.py` puts the view block at `buffer(1)`,
+where the RHI binds it, and `unit.rendering_selection` holds the committed text to it on every platform.
+`smoke.editor_bloom` draws an outline on CI's Mac. `render.selection_outlines` has no Metal leg yet: its reference
+is Vulkan's.
 
 ## What it looks like
 

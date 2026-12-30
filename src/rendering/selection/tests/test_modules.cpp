@@ -12,6 +12,7 @@
 #include <cy/rendering/pipeline/frame_pipelines.h>
 #include <cy/test/test.h>
 
+#include "selection_msl.h"
 #include "selection_spirv.h"
 
 #include <cstddef>
@@ -103,4 +104,19 @@ CY_TEST_CASE("the embedded mask module reads the frame's blocks where C++ writes
     }
     // The reader's negative control: a name that is not there is not found.
     CY_CHECK_EQ(member_offset(mask, "noSuchMemberAnywhere"), kNotFound);
+}
+
+// Metal has no sets: the RHI binds set N at buffer N, and the push range after the last set. Slang
+// numbers what an entry point reads from 0 instead, and the mask read the globals as its view: no
+// outline was ever drawn there (#66).
+CY_TEST_CASE("the Metal mask reads its view and its push word from the slots the RHI binds") {
+    const char* const vertex =
+        std::strstr(rendering::selection::kOutlineMaskVertexMsl, "[[vertex]]");
+    const char* const fragment =
+        std::strstr(rendering::selection::kOutlineMaskFragmentMsl, "[[fragment]]");
+    CY_REQUIRE(vertex != nullptr);
+    CY_REQUIRE(fragment != nullptr);
+    CY_CHECK(std::strstr(vertex, "cyFrameView_1 [[buffer(1)]]") != nullptr);
+    CY_CHECK(std::strstr(vertex, "cyDraw_1 [[buffer(2)]]") != nullptr);
+    CY_CHECK(std::strstr(fragment, "cyDraw_0 [[buffer(2)]]") != nullptr);
 }
