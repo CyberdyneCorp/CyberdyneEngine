@@ -98,6 +98,8 @@ struct PlayFrame {
     f32 seconds = 0.0F;
     f64 interpolation = 0.0;
     bool paused = false;
+    /// The last one, as the window is being closed.
+    bool closing = false;
 };
 
 class AuthoredPlay {
@@ -188,6 +190,8 @@ private:
     [[nodiscard]] Status wake() noexcept;
     /// The same for one of them, that another play had enabled when it came to this.
     [[nodiscard]] Status rouse(u32 row) noexcept;
+    /// `onEnterTree` and `onReady` of whoever has not heard them yet.
+    [[nodiscard]] Status tell_ready() noexcept;
     /// What the behaviours export, written to `archive` or read from it: play_state.h.
     void keep_scripts(StateArchive& archive) noexcept;
     /// Forget the behaviours whose node is gone.

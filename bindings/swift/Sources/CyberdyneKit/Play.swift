@@ -38,16 +38,17 @@ public enum Play {
     /// ```
     ///
     /// Asked in `onUpdate`. Throws `.unavailable` before the first step, while a state is being
-    /// restored, and in a world with characters or bodies that the solver moves.
+    /// restored, and in a world that could not be put back: with characters or bodies that the
+    /// solver moves; where a behaviour that was spawned in this play spawned or destroyed others in
+    /// its `onReady`; where entities were made without `Spawn`; and after some 20,000 were spawned.
     public static func state() throws -> [UInt8] {
         let engine = try GameServices.engine()
         var size: UInt64 = 0
         try engine.playStateSave(buffer: nil, capacity: 0, out_size: &size)
-        var bytes = [UInt8](repeating: 0, count: Int(size))
-        try bytes.withUnsafeMutableBytes {
-            try engine.playStateSave(buffer: $0.baseAddress, capacity: size, out_size: &size)
+        return try [UInt8](unsafeUninitializedCapacity: Int(size)) { buffer, count in
+            try engine.playStateSave(buffer: buffer.baseAddress, capacity: size, out_size: &size)
+            count = Int(size)
         }
-        return bytes
     }
 
     /// Go on from a state of this world, asked in `onFixedUpdate` in its first step.

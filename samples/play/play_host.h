@@ -78,6 +78,8 @@ struct FrameClock {
     u32 ticks = 0;
     /// The simulation is stopped: `CY_TIME_PAUSED`, and presentation does not advance.
     bool paused = false;
+    /// The window is being closed and this is the last frame: `CY_TIME_CLOSING`.
+    bool closing = false;
     /// The window's size, in the interface's units: what the HUD is laid out in.
     Vec2 viewport{1280.0F, 720.0F};
 };

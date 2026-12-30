@@ -639,6 +639,9 @@ typedef struct CyRay {
 #define CY_TIME_RESIMULATING 0x1u
 /* The simulation is paused; frames still run. */
 #define CY_TIME_PAUSED 0x2u
+/* 1.28: the player closes the window, and this is the last frame: what is to be kept is written
+ * now. A host that is ended in another way does not say so. */
+#define CY_TIME_CLOSING 0x4u
 
 typedef struct CyTime {
     uint32_t struct_size;
@@ -3648,8 +3651,11 @@ typedef struct CyInterface {
      * behaviours' exports, agents and their ways, combat and the fog of war. Not what the module
      * keeps in members of its own, which the game writes beside it. A null buffer takes it down and
      * asks its size; the next call copies what was taken down. BUFFER_TOO_SMALL copies nothing.
-     * UNAVAILABLE before the first step, while a state is being restored, and in a world with
-     * characters or bodies that the solver moves. */
+     * UNAVAILABLE before the first step, while a state is being restored, and in a world that could
+     * not be put back: with characters or bodies that the solver moves; where a behaviour that was
+     * made in this play made or destroyed others in its `ready`; where the module made, destroyed
+     * or reparented entities other than through `spawn`; and where more was spawned than is kept.
+     */
     CyResult (*play_state_save)(CyEngine engine, void* buffer, uint64_t capacity,
                                 uint64_t* out_size);
     /* [F] Go on from such a state, asked in the first step of the same world. Before it returns

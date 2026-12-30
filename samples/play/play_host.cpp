@@ -397,8 +397,15 @@ Status PlayHost::simulate(const StepPlan& plan, Nanoseconds now) noexcept {
         return game_->drain(now);
     }
     for (u32 tick = 0; tick < plan.ticks; ++tick) {
+        const bool again = game_->starts_over();
         if (Status ticked = game_->tick(now); !ticked) {
             return ticked;
+        }
+        // Asked in the frame before, or by an earlier tick of this one.
+        if (again && !game_->starts_over()) {
+            if (Status met = meet_new_world(); !met) {
+                return met;
+            }
         }
     }
     report_.ticks += plan.ticks;
@@ -472,8 +479,7 @@ Status PlayHost::frame() noexcept {
         return handled;
     }
     scan_pause_keys();
-    const bool again = game_->starts_over();
-    if (again && pause_.paused()) {
+    if (pause_.paused() && game_->starts_over()) {
         pause_.resume();
         ++report_.resumes;
     }
@@ -492,17 +498,13 @@ Status PlayHost::frame() noexcept {
     if (Status simulated = simulate(plan, now); !simulated) {
         return simulated;
     }
-    if (again && !game_->starts_over()) {
-        if (Status met = meet_new_world(); !met) {
-            return met;
-        }
-    }
     phases.simulate = since_ms(started) - phases.input;
     FrameClock clock;
     clock.seconds = plan.frame_seconds;
     clock.interpolation = plan.interpolation;
     clock.ticks = pause_.paused() ? 0U : plan.ticks;
     clock.paused = pause_.paused();
+    clock.closing = report_.closed;
     clock.viewport = viewport();
     if (Status framed = game_->frame(clock); !framed) {
         return framed;

@@ -191,7 +191,8 @@ Status WorldGame::frame(const cy::play::FrameClock& clock) noexcept {
         input_.clear_text();
     }
     seconds_ += clock.paused ? 0.0F : seconds;
-    if (Status framed = play_.frame({seconds, clock.interpolation, clock.paused}); !framed) {
+    if (Status framed = play_.frame({seconds, clock.interpolation, clock.paused, clock.closing});
+        !framed) {
         return framed;
     }
     if (const cy::camera::EvaluatedCamera* driven = play_.game().camera(); driven != nullptr) {

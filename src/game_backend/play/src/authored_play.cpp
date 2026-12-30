@@ -700,7 +700,8 @@ Status AuthoredPlay::frame(const PlayFrame& frame) noexcept {
         return routed;
     }
     host_.game.clock.interpolation = frame.interpolation;
-    host_.game.clock.flags = frame.paused ? CY_TIME_PAUSED : 0U;
+    host_.game.clock.flags =
+        (frame.paused ? CY_TIME_PAUSED : 0U) | (frame.closing ? CY_TIME_CLOSING : 0U);
     runtime_->frame_update(frame.seconds);
 
     running_->targets.clear();

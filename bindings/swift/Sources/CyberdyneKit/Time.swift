@@ -31,6 +31,9 @@ public struct GameTime: Equatable, Sendable {
     public var isResimulating: Bool
     /// The simulation is paused; frames still run.
     public var isPaused: Bool
+    /// The player closes the window and this is the last frame, so what is to be kept is written now.
+    /// `Play.quit()` does not set it: a game that quits by itself knows. ABI 1.28.
+    public var isClosing: Bool
 
     /// From the ABI's spelling.
     public init(_ raw: CyTime) {
@@ -41,6 +44,7 @@ public struct GameTime: Equatable, Sendable {
         interpolation = raw.interpolation
         isResimulating = (raw.flags & CY_TIME_RESIMULATING) != 0
         isPaused = (raw.flags & CY_TIME_PAUSED) != 0
+        isClosing = (raw.flags & CY_TIME_CLOSING) != 0
     }
 }
 

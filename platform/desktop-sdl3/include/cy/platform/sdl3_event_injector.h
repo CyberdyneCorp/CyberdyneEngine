@@ -74,6 +74,8 @@ public:
     static void drain() noexcept;
     /// The window SDL numbers `native_window` gaining or losing the keyboard's focus.
     [[nodiscard]] Status window_focus(u32 native_window, bool gained) noexcept;
+    /// That window's close button pressed.
+    [[nodiscard]] Status window_close(u32 native_window) noexcept;
 
     /// Attach a virtual gamepad. Needs SDL's gamepad subsystem, which `Sdl3InputSource::attach`
     /// brings up. Idempotent.

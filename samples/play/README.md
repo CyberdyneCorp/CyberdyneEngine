@@ -57,6 +57,10 @@ game.draw() → present       the picture, letterboxed; the interface over it at
 ```
 
 A script also turns the wheel: `45 mouse wheel -1` is one notch towards the person at frame 45.
+And `57 close` closes the window, as its close button does.
+
+**The window is closed.** The game has one more frame, whose clock is `closing`, to keep what the player would lose. A packaged
+world's behaviours read it as `Time.now.isClosing` (`CY_TIME_CLOSING`).
 
 **A script is the only hand.** While an input script plays, the desktop's own keys, pointer, text and
 gamepads are not read, so a scripted run repeats with somebody at the mouse. `turned_away` in the

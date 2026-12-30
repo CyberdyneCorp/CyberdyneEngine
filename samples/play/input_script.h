@@ -16,6 +16,7 @@
 //     45       mouse wheel -1          the wheel, in notches: positive is away from the person
 //     50       focus lost              the window loses, or gains, the keyboard's focus
 //     55       window 1600 900         the window resized, as a person dragging its corner would
+//     57       close                   the window closed, as by its close button: one more frame
 //     60       pad attach              a virtual gamepad, then its axes and buttons by the input
 //     61       pad axis leftStickY 1   layer's names, in the engine's convention (stick +y up)
 //     62       pad button south down
@@ -58,6 +59,7 @@ enum class ScriptVerb : u8 {
     PadAxis,
     PadButton,
     Window,
+    Close,
     /// `text` and `compose`: the platform's text services, through `Sdl3EventInjector::text`.
     Text,
     Compose,

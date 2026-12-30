@@ -246,6 +246,16 @@ Status Sdl3EventInjector::window_focus(u32 native_window, bool gained) noexcept 
     return push(&event);
 }
 
+Status Sdl3EventInjector::window_close(u32 native_window) noexcept {
+    if (native_window == 0U) {
+        return fail(ErrorCode::InvalidArgument, "no window to close");
+    }
+    SDL_Event event{};
+    event.type = SDL_EVENT_WINDOW_CLOSE_REQUESTED;
+    event.window.windowID = native_window;
+    return push(&event);
+}
+
 Status Sdl3EventInjector::attach_gamepad() noexcept {
     if (joystick_ != nullptr) {
         return ok();
