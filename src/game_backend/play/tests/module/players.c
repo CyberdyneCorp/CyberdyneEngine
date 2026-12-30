@@ -20,9 +20,12 @@
  *   Maker   on tick `at` makes `many` copies of its sibling "Pattern", 1.2 m apart from where it
  *           stands itself, east; and on tick `until` (0: never) destroys them all
  *           exports: many (0..64), at, until (0..1000), made, refused (copies)
- *   Caller  on tick `at` asks its host for `many`: 1 to start over, 2 to end; or, for 3, goes on
- *           from the state in the player's file "state", if there is one
+ *   Caller  goes on from the state in the player's file "state", if there is one. On tick `at`
+ *           asks its host for `many`: 1 to start over, 2 to end; for 3 does nothing, for 4 enables
+ *           its sibling "Sleeper", and for 5 makes an entity that is no node
  *           exports: a Maker's; made (its steps), refused (1 when the host would not)
+ *
+ *   Nest    copies its sibling "Crumb" at `ready`, and a Brood when it is created
  *
  * All that one knows is in what it serializes.
  */
@@ -262,8 +265,8 @@ static void visitor_ready(CyInstance instance, void* user_data) {
     }
 }
 
-/* `NodeFlags.enabled` of its own node. */
-static void set_enabled(const Player* self, bool enabled) {
+/* `NodeFlags.enabled` of a node. */
+static void set_enabled(const Player* self, CyEntity entity, bool enabled) {
     CyWorld world = g_interface->engine_world(self->engine);
     const CyComponentTypeId flags =
         g_interface->world_find_component(world, "cy::scene::NodeFlags");
@@ -279,7 +282,7 @@ static void set_enabled(const Player* self, bool enabled) {
     memset(&value, 0, sizeof(value));
     value.type = CY_VAR_BOOL;
     value.payload.as_bool = enabled;
-    (void)g_interface->component_set_var(world, self->entity, flags, field, &value);
+    (void)g_interface->component_set_var(world, entity, flags, field, &value);
 }
 
 static void put_up(const Player* self, CyEntity entity) {
@@ -307,7 +310,7 @@ static void visitor_fixed_update(CyInstance instance, float dt, void* user_data)
     (void)user_data;
     self->ticks += 1;
     if ((int)self->act == 4 && self->ticks == 1) {
-        set_enabled(self, false);
+        set_enabled(self, self->entity, false);
     }
     if ((int)self->act == 6) {
         turn(self);
@@ -321,13 +324,13 @@ static void visitor_fixed_update(CyInstance instance, float dt, void* user_data)
                                                     self->entity);
             break;
         case 2:
-            set_enabled(self, false);
+            set_enabled(self, self->entity, false);
             break;
         case 3:
             rise(self);
             break;
         case 4:
-            set_enabled(self, true);
+            set_enabled(self, self->entity, true);
             break;
         case 5:
             (void)g_interface->node_find(self->engine, self->entity, "../Cargo", &cargo);
@@ -526,6 +529,32 @@ static void make_copies(Player* self) {
     }
 }
 
+/* A copy of the sibling "Crumb", 7 m up. */
+static void drop_crumb(CyEngine engine, CyEntity entity) {
+    CyEntity crumb = CY_ENTITY_NULL;
+    CyEntity made = CY_ENTITY_NULL;
+    CyPrefab prefab = CY_PREFAB_NULL;
+    CySpawnParams params;
+    (void)g_interface->node_find(engine, entity, "../Crumb", &crumb);
+    memset(&params, 0, sizeof(params));
+    params.struct_size = (uint32_t)sizeof(params);
+    params.pose.position[1] = 7.0f;
+    if (g_interface->spawn_prefab_of(engine, crumb, &prefab) == CY_RESULT_OK) {
+        (void)g_interface->spawn_instantiate(engine, prefab, &params, &made);
+    }
+}
+
+static void nest_ready(CyInstance instance, void* user_data) {
+    const Player* self = (const Player*)instance;
+    (void)user_data;
+    drop_crumb(self->engine, self->entity);
+}
+
+static CyInstance brood_create(CyEngine engine, CyEntity entity, void* user_data) {
+    drop_crumb(engine, entity);
+    return player_create(engine, entity, user_data);
+}
+
 static void maker_fixed_update(CyInstance instance, float dt, void* user_data) {
     Player* self = (Player*)instance;
     int64_t index = 0;
@@ -624,30 +653,37 @@ static uint64_t g_state_size = 0;
 static void caller_ready(CyInstance instance, void* user_data) {
     const Player* self = (const Player*)instance;
     (void)user_data;
-    if ((int)self->act == 3 && g_interface->user_data_read(self->engine, "state", NULL, 0,
-                                                           &g_state_size) == CY_RESULT_OK) {
+    if (g_interface->user_data_read(self->engine, "state", NULL, 0, &g_state_size) ==
+        CY_RESULT_OK) {
         g_state = malloc((size_t)g_state_size);
         (void)g_interface->user_data_read(self->engine, "state", g_state, g_state_size,
                                           &g_state_size);
     }
 }
 
-/* A Caller asks its host in the step `at`: for `many` less one, a CyPlayRequest. */
+/* A Caller asks its host in the step `at`: for `many` less one, a CyPlayRequest. Or see above. */
 static void caller_fixed_update(CyInstance instance, float dt, void* user_data) {
     Player* self = (Player*)instance;
     (void)dt;
     (void)user_data;
     self->made += 1;
-    if ((int)self->act == 3) {
-        if (g_state != NULL) {
-            self->refused =
-                (int64_t)g_interface->play_state_restore(self->engine, g_state, g_state_size);
-            free(g_state);
-            g_state = NULL;
-        }
+    if (g_state != NULL) {
+        self->refused =
+            (int64_t)g_interface->play_state_restore(self->engine, g_state, g_state_size);
+        free(g_state);
+        g_state = NULL;
         return;
     }
-    if (self->made == (int64_t)self->at) {
+    if (self->made != (int64_t)self->at || (int)self->act == 3) {
+        return;
+    }
+    if ((int)self->act == 4) {
+        CyEntity sleeper = CY_ENTITY_NULL;
+        (void)g_interface->node_find(self->engine, self->entity, "../Sleeper", &sleeper);
+        set_enabled(self, sleeper, true);
+    } else if ((int)self->act == 5) {
+        (void)g_interface->world_create_entity(g_interface->engine_world(self->engine));
+    } else {
         self->refused =
             g_interface->play_request(self->engine, (uint32_t)self->act - 1U) == CY_RESULT_OK ? 0
                                                                                               : 1;
@@ -762,6 +798,13 @@ static void module_initialize(CyEngine engine, CyInitLevel level, void* user_dat
     vtable.frame_update = &tower_frame_update;
     vtable.ready = &tower_ready;
     (void)g_interface->register_behaviour(engine, "Tower", &vtable);
+
+    vtable.frame_update = NULL;
+    vtable.ready = &nest_ready;
+    (void)g_interface->register_behaviour(engine, "Nest", &vtable);
+    vtable.ready = NULL;
+    vtable.create = &brood_create;
+    (void)g_interface->register_behaviour(engine, "Brood", &vtable);
 }
 
 static void module_shutdown(CyEngine engine, CyInitLevel level, void* user_data) {

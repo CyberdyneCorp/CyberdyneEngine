@@ -438,7 +438,7 @@ static CyEntity abi_world_create_entity(CyWorld world_handle) {
         (void)cy::abi::report(created.error());
         return CY_ENTITY_NULL;
     }
-    world->bump_epoch();
+    world->reshape();
     cy::abi::clear_last_error();
     return to_abi(created.value());
 }
@@ -450,7 +450,7 @@ static CyResult abi_world_destroy_entity(CyWorld world_handle, CyEntity entity) 
     }
     const CyResult result = cy::abi::unwrap(world->world.destroy(from_abi(entity)));
     if (result == CY_RESULT_OK) {
-        world->bump_epoch();
+        world->reshape();
     }
     return result;
 }
@@ -891,7 +891,7 @@ static CyResult abi_world_set_parent(CyWorld world_handle, CyEntity child, CyEnt
     }
     // Structural: a reparent moves the child between archetypes, so every borrow taken before it is
     // stale and must be detectable as such.
-    world->bump_epoch();
+    world->reshape();
     cy::abi::clear_last_error();
     return CY_RESULT_OK;
 }

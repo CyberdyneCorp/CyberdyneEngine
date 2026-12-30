@@ -198,6 +198,7 @@ struct AuthoredPlay::Running {
     [[nodiscard]] PlayState::Parts whole(PlayState::Parts kept) noexcept {
         kept.session = play;
         kept.authored = authored;
+        kept.binding = &binding;
         kept.characters = &characters;
         kept.presence = &presence;
         kept.navigation = &navigation;
@@ -513,9 +514,8 @@ Status AuthoredPlay::wake() noexcept {
         if (!node.valid()) {
             continue;
         }
-        running_->spawn.log().note({PlayLog::Kind::Wake, row, 0, 0, {}});
-        if (Status attached = attach(row); !attached) {
-            return attached;
+        if (Status roused = rouse(row); !roused) {
+            return roused;
         }
     }
     return ok();
@@ -524,6 +524,8 @@ Status AuthoredPlay::wake() noexcept {
 Status AuthoredPlay::rouse(u32 row) noexcept {
     std::erase(dormant_, row);
     running_->spawn.log().note({PlayLog::Kind::Wake, row, 0, 0, {}});
+    // What its `onCreate` makes comes with it, whoever wakes it.
+    const PlaySpawn::Within within(running_->spawn);
     return attach(row, class_of(*running_->authored, running_->authored->nodes()[row]));
 }
 
@@ -618,6 +620,13 @@ void AuthoredPlay::resolve_input(Nanoseconds now, f32 dt) noexcept {
     input_->resolve_tick(tick, now, dt);
 }
 
+Status AuthoredPlay::tell_ready() noexcept {
+    const PlaySpawn::Telling telling(running_->spawn);
+    Status pumped = running_->play->tree()->pump();
+    running_->spawn.log().note_ready();
+    return pumped;
+}
+
 Status AuthoredPlay::tick(f32 dt) noexcept {
     if (!running_ || !runtime_) {
         return ok();
@@ -630,10 +639,9 @@ Status AuthoredPlay::tick(f32 dt) noexcept {
     if (Status woken = wake(); !woken) {
         return woken;
     }
-    if (Status pumped = session.tree()->pump(); !pumped) {
+    if (Status pumped = tell_ready(); !pumped) {
         return pumped;
     }
-    running_->spawn.log().note_ready();
     running_->presence.note(session, *running_->authored);
     collisions_ += dispatch_collisions(*session.world(), session.bridge()->collision_channel(),
                                        session.clock().tick(), *runtime_);

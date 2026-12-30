@@ -13,6 +13,9 @@ namespace {
 /// A prefab is an authored row, above a mark that keeps the first of them from being null.
 constexpr CyPrefab kAuthored = CyPrefab{1} << 32U;
 
+constexpr const char* kHalfMade =
+    "play_state_save: a copy was refused half way in this play, which cannot be repeated";
+
 constexpr float kAuthoredSize[3] = {0.0F, 0.0F, 0.0F};
 
 }  // namespace
@@ -44,18 +47,30 @@ Expected<ecs::Entity, Error> PlaySpawn::make(CyPrefab prefab, CyEntity parent,
     const auto copy = session_->copy_node(row, placement, abi::from_abi(parent));
     if (!copy) {
         // Nobody was there to copy, or to hold it; anything else was found out half way.
-        repeatable_ = repeatable_ && copy.error().code == ErrorCode::NotFound;
+        if (copy.error().code != ErrorCode::NotFound) {
+            log_.lose(kHalfMade);
+        }
         return make_unexpected(copy.error());
     }
     if (Status populated = populate_(user_, *copy); !populated) {
-        repeatable_ = false;
+        log_.lose(kHalfMade);
         remove(copy->root);
         return make_unexpected(populated.error());
     }
     if (within.outermost()) {
-        log_.note({PlayLog::Kind::Copy, row, copy->root.bits(), parent, placement});
+        note({PlayLog::Kind::Copy, row, copy->root.bits(), parent, placement});
     }
     return copy->root;
+}
+
+void PlaySpawn::note(const PlayLog::Entry& entry) noexcept {
+    if (telling_) {
+        log_.lose(
+            "play_state_save: a behaviour made or destroyed somebody as it was told that it is "
+            "ready, which a restored world would do twice");
+        return;
+    }
+    log_.note(entry);
 }
 
 bool PlaySpawn::repeat(const PlayLog::Entry& entry) noexcept {
@@ -96,7 +111,9 @@ CyResult PlaySpawn::instantiate_many(CyPrefab prefab, CyEntity parent, Span<cons
     for (const CyPose& pose : poses) {
         const auto made = make(prefab, parent, placement_of(pose, kAuthoredSize));
         if (!made) {
-            repeatable_ = repeatable_ && batch.empty();
+            if (!batch.empty()) {
+                log_.lose(kHalfMade);
+            }
             for (const ecs::Entity root : batch) {
                 remove(root);
             }
@@ -122,7 +139,7 @@ CyResult PlaySpawn::destroy(CyEntity root) noexcept {
     const Within within(*this);
     const Status destroyed = session_->tree()->destroy_node(node);
     if (within.outermost()) {
-        log_.note({PlayLog::Kind::Destroy, 0, root, 0, {}});
+        note({PlayLog::Kind::Destroy, 0, root, 0, {}});
     }
     return destroyed ? CY_RESULT_OK : abi::report(destroyed.error());
 }

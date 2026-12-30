@@ -16,8 +16,14 @@ namespace cy::game_backend {
 /// Everything a play has made and unmade, in the order it did. Which row, entity and slot the next
 /// thing gets follows from that and from nothing else, so whoever does it all again from the
 /// authored world has the same ones: play_state.h.
+///
+/// It is written whether or not the game ever saves, and no entry can be left out of it. So it has
+/// an end: a play that makes and unmakes more than that goes on without a log, and is not saved.
 class PlayLog {
 public:
+    /// Some 20,000 things made and unmade: 4 MB here, 1.5 MB of a save, 80 ms of a load.
+    static constexpr usize kMost = 65536;
+
     enum class Kind : u8 {
         /// A copy of the authored row `row` at `placement` under `parent`, which became `entity`.
         Copy,
@@ -39,6 +45,13 @@ public:
     };
 
     void note(const Entry& entry) {
+        if (lost_ != nullptr) {
+            return;
+        }
+        if (entries_.size() == kMost) {
+            lose("play_state_save: more was made and unmade in this play than is kept");
+            return;
+        }
         retires_ = retires_ || entry.kind == Kind::Destroy;
         entries_.push_back(entry);
     }
@@ -47,10 +60,19 @@ public:
     /// The step is over.
     void note_step() {
         if (retires_) {
-            entries_.push_back({Kind::Retire, 0, 0, 0, {}});
+            note({Kind::Retire, 0, 0, 0, {}});
             retires_ = false;
         }
     }
+    /// What was done cannot be done again from here on, for the reason `why`: a literal.
+    void lose(const char* why) noexcept {
+        lost_ = lost_ != nullptr ? lost_ : why;
+        std::vector<Entry>().swap(entries_);
+        ready_ = 0;
+        retires_ = false;
+    }
+    /// Why it does not say it all, or null.
+    [[nodiscard]] const char* lost() const noexcept { return lost_; }
     [[nodiscard]] const std::vector<Entry>& entries() const noexcept { return entries_; }
     [[nodiscard]] usize ready() const noexcept { return ready_; }
 
@@ -58,6 +80,7 @@ private:
     std::vector<Entry> entries_;
     usize ready_ = 0;
     bool retires_ = false;
+    const char* lost_ = nullptr;
 };
 
 class PlaySpawn final : public abi::game::SpawnBackend {
@@ -84,12 +107,29 @@ public:
     /// What it has done. A thing done by a behaviour that is being made or destroyed for another is
     /// no entry of its own: it is done again with that one.
     [[nodiscard]] PlayLog& log() noexcept { return log_; }
-    /// Whether the log says it all: a copy that was refused half way is not in it.
-    [[nodiscard]] bool repeatable() const noexcept { return repeatable_; }
+    /// While one is there the behaviours are told that they are ready. A restored world tells those
+    /// again who were made while it played, so what they make or destroy then would be done twice:
+    /// the log is lost. In a play's first step it is part of how every play of the world begins.
+    class Telling {
+    public:
+        explicit Telling(PlaySpawn& spawn) noexcept : spawn_(&spawn) {
+            spawn.telling_ = spawn.begun_;
+        }
+        ~Telling() {
+            spawn_->telling_ = false;
+            spawn_->begun_ = true;
+        }
+        Telling(const Telling&) = delete;
+        Telling& operator=(const Telling&) = delete;
+        Telling(Telling&&) = delete;
+        Telling& operator=(Telling&&) = delete;
+
+    private:
+        PlaySpawn* spawn_;
+    };
     /// Do an entry of the log of another play. False when it does not come out as it did there.
     [[nodiscard]] bool repeat(const PlayLog::Entry& entry) noexcept;
 
-private:
     /// While one is there, what is made and destroyed is for something else that is.
     class Within {
     public:
@@ -106,6 +146,8 @@ private:
         PlaySpawn* spawn_;
     };
 
+private:
+    void note(const PlayLog::Entry& entry) noexcept;
     [[nodiscard]] Expected<ecs::Entity, Error> make(CyPrefab prefab, CyEntity parent,
                                                     const Transform& placement) noexcept;
     void remove(ecs::Entity root) noexcept;
@@ -116,7 +158,8 @@ private:
     void* user_;
     PlayLog log_;
     u32 depth_ = 0;
-    bool repeatable_ = true;
+    bool telling_ = false;
+    bool begun_ = false;
 };
 
 }  // namespace cy::game_backend

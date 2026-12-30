@@ -21,6 +21,7 @@
 #include <string_view>
 #include <vector>
 
+#include "play_spawn.h"
 #include "yard.h"
 
 using namespace cy::play_test;
@@ -772,4 +773,83 @@ CY_TEST_CASE("a world whose bodies the solver moves is not saved") {
     one.yard.run(2);
     u64 size = 0;
     CY_CHECK_EQ(one.yard.game->host().game.state->save({}, size), CY_RESULT_UNAVAILABLE);
+}
+
+namespace {
+
+/// `rest`, a Caller that does `act` in step 30, and a Crumb to be copied.
+[[nodiscard]] std::string nursery(u32 act, const std::string& rest) {
+    return walled(node(3, "Crumb", "1 9 1", kOff) +
+                  node(kCaller, "Caller", "0 0 0", maker(act, 30, 0, "Caller")) + rest);
+}
+
+[[nodiscard]] CyResult save_of(const Going& going) {
+    u64 size = 0;
+    return going.yard.game->host().game.state->save({}, size);
+}
+
+[[nodiscard]] usize crumbs(const Going& going) {
+    const std::string text = going.yard.game->describe();
+    usize count = 0;
+    for (usize at = text.find("node Crumb"); at != std::string::npos;
+         at = text.find("node Crumb", at + 1)) {
+        ++count;
+    }
+    return count;
+}
+
+}  // namespace
+
+// It was saved, and could not be put back: what is made in `onReady` was made once by the log and
+// again as the restored world told everybody that they are ready.
+CY_TEST_CASE("a world whose copies make others when they are ready is not saved") {
+    const std::string nest = maker(0, 0, 0, "Nest");
+    Going one({}, nursery(1, node(5, "Town", "0 0 0", "") +
+                                 node(6, "Pattern", "1 9 1", nest + std::string(kOff), "5") +
+                                 node(7, "Maker", "17 1.5 10", maker(1, 30, 0), "5") +
+                                 node(8, "Crumb", "1 9 1", kOff, "5")));
+    one.yard.run(29);
+    CY_CHECK_EQ(save_of(one), CY_RESULT_OK);
+    one.yard.run(2);
+    CY_CHECK_EQ(crumbs(one), 3U);
+    CY_CHECK_EQ(save_of(one), CY_RESULT_UNAVAILABLE);
+}
+
+CY_TEST_CASE("what the authored make when they are ready, and the woken when created, is kept") {
+    const std::string text =
+        nursery(4, node(5, "Nest", "0 0 0", maker(0, 0, 0, "Nest")) +
+                       node(6, "Sleeper", "0 0 0", maker(0, 0, 0, "Brood") + std::string(kOff)));
+    Going first({}, text);
+    first.yard.run(60);
+    CY_CHECK_EQ(crumbs(first), 3U);
+    Going second(first.saved(), text);
+    second.yard.run(2);
+    CY_CHECK_EQ(second.yard.session->clock().tick(), 60U);
+    CY_CHECK_EQ(second.yard.game->describe(), first.yard.game->describe());
+    first.yard.run(40);
+    second.yard.run(40);
+    CY_CHECK_EQ(second.yard.game->describe(), first.yard.game->describe());
+}
+
+CY_TEST_CASE("a world in which the module made an entity by itself is not saved") {
+    Going one({}, nursery(5, ""));
+    one.yard.run(29);
+    CY_CHECK_EQ(save_of(one), CY_RESULT_OK);
+    one.yard.run(1);
+    CY_CHECK_EQ(save_of(one), CY_RESULT_UNAVAILABLE);
+}
+
+CY_TEST_CASE("the log of what was made ends, and gives its memory back") {
+    backend::PlayLog log;
+    for (usize entry = 0; entry < backend::PlayLog::kMost; ++entry) {
+        log.note({backend::PlayLog::Kind::Copy, 1, entry, 0, {}});
+    }
+    log.note_ready();
+    CY_CHECK(log.lost() == nullptr);
+    CY_CHECK_EQ(log.entries().size(), backend::PlayLog::kMost);
+    log.note({backend::PlayLog::Kind::Destroy, 0, 1, 0, {}});
+    log.note_step();
+    CY_CHECK(log.lost() != nullptr);
+    CY_CHECK_EQ(log.entries().capacity(), 0U);
+    CY_CHECK_EQ(log.ready(), 0U);
 }

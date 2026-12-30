@@ -71,9 +71,12 @@ const char* PlayState::unsaveable() const noexcept {
     if (parts_.session->clock().tick() == 0U) {
         return "play_state_save: the world has not made a step yet";
     }
-    if (!parts_.spawn->repeatable()) {
-        return "play_state_save: a copy was refused half way in this play, and what follows from "
-               "that cannot be repeated";
+    if (const char* why = parts_.spawn->log().lost(); why != nullptr) {
+        return why;
+    }
+    if (parts_.binding->reshaped) {
+        return "play_state_save: the module made, destroyed or hung elsewhere an entity by itself, "
+               "and not through spawn";
     }
     if (parts_.characters->count() > 0U || has_moving_body(*parts_.authored)) {
         return "play_state_save: the world has characters or bodies that the solver moves, whose "
@@ -220,7 +223,7 @@ CyResult PlayState::restore(Span<const u8> bytes) noexcept {
     keep_log(archive, entries_, ready);
     // What this world has made so far, the other has to have begun with.
     const std::vector<PlayLog::Entry>& own = parts_.spawn->log().entries();
-    if (!archive.ok() || own.size() > ready ||
+    if (!archive.ok() || parts_.spawn->log().lost() != nullptr || own.size() > ready ||
         !std::equal(own.begin(), own.end(), entries_.begin())) {
         return abi::report(CY_RESULT_UNAVAILABLE,
                            "play_state_restore: this world has already gone its own way; ask in "

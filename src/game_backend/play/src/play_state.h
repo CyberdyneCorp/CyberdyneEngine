@@ -26,6 +26,7 @@
 
 #include <cy/abi/game/play_request.h>
 #include <cy/abi/game/play_state.h>
+#include <cy/abi/host.h>
 #include <cy/core/base/expected.h>
 #include <cy/game_backend/character_backend.h>
 #include <cy/game_backend/state_archive.h>
@@ -47,6 +48,8 @@ public:
     struct Parts {
         gameplay::PlaySession* session = nullptr;
         const scene::serialization::World* authored = nullptr;
+        /// The world as the module's own calls have it.
+        const abi::World* binding = nullptr;
         CharacterAdapter* characters = nullptr;
         PlayPresence* presence = nullptr;
         PlayNavigation* navigation = nullptr;
