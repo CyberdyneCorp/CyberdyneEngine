@@ -74,6 +74,12 @@ detail chain, collision from the naming convention, the node table — is `model
 with the glTF importer. That sharing is the point rather than tidiness: without it, one mesh exported
 in two formats would weld to two vertex counts and cook to two sets of bytes.
 
+**A model's textures are its own sub-assets.** `src/gltf_textures.cpp` cooks each image as the material uses it,
+and packs occlusion, roughness and metallic in one; `StandardMaterial` names up to four and how they wrap. A
+material that has none is written in the record's version before that, byte for byte. An image is read through
+`ImportResolver`, which opens nothing whose real place is outside the project and the model's folder. The guide is
+[Importing a glTF model](../../docs/guides/importing-models.md).
+
 **The lightmap unwrap, the overdraw reorder and convex decomposition** (task 8.2). Three of the six
 steps `asset-import-pipeline` names under "Mesh processing" were missing at M5. `src/unwrap.cpp` is
 the only translation unit that names an `xatlas` symbol.
@@ -198,8 +204,8 @@ this importer gave it.
   names the file the library lands behind. Every gap is reported by the code that has it — a
   diagnostic naming the missing decoder, a `CookedTexture::encoded = false` written into the payload
   — rather than approximated.
-* **It reads Targa and not PNG.** PNG needs a DEFLATE decoder and JPEG a DCT one. `decode_image`
-  fails with a message naming which dependency would read the file.
+* **It reads Targa, PNG and baseline JPEG**, with the decoders of `image_codecs.h`. KTX2, WebP and progressive
+  JPEG are refused by name.
 * ~~**It does not import skeletons or animations.**~~ **M8.d landed both for FBX and M11.b landed
   both for glTF, together with the half that lives on the mesh.** `MeshData::skin` carries four
   joint indices and four weights per vertex, `write_cooked_mesh` has the attribute bit and the

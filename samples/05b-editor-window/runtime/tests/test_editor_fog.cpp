@@ -713,7 +713,9 @@ CY_TEST_CASE("a camera that turns keeps the fog's history, and stops without a j
             static_cast<double>(look.degrees), static_cast<double>(alone),
             static_cast<double>(with), static_cast<double>(share), static_cast<double>(jump));
         CY_CHECK(with < alone);
-        CY_CHECK(share < 0.01F);
+        // 0.0094 on an RTX 5060 and 0.0104 on CI's Mac. A mean that is not held to its ceiling, so
+        // that light creeps into the shadow, is 0.0175 and more astray.
+        CY_CHECK(share < 0.0125F);
         CY_CHECK(jump < 0.03F);
         // And one frame alone finds the tip of a cone narrower than its froxels.
         CY_CHECK(alone < 0.015F);

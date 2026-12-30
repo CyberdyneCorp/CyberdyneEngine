@@ -1,0 +1,30 @@
+Measured on x86_64 Linux, a GeForce RTX 5060, the dev profile. Vulkan.
+
+A typical model: a jar on a pillar (tools/content/make_jar_model.py --tiles 4), 4864 triangles, two materials, each with a colour, a normal and an
+occlusion-roughness-metallic image of 1024x1024 (docs/design/images/gltf-textures.png)
+  textures on the device and in the package   6 x 1398 KB = 8.4 MB, BC7 with every mip
+  opaque pass, 1920x1080, model near the camera (medians of 7 runs, with their least and most)
+    the same model with factors only           0.741 ms   0.719 to 0.746
+    with its six textures                      0.744 ms   0.740 to 0.768
+    with its six textures and two sides        0.753 ms   0.747 to 0.776
+  packaged game against viewport               every pixel the same
+
+The strategy game's models: 46 textures imported, 4 of distinct bytes: 350 KB on the device and in the package
+instead of 4.0 MB.
+
+Packaging the jar placed 1000 times reads 8 cooked materials and textures, as placed once. Before each was
+remembered, every placement read them again: 6.3 s against 0.2 s.
+
+Models without textures: 95 of the repository's sources, those with images stripped of them, imported by this
+importer and the one before: 277 cooked files, every byte the same.
+
+Normals, 512x512, block compressed to the same 262144 bytes, error in degrees
+                     mean    99th   worst
+  smooth  BC7        0.69    2.24   15.2
+          BC5        0.47    1.90
+  noise   BC7        8.05   25.6
+          BC5        2.48    6.07
+
+smoke.gltf_textures, the wall with maps against the wall without, 8-bit levels
+  base colour 0.2   metallic, roughness 1.0   normal 1.0   mirrored normal 1.0   occlusion 0.0
+  emissive 0.9      cut-out 0.0               two sides 0.0   wrap 1.0           transform 1.0

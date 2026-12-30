@@ -98,6 +98,8 @@ cy_add_module(
         src/fbx_skeleton.cpp
         src/font.cpp
         src/gltf.cpp
+        src/gltf_source.cpp
+        src/gltf_textures.cpp
         src/heightfield.cpp
         src/importer.cpp
         src/input_map.cpp

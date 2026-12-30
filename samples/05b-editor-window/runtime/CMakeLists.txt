@@ -73,6 +73,7 @@ cy_add_module(
         layout_file.cpp
         main.cpp
         material_runtime.cpp
+        model_materials.cpp
         scene_program.cpp
         nav_overlay.cpp
         nav_runtime.cpp
@@ -122,6 +123,7 @@ cy_add_module(
         cy::foliage
         cy::foliage-grass
         cy::rendering-foliage-surface
+        cy::rendering-model-surface
         cy_sample_plants
         cy_sample_plant_trunks
         cy::rendering-layered-ground

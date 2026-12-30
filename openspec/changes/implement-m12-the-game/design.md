@@ -101,6 +101,9 @@ Declared, not fixed. The step that meets each first is named.
 | `@System`s do not run in a project's game, and it has no prefab assets: what it copies stands hidden in its world | none yet |
 | The host has no word for a string in a game's state, so an export that is text is not compared | none yet |
 | In the editor's Play, Escape always gives the mouse back, so a game never hears it there | none yet |
+| A project cannot give the interface a picture of its own, so the minimap's ground is a thousand panels | Step 5, with panels |
+| A cue is heard from where the camera is, and one high above the map hears everything as faintly. The volume that a game plays a cue at replaces the cue's own | Step 5, by where it puts its voices |
+| A project's music plays from memory, as a cue of 3 MB: streams are for programs of their own | none yet |
 
 ## Why the register is a table and not prose
 

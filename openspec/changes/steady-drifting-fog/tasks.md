@@ -27,6 +27,7 @@
 
 ## 5. Not done here
 
-- [ ] Run on Metal and on D3D12
+- [x] Run on Metal: `smoke.editor_volumetric_fog` on CI's Mac
+- [ ] Run on D3D12
 - [ ] An authored wind
 - [ ] Bounced light in an assembled frame's fog

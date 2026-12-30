@@ -14,9 +14,9 @@ in a post and 9000 in the floodlight, under an `Exposure` of EV 3.7.
 
 The third, `worlds/abbey.cyworld`, is a ruined abbey by moonlight, for the pictures of the README and the
 [volumetric fog guide](../../docs/guides/volumetric-fog.md). `abbey.cyscript` makes it: it imports the models and the
-stone's image that `tools/content/make_abbey_kit.py` made, and gives them the graphs in `project/materials/`, because a
-model imported from glTF keeps its colours but not its textures. The stone and the boulder come from the CC0 rock in
-`content/terrain` and `content/rocks`. `just photograph-abbey` draws its pictures.
+stone's image that `tools/content/make_abbey_kit.py` made, and gives them the graphs in `project/materials/`. The stone
+and the boulder come from the CC0 rock in `content/terrain` and `content/rocks`. `just photograph-abbey` draws its
+pictures.
 
 ![The abbey with the fog off and on](../../docs/design/images/volumetric-fog-abbey-off-on.png)
 
@@ -144,6 +144,9 @@ it with the same code.
   viewport's. `smoke.packaged_light` compares the level's with GI, and the abbey's.
 - `integration.authored_play`: the runtime over a real solver, with a module in C.
 - `integration.authored_trunks`: a character goes round a painted tree and through a bush, an erased tree is gone, and an agent crosses a grove on a baked mesh without touching a tree.
+- `smoke.gltf_textures` and `smoke.gltf_editor` (`tools/ship/`): a textured glTF in the wood, imported from the
+  command line and by the editor, and the game's picture compared with the viewport's, with Play's and with the
+  colours each map should give. The guide is [Importing a glTF model](../../docs/guides/importing-models.md).
 - `smoke.world_module_build`: the level's Swift, compiled before the entries below and outside their time.
 - `smoke.playable_world` (`tools/ship/test_playable_world.py`): the level made by the editor, packaged, played
   twice with a recording, compared with the editor's Play mode, the guard's pose included, and heard; played

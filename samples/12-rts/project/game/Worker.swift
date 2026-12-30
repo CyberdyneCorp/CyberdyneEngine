@@ -41,10 +41,13 @@ final class Worker: Behaviour {
     private static let eyes: Int32 = 9
     /// Metres it looks around for the next source when its own is worked out.
     private static let sight: Float = 40
+    /// Fixed steps from one stroke of its pick, axe or hammer to the next.
+    private static let stroke = 50
     /// Fixed steps after which one who should be there and is not is sent again.
     private static let patience = 90
 
     private var gait: Gait?
+    private var wounds = Wounds()
     private var task = Task.none
     private var place: (source: Source, seat: Int)?
     private var worked = 0
@@ -119,7 +122,10 @@ final class Worker: Behaviour {
     var carries: Bool { load != Stock() }
 
     override func onFixedUpdate(_ delta: Double) throws {
-        guard try Combatant(entity).state.isAlive else {
+        let state = try Combatant(entity).state
+        wounds.feel(state, of: entity, at: position, side: side)
+        guard state.isAlive else {
+            Soundscape.hear(.fall, at: position, of: side)
             Realm.of(side).bury(self)
             try Spawn.destroy(entity)
             return
@@ -161,6 +167,7 @@ final class Worker: Behaviour {
         let seat = source.seat(place.seat + tries)
         guard try arrive(at: source.ground, within: Worker.reach, by: seat) else { return nil }
         worked += 1
+        strike(wanted == .gold ? .dig : .chop)
         if worked >= Worker.labour {
             worked = 0
             tries = 0
@@ -206,7 +213,14 @@ final class Worker: Behaviour {
         let way = site.ground.around(place + Float(tries) * 0.29, margin: 1.2)
         guard try arrive(at: site.ground, within: Worker.reach, by: way) else { return nil }
         site.labour()
+        worked += 1
+        strike(.hammer)
         return site.ground.centre
+    }
+
+    /// Once in every few steps of its work.
+    private func strike(_ noise: Noise) {
+        if worked % Worker.stroke == Worker.stroke / 2 { Soundscape.hear(noise, at: position, of: side) }
     }
 
     /// Whether it stands at `way`, or as near to it as it gets, within `reach` of `ground`. Sends it there

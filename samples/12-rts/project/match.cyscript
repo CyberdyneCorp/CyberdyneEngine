@@ -587,3 +587,9 @@ scene.set-field entity=aa22144fd92b76bacc66e77bc826bc6e component=ScriptBehaviou
 script.set-export entity=aa22144fd92b76bacc66e77bc826bc6e export=side kind=i64 value=1
 script.set-export entity=aa22144fd92b76bacc66e77bc826bc6e export=level kind=i64 value=1
 script.set-export entity=aa22144fd92b76bacc66e77bc826bc6e export=seed kind=i64 value=1
+# What the player hears of it.
+scene.create-entity
+scene.rename-entity entity=ed9b42bc712b76c00da83afc8baab04f name="Soundscape"
+scene.set-field entity=ed9b42bc712b76c00da83afc8baab04f component=Transform field=translation value="48 0 48"
+scene.add-component entity=ed9b42bc712b76c00da83afc8baab04f component=ScriptBehaviour
+scene.set-field entity=ed9b42bc712b76c00da83afc8baab04f component=ScriptBehaviour field=class value=Soundscape

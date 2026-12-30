@@ -276,6 +276,7 @@ set(authored_frame_sources
     "${authored_viewport}/authored_frame.cpp"
     "${authored_viewport}/authored_gi_world.cpp"
     "${authored_viewport}/ground_materials.cpp"
+    "${authored_viewport}/model_materials.cpp"
     "${authored_viewport}/ocean_preview.cpp"
     "${authored_viewport}/painted_plants.cpp"
     "${authored_viewport}/selection_overlay.cpp"
@@ -302,6 +303,7 @@ set(authored_frame_dependencies
     cy::rendering-layered-ground
     cy::rendering-layered-surface
     cy::rendering-lightmaps
+    cy::rendering-model-surface
     cy::rendering-pipeline
     cy::rendering-selection
     cy::rendering-skinning
@@ -343,7 +345,8 @@ if(CY_BUILD_TESTS AND CY_SHADER_SLANG)
         LAYER tools
         TYPE EXECUTABLE
         SOURCES tests/viewport_picture.cpp world_view.cpp ${authored_frame_sources}
-        PRIVATE_DEPENDENCIES ${authored_frame_dependencies} cy_world_material_cook)
+        PRIVATE_DEPENDENCIES ${authored_frame_dependencies} cy_world_material_cook cy::gameplay-play
+                             cy::physics-reference)
     target_include_directories(cy_world_viewport_picture
                                PRIVATE "${authored_viewport}" "${CMAKE_SOURCE_DIR}/tests/render")
     target_compile_definitions(cy_world_viewport_picture PRIVATE
@@ -372,21 +375,26 @@ endif()
 # smoke.packaged_materials: the playable level's graph materials cooked, drawn by the game and by the
 # viewport, and refused. smoke.packaged_light: the same with GI, and of the abbey, which are the slowest
 # to draw. tools/ship/test_packaged_materials.py.
+# smoke.gltf_textures: a glTF's textures imported, and drawn by both. tools/ship/test_gltf_textures.py.
 find_package(Python3 3.9 QUIET COMPONENTS Interpreter)
 if(TARGET cy_world_viewport_picture AND Python3_Interpreter_FOUND)
     get_directory_property(authored_smoke_timeout DIRECTORY "${CMAKE_SOURCE_DIR}/tests"
                            DEFINITION CY_TEST_TIMEOUT_smoke)
-    add_test(NAME smoke.packaged_materials
-             COMMAND "${Python3_EXECUTABLE}"
-                     "${CMAKE_SOURCE_DIR}/tools/ship/test_packaged_materials.py"
-                     --build-dir "${CMAKE_BINARY_DIR}"
-             WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}")
+    foreach(authored_smoke IN ITEMS packaged_materials gltf_textures)
+        add_test(NAME smoke.${authored_smoke}
+                 COMMAND "${Python3_EXECUTABLE}"
+                         "${CMAKE_SOURCE_DIR}/tools/ship/test_${authored_smoke}.py"
+                         --build-dir "${CMAKE_BINARY_DIR}"
+                 WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}")
+        set_tests_properties(smoke.${authored_smoke} PROPERTIES
+                             LABELS "smoke" TIMEOUT "${authored_smoke_timeout}")
+    endforeach()
     add_test(NAME smoke.packaged_light
              COMMAND "${Python3_EXECUTABLE}"
                      "${CMAKE_SOURCE_DIR}/tools/ship/test_packaged_materials.py"
                      --build-dir "${CMAKE_BINARY_DIR}" --light
              WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}")
-    set_tests_properties(smoke.packaged_materials smoke.packaged_light PROPERTIES
+    set_tests_properties(smoke.packaged_light PROPERTIES
                          LABELS "smoke" TIMEOUT "${authored_smoke_timeout}")
 endif()
 
@@ -417,6 +425,18 @@ add_test(NAME smoke.packaged_world
 set_tests_properties(smoke.packaged_world PROPERTIES
                      LABELS "smoke" TIMEOUT "${authored_smoke_timeout}")
 cy_sample_requires_editor("${authored_profile}" smoke.packaged_world)
+
+# smoke.gltf_editor: a textured glTF imported and placed by the editor's command, in the viewport, in Play
+# and in the packaged game. tools/ship/test_gltf_editor.py.
+if(TARGET cy_world_viewport_picture)
+    add_test(NAME smoke.gltf_editor
+             COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tools/ship/test_gltf_editor.py"
+                     --build-dir "${CMAKE_BINARY_DIR}" --profile "${authored_profile}"
+             WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}")
+    set_tests_properties(smoke.gltf_editor PROPERTIES
+                         LABELS "smoke" TIMEOUT "${authored_smoke_timeout}")
+    cy_sample_requires_editor("${authored_profile}" smoke.gltf_editor)
+endif()
 
 # smoke.playable_world: a level with behaviours, packaged, played with a recorded input and compared
 # with the editor's Play mode. tools/ship/test_playable_world.py.

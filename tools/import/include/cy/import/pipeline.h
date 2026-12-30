@@ -83,6 +83,9 @@ private:
         Array<u8> bytes;
     };
 
+    /// Read a file of the project. `PermissionDenied` for a link that leads out of it.
+    [[nodiscard]] Status read_inside(const char* native, Array<u8>& out) const noexcept;
+
     std::string_view project_root_;
     assets::VirtualPath directory_;
     ImportResult* result_ = nullptr;

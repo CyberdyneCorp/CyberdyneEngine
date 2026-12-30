@@ -67,6 +67,8 @@ struct CookReport {
     /// Baked rigs carried, and distinct effects compiled.
     cy::u32 rigs = 0;
     cy::u32 effects = 0;
+    /// Cooked materials and textures read, each once however many objects show it.
+    cy::u32 surfaces_read = 0;
     /// The cook was refused because the world needs a shader compiler and this build has none.
     /// Nothing was written.
     bool needs_compiler = false;

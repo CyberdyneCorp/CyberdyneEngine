@@ -1231,7 +1231,8 @@ tool listing both carry it now, with its parameters and its effect class.
   importer appears in that list the day it is registered.
 * **External companion files are staged with their source.** OBJ `mtllib` files and their declared
   texture maps retain relative paths; FBX relative texture references and the conventional `.fbm`
-  folder are copied before the ordinary importer command runs. Reimport replaces the project-owned
+  folder, and the buffers and images a glTF names under its own folder, are copied before the ordinary
+  importer command runs. Reimport replaces the project-owned
   staged bytes while stable sub-asset identities continue to come from the sidecar.
 
 `crates/cy-editor-services/tests/importing_from_inside_the_editor.rs` drives all of it through the

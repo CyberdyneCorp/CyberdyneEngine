@@ -14,21 +14,27 @@
 
 #include <cy/backends/rhi/null/null_device.h>
 #include <cy/backends/rhi/vulkan/vulkan_backend.h>
+#include <cy/core/assets/cooked.h>
+#include <cy/core/assets/file.h>
 #include <cy/core/memory/system_allocator.h>
 #include <cy/core/reflect/registry.h>
 #include <cy/editor/terrain_service.h>
+#include <cy/import/model.h>
 #include <cy/scene/serialization/authoring_schema.h>
 #include <cy/scene/serialization/worldfile.h>
 #include <cy/test/test.h>
 #include <cy_reflect_generated_scene.h>
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <filesystem>
 #include <memory>
 #include <string>
+#include <thread>
 #include <vector>
 
 #include "golden.h"
@@ -163,7 +169,8 @@ struct Colour {
 
 class Viewport {
 public:
-    explicit Viewport(u32 width = kWidth, u32 height = kHeight)
+    explicit Viewport(u32 width = kWidth, u32 height = kHeight,
+                      const char* project = CY_TEST_PROJECT)
         : schema_(allocator()), preview_(allocator()) {
         reflect::TypeRegistry types;
         CY_REQUIRE(reflect::register_scene_types(types));
@@ -184,7 +191,7 @@ public:
             return;
         }
         frame_ = std::make_unique<AuthoredFrame>(allocator(), *device_);
-        CY_REQUIRE(frame_->initialize(width, height, CY_TEST_PROJECT, false));
+        CY_REQUIRE(frame_->initialize(width, height, project, false));
         camera_.position[0] = static_cast<f64>(kMiddle);
         camera_.position[1] = static_cast<f64>(kEyeHeight);
         camera_.position[2] = static_cast<f64>(kMiddle);
@@ -587,6 +594,46 @@ CY_TEST_CASE("terrain layers: a layer looks as the document says, or says why it
     check_painting_uploads_no_layer(view);
     check_fallback(view);
     check_too_many_layers(view);
+}
+
+CY_TEST_CASE("terrain layers: a material imported again changes the layer that no model shares") {
+    const std::filesystem::path project =
+        std::filesystem::temp_directory_path() /
+        ("cy-terrain-layers-" +
+         std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+    std::filesystem::create_directories(project / ".cy" / "cooked");
+    const auto import_ground = [&project](f32 red, f32 green) {
+        import::StandardMaterial material;
+        material.base_colour[0] = red;
+        material.base_colour[1] = green;
+        material.base_colour[2] = 0.05F;
+        Array<u8> record(allocator());
+        Array<u8> cooked(allocator());
+        CY_REQUIRE(import::write_cooked_material(material, record));
+        CY_REQUIRE(assets::write_cooked_asset(assets::AssetKind::Material, assets::VariantKey{},
+                                              record.span(), cooked));
+        const std::string path = (project / ".cy" / "cooked" / "clay.cyasset").string();
+        CY_REQUIRE(assets::fs::write_atomic(path.c_str(), cooked.data(), cooked.size()));
+    };
+    import_ground(0.6F, 0.1F);
+    {
+        Viewport view(kWidth, kHeight, project.string().c_str());
+        if (view.usable()) {
+            view.evaluate({{.tool = Tool::Paint, .layer = 1, .radius = 10.0F}});
+            const auto painted = [&view] {
+                return ground(view.draw({{0, "clay"}}), kMiddle, kMiddle, 3.0F);
+            };
+            const Colour before = painted();
+            CY_CHECK(before.r > before.g + 20.0F);
+            import_ground(0.1F, 0.6F);
+            std::this_thread::sleep_for(std::chrono::milliseconds(600));
+            CY_REQUIRE(view.frame().take_up_imports());
+            const Colour after = painted();
+            CY_CHECK(after.g > after.r + 20.0F);
+        }
+    }
+    std::error_code ignored;
+    std::filesystem::remove_all(project, ignored);
 }
 
 CY_TEST_CASE("terrain layers: a device without block compression draws the same ground") {

@@ -133,3 +133,13 @@ Two were missed at first, and the cases were made stricter:
 
 Seen to fail before the change they are for: the sky with a metered exposure (0.42 of it flat, where less than 0.1 is
 asked), and the turning camera (0.35 of the brightest from one frame to the next on stopping, where less than 0.03 is).
+
+The turning camera's limit of astray light was 1 per cent, by the RTX 5060's 0.0094. CI's Mac has 0.0104, the same in every run,
+so it is 1.25 now. "The mean of a moving camera not held to its ceiling" was put back against it: 0.0221 at one degree a frame and
+0.0175 at three.
+
+On that Mac the history was at times gone when the camera stopped. The fault was in the Metal backend, which declared every
+binding as read and written; after some two seconds without work the device had dropped such a texture. The turning camera with
+2.5 seconds' rest before each comparison, declarations before and after in turn, five runs each: 0.0760 astray and a step of 0.2979
+in all five before; 0.0050 and 0.0222 in all five after. "Metal keeps what a set wrote into a texture while the queue is idle"
+lost all 2048 x 2048 texels in three runs of four before, and none in four after.

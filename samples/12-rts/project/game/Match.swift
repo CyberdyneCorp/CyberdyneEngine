@@ -19,6 +19,11 @@ final class Match: Behaviour {
 
     nonisolated(unsafe) private(set) static weak var current: Match?
     static var isOver: Bool { current?.winner ?? 0 != 0 }
+    /// What the end is for the player, nil while they play.
+    static var ending: MatchScreen.Outcome? {
+        guard let current, current.winner != 0 else { return nil }
+        return current.winner == 3 ? .draw : current.winner == current.player + 1 ? .victory : .defeat
+    }
 
     /// The sides report in the first step, each building for itself.
     private static let opening = 5
@@ -76,8 +81,10 @@ final class Match: Behaviour {
     // --- The frame -------------------------------------------------------------------------------
 
     override func onUpdate(_ delta: Double) throws {
-        try listen(screen?.pressed())
-        try screen?.show(level: asked ?? opponent?.level, winner == 0 ? nil : summary())
+        let pressed = screen?.pressed()
+        if pressed != nil { try Soundscape.press(.click) }
+        try listen(pressed)
+        try screen?.show(level: asked ?? opponent?.level, Match.ending.map(summary))
     }
 
     private func listen(_ pressed: MatchScreen.Button?) throws {
@@ -98,10 +105,8 @@ final class Match: Behaviour {
         }
     }
 
-    private func summary() -> MatchScreen.Summary {
-        let outcome: MatchScreen.Outcome =
-            winner == 3 ? .draw : winner == player + 1 ? .victory : .defeat
-        return MatchScreen.Summary(
+    private func summary(of outcome: MatchScreen.Outcome) -> MatchScreen.Summary {
+        MatchScreen.Summary(
             outcome: outcome, seconds: ended / 60,
             sides: [player, 1 - player].map { side in
                 let realm = Realm.of(side)

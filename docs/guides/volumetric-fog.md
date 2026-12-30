@@ -138,12 +138,10 @@ keeps working. The [shipping guide](shipping.md) has the rest.
 ## 8. Limits
 
 - **It runs on Vulkan and on Metal, and not on Direct3D 12**, which has no shaders for it. On Metal the fog, its volumes,
-  lamps and spot shadows are tested on a Mac. The mist and the history from frame to frame are untested there, and so is a
-  world's bloom.
+  lamps, spot shadows, mist and history from frame to frame are tested on CI's Mac, a virtual one. A world's bloom is
+  untested there.
 - Bounced light is for Vulkan only, because the GI is. On Metal the fog has the ambient light.
 - Point lights cast no shadows, and only eight spots do.
 - One shadow map holds the whole world's sun shadows. A small world has sharp shafts; in a large one narrow gaps blur.
 - Particles are not seen through the fog. Glass and other transparent surfaces are.
 - A world lit only by baked lightmaps has the even ambient light in its fog.
-- A model imported from glTF keeps its colours but not its textures (one from FBX keeps its base colour's). Give it a
-  material graph, as the abbey's stone has.

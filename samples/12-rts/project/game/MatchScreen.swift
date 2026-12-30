@@ -83,12 +83,12 @@ final class MatchScreen {
     private static func levelBar(_ presses: Presses) -> any UINode {
         Panel("levels") {
             for (place, name) in levels.enumerated() {
-                button("\(place + 1) \(name)", id: "level-\(place)", width: 124) { presses.last = .level(place) }
+                button("F\(place + 1) \(name)", id: "level-\(place)", width: 132) { presses.last = .level(place) }
             }
         }
         .layout(
             UILayout.anchored(
-                min: Vec2(x: 1, y: 0), max: Vec2(x: 1, y: 0), offsetMin: Vec2(x: -424, y: 16),
+                min: Vec2(x: 1, y: 0), max: Vec2(x: 1, y: 0), offsetMin: Vec2(x: -448, y: 16),
                 offsetMax: Vec2(x: -16, y: 64)
             ).flex(.row, gap: 8, align: .centre, padding: UIInsets(horizontal: 10, vertical: 6)))
         .style(UIStyle(background: bar, cornerRadius: 4))

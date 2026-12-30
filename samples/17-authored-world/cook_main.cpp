@@ -108,9 +108,9 @@ int main(int argc, char** argv) {
     }
     std::printf(
         "world cook plants=%u grass_patches=%u species=%u files=%u materials=%u rigs=%u "
-        "effects=%u package_bytes=%llu place_ms=%.1f\n",
+        "effects=%u surfaces_read=%u package_bytes=%llu place_ms=%.1f\n",
         report.plants, report.grass_patches, report.species, report.files, report.graphs_compiled,
-        report.rigs, report.effects, static_cast<unsigned long long>(report.package_bytes),
-        report.place_ms);
+        report.rigs, report.effects, report.surfaces_read,
+        static_cast<unsigned long long>(report.package_bytes), report.place_ms);
     return 0;
 }

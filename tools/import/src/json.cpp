@@ -504,7 +504,10 @@ f64 JsonDocument::number_or(JsonRef value, f64 fallback) const noexcept {
 }
 
 i64 JsonDocument::integer_or(JsonRef value, i64 fallback) const noexcept {
-    return is(value, JsonKind::Number) ? static_cast<i64>(values_[value].number) : fallback;
+    // A number no integer holds has no conversion, defined or not.
+    constexpr f64 kLargest = 9.0e18;
+    const f64 number = number_or(value, kLargest);
+    return number > -kLargest && number < kLargest ? static_cast<i64>(number) : fallback;
 }
 
 bool JsonDocument::bool_or(JsonRef value, bool fallback) const noexcept {

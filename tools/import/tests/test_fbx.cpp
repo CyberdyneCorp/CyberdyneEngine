@@ -449,7 +449,7 @@ CY_TEST_CASE("fbx: embedded base-colour image becomes a linked texture sub-asset
     CY_CHECK(texture->payload.size() > 32);
     StandardMaterial cooked;
     CY_REQUIRE(read_cooked_material(material->payload.span(), cooked));
-    CY_CHECK(cooked.base_color_texture_name == "texture/Colour");
+    CY_CHECK(cooked.map(StandardMap::BaseColor).name == "texture/Colour");
 }
 
 CY_TEST_CASE("fbx: external base-colour image is read through the resolver") {
@@ -472,7 +472,7 @@ CY_TEST_CASE("fbx: external base-colour image is read through the resolver") {
     CY_CHECK(texture->payload.size() > 32);
     StandardMaterial cooked;
     CY_REQUIRE(read_cooked_material(material->payload.span(), cooked));
-    CY_CHECK(cooked.base_color_texture_name == "texture/Colour");
+    CY_CHECK(cooked.map(StandardMap::BaseColor).name == "texture/Colour");
 }
 
 CY_TEST_CASE("fbx: the collision naming convention produces a collider and hides the node") {

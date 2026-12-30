@@ -97,8 +97,9 @@ struct DrawGeometry {
     /// skinned pipelines (`FramePipelines::skinned_pipeline`); the UVs, which skinning does not
     /// touch, are read from the source's streams at `static_vertex_offset`. Each binding carries
     /// its own byte offset and the draw is recorded from vertex zero, so the two vertex ranges
-    /// never have to coincide. Indexed draws only, and the caller's `DrawPipelineFn` is not
-    /// consulted: a material variant's vertex stage reads the rigid frame encoding.
+    /// never have to coincide. Indexed draws only, and of the caller's `DrawPipelineFn` only a
+    /// pipeline made for skinned draws is taken (`DrawPipelineSelection::skinned`): any other
+    /// variant's vertex stage reads the rigid frame encoding.
     ///
     /// NULL, THE DEFAULT, IS EVERY DRAW BEFORE SKINNED DRAWS EXISTED. Appended, as above.
     rhi::BufferHandle skinned_positions;
@@ -149,6 +150,11 @@ struct DrawPipelineSelection {
     /// a pipeline once a run: SETTING THIS PROMISES the draws of one material, mesh and surface all
     /// select it. False, the default, is one call a draw.
     bool instanced = false;
+    /// The pipeline was made for skinned draws (`FramePipelines::create_surface_variant`). A
+    /// skinned draw takes no other, and is drawn by the frame's own when offered one. Its four
+    /// streams are the skinning pass's positions and frames, the mesh's UVs, and last frame's
+    /// positions — in the opaque pass the lightmap coordinates, as for a rigid draw.
+    bool skinned = false;
 };
 
 /// Return false to use the frame's standard pipeline. A true result must fill non-null pipeline

@@ -68,6 +68,14 @@ function(cy_import_declare_tests)
         SOURCES "${tests_dir}/test_gltf.cpp"
         DEPENDENCIES cy::import)
 
+    # `import_gltf_textures`: where a glTF's images come from, what each map cooks to, and what is
+    # refused. Integration because its last cases import a project on disk, twice.
+    cy_add_test(
+        NAME import_gltf_textures
+        KIND integration
+        SOURCES "${tests_dir}/test_gltf_textures.cpp"
+        DEPENDENCIES cy::import cy::core-assets)
+
     # `asset_import_gltf` is the suite for glTF's steps 7 and 8 — skins, skeletons and animation
     # clips — which this importer refused by name until M11.b. It is separate from `import_gltf`
     # rather than folded into it because it links `cy::animation`: the clip half can only be

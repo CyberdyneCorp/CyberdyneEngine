@@ -494,6 +494,10 @@ struct MeshSkin {
         bytes = Span<const u8>(static_cast<const u8*>(texture.content.data), texture.content.size);
     } else if (request.resolver != nullptr && !relative.empty()) {
         Expected<Span<const u8>, Error> external = request.resolver->read(relative);
+        if (!external && external.error().code == ErrorCode::PermissionDenied) {
+            return out.report(ImportSeverity::Warning, "texture-outside-project",
+                              external.error().message, relative);
+        }
         if (external) {
             bytes = *external;
         }
@@ -772,7 +776,7 @@ Status FbxImporter::import(const ImportRequest& request, ImportResult& out) noex
         const ufbx_texture* texture = source.pbr.base_color.texture;
         if (source.pbr.base_color.texture_enabled && texture != nullptr &&
             texture->typed_id < texture_names.size()) {
-            material.base_color_texture_name = texture_names[texture->typed_id];
+            material.map(StandardMap::BaseColor).name = texture_names[texture->typed_id];
         }
         Array<u8> payload;
         if (Status written = write_cooked_material(material, payload); !written) {
