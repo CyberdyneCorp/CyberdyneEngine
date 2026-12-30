@@ -681,7 +681,7 @@ struct Going {
         CY_REQUIRE(yard.start().has_value());
     }
 
-    [[nodiscard]] std::vector<cy::u8> saved() {
+    [[nodiscard]] std::vector<cy::u8> saved() const {
         cy::abi::game::PlayStateBackend& state = *yard.game->host().game.state;
         u64 size = 0;
         CY_REQUIRE_EQ(state.save({}, size), CY_RESULT_OK);
@@ -743,9 +743,9 @@ CY_TEST_CASE("what is no state of this world changes nothing in it") {
     whole.yard.run(100);
     const std::vector<cy::u8> state = whole.saved();
     const auto changed = [&state](usize at) {
-        std::vector<cy::u8> out;
-        for (const cy::u8 byte : state) {
-            out.push_back(out.size() == at ? static_cast<cy::u8>(byte ^ 1U) : byte);
+        std::vector<cy::u8> out(state);
+        if (at < out.size()) {
+            out[at] ^= 1U;
         }
         return out;
     };

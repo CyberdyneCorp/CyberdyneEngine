@@ -133,10 +133,10 @@ Status UiAdapter::start() noexcept {
 
 void UiAdapter::clear() noexcept {
     clear_widgets();
-    for (usize index = 0; index < records_.size(); ++index) {
+    for (const auto& record : records_) {
         // Those under one that went are gone by their turn.
-        if (records_[index].element.is_valid() && store_.alive(records_[index].element)) {
-            (void)store_.destroy(records_[index].element);
+        if (record.element.is_valid() && store_.alive(record.element)) {
+            (void)store_.destroy(record.element);
         }
     }
     forget_dead();

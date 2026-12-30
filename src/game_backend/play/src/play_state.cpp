@@ -162,7 +162,7 @@ void PlayState::keep_nodes(StateArchive& archive) noexcept {
     }
 }
 
-void PlayState::keep_node(StateArchive& archive, u32 row) noexcept {
+void PlayState::keep_node(StateArchive& archive, u32 row) const noexcept {
     ecs::World& world = *parts_.session->world();
     const scene::SceneComponents& ids = parts_.session->tree()->components();
     const ecs::Entity entity = parts_.session->entity_at(row);
@@ -249,7 +249,11 @@ bool PlayState::repeat(usize from, usize to) noexcept {
 }
 
 Status PlayState::step_over() noexcept {
-    if (steps_left_ == 0U || --steps_left_ != 0U) {
+    if (steps_left_ == 0U) {
+        return ok();
+    }
+    --steps_left_;
+    if (steps_left_ != 0U) {
         return ok();
     }
     const bool back = put_back();

@@ -150,7 +150,7 @@ class Tape {
 public:
     void rewind() { reading_ = true; }
     [[nodiscard]] bool reading() const { return reading_; }
-    void refuse() { CY_CHECK_MESSAGE(false, "the mesh refused its own obstacles"); }
+    static void refuse() { CY_CHECK_MESSAGE(false, "the mesh refused its own obstacles"); }
 
     template <class... T>
     void operator()(T&... values) {
@@ -601,7 +601,7 @@ CY_TEST_CASE("a clear line is one that never leaves the mesh, over tiles, holes 
 CY_TEST_CASE("a mesh that is given its obstacles back is the one it was, polygon for polygon") {
     // A path among several as short as each other is the one whose polygons come first, so an
     // agent on a mesh that is only as good goes another way.
-    std::mt19937 dice(7);
+    std::mt19937 dice(7);  // NOLINT(bugprone-random-generator-seed)
     std::uniform_real_distribution<f32> place(1.0F, kWide - 1.0F);
     std::uniform_real_distribution<f32> half(0.3F, 2.0F);
     for (u32 round = 0; round < 12; ++round) {

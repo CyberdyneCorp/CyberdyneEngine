@@ -61,7 +61,7 @@ public:
     };
 
     PlayState(Allocator& allocator, const Parts& parts) noexcept
-        : allocator_(&allocator), parts_(parts), taken_(allocator), pending_(allocator) {}
+        : parts_(parts), taken_(allocator), pending_(allocator) {}
 
     [[nodiscard]] CyResult save(Span<u8> out, u64& size) noexcept override;
     [[nodiscard]] CyResult restore(Span<const u8> bytes) noexcept override;
@@ -78,14 +78,13 @@ private:
     static void keep_log(StateArchive& archive, std::vector<PlayLog::Entry>& entries,
                          u32& ready) noexcept;
     void keep_nodes(StateArchive& archive) noexcept;
-    void keep_node(StateArchive& archive, u32 row) noexcept;
+    void keep_node(StateArchive& archive, u32 row) const noexcept;
     void keep_services(StateArchive& archive) noexcept;
     /// Do entries `from` to `to` of the log that is being gone on from.
     [[nodiscard]] bool repeat(usize from, usize to) noexcept;
     /// What was read at the end of step 2.
     [[nodiscard]] bool put_back() noexcept;
 
-    Allocator* allocator_;
     Parts parts_;
     /// What was last taken down, until it is copied out.
     Array<u8> taken_;

@@ -30,6 +30,8 @@
 
 namespace cy::game_backend {
 
+/// Values as bytes, written or read by the same calls: what a service has to say of its state is
+/// one `keep(archive)` for both ways.
 class StateArchive {
 public:
     /// One that writes, after what `out` holds already.
