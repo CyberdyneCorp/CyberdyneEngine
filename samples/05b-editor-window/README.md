@@ -512,6 +512,20 @@ the fields. Without one the picture is set for daylight, at EV 15.74, as it alwa
 [`samples/17-authored-world`](../17-authored-world/README.md)'s dusk world has one, with lamps of 600 to 9000 candela.
 `smoke.editor_exposure` draws it, and `CY_EXPOSURE_SHOTS=<directory>` keeps the pictures.
 
+## The sun's shadows
+
+The first directional light with `casts_shadow` has one shadow map of the whole world and, where that is not fine enough, up to
+four finer ones about the camera. How sharp a shadow is depends on how far from the camera it falls and not on how large the world
+is: a texel is 7 mm within 8 metres, and twice that for each doubling of the distance, up to what one map of the world gives. It is
+the same in the viewport, Play and a packaged game, for terrain, objects, characters, compiled materials, plants, grass and fog.
+
+- **Shadows stand still** while the camera moves, turns and zooms, and one map gives way to the next over a band.
+- **What is out of the picture casts into it.**
+- A world of up to some ten metres has one map, and 32 MiB for it. Larger ones take 126 MiB.
+- A packaged game says on leaving how it was: `world sun  cascades=3 texel=0.0074 world_texel=0.0462 bytes=132120576 device_ms=0.128`.
+
+`smoke.editor_sun_shadows` measures them, and with `CY_SUN_SHADOW_SHOTS=<directory>` keeps the pictures.
+
 ## Spot light shadows
 
 A spot light with `casts_shadow` throws the shadow of what stands in its light: on the ground, the terrain, plants, grass,

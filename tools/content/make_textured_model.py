@@ -278,13 +278,14 @@ def expected() -> list[Model]:
         x, y, z = corner_of(number)
         model.quads.append(Quad((x + at[0], y + at[1], z), size, material, **rest))
 
-    def painted(model: Model, rows: int, columns: int, number: int, cells, factor=(1.0, 1.0, 1.0)) -> None:
+    def painted(model: Model, rows: int, columns: int, number: int, cells, factor=(1.0, 1.0, 1.0),
+                **rest) -> None:
         made: dict[tuple, int] = {}
         for row, column, at in cells_of(rows, columns):
             colour = cells(row, column)
             if colour not in made:
                 made[colour] = model.material(f"{SWATCHES[number]} {len(made)}", tuple(
-                    linear(lane) * by for lane, by in zip(colour, factor)))
+                    linear(lane) * by for lane, by in zip(colour, factor)), **rest)
             cell(model, number, at, (1.0 / columns, 1.0 / rows), made[colour])
 
     half = (0.5, 0.5)
@@ -310,7 +311,8 @@ def expected() -> list[Model]:
             cell(second, 6, at, half, leaf)
     second.quads.append(board(second))
     third = Model()
-    painted(third, 2, 2, 7, lambda row, column: COLOURS[row][column])
+    # With two sides as well: like the banner it throws a shadow, on the board beside it.
+    painted(third, 2, 2, 7, lambda row, column: COLOURS[row][column], doubleSided=True)
     # Mirrored across, and the last row held downwards.
     painted(third, 4, 4, 8, lambda row, column: COLOURS[min(row, 1)][(0, 1, 1, 0)[column]])
     painted(third, 2, 4, 9, lambda row, column: COLOURS[row][(column + 1) % 2])

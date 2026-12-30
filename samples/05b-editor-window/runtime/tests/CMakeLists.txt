@@ -247,6 +247,53 @@ function(cy_editor_window_runtime_declare_tests)
         set_tests_properties(smoke.editor_spot_shadows PROPERTIES
             SKIP_REGULAR_EXPRESSION "no requested graphics device on this machine")
 
+        # The sun's shadow maps in a small world and a large one, in the same frame.
+        cy_add_test(
+            NAME editor_sun_shadows
+            KIND smoke
+            SOURCES
+                "${tests_dir}/test_editor_sun_shadows.cpp"
+                "${tests_dir}/../authored_components.cpp"
+                "${tests_dir}/../authored_exposure.cpp"
+                "${tests_dir}/../authored_fog.cpp"
+                "${tests_dir}/../authored_frame.cpp"
+                "${tests_dir}/../model_materials.cpp"
+                "${tests_dir}/../skinned_characters.cpp"
+                "${tests_dir}/../graph_surface.cpp"
+                "${tests_dir}/../surface_programs.cpp"
+                "${tests_dir}/../ground_materials.cpp"
+                "${tests_dir}/../painted_plants.cpp"
+                "${tests_dir}/../terrain_detail.cpp"
+                "${tests_dir}/../ground_images.cpp"
+                "${tests_dir}/../ground_images_source.cpp"
+                "${tests_dir}/../terrain_ground.cpp"
+                "${tests_dir}/../gi_runtime.cpp"
+                "${tests_dir}/../overlay.cpp"
+                "${tests_dir}/../material_runtime.cpp"
+                "${tests_dir}/../scene_program.cpp"
+                "${tests_dir}/../wind_field_preview.cpp"
+                "${tests_dir}/../world_view.cpp"
+                "${CMAKE_SOURCE_DIR}/tests/render/golden.cpp"
+            DEPENDENCIES
+                cy::rendering-model-surface
+                cy::rendering-layered-ground cy::rendering-layered-surface cy::terrain
+                cy::foliage cy::foliage-grass cy::rendering-foliage-surface cy_sample_plants
+                cy::rendering-pipeline cy::rendering-sky-gpu cy::rendering-skinning
+                cy::import cy::core-assets cy::graph-material cy::sample-first-light
+                cy::scene-serialization cy::scene cy::editor-backend cy::rendering-material-slang
+                cy::shader cy::rendering-lightmaps cy::rendering-fog cy::rendering-grading cy::rendering-gi-gpu
+                cy::game-backend-illumination cy::gameplay-play cy::weather
+                cy::rhi-null ${cloud_test_backend}
+            DEFINITIONS
+                "CY_TEST_PROJECT=\"${CMAKE_SOURCE_DIR}\""
+                "CY_COOKED_PLANTS=\"${cooked_plants}\""
+                "CY_EDITOR_ENGINE_ROOT=\"${CMAKE_SOURCE_DIR}\""
+                "CY_SHADER_STAGE_PARENT=\"${CMAKE_SOURCE_DIR}/src/rendering\"")
+        target_include_directories(cy_test_smoke_editor_sun_shadows PRIVATE
+                                   "${tests_dir}/.." "${CMAKE_SOURCE_DIR}/tests/render")
+        set_tests_properties(smoke.editor_sun_shadows PROPERTIES
+            SKIP_REGULAR_EXPRESSION "no requested graphics device on this machine")
+
         # The exposure of a world, in the same frame.
         cy_add_test(
             NAME editor_exposure
@@ -1019,6 +1066,7 @@ function(cy_editor_window_runtime_declare_tests)
                    cy_test_smoke_editor_surface_materials
                    cy_test_smoke_editor_volumetric_clouds
                    cy_test_smoke_editor_volumetric_fog cy_test_smoke_editor_spot_shadows
+                   cy_test_smoke_editor_sun_shadows
                    cy_test_smoke_editor_exposure
                    cy_test_smoke_editor_authored_frame_metal
                    cy_test_smoke_editor_authored_frame_vulkan)

@@ -350,6 +350,14 @@ void print_drawn(const WorldView* view) {
     std::printf("world drawn  passes=%u draw_calls=%u draws=%u skinned_draws=%u characters=%u\n",
                 drawn.passes, drawn.draw_calls, drawn.draws(), drawn.skinned_draws,
                 view->frame().characters());
+    const auto& sun = view->frame().sun_shadows();
+    std::printf("world sun  cascades=%u texel=%.4f world_texel=%.4f bytes=%llu device_ms=%.3f\n",
+                sun.cascade_count,
+                static_cast<double>(sun.cascade_count > 0U ? sun.cascades[0].texel_world_size
+                                                           : sun.texel_world_size),
+                static_cast<double>(sun.texel_world_size),
+                static_cast<unsigned long long>(view->frame().sun_shadow_bytes()),
+                view->frame().sun_shadow_device_ms());
 }
 
 /// What the open window was given, and what the platform said of its icon.
