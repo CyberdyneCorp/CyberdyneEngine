@@ -2199,10 +2199,113 @@ float3 lightmapChartColour(bool lightmapped, uint address, float2 uv)
     return colour * checker * exp2(-frameExposureStops());
 }
 
+/// How much of the sky's own light the indirect light about a fragment is, 1 with no GI bound. The
+/// GI's and the occlusion's images are of the opaque surface behind a see-through one, so that one
+/// takes the mean of what is about it: `around` is that, or `ambient` where nothing opaque is.
+float indirectAround(float2 fragmentCentre, float3 ambient, out float3 around)
+{
+    around = ambient;
+    if (cyFrame.giControl.x == kCyNoMaterialTexture)
+    {
+        return 1.0;
+    }
+    static const float kApart = 32.0;
+    let luma = float3(0.2126, 0.7152, 0.0722);
+    float4 total = float4(0.0);
+    for (int row = -1; row <= 1; ++row)
+    {
+        for (int column = -1; column <= 1; ++column)
+        {
+            let at = clamp(fragmentCentre + float2(float(column), float(row)) * kApart,
+                           float2(0.5), cyFrame.extentAndInverse.xy - 0.5);
+            let light = frameGiSample(cyFrame.giControl.x, at);
+            total += dot(light, luma) > 0.0 ? float4(light, 1.0) : float4(0.0);
+        }
+    }
+    if (total.a == 0.0)
+    {
+        return 1.0;
+    }
+    around = total.rgb / total.a;
+    return saturate(dot(around, luma) / max(dot(ambient, luma), 1.0e-6));
+}
+
+/// What `cySeeThrough` answers: the light a sheet sends to the eye itself, and how much of what is
+/// behind it goes through. What the eye sees is `light + through * behind`.
+public struct CySeenThrough
+{
+    public float3 light;
+    public float3 through;
+};
+
+/// The light that a see-through surface reflects from where nothing in the frame says better.
+public struct CySurroundings
+{
+    public float3 zenith;
+    public float3 horizon;
+    public float3 ground;
+};
+
+/// The surroundings towards `direction`, over the lobe that `roughness` spreads.
+float3 surroundingsToward(CySurroundings about, float3 direction, float roughness)
+{
+    let sky = lerp(about.horizon, about.zenith, sqrt(saturate(direction.y)));
+    let edge = 0.02 + roughness;
+    return lerp(about.ground, sky, smoothstep(-edge, edge, direction.y));
+}
+
+/// A thin see-through sheet. `opacity` is how much of the fragment there is of it, and
+/// `transmission` how much of the light it does not reflect that part lets through, tinted by its
+/// colour. The rest of the light is `cyShadeForward`'s, for a surface that is behind nothing.
+///
+/// A ROUGH SHEET SPREADS WHAT GOES THROUGH IT, which would take a blurred copy of the picture. What
+/// it does here is keep a part back and give it off evenly, so that frosted glass is milky.
+///
+/// THE FOG BEHIND THE SHEET is in the picture already. Only what is before it is added, and that is
+/// the part that what comes through does not bring.
+public CySeenThrough cySeeThrough(Surface surface, CyForwardVertex input, float opacity,
+                                  float transmission, CySurroundings about)
+{
+    let normal = normalize(input.normal);
+    let viewDir = normalize(-input.relativePosition);
+    let reflected = frameEnvironmentBrdf(computeF0(surface.albedo, surface.metallic),
+                                         surface.roughness, saturate(dot(normal, viewDir)));
+    let passes = transmission * (1.0 - surface.metallic);
+    let spread = 0.6 * surface.roughness * surface.roughness;
+    CySeenThrough seen;
+    let through = surface.albedo * passes * (1.0 - spread) * (1.0 - reflected);
+    seen.through = (1.0 - opacity) + opacity * through;
+
+    float3 around;
+    let open = indirectAround(input.position.xy, cyFrame.ambientAndOcclusion.rgb, around);
+    var rest = surface;
+    rest.albedo *= 1.0 - passes * (1.0 - spread);
+    var light = shadeForward<1>(rest, input, around).rgb;
+    light += surroundingsToward(about, reflect(-viewDir, normal), surface.roughness) * reflected *
+             surface.occlusion * open;
+    light *= opacity;
+    if (cyFrame.volumetricFogControl.x != kCyNoMaterialTexture)
+    {
+        CyFrameFogVolume source;
+        source.slot = cyFrame.volumetricFogControl.x;
+        let fog = cyFogAt(source, input.relativePosition);
+        light = light * fog.transmittance + fog.inScattering * (1.0 - seen.through);
+    }
+    seen.light = light;
+    return seen;
+}
+
 /// Shared forward lighting for the standard material and a compiled scene material surface.
 /// The caller supplies a resolved surface; both paths keep the frame's decals, lights, lightmap,
 /// probes, AO and fog.
 public float4 cyShadeForward(Surface resolved, CyForwardVertex input)
+{
+    return shadeForward<0>(resolved, input, float3(0.0));
+}
+
+/// The body of both. `SeeThrough` is 1 for `cySeeThrough`, which applies the fog itself and hands in
+/// the indirect light, since the frame's images of it and of the occlusion are of what is behind.
+float4 shadeForward<let SeeThrough : int>(Surface resolved, CyForwardVertex input, float3 around)
 {
     let draw = cyDrawInstances[input.drawIndex];
     var surface = resolved;
@@ -2277,7 +2380,11 @@ public float4 cyShadeForward(Surface resolved, CyForwardVertex input)
     // arithmetic above: the frame is the frame it was.
     var indirectSpecular = float3(0.0);
     let giBound = cyFrame.giControl.x != kCyNoMaterialTexture;
-    if (giBound)
+    if (SeeThrough != 0)
+    {
+        ambientRadiance = giBound ? around : ambientRadiance;
+    }
+    else if (giBound)
     {
         ambientRadiance = frameGiAmbient(lightmapped, input.position.xy, input.relativePosition,
                                          normal, ambientRadiance);
@@ -2291,7 +2398,7 @@ public float4 cyShadeForward(Surface resolved, CyForwardVertex input)
         }
     }
     var ambient = surface.albedo * ambientRadiance * surface.occlusion;
-    if (cyFrame.occlusionControl.x != kCyNoMaterialTexture)
+    if (SeeThrough == 0 && cyFrame.occlusionControl.x != kCyNoMaterialTexture)
     {
         let visibility = occlusionVisibility(input.position.xy);
         ambient *= visibility;
@@ -2311,7 +2418,7 @@ public float4 cyShadeForward(Surface resolved, CyForwardVertex input)
     // THE FOG BETWEEN THE EYE AND THE SURFACE, last: what the medium transmits of the surface's
     // radiance and what it scatters toward the eye on the way. With no volume slot the colour is
     // the frame's as it was.
-    if (cyFrame.volumetricFogControl.x != kCyNoMaterialTexture)
+    if (SeeThrough == 0 && cyFrame.volumetricFogControl.x != kCyNoMaterialTexture)
     {
         CyFrameFogVolume fog;
         fog.slot = cyFrame.volumetricFogControl.x;

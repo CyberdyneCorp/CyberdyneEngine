@@ -213,6 +213,18 @@ Expected<rhi::GraphicsPipelineHandle, Error> FramePipelines::create_surface_vari
                                   cull);
 }
 
+Expected<rhi::GraphicsPipelineHandle, Error> FramePipelines::create_see_through_variant(
+    rhi::ShaderModuleHandle vertex, rhi::PipelineLayoutHandle layout,
+    rhi::ShaderModuleHandle fragment, SeeThroughEffect effect, rhi::CullMode cull,
+    bool skinned) const noexcept {
+    if (!ready_ || vertex.is_null() || layout.is_null() || fragment.is_null()) {
+        return fail(ErrorCode::InvalidArgument,
+                    "see-through variant requires a ready frame and both shaders");
+    }
+    return make_geometry_pipeline(*device_, setup_, FramePipelineKind::Transparent, vertex, layout,
+                                  true, fragment, skinned, cull, &effect);
+}
+
 Status FramePipelines::create_modules(rhi::Device& device) noexcept {
     struct Request {
         const char* name;
@@ -496,10 +508,28 @@ Status FramePipelines::create_viewmodel_pipelines(rhi::Device& device,
     return ok();
 }
 
+namespace {
+
+/// The blend of one effect. The picture's own alpha is left as it was.
+void blend_see_through(SeeThroughEffect effect, rhi::ColorAttachmentState& color) noexcept {
+    const bool tint = effect == SeeThroughEffect::Tint;
+    color.blend_enable = true;
+    color.source_color = tint ? rhi::BlendFactor::Zero : rhi::BlendFactor::One;
+    color.destination_color = tint ? rhi::BlendFactor::SourceColor : rhi::BlendFactor::One;
+    if (effect == SeeThroughEffect::Cover) {
+        color.destination_color = rhi::BlendFactor::OneMinusSourceAlpha;
+    }
+    color.source_alpha = rhi::BlendFactor::Zero;
+    color.destination_alpha = rhi::BlendFactor::One;
+}
+
+}  // namespace
+
 Expected<rhi::GraphicsPipelineHandle, Error> FramePipelines::make_geometry_pipeline(
     rhi::Device& device, const PipelineSetup& setup, FramePipelineKind kind,
     rhi::ShaderModuleHandle vertex, rhi::PipelineLayoutHandle layout, bool graph_vertex,
-    rhi::ShaderModuleHandle fragment, bool skinned, rhi::CullMode cull) const noexcept {
+    rhi::ShaderModuleHandle fragment, bool skinned, rhi::CullMode cull,
+    const SeeThroughEffect* effect) const noexcept {
     const bool depth_only = kind == FramePipelineKind::Depth;
     const bool blended = kind == FramePipelineKind::Transparent;
     // A SKINNED DRAW'S FRAME IS THE SKINNING PASS'S OUTPUT, `render::PackedNormalTangent`, bound
@@ -580,6 +610,9 @@ Expected<rhi::GraphicsPipelineHandle, Error> FramePipelines::make_geometry_pipel
         colors[0].source_alpha = rhi::BlendFactor::One;
         colors[0].destination_alpha = rhi::BlendFactor::OneMinusSourceAlpha;
     }
+    if (effect != nullptr) {
+        blend_see_through(*effect, colors[0]);
+    }
 
     rhi::GraphicsPipelineDescription description;
     description.name = frame_pipeline_kind_name(kind);
@@ -613,7 +646,7 @@ Expected<rhi::GraphicsPipelineHandle, Error> FramePipelines::make_geometry_pipel
     description.depth_stencil.depth_write_enable = depth_only;
     description.depth_stencil.depth_compare =
         kind == FramePipelineKind::Opaque ? rhi::CompareOp::Equal : rhi::CompareOp::GreaterOrEqual;
-    description.rasterisation.cull_mode = blended ? rhi::CullMode::None : cull;
+    description.rasterisation.cull_mode = blended && effect == nullptr ? rhi::CullMode::None : cull;
     description.rasterisation.front_face = rhi::FrontFace::CounterClockwise;
 
     Expected<rhi::GraphicsPipelineHandle, Error> created =

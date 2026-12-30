@@ -12,7 +12,11 @@
 //   (c) a texture that clamps does not mix its far edge in, and one that repeats does;
 //   (d) a card with none of it selects nothing: it is the frame's own;
 //   (e) a skinned card is drawn, and moves, as the frame's own skinned pipelines draw and move it,
-//       and its cut-out is the rigid card's.
+//       and its cut-out is the rigid card's;
+//   (f) a blended card is as solid as its alpha, from nothing to the solid card, casts where it is
+//       half opaque, and is drawn from behind with two sides;
+//   (g) glass takes from each colour behind it what its own colour does not let through, and adds
+//       what it reflects.
 
 #include "device.h"
 #include "frame_scene.h"
@@ -68,6 +72,8 @@ struct Card {
     bool skinned = false;
     /// The factor's alpha.
     f32 alpha = 1.0F;
+    Vec3 colour{0.9F, 0.9F, 0.9F};
+    f32 roughness = 0.5F;
     model::SurfaceTraits traits;
 };
 
@@ -154,6 +160,7 @@ public:
     ModelScene& operator=(const ModelScene&) = delete;
 
     [[nodiscard]] bool ready() const noexcept { return ready_; }
+    void surround(const model::Surroundings& about) noexcept { about_ = about; }
     [[nodiscard]] const FrameScene& scene() const noexcept { return scene_; }
 
     [[nodiscard]] bool render(const Card& card, Frame& out) {
@@ -168,7 +175,10 @@ public:
         if (!scene_.assembly().materials().set_color(
                 scene_.material_program(), material,
                 rendering::StandardParameters{}.base_color_factor,
-                Vec4{0.9F, 0.9F, 0.9F, card.alpha}) ||
+                Vec4{card.colour.x, card.colour.y, card.colour.z, card.alpha}) ||
+            !scene_.assembly().materials().set_float(
+                scene_.material_program(), material,
+                rendering::StandardParameters{}.roughness_factor, card.roughness) ||
             !scene_.render(RecordMode::Callbacks, report)) {
             return false;
         }
@@ -224,12 +234,39 @@ private:
         return self.surface_.select(kind, instance.material, self.card_.skinned, out);
     }
 
+    /// The scene's one surface, or what a see-through card is drawn as.
+    static Span<const rendering::DrawSurface> surfaces(const rendering::VisibleInstance& instance,
+                                                       void* user) noexcept {
+        auto& self = *static_cast<ModelScene*>(user);
+        const Span<const rendering::DrawSurface> own =
+            self.own_surfaces_(instance, self.own_surfaces_user_);
+        self.surfaces_.assign(own.begin(), own.end());
+        const usize count = self.surfaces_.size();
+        for (usize index = 0; index < count; ++index) {
+            const u32 material = self.surfaces_[index].material;
+            if (self.surface_.see_through(material) == model::SeeThrough::None) {
+                continue;
+            }
+            if (self.surface_.casts_when_opaque(material)) {
+                self.surfaces_.push_back(self.surfaces_[index]);
+                self.surfaces_.back().set_flags |= render::kInstanceShadowOnly;
+            }
+            self.surfaces_[index].blend = render::BlendMode::Translucent;
+        }
+        return {self.surfaces_.data(), self.surfaces_.size()};
+    }
+
     static Status before_assemble(rendering::RenderGraph& graph,
                                   rendering::assembly::AssemblyView& view,
                                   rendering::assembly::FrameSinks& sinks, void* user) noexcept {
         auto& self = *static_cast<ModelScene*>(user);
         rendering::pipeline::FrameRecorder& recorder = self.scene_.recorder();
         recorder.set_draw_pipeline(&pipeline, user);
+        self.own_surfaces_ = sinks.surfaces;
+        self.own_surfaces_user_ = sinks.surfaces_user;
+        sinks.surfaces = &surfaces;
+        sinks.surfaces_user = user;
+        self.surface_.surround(self.about_);
         // No history: each frame is its own, so two of them compare.
         view.cut = true;
         rendering::TextureRequest request;
@@ -252,6 +289,8 @@ private:
         self.reads_[0] =
             rendering::FrameResourceRead{view.shadow_color, rhi::Access::FragmentSampledRead};
         sinks.passes[static_cast<usize>(rendering::FramePassKind::Opaque)].reads =
+            Span<const rendering::FrameResourceRead>(self.reads_, 1);
+        sinks.passes[static_cast<usize>(rendering::FramePassKind::Transparent)].reads =
             Span<const rendering::FrameResourceRead>(self.reads_, 1);
         return ok();
     }
@@ -462,6 +501,10 @@ private:
     Copy velocity_copy_;
     Copy shadow_copy_;
     std::vector<rendering::GpuLight> lights_;
+    decltype(rendering::assembly::FrameSinks::surfaces) own_surfaces_ = nullptr;
+    void* own_surfaces_user_ = nullptr;
+    std::vector<rendering::DrawSurface> surfaces_;
+    model::Surroundings about_;
     std::vector<rendering::pipeline::InstanceTransform> instances_;
     bool ready_ = false;
 };
@@ -692,4 +735,155 @@ CY_TEST_CASE("(e) a skinned card is drawn and moves as the frame's own draws and
                 0.01F);
     CY_CHECK(cut.shadow == rigid.shadow);
     CY_CHECK_EQ(fixture.device.validation_errors(), 0U);
+}
+
+CY_TEST_CASE("(f) a blended card is as solid as its alpha, and casts where it is half opaque") {
+    Fixture fixture;
+    if (fixture.skip()) {
+        return;
+    }
+    ModelScene scene(fixture.device);
+    CY_REQUIRE(scene.ready());
+    Card card;
+    card.traits.two_sided = true;
+    Frame none;
+    Frame solid;
+    Frame cut;
+    card.drawn = false;
+    CY_REQUIRE(scene.render(card, none));
+    card.drawn = true;
+    CY_REQUIRE(scene.render(card, solid));
+    card.traits.cutoff = 0.5F;
+    CY_REQUIRE(scene.render(card, cut));
+
+    card.traits.cutoff = 0.0F;
+    card.traits.see_through = model::SeeThrough::Blend;
+    Frame full;
+    Frame half;
+    Frame empty;
+    Frame behind;
+    Frame skinned;
+    CY_REQUIRE(scene.render(card, full));
+    card.alpha = 0.4F;
+    CY_REQUIRE(scene.render(card, half));
+    card.face = kBackFace;
+    CY_REQUIRE(scene.render(card, behind));
+    card.face = kFrontFace;
+    card.skinned = true;
+    CY_REQUIRE(scene.render(card, skinned));
+    card.skinned = false;
+    card.alpha = 0.0F;
+    CY_REQUIRE(scene.render(card, empty));
+
+    const usize middle = pixel_at(scene.scene(), 0.08F, 0.08F);
+    const usize hole = pixel_at(scene.scene(), 0.5F, 0.5F);
+    CY_CHECK_GT(step_between(solid.pixels[middle], none.pixels[middle]), 40);
+    CY_CHECK_LE(step_between(full.pixels[middle], solid.pixels[middle]), 2);
+    CY_CHECK_LE(step_between(full.pixels[hole], none.pixels[hole]), 1);
+    CY_CHECK_EQ(differing(empty.pixels, none.pixels), 0U);
+    for (u32 lane = 0; lane < 3U; ++lane) {
+        CY_CHECK_GT(channel(half.pixels[middle], lane), channel(none.pixels[middle], lane) + 5);
+        CY_CHECK_LT(channel(half.pixels[middle], lane), channel(solid.pixels[middle], lane) - 5);
+    }
+    CY_CHECK_LE(step_between(half.pixels[middle], behind.pixels[middle]), 2);
+    CY_CHECK_EQ(differing(half.pixels, skinned.pixels), 0U);
+    // The shadow is the cut-out's while the solid part is half opaque, and then none.
+    CY_CHECK_GT(raised(full.shadow, none.shadow), 100U);
+    CY_CHECK(full.shadow == cut.shadow);
+    CY_CHECK(half.shadow == none.shadow);
+    CY_CHECK_EQ(fixture.device.validation_errors(), 0U);
+}
+
+CY_TEST_CASE("(g) glass tints what is behind it, reflects what is about it and throws no shadow") {
+    Fixture fixture;
+    if (fixture.skip()) {
+        return;
+    }
+    ModelScene scene(fixture.device);
+    CY_REQUIRE(scene.ready());
+    Card card;
+    card.roughness = 0.0F;
+    Frame none;
+    card.drawn = false;
+    CY_REQUIRE(scene.render(card, none));
+    card.drawn = true;
+    card.traits.see_through = model::SeeThrough::Glass;
+    card.traits.transmission = 1.0F;
+    card.colour = Vec3{1.0F, 1.0F, 1.0F};
+    Frame clear;
+    Frame green;
+    Frame bright;
+    Frame skinned;
+    CY_REQUIRE(scene.render(card, clear));
+    card.colour = Vec3{0.1F, 1.0F, 0.1F};
+    CY_REQUIRE(scene.render(card, green));
+    card.skinned = true;
+    CY_REQUIRE(scene.render(card, skinned));
+    card.skinned = false;
+    card.colour = Vec3{1.0F, 1.0F, 1.0F};
+    constexpr Vec3 kWhite{1.0e5F, 1.0e5F, 1.0e5F};
+    scene.surround(model::Surroundings{kWhite, kWhite, kWhite});
+    CY_REQUIRE(scene.render(card, bright));
+
+    const usize middle = pixel_at(scene.scene(), 0.08F, 0.08F);
+    const auto lane = [middle](const Frame& frame, u32 index) {
+        return channel(frame.pixels[middle], index);
+    };
+    CY_TEST_MESSAGE("behind ", lane(none, 0), " ", lane(none, 1), ", clear ", lane(clear, 0), " ",
+                    lane(clear, 1), ", green ", lane(green, 0), " ", lane(green, 1), ", bright ",
+                    lane(bright, 0));
+    CY_CHECK_LE(step_between(clear.pixels[middle], none.pixels[middle]), 8);
+    CY_CHECK_LE(std::abs(lane(green, 1) - lane(clear, 1)), 2);
+    CY_CHECK_LT(lane(green, 0) * 3, lane(clear, 0) * 2);
+    CY_CHECK_LT(lane(green, 2) * 3, lane(clear, 2) * 2);
+    CY_CHECK_GT(lane(bright, 0), lane(clear, 0) + 10);
+    CY_CHECK_EQ(differing(green.pixels, skinned.pixels), 0U);
+    CY_CHECK(green.shadow == none.shadow);
+    CY_CHECK_EQ(fixture.device.validation_errors(), 0U);
+}
+
+CY_TEST_CASE("(h) only a transparent draw of a see-through material is this module's to blend") {
+    Fixture fixture;
+    if (fixture.skip()) {
+        return;
+    }
+    ModelScene scene(fixture.device);
+    CY_REQUIRE(scene.ready());
+    model::ModelSurface surface;
+    CY_REQUIRE(surface.create(fixture.device.device(), scene.scene().pipelines(), 4, false));
+    using rendering::pipeline::DrawPipelineSelection;
+    using rendering::pipeline::FramePipelineKind;
+    CY_CHECK_FALSE(surface.sees_through());
+    model::SurfaceTraits blend;
+    blend.see_through = model::SeeThrough::Blend;
+    model::SurfaceTraits glass;
+    glass.see_through = model::SeeThrough::Glass;
+    glass.transmission = 1.0F;
+    surface.set(1, blend);
+    surface.set(2, glass);
+    blend.two_sided = true;
+    glass.two_sided = true;
+    surface.set(3, blend);
+    surface.place(0);
+    CY_CHECK(surface.sees_through());
+    CY_CHECK(surface.casts_when_opaque(1));
+    CY_CHECK_FALSE(surface.casts_when_opaque(2));
+    const auto draws = [&surface](u32 material) {
+        DrawPipelineSelection out;
+        return surface.select(FramePipelineKind::Transparent, material, false, out)
+                   ? 1U + out.again_count
+                   : 0U;
+    };
+    CY_CHECK_EQ(draws(0), 0U);
+    CY_CHECK_EQ(draws(1), 1U);
+    CY_CHECK_EQ(draws(2), 2U);
+    CY_CHECK_EQ(draws(3), 2U);
+    surface.set(2, glass);
+    surface.place(0);
+    CY_CHECK_EQ(draws(2), 4U);
+    // What a material that is no longer see-through leaves behind is nothing.
+    for (u32 slot = 1; slot < 4U; ++slot) {
+        surface.set(slot, {});
+    }
+    CY_CHECK_FALSE(surface.sees_through());
 }

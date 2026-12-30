@@ -457,6 +457,15 @@ PassId declare_transparent(RenderGraph& graph, FrameState& state) noexcept {
     if (valid(resources.reflections)) {
         builder.read(resources.reflections, Access::FragmentSampledRead);
     }
+    // A see-through surface is lit and fogged as an opaque one is.
+    if (valid(resources.screen_space_gi)) {
+        builder.read(resources.screen_space_gi, Access::FragmentSampledRead);
+    }
+    if (valid(resources.volumetric_fog)) {
+        builder.read(resources.volumetric_fog, graph.resource(resources.volumetric_fog).is_texture
+                                                   ? Access::FragmentSampledRead
+                                                   : Access::FragmentStorageRead);
+    }
     attach(builder, *state.description, FramePassKind::Transparent);
     return builder.id();
 }

@@ -128,8 +128,15 @@ private:
     [[nodiscard]] Status create_composite_pipeline() noexcept;
     [[nodiscard]] Status create_buffers() noexcept;
     [[nodiscard]] Status upload_styles() noexcept;
-    /// The marked opaque draws, into the open mask scope.
+    /// What the mask scope has bound: an index buffer, and positions other than the shared stream.
+    struct MarkedBinding {
+        rhi::BufferHandle indices;
+        bool positions_moved = false;
+    };
+    /// The marked opaque and transparent draws, into the open mask scope.
     void draw_marked(rhi::CommandBuffer& commands) noexcept;
+    void draw_marked_layer(rhi::CommandBuffer& commands, Span<const render::DrawItem> layer,
+                           MarkedBinding& bound) noexcept;
     static PassId declare_stage(RenderGraph& graph, const ScreenSpaceStageInputs& inputs,
                                 void* user) noexcept;
 

@@ -14,6 +14,7 @@ namespace cy::rendering::model {
 namespace {
 
 using pipeline::FramePipelineKind;
+using pipeline::SeeThroughEffect;
 
 /// The frame's three sets and the materials' rows.
 constexpr u32 kSetCount = 4;
@@ -24,7 +25,7 @@ struct SurfaceRow {
     f32 cutoff = 0.0F;
     u32 wrap = 0;
     u32 two_sided = 0;
-    u32 unused = 0;
+    f32 transmission = 0.0F;
     u32 texels[kMapCount] = {};
 };
 static_assert(sizeof(SurfaceRow) == 32 && offsetof(SurfaceRow, texels) == 16);
@@ -48,6 +49,17 @@ const Module kFragmentModules[] = {{"model depth", Span<const u32>(kModelDepthFr
                                    {"model shadow", Span<const u32>(kModelShadowFragmentSpirv)},
                                    {"model", Span<const u32>(kModelForwardFragmentSpirv)}};
 
+/// The light a see-through surface sends, and what it leaves of the picture behind.
+const Module kSeeThroughModules[] = {
+    {"model see-through", Span<const u32>(kModelSeeThroughFragmentSpirv)},
+    {"model tint", Span<const u32>(kModelTintFragmentSpirv)}};
+
+/// The alpha from which a blended texel is in the shadow map.
+constexpr f32 kCastsFrom = 0.5F;
+
+/// The surroundings as the shader has them.
+using SurroundingsBlock = Vec4[3];
+
 template <class Handle>
 [[nodiscard]] Status keep(Expected<Handle, Error> made, Handle& into) noexcept {
     if (!made) {
@@ -65,6 +77,12 @@ template <class Handle>
 [[nodiscard]] SurfaceRow row_of(const SurfaceTraits& traits) noexcept {
     SurfaceRow row;
     row.cutoff = traits.cutoff;
+    if (traits.see_through != SeeThrough::None) {
+        // Which is how the shader tells the two alphas from one another.
+        const bool cover = traits.see_through == SeeThrough::Blend || traits.alpha_is_cover;
+        row.cutoff = cover ? kCastsFrom : 0.0F;
+        row.transmission = traits.see_through == SeeThrough::Glass ? traits.transmission : 0.0F;
+    }
     row.two_sided = traits.two_sided ? 1U : 0U;
     for (u32 map = 0; map < kMapCount; ++map) {
         const MapTraits& from = traits.maps[map];
@@ -103,13 +121,24 @@ void ModelSurface::destroy() noexcept {
             }
             release(vertices_[vertex][pass], &rhi::Device::destroy_shader_module);
         }
+        for (auto& effect : see_through_[vertex]) {
+            for (rhi::GraphicsPipelineHandle& pipeline : effect) {
+                release(pipeline, &rhi::Device::destroy_graphics_pipeline);
+            }
+        }
     }
     for (rhi::ShaderModuleHandle& module : fragments_) {
+        release(module, &rhi::Device::destroy_shader_module);
+    }
+    for (rhi::ShaderModuleHandle& module : see_through_fragments_) {
         release(module, &rhi::Device::destroy_shader_module);
     }
     release(layout_, &rhi::Device::destroy_pipeline_layout);
     release(set_layout_, &rhi::Device::destroy_descriptor_set_layout);
     for (rhi::BufferHandle& buffer : rows_) {
+        release(buffer, &rhi::Device::destroy_buffer);
+    }
+    for (rhi::BufferHandle& buffer : about_) {
         release(buffer, &rhi::Device::destroy_buffer);
     }
     device_ = nullptr;
@@ -172,17 +201,26 @@ Status ModelSurface::create_modules() noexcept {
             return made;
         }
     }
+    for (usize index = 0; index < std::size(kSeeThroughModules); ++index) {
+        if (Status made = create(kSeeThroughModules[index], rhi::ShaderStage::Fragment,
+                                 see_through_fragments_[index]);
+            !made) {
+            return made;
+        }
+    }
     return ok();
 }
 
 Status ModelSurface::create_layouts(const pipeline::FramePipelines& pipelines) noexcept {
-    rhi::DescriptorBinding binding;
-    binding.binding = 0;
-    binding.kind = rhi::DescriptorKind::StorageBuffer;
-    binding.stages = rhi::ShaderStage::Fragment;
+    rhi::DescriptorBinding bindings[2];
+    for (u32 index = 0; index < 2; ++index) {
+        bindings[index].binding = index;
+        bindings[index].kind = rhi::DescriptorKind::StorageBuffer;
+        bindings[index].stages = rhi::ShaderStage::Fragment;
+    }
     rhi::DescriptorSetLayoutDescription set;
     set.name = "model surfaces";
-    set.bindings = Span<const rhi::DescriptorBinding>(&binding, 1);
+    set.bindings = Span<const rhi::DescriptorBinding>(bindings);
     if (Status made = keep(device_->create_descriptor_set_layout(set), set_layout_); !made) {
         return made;
     }
@@ -215,12 +253,40 @@ Status ModelSurface::create_pipelines(const pipeline::FramePipelines& pipelines,
                 }
             }
         }
+        if (Status made = create_see_through(pipelines, vertex); !made) {
+            return made;
+        }
+    }
+    return ok();
+}
+
+Status ModelSurface::create_see_through(const pipeline::FramePipelines& pipelines,
+                                        u32 vertex) noexcept {
+    constexpr rhi::CullMode kFaces[kSides] = {rhi::CullMode::Front, rhi::CullMode::Back};
+    for (u32 effect = 0; effect < kEffects; ++effect) {
+        const auto which = static_cast<SeeThroughEffect>(effect);
+        for (u32 side = 0; side < kSides; ++side) {
+            if (Status made =
+                    keep(pipelines.create_see_through_variant(
+                             vertices_[vertex][kPasses - 1U], layout_,
+                             see_through_fragments_[which == SeeThroughEffect::Tint ? 1 : 0], which,
+                             kFaces[side], vertex == 1U),
+                         see_through_[vertex][effect][side]);
+                !made) {
+                return made;
+            }
+        }
     }
     return ok();
 }
 
 Status ModelSurface::create_sets(u32 materials) noexcept {
     capacity_ = materials;
+    rhi::BufferDescription about;
+    about.name = "model surroundings";
+    about.size = sizeof(SurroundingsBlock);
+    about.usage = rhi::BufferUsage::Storage;
+    about.memory = rhi::MemoryUse::Upload;
     rhi::BufferDescription description;
     description.name = "model surface rows";
     description.size = u64{materials} * sizeof(SurfaceRow);
@@ -230,19 +296,25 @@ Status ModelSurface::create_sets(u32 materials) noexcept {
         if (Status made = keep(device_->create_buffer(description), rows_[slot]); !made) {
             return made;
         }
-        if (device_->buffer_mapped_pointer(rows_[slot]) == nullptr) {
+        if (Status made = keep(device_->create_buffer(about), about_[slot]); !made) {
+            return made;
+        }
+        if (device_->buffer_mapped_pointer(rows_[slot]) == nullptr ||
+            device_->buffer_mapped_pointer(about_[slot]) == nullptr) {
             return fail(ErrorCode::Internal, "a model surface buffer is not mapped");
         }
         if (Status made = keep(device_->allocate_descriptor_set(set_layout_, false), sets_[slot]);
             !made) {
             return made;
         }
-        rhi::DescriptorWrite write;
-        write.binding = 0;
-        write.kind = rhi::DescriptorKind::StorageBuffer;
-        write.buffer = rows_[slot];
+        rhi::DescriptorWrite writes[2];
+        for (u32 index = 0; index < 2; ++index) {
+            writes[index].binding = index;
+            writes[index].kind = rhi::DescriptorKind::StorageBuffer;
+            writes[index].buffer = index == 0 ? rows_[slot] : about_[slot];
+        }
         if (Status written = device_->update_descriptor_set(
-                sets_[slot], Span<const rhi::DescriptorWrite>(&write, 1));
+                sets_[slot], Span<const rhi::DescriptorWrite>(writes));
             !written) {
             return written;
         }
@@ -264,6 +336,21 @@ bool ModelSurface::wanted() const noexcept {
     return std::ranges::any_of(traits_, &SurfaceTraits::any);
 }
 
+SeeThrough ModelSurface::see_through(u32 material) const noexcept {
+    const bool held = device_ != nullptr && material < traits_.size() && material < capacity_;
+    return held ? traits_[material].see_through : SeeThrough::None;
+}
+
+bool ModelSurface::casts_when_opaque(u32 material) const noexcept {
+    return see_through(material) != SeeThrough::None && traits_[material].casts_when_opaque();
+}
+
+bool ModelSurface::sees_through() const noexcept {
+    return device_ != nullptr && std::ranges::any_of(traits_, [](const SurfaceTraits& traits) {
+               return traits.see_through != SeeThrough::None;
+           });
+}
+
 void ModelSurface::place(u32 slot) noexcept {
     if (device_ == nullptr) {
         return;
@@ -277,20 +364,57 @@ void ModelSurface::place(u32 slot) noexcept {
     }
 }
 
+void ModelSurface::surround(const Surroundings& light) noexcept {
+    if (device_ == nullptr) {
+        return;
+    }
+    SurroundingsBlock about;
+    const Vec3 colours[] = {light.zenith, light.horizon, light.ground};
+    for (usize index = 0; index < std::size(colours); ++index) {
+        about[index] = Vec4{colours[index].x, colours[index].y, colours[index].z, 0.0F};
+    }
+    std::memcpy(device_->buffer_mapped_pointer(about_[slot_]), &about, sizeof(about));
+}
+
+void ModelSurface::select_see_through(const SurfaceTraits& traits, u32 vertex,
+                                      pipeline::DrawPipelineSelection& out) const noexcept {
+    // The far side before the near one, and where it is glass each dims before it adds.
+    rhi::GraphicsPipelineHandle drawn[1U + pipeline::DrawPipelineSelection::kMaxRepeats];
+    u8 count = 0;
+    const auto& effects = see_through_[vertex];
+    for (u32 side = traits.two_sided ? 0U : 1U; side < kSides; ++side) {
+        if (traits.see_through == SeeThrough::Glass) {
+            drawn[count++] = effects[static_cast<usize>(SeeThroughEffect::Tint)][side];
+            drawn[count++] = effects[static_cast<usize>(SeeThroughEffect::Add)][side];
+        } else {
+            drawn[count++] = effects[static_cast<usize>(SeeThroughEffect::Cover)][side];
+        }
+    }
+    out.pipeline = drawn[0];
+    out.again_count = static_cast<u8>(count - 1U);
+    std::copy_n(drawn + 1, out.again_count, out.again);
+}
+
 bool ModelSurface::select(FramePipelineKind kind, u32 material, bool skinned,
                           pipeline::DrawPipelineSelection& out) const noexcept {
     if (device_ == nullptr || material >= traits_.size() || material >= capacity_) {
         return false;
     }
     const SurfaceTraits& traits = traits_[material];
-    const auto* found = std::ranges::find(kKinds, kind);
-    // How a texture wraps is nothing to the prepass's or the shadow map's.
-    const bool drawn = kind == FramePipelineKind::Opaque ? traits.any() : traits.changes_cover();
-    if (!drawn || found == std::end(kKinds)) {
-        return false;
+    const u32 vertex = skinned ? 1U : 0U;
+    if (kind == FramePipelineKind::Transparent && traits.see_through != SeeThrough::None) {
+        select_see_through(traits, vertex, out);
+    } else {
+        const auto* found = std::ranges::find(kKinds, kind);
+        // How a texture wraps is nothing to the prepass's or the shadow map's.
+        const bool drawn = kind == FramePipelineKind::Opaque
+                               ? traits.any()
+                               : traits.changes_cover() || traits.casts_when_opaque();
+        if (!drawn || found == std::end(kKinds)) {
+            return false;
+        }
+        out.pipeline = pipelines_[vertex][found - std::begin(kKinds)][traits.two_sided ? 1U : 0U];
     }
-    out.pipeline =
-        pipelines_[skinned ? 1U : 0U][found - std::begin(kKinds)][traits.two_sided ? 1U : 0U];
     if (out.pipeline.is_null()) {
         return false;
     }

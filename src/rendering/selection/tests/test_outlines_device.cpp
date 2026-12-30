@@ -210,6 +210,8 @@ struct RunOptions {
     bool attached = true;
     OutlineSettings settings{};
     std::function<void(HighlightSet&)> mark;
+    /// The box drawn in the transparent layer, by its identity. None at zero.
+    u64 see_through = 0;
 };
 
 struct RunState {
@@ -217,7 +219,23 @@ struct RunState {
     OutlinePass* pass = nullptr;
     HighlightSet* highlights = nullptr;
     const RunOptions* options = nullptr;
+    decltype(rendering::assembly::FrameSinks::surfaces) surfaces = nullptr;
+    void* surfaces_user = nullptr;
+    rendering::DrawSurface surface{};
 };
+
+/// The scene's surface, in the transparent layer for the box that the run names.
+Span<const rendering::DrawSurface> surfaces_of(const rendering::VisibleInstance& instance,
+                                               void* user) noexcept {
+    auto& run = *static_cast<RunState*>(user);
+    const Span<const rendering::DrawSurface> own = run.surfaces(instance, run.surfaces_user);
+    if (own.size() != 1U || instance.stable_id != run.options->see_through) {
+        return own;
+    }
+    run.surface = own[0];
+    run.surface.blend = render::BlendMode::Translucent;
+    return {&run.surface, 1};
+}
 
 void configure_run(rendering::assembly::AssemblyDescription& description, void* user) noexcept {
     const auto* run = static_cast<const RunState*>(user);
@@ -229,6 +247,12 @@ Status before_assemble(rendering::RenderGraph& /*graph*/,
                        rendering::assembly::AssemblyView& /*view*/,
                        rendering::assembly::FrameSinks& sinks, void* user) noexcept {
     auto* run = static_cast<RunState*>(user);
+    if (run->options->see_through != 0) {
+        run->surfaces = sinks.surfaces;
+        run->surfaces_user = sinks.surfaces_user;
+        sinks.surfaces = &surfaces_of;
+        sinks.surfaces_user = user;
+    }
     if (!run->options->attached) {
         return ok();
     }
@@ -947,5 +971,32 @@ CY_TEST_CASE("(d) occluded parts show the occluded style only where the unit is 
     CY_CHECK_EQ(hidden_decisions, usize{0});
     CY_CHECK_EQ(drawn_elsewhere, usize{0});
     CY_CHECK_LT(differing(plain, without.pixels()), differing(plain, run.pixels()));
+    CY_CHECK_EQ(fixture.validation_errors(), 0U);
+}
+
+CY_TEST_CASE("(f) a see-through unit is marked as a solid one, before and behind the others") {
+    DeviceFixture fixture;
+    if (!fixture.has_gpu()) {
+        fixture.report_skip();
+        return;
+    }
+    // D is partly behind the building, and A stands in the open.
+    for (const u64 unit : {kUnitA, kUnitD}) {
+        RunOptions options;
+        options.mark = [unit](HighlightSet& set) {
+            CY_REQUIRE(set.select(unit, kTeamBlue).has_value());
+        };
+        OutlineRun solid(fixture, options);
+        CY_REQUIRE(solid.render());
+        options.see_through = unit;
+        OutlineRun glass(fixture, options);
+        CY_REQUIRE(glass.render());
+        CY_CHECK_EQ(glass.pass().report().marked_draws, 1U);
+        CY_CHECK_GT(static_cast<usize>(
+                        std::ranges::count_if(solid.mask(), [](u32 slot) { return slot != 0U; })),
+                    usize{200});
+        CY_CHECK(glass.mask() == solid.mask());
+        CY_CHECK(glass.mask_depth() == solid.mask_depth());
+    }
     CY_CHECK_EQ(fixture.validation_errors(), 0U);
 }

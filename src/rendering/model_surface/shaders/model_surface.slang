@@ -7,6 +7,9 @@
 // `doubleSided` and a sampler's wrap. The frame's shaders are untouched, so a model that says none
 // of them is drawn by them and costs what it did.
 //
+// A SEE-THROUGH ONE is drawn in the transparent pass, back to front: `cyModelSeeThroughFragment`
+// adds its own light, after `cyModelTintFragment` has dimmed what is behind it where it is glass.
+//
 // THE DEPTH PREPASS AND THE SHADOW PASS CUT. The opaque pass tests depth EQUAL against the prepass,
 // so it shades exactly the texels the prepass kept.
 //
@@ -27,12 +30,13 @@ import cy.packing;
 /// `SurfaceRow` in model_surface.cpp.
 struct ModelSurfaceRow
 {
-    /// Zero cuts nothing out.
+    /// Zero cuts nothing out. Of a blended material, how opaque casts a shadow.
     float cutoff;
     /// Two bits a map and axis, base colour's u lowest: 0 repeats, 1 clamps, 2 mirrors.
     uint wrap;
     uint twoSided;
-    uint unused;
+    /// How much light goes through, 0 to 1. Without a cutoff, times the base colour's alpha.
+    float transmission;
     /// Each map's texels, the width in the low half.
     uint4 texels;
 };
@@ -41,6 +45,8 @@ struct ModelSurfaceSet
 {
     /// By the material's slot in the frame's table.
     StructuredBuffer<ModelSurfaceRow> rows;
+    /// Zenith, horizon and ground, for glass to reflect.
+    StructuredBuffer<float4> surroundings;
 };
 
 [[vk::binding(0, 3)]]
@@ -108,7 +114,7 @@ float4 sampleMap(ModelSurfaceRow row, uint map, uint slot, float2 uv)
 
 // --- The surface ---------------------------------------------------------------------------------
 
-bool cutOut(uint material, float2 uv)
+float alphaAt(uint material, float2 uv)
 {
     let row = modelSurface.rows[material];
     // Sampled whatever the cutoff, because a derivative may not sit under a varying branch.
@@ -118,7 +124,12 @@ bool cutOut(uint material, float2 uv)
     {
         alpha *= sampleMap(row, kBaseColour, slot, uv).a;
     }
-    return alpha < row.cutoff;
+    return alpha;
+}
+
+bool cutOut(uint material, float2 uv)
+{
+    return alphaAt(material, uv) < modelSurface.rows[material].cutoff;
 }
 
 /// `surfaceOf`, with each map wrapped its own way.
@@ -347,4 +358,41 @@ float4 cyModelForwardFragment(CyForwardVertex input, bool front : SV_IsFrontFace
     shaded.normal = normalAt(draw.material, input, front);
     let tint = cyFrameView.instances[draw.instanceSlot].tint.rgb;
     return cyShadeForward(surfaceAt(draw.material, tint, input.uv), shaded);
+}
+
+// --- See-through ---------------------------------------------------------------------------------
+
+CySeenThrough seenThrough(CyForwardVertex input, bool front)
+{
+    let draw = cyFrameView.drawInstances[input.drawIndex];
+    let row = modelSurface.rows[draw.material];
+    var shaded = input;
+    shaded.normal = normalAt(draw.material, input, front);
+    let tint = cyFrameView.instances[draw.instanceSlot].tint.rgb;
+    // One alpha for two things: of a blended material how much of it there is, and of glass how much
+    // a place lets through.
+    let alpha = saturate(alphaAt(draw.material, input.uv));
+    let blended = row.cutoff > 0.0;
+    CySurroundings about;
+    about.zenith = modelSurface.surroundings[0].rgb;
+    about.horizon = modelSurface.surroundings[1].rgb;
+    about.ground = modelSurface.surroundings[2].rgb;
+    return cySeeThrough(surfaceAt(draw.material, tint, input.uv), shaded, blended ? alpha : 1.0,
+                        row.transmission * (blended ? 1.0 : alpha), about);
+}
+
+/// The light, and in alpha how much of what is behind is hidden. The blend that follows a tint takes
+/// no notice of the alpha.
+[shader("fragment")]
+float4 cyModelSeeThroughFragment(CyForwardVertex input, bool front : SV_IsFrontFace) : SV_Target
+{
+    let seen = seenThrough(input, front);
+    return float4(seen.light, 1.0 - seen.through.g);
+}
+
+/// What the picture behind is multiplied by.
+[shader("fragment")]
+float4 cyModelTintFragment(CyForwardVertex input, bool front : SV_IsFrontFace) : SV_Target
+{
+    return float4(seenThrough(input, front).through, 1.0);
 }

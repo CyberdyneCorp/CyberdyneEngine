@@ -579,6 +579,16 @@ struct PipelineSetup {
     f32 material_anisotropy = 1.0F;
 };
 
+/// What a see-through surface's colour does to what is behind it.
+enum class SeeThroughEffect : u8 {
+    /// Hides as much of it as the alpha says, and is added: light that is already times the alpha.
+    Cover,
+    /// Is added. The alpha is not read.
+    Add,
+    /// Multiplies it, each channel by itself: the tint of a glass.
+    Tint
+};
+
 /// Which pipeline a pass binds.
 enum class FramePipelineKind : u8 {
     Depth = 0,
@@ -658,6 +668,13 @@ public:
     [[nodiscard]] Expected<rhi::GraphicsPipelineHandle, Error> create_surface_variant(
         FramePipelineKind kind, rhi::ShaderModuleHandle vertex, rhi::PipelineLayoutHandle layout,
         rhi::ShaderModuleHandle fragment, rhi::CullMode cull, bool skinned = false) const noexcept;
+    /// The same for a surface drawn see-through, in the transparent pass, by a fragment stage that
+    /// writes one colour: `effect` is what that colour does to the picture behind. The vertex stage
+    /// and `skinned` are the opaque pass's.
+    [[nodiscard]] Expected<rhi::GraphicsPipelineHandle, Error> create_see_through_variant(
+        rhi::ShaderModuleHandle vertex, rhi::PipelineLayoutHandle layout,
+        rhi::ShaderModuleHandle fragment, SeeThroughEffect effect, rhi::CullMode cull,
+        bool skinned = false) const noexcept;
     /// The standard rigid vertex stage of the opaque and transparent passes: what a variant that
     /// replaces only the fragment hands `create_vertex_variant`. The depth prepass's positions are
     /// this stage's, which the opaque pass's EQUAL test relies on.
@@ -693,7 +710,8 @@ private:
         rhi::Device& device, const PipelineSetup& setup, FramePipelineKind kind,
         rhi::ShaderModuleHandle vertex, rhi::PipelineLayoutHandle layout, bool graph_vertex,
         rhi::ShaderModuleHandle fragment = {}, bool skinned = false,
-        rhi::CullMode cull = rhi::CullMode::Back) const noexcept;
+        rhi::CullMode cull = rhi::CullMode::Back,
+        const SeeThroughEffect* effect = nullptr) const noexcept;
     [[nodiscard]] Expected<rhi::GraphicsPipelineHandle, Error> make_shadow_pipeline(
         rhi::Device& device, rhi::ShaderModuleHandle vertex, rhi::PipelineLayoutHandle layout,
         bool graph_vertex, rhi::ShaderModuleHandle fragment = {},
