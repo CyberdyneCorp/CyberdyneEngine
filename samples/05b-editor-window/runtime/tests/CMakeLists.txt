@@ -337,6 +337,7 @@ function(cy_editor_window_runtime_declare_tests)
                 "${tests_dir}/../ground_images_source.cpp"
                 "${tests_dir}/../terrain_ground.cpp"
                 "${tests_dir}/../gi_runtime.cpp"
+                "${tests_dir}/../authored_gi_world.cpp"
                 "${tests_dir}/../overlay.cpp"
                 "${tests_dir}/../material_runtime.cpp"
                 "${tests_dir}/../scene_program.cpp"
