@@ -94,9 +94,22 @@ def packageable(build: package.Build, world: package.AuthoredWorld, scratch: Pat
     return one_colour(world, scratch / "one-colour")
 
 
+def keep_imports(project: Path, imports: Path) -> None:
+    """Keeps what the editor imported into `project` in `imports`, unless another world has already."""
+    if imports.exists():
+        return
+    mine = imports.with_name(f"{imports.name}-{project.parent.name}")
+    shutil.copytree(project / ".cy" / "cache", mine)
+    try:
+        mine.rename(imports)
+    except OSError:
+        shutil.rmtree(mine)
+
+
 def act_author(level: Level, editor: Path, build_dir: Path, scratch: Path, report: Report,
-               text: str | None = None) -> package.AuthoredWorld:
-    """The level its scripts make, or the one that `text` makes in their place."""
+               text: str | None = None, imports: Path | None = None) -> package.AuthoredWorld:
+    """The level its scripts make, or the one that `text` makes in their place. Of several worlds with the same
+    `imports` only the first has to import the project's models: that directory is the others' cache."""
     if text is None:
         text = "".join((level.sample / f"{name}.cyscript").read_text() for name in level.scripts)
     project = scratch / "project"
@@ -104,6 +117,8 @@ def act_author(level: Level, editor: Path, build_dir: Path, scratch: Path, repor
     shutil.copytree(level.sample, project,
                     ignore=shutil.ignore_patterns("worlds", "export", "assets", ".cy"))
     (project / "worlds").mkdir()
+    if imports is not None and imports.exists():
+        shutil.copytree(imports, project / ".cy" / "cache")
     script = scratch / "author.cyscript"
     script.write_text(text + "file.save\n")
     authored = run([editor, "--headless", "--project", project, "--open", level.world, "--script", script],
@@ -111,6 +126,8 @@ def act_author(level: Level, editor: Path, build_dir: Path, scratch: Path, repor
     expect(authored.returncode == 0, f"the editor did not author the level:\n"
            f"{authored.stdout[-1500:]}{authored.stderr[-1500:]}")
     report.did("the editor makes the level from its script")
+    if imports is not None:
+        keep_imports(project, imports)
     bake_rigs(build_dir, project, scratch)
     return package.export_world(editor, project, level.world)
 
