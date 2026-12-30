@@ -34,12 +34,12 @@ enum class SettingKind : u8 {
 };
 
 struct Setting {
-    const char* key;
-    const char* fallback;
-    SettingKind kind;
-    const char* on_flag;
-    const char* off_flag;
-    const char* help;
+    const char* key = nullptr;
+    const char* fallback = nullptr;
+    SettingKind kind = SettingKind::Switch;
+    const char* on_flag = nullptr;
+    const char* off_flag = nullptr;
+    const char* help = nullptr;
     /// The smallest `Percent` that does anything of its own. Less is taken for it, with a warning.
     u32 least = 0;
 };

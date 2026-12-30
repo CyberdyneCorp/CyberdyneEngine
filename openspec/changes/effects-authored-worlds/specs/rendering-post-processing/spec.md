@@ -32,12 +32,18 @@ project. It SHALL be applied to the display-referred picture after the exposure,
 viewport, by Play and by a packaged game. A world without one, or with one that changes nothing, SHALL be drawn byte for byte as
 without the feature. What the editor draws over the world SHALL keep its colours.
 
-A look that cannot be read SHALL be named and left out by the viewport, and SHALL stop the packaging of a game.
+A look that cannot be read, or whose table is outside the project, SHALL be named and left out by the viewport, and SHALL stop the
+packaging of a game.
 
 #### Scenario: With either exposure
 
 - **WHEN** a world with a manual or an automatic exposure is given a warmer grade
 - **THEN** its picture SHALL be warmer and SHALL keep the exposure it had
+
+#### Scenario: A table outside the project
+
+- **WHEN** a look names a table by a path that leaves the project
+- **THEN** the picture SHALL be the one without a look, and the object SHALL be named
 
 #### Scenario: A look is saved again
 

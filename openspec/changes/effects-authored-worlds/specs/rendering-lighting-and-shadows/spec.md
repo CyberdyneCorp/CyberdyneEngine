@@ -38,7 +38,7 @@ alike, on the terrain and on meshes. A world without one that is shown SHALL be 
 What a skeleton poses, and what it wears, SHALL take a decal only when the decal asks for it.
 
 The editor SHALL show the box of the selected decal and a mark where each is, which selects it when clicked. An image that cannot be
-read SHALL be named, and the decal not drawn.
+read, or a text that is no image's identity, SHALL be named, and the decal not drawn.
 
 #### Scenario: A picture on the ground
 

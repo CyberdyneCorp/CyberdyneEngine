@@ -62,8 +62,9 @@ Create one, move it to the surface, and size its box with the scale gizmo. It pa
 turned lies on the ground; for a wall, turn it a quarter about X. The selected one shows its box and an arrow, and each has an orange
 mark to click.
 
-Import an image, then drop it on the decal, or give its path: `asset.assign`, or `image` of `scene.create-decal`. Where the image
-is transparent there is no decal.
+Import an image, then drop it on the decal, or give its path to a command: `asset.assign`, or `image` of `scene.create-decal`. The
+field itself holds the image's identity, so a path typed there is not found: the viewport's log names the decal, and it is not
+drawn. Where the image is transparent there is no decal.
 
 | Field | Default | What it does |
 |---|---|---|
@@ -119,8 +120,8 @@ The colours of the finished picture, and the film it seems to be taken on.
 - It works on the picture as it is shown, after exposure and bloom. For a picture that is too dark, set the exposure
   first. What the editor draws over the world keeps its colours.
 - **A look file** is a `.cube` table, as colour tools export them, or a `.cygrade` text with the same controls and more: see
-  `content/beauty/looks`. Put it in the project and give its path, like `looks/night.cube`. The viewport shows a file that is saved
-  again at once. One that cannot be read is named in the viewport's log and left out, and a game is not packaged with it.
+  `content/beauty/looks`. Put it in the project and give its path, like `looks/night.cube`. A `.cube` that a `.cygrade` names is
+  in the project too. The viewport shows a file that is saved again at once. One that cannot be read is named in the viewport's log and left out, and a game is not packaged with it.
 - Grain changes 24 times a second with the world's clock. Paused, it stands still, and so it does in a picture taken of one moment.
 
 ## Upscaling
@@ -140,7 +141,7 @@ long, and above all on a large screen.
 - The first picture after a cut is a little soft, and sharp a few frames later.
 - At 0.5, distant grass sparkles a little while the camera moves. 0.67 is hard to tell from the whole picture.
 - **A player can choose too.** A packaged world's `settings.cfg` has `render_scale` and `sharpness`, in percent or `auto`, which is what
-  the world says. So has the command line: `--render-scale 67 --sharpness 30`. See [shipping](shipping.md).
+  the world says. So has the command line: `--render-scale 67 --sharpness 30`. A scale below 50 is taken for 50. See [shipping](shipping.md).
 
 ## Depth of field
 

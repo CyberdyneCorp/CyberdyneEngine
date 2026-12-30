@@ -724,6 +724,8 @@ void answer_gizmo(Host& host, const runtime::EditorRequest& request) noexcept {
         return kNoMark;
     }
     std::vector<ActorMark> marks;
+    marks.reserve(frame.lights.size() + frame.cameras.size() + frame.emitters.size() +
+                  frame.decals.size());
     for (const LightMarker& light : frame.lights) {
         marks.push_back({light.identity, light.position});
     }

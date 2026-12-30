@@ -67,8 +67,9 @@ private:
         for (u32 at = 0; at < kSide * kSide; ++at) {
             const bool right = (at % kSide) >= kSide / 2U;
             const bool low = at / kSide >= kSide / 2U;
-            const u32 texel = low ? (right ? 0U : kBlue) : (right ? kGreen : first);
-            put(texel, 4);
+            const u32 left_texel = low ? kBlue : first;
+            const u32 right_texel = low ? 0U : kGreen;
+            put(right ? right_texel : left_texel, 4);
         }
         Array<u8> cooked(allocator());
         CY_REQUIRE(assets::write_cooked_asset(assets::AssetKind::Texture, assets::VariantKey{},
@@ -84,7 +85,8 @@ private:
 
 struct Paint {
     bool enabled = true;
-    std::string image = {};
+    // Named, or GCC warns at each `Paint` that leaves it out.
+    std::string image = {};  // NOLINT(readability-redundant-member-init)
     Vec3 colour{1.0F, 1.0F, 1.0F};
     f32 opacity = 1.0F;
     f32 distance = 100.0F;
@@ -274,7 +276,8 @@ CY_TEST_CASE("a click on a decal's mark takes it, where it is seen in a picture 
             f32 count = 0.0F;
             for (usize at = 0; at < picture.size(); ++at) {
                 const auto x = static_cast<f32>(at % studio.extent().width);
-                const auto y = static_cast<f32>(at / studio.extent().width);
+                const usize row = at / studio.extent().width;
+                const auto y = static_cast<f32>(row);
                 if (hue_of(picture[at]) == wanted) {
                     sum = sum + Vec2{x, y};
                     count += 1.0F;
