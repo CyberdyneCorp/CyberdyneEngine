@@ -16,7 +16,7 @@ struct Grade {
     bool enabled = true;
     f32 warmth = 0.0F;
     f32 saturation = 1.0F;
-    std::string look = {};
+    const char* look = "";
     f32 vignette = 0.0F;
     f32 grain = 0.0F;
 };

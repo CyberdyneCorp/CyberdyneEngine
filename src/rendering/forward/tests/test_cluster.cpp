@@ -249,7 +249,7 @@ CY_TEST_CASE("every cluster has the elements that touch it, by trying each on ea
     const cy::Expected<ClusterGrid, cy::Error> grid =
         cy::rendering::make_cluster_grid(config, 80, 48, 1.0F, 100.0F);
     CY_REQUIRE(grid.has_value());
-    constexpr cy::f32 kTanHalf = 0.577F;
+    constexpr cy::f32 kTanHalf = 0.55F;
     constexpr cy::f32 kAspect = 80.0F / 48.0F;
 
     cy::u32 state = 1;

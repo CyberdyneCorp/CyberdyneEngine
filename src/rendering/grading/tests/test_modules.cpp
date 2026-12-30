@@ -14,7 +14,6 @@
 #include <string_view>
 
 using namespace cy;
-using cy::rendering::grading::FilmSettings;
 using cy::rendering::grading::GradedResolvePush;
 
 namespace {

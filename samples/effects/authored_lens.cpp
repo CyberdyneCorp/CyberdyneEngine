@@ -14,7 +14,6 @@ namespace {
 
 using rendering::depth_of_field::DepthOfFieldPass;
 using rendering::depth_of_field::DofSettings;
-using rendering::depth_of_field::DofView;
 using rendering::motion_blur::MotionBlurPass;
 using rendering::motion_blur::MotionBlurSettings;
 using rendering::motion_blur::MotionBlurView;

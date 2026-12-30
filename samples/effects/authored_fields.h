@@ -7,6 +7,7 @@
 #include <cy/scene/serialization/component_reader.h>
 #include <cy/scene/serialization/worldfile.h>
 
+#include <algorithm>
 #include <cmath>
 #include <string_view>
 
@@ -31,12 +32,10 @@ struct FieldRange {
 /// Whether a file has a component of this name at all: most worlds have none of an effect, and then
 /// their objects need not be looked through.
 [[nodiscard]] inline bool declares(const World& world, std::string_view type) noexcept {
-    for (const scene::serialization::WorldTypeDecl& declared : world.types()) {
-        if (world.text(declared.name) == type) {
-            return true;
-        }
-    }
-    return false;
+    return std::ranges::any_of(world.types(),
+                               [&world, type](const scene::serialization::WorldTypeDecl& declared) {
+                                   return world.text(declared.name) == type;
+                               });
 }
 
 /// `read` the component `type` of each shown node that has one, until it answers that it has

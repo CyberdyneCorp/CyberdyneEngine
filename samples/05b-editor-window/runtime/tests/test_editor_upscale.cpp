@@ -133,7 +133,7 @@ CY_TEST_CASE("a camera that turns keeps what an upscaled picture was rebuilt fro
     const auto turned = [](u32 frame) {
         const f32 by = 0.035F * (static_cast<f32>(frame) - 20.0F);
         return look(Vec3{0.0F, 1.8F, 4.5F},
-                    Vec3{4.5F * std::sin(by), 0.4F, 4.5F - 4.5F * std::cos(by)});
+                    Vec3{4.5F * std::sin(by), 0.4F, 4.5F - (4.5F * std::cos(by))});
     };
     (void)studio.draw(boxes(), turned(0));
     (void)studio.draw(boxes(), turned(1));

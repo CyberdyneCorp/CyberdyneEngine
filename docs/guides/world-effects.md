@@ -192,7 +192,7 @@ Colour grading costs 0.05 ms, however many of its fields are used.
 
 Depth of field costs 0.5 to 0.7 ms, and motion blur 0.3 ms.
 
-All of them on together, without upscaling, the whole frame takes 10 ms in either world, against 6 without. Global illumination is the
+All but decals on together, with bloom and fog and not upscaled, the whole frame takes 10 ms in either world, against 6 without. Global illumination is the
 costly one: alone it makes a frame of 16.6 ms there, and with all the effects 20. Upscaled from 0.67 that is 14.5 ms in the abbey and
 16.3 ms on the RTS map.
 
