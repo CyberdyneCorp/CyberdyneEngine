@@ -48,6 +48,8 @@ cy_add_module(
     PUBLIC_DEPENDENCIES
         cy::abi
         cy::core-assets
+        cy::core-diagnostics
+        cy::core-jobs
         cy::gameplay
         cy::graph
         cy::servers-input

@@ -187,6 +187,32 @@ enum class Durability : u8 {
 [[nodiscard]] Status write_atomic(const char* path, const void* data, usize size,
                                   Durability durability = Durability::Flushed) noexcept;
 
+/// `write_atomic` in two steps, for whoever cannot stand still for the disk: `write` puts the bytes
+/// in the temporary, which fails at once when there is no room for them, and `publish` waits for
+/// the disk and gives the file its name, on whatever thread. Until then `path` is what it was, and
+/// one that is never published leaves nothing.
+class StagedFile {
+public:
+    StagedFile() noexcept = default;
+    ~StagedFile();
+
+    StagedFile(const StagedFile&) = delete;
+    StagedFile& operator=(const StagedFile&) = delete;
+
+    /// Nothing may be staged already.
+    [[nodiscard]] Status write(const char* path, const void* data, usize size) noexcept;
+    /// Whatever it answers, nothing is staged any more.
+    [[nodiscard]] Status publish() noexcept;
+    [[nodiscard]] bool is_staged() const noexcept { return file_.is_open(); }
+
+private:
+    void drop() noexcept;
+
+    File file_;
+    char temporary_[4096] = {};
+    char path_[4096] = {};
+};
+
 /// `write_atomic` for a file that, once written, never changes: the temporary is published under
 /// `path` only if nothing is there yet, and `AlreadyExists` is answered — with the file at `path`
 /// untouched — when something is.

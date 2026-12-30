@@ -830,10 +830,9 @@ namespace {
 /// file do not overwrite each other's temporary and then rename twice.
 using TemporaryName = char[4096];
 
-/// Write `data` to a fresh temporary beside `path`, flushed if asked, and answer its name in
-/// `temporary`. The first half of both atomic writes; on failure nothing is left behind.
-Status write_temporary(const char* path, const void* data, usize size, Durability durability,
-                       TemporaryName& temporary) noexcept {
+/// A new temporary beside `path` with the bytes in it, still open and not flushed.
+Expected<File, Error> open_temporary(const char* path, const void* data, usize size,
+                                     TemporaryName& temporary) noexcept {
     const int written =
         std::snprintf(temporary, sizeof(TemporaryName), "%s.%llu.%llu%s", path,
                       static_cast<unsigned long long>(
@@ -852,17 +851,28 @@ Status write_temporary(const char* path, const void* data, usize size, Durabilit
 
     Expected<File, Error> file = File::open(temporary, FileMode::Write);
     if (!file) {
-        return make_unexpected(file.error());
+        return file;
     }
     if (Status put = file.value().write(data, size); !put) {
+        file.value().close();
         (void)remove_file(temporary);
-        return put;
+        return make_unexpected(put.error());
+    }
+    return file;
+}
+
+Status write_temporary(const char* path, const void* data, usize size, Durability durability,
+                       TemporaryName& temporary) noexcept {
+    Expected<File, Error> file = open_temporary(path, data, size, temporary);
+    if (!file) {
+        return make_unexpected(file.error());
     }
     // Flushed BEFORE the rename. Without it the rename can be visible while the data is not, and
     // the interrupted-save guarantee would hold for the directory entry and not for the contents
     // it points at.
     const Status flushed = durability == Durability::Flushed ? file.value().flush() : ok();
     if (!flushed) {
+        file.value().close();
         (void)remove_file(temporary);
     }
     return flushed;
@@ -933,6 +943,51 @@ Status write_atomic(const char* path, const void* data, usize size,
         return moved;
     }
     return ok();
+}
+
+StagedFile::~StagedFile() {
+    drop();
+}
+
+void StagedFile::drop() noexcept {
+    if (is_staged()) {
+        file_.close();
+        (void)remove_file(temporary_);
+    }
+}
+
+Status StagedFile::write(const char* path, const void* data, usize size) noexcept {
+    if (is_staged()) {
+        return fail(ErrorCode::AlreadyExists, "a file is staged already");
+    }
+    const usize length = std::strlen(path);
+    if (length >= sizeof(path_)) {
+        return fail(ErrorCode::InvalidArgument, "the path is too long for an atomic write");
+    }
+    Expected<File, Error> file = open_temporary(path, data, size, temporary_);
+    if (!file) {
+        return make_unexpected(file.error());
+    }
+    std::memcpy(path_, path, length + 1U);
+    file_ = std::move(file.value());
+    return ok();
+}
+
+Status StagedFile::publish() noexcept {
+    if (!is_staged()) {
+        return fail(ErrorCode::NotFound, "no file is staged");
+    }
+    if (Status flushed = file_.flush(); !flushed) {
+        drop();
+        return flushed;
+    }
+    // Closed first: Windows does not move a file that is open.
+    file_.close();
+    Status moved = move_file(temporary_, path_);
+    if (!moved) {
+        (void)remove_file(temporary_);
+    }
+    return moved;
 }
 
 Status write_atomic_no_replace(const char* path, const void* data, usize size,

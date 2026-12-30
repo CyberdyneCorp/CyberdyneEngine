@@ -6,13 +6,17 @@
 // preset and the upscaler — so the adapter validates, stores and counts: a host reads `settings()`
 // when `revision()` moved and rebuilds what changed. `UserDataDirectory` keeps the player's files
 // in one directory the host names (the platform's user-data directory, or a test's), each written
-// atomically: a crash mid-save leaves the previous file whole.
+// atomically: a crash mid-save leaves the previous file whole. A write returns when the system has
+// the bytes; a thread waits for the disk, which can take longer than a frame, and then gives the
+// file its name. Whatever is asked next waits for that thread.
 
 #pragma once
 
 #include <cy/abi/game/menus.h>
 #include <cy/abi/host.h>
+#include <cy/core/assets/file.h>
 #include <cy/core/base/types.h>
+#include <cy/core/jobs/sync.h>
 #include <cy/core/memory/allocator.h>
 #include <cy/core/memory/array.h>
 
@@ -50,19 +54,31 @@ private:
 class UserDataDirectory final : public cy::abi::game::UserDataBackend {
 public:
     explicit UserDataDirectory(Allocator& allocator) noexcept : root_(allocator) {}
+    /// Waits for the last file.
+    ~UserDataDirectory() override { settle(); }
 
-    /// Keep the player's files in `root`, which the first of them makes when it is not there.
+    UserDataDirectory(const UserDataDirectory&) = delete;
+    UserDataDirectory& operator=(const UserDataDirectory&) = delete;
+
+    /// Keep the player's files in `root`, which the first of them makes when it is not there. What
+    /// a write that was cut short left there is removed.
     [[nodiscard]] Status start(std::string_view root) noexcept;
 
     [[nodiscard]] CyResult write(const char* name, const void* bytes, u64 size) noexcept override;
     [[nodiscard]] CyResult read(const char* name, void* buffer, u64 capacity,
                                 u64& size) noexcept override;
 
+    /// Waits until the last file written has its name.
+    void settle() noexcept { publisher_.join(); }
+
 private:
     /// `root/name` as a C string, into `out`.
     [[nodiscard]] bool path_of(const char* name, Array<char>& out) const noexcept;
 
     Array<char> root_;
+    /// Last, so that the thread is done before what it works on is gone.
+    assets::fs::StagedFile staged_;
+    jobs::Thread publisher_;
 };
 
 /// Bind `video` and `files` as `host`'s 1.17 display and user-data backends, or unbind either with

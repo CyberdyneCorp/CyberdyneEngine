@@ -7,14 +7,17 @@
 #include <cy/abi/cy_abi.h>
 #include <cy/abi/errors.h>
 #include <cy/abi/host.h>
+#include <cy/core/assets/file.h>
 #include <cy/core/memory/system_allocator.h>
 #include <cy/game_backend/input_backend.h>
 #include <cy/game_backend/menu_backends.h>
 #include <cy/servers/input/server.h>
 #include <cy/test/test.h>
 
+#include <algorithm>
 #include <cstdio>
 #include <filesystem>
+#include <fstream>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -325,6 +328,7 @@ CY_TEST_CASE("menu: a player's file is written whole into the directory and read
     CY_CHECK_FALSE(std::filesystem::exists(root));
     CY_REQUIRE_EQ(table().user_data_write(&host, "settings.cfg", kText.data(), kText.size()),
                   CY_RESULT_OK);
+    files.settle();
     CY_CHECK(std::filesystem::exists(root / "nested" / "settings.cfg"));
     cy::u64 size = 0;
     char buffer[64] = {};
@@ -332,5 +336,40 @@ CY_TEST_CASE("menu: a player's file is written whole into the directory and read
                   CY_RESULT_OK);
     CY_CHECK_EQ(std::string_view(buffer, size), kText);
     CY_CHECK_EQ(table().user_data_read(&host, "other.cfg", nullptr, 0, &size), CY_RESULT_NOT_FOUND);
+    std::filesystem::remove_all(root);
+}
+
+CY_TEST_CASE("menu: a player's file that is written over is the old one or the new one") {
+    const std::filesystem::path root =
+        std::filesystem::temp_directory_path() / "cy-game-backend-user-data-again";
+    std::filesystem::remove_all(root);
+    std::filesystem::create_directories(root);
+    const std::filesystem::path cut =
+        root / ("save.1.0" + std::string(cy::assets::fs::kTemporarySuffix));
+    std::ofstream(cut) << "half of a";
+    const std::string first(300'000, 'a');
+    std::string held;
+    {
+        cy::game_backend::UserDataDirectory files(allocator());
+        CY_REQUIRE(files.start(root.string()).has_value());
+        CY_CHECK_FALSE(std::filesystem::exists(cut));
+        CY_REQUIRE_EQ(files.write("save", first.data(), first.size()), CY_RESULT_OK);
+        // Whoever reads it next has all of it, and so has whoever writes it again.
+        cy::u64 size = 0;
+        held.resize(first.size());
+        CY_REQUIRE_EQ(files.read("save", held.data(), held.size(), size), CY_RESULT_OK);
+        CY_CHECK(held == first);
+        for (char letter = 'b'; letter <= 'e'; ++letter) {
+            const std::string next(200'000, letter);
+            CY_REQUIRE_EQ(files.write("save", next.data(), next.size()), CY_RESULT_OK);
+        }
+    }
+    // The last one is kept when the game ends at once, and there is nothing else.
+    cy::Array<cy::u8> kept(allocator());
+    CY_REQUIRE(cy::assets::fs::read_whole((root / "save").string().c_str(), kept).has_value());
+    CY_CHECK_EQ(kept.size(), 200'000U);
+    CY_CHECK(std::ranges::all_of(kept.span(), [](cy::u8 byte) { return byte == 'e'; }));
+    const auto files = std::filesystem::directory_iterator(root);
+    CY_CHECK_EQ(std::distance(std::filesystem::begin(files), std::filesystem::end(files)), 1);
     std::filesystem::remove_all(root);
 }

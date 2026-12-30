@@ -3,6 +3,7 @@
 
 #include <cy/abi/errors.h>
 #include <cy/core/assets/file.h>
+#include <cy/core/diagnostics/log.h>
 #include <cy/game_backend/menu_backends.h>
 
 #include <algorithm>
@@ -10,6 +11,8 @@
 
 namespace cy::game_backend {
 namespace {
+
+CY_LOG_CATEGORY(user_data_log, "user_data")
 
 [[nodiscard]] bool same(const CyVideoSettings& a, const CyVideoSettings& b) noexcept {
     return a.width == b.width && a.height == b.height && a.quality == b.quality &&
@@ -69,11 +72,18 @@ CyResult VideoSettingsAdapter::modes(CyVideoMode* out, u32 capacity, u32& count)
 }
 
 Status UserDataDirectory::start(std::string_view root) noexcept {
+    settle();
     root_.clear();
     if (Status kept = root_.append(Span<const char>(root.data(), root.size())); !kept) {
         return kept;
     }
-    return root_.push_back('\0');
+    if (Status ended = root_.push_back('\0'); !ended) {
+        return ended;
+    }
+    if (assets::fs::exists(root_.data())) {
+        (void)assets::fs::discard_temporaries(root_.data());
+    }
+    return ok();
 }
 
 bool UserDataDirectory::path_of(const char* name, Array<char>& out) const noexcept {
@@ -94,11 +104,16 @@ CyResult UserDataDirectory::write(const char* name, const void* bytes, u64 size)
     }
     Status written =
         assets::fs::exists(root_.data()) ? ok() : assets::fs::create_directories(root_.data());
-    written =
-        written ? assets::fs::write_atomic(path.data(), bytes, static_cast<usize>(size)) : written;
+    settle();
+    written = written ? staged_.write(path.data(), bytes, static_cast<usize>(size)) : written;
     if (!written) {
         return cy::abi::report(CY_RESULT_IO, written.error().message);
     }
+    publisher_ = jobs::Thread("player files", [this]() noexcept {
+        if (!staged_.publish()) {
+            CY_LOG(user_data_log(), diag::LogLevel::Error, "user_data.not_kept");
+        }
+    });
     return CY_RESULT_OK;
 }
 
@@ -107,6 +122,7 @@ CyResult UserDataDirectory::read(const char* name, void* buffer, u64 capacity, u
     if (!path_of(name, path)) {
         return cy::abi::report(CY_RESULT_UNAVAILABLE, "user_data_read: no directory was started");
     }
+    settle();
     Expected<assets::File, Error> file = assets::File::open(path.data(), assets::FileMode::Read);
     if (!file) {
         return cy::abi::report(CY_RESULT_NOT_FOUND, "user_data_read: there is no such file");
