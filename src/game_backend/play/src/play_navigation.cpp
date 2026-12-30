@@ -122,7 +122,28 @@ public:
         });
     }
 
+    /// Bodies are the solver's, and in no archive.
+    void keep(StateArchive& archive) noexcept {
+        Array<Lift> lifts;
+        for (const auto& [entity, height] : lifts_) {
+            (void)lifts.push_back(Lift{entity, height});
+        }
+        std::ranges::sort(lifts, {}, &Lift::entity);  // the same state is the same bytes
+        archive.list(
+            lifts, [] { return Lift{}; },
+            [&archive](Lift& lift) { archive(lift.entity, lift.height); });
+        lifts_.clear();
+        for (const Lift& lift : lifts) {
+            lifts_.emplace(lift.entity, lift.height);
+        }
+    }
+
 private:
+    struct Lift {
+        CyEntity entity = 0;
+        f32 height = 0.0F;
+    };
+
     [[nodiscard]] Vec3 walk(CyEntity entity, Vec3 from, Vec3 velocity, f32 dt) noexcept {
         CyCharacterInput input{};
         input.struct_size = static_cast<u32>(sizeof(input));
@@ -341,6 +362,52 @@ Status PlayNavigation::update(f32 dt) noexcept {
     const Status updated = adapter_->update(dt);
     motion_->settle();
     return updated;
+}
+
+void PlayNavigation::keep(StateArchive& archive) noexcept {
+    bool there = adapter_ != nullptr;
+    archive(there);
+    if (there != (adapter_ != nullptr)) {
+        archive.refuse();
+    }
+    if (!there || !archive.ok()) {
+        return;
+    }
+    keep_obstacles(archive);
+    motion_->keep(archive);
+    adapter_->keep(archive);
+    combat_->keep(archive);
+}
+
+void PlayNavigation::keep_obstacles(StateArchive& archive) noexcept {
+    for (const std::unique_ptr<Level>& level : levels_) {
+        level->mesh.keep_obstacles(archive);
+    }
+    auto count = static_cast<u32>(obstacles_.size());
+    auto next = static_cast<u64>(next_obstacle_);
+    archive(count, next);
+    if (archive.reading()) {
+        obstacles_.clear();
+        next_obstacle_ = static_cast<usize>(next);
+    }
+    for (u32 index = 0; index < count && archive.ok(); ++index) {
+        if (archive.reading()) {
+            obstacles_.push_back({});
+        }
+        Obstacle& one = obstacles_[index];
+        u64 entity = one.entity.bits();
+        u32 world = one.level != nullptr ? one.level->world : 0U;
+        archive(entity, world, one.shape.centre, one.shape.radius, one.shape.height,
+                one.shape.bounds, one.shape.area, one.at, one.placed);
+        const auto level =
+            std::ranges::find(levels_, world, [](const auto& each) { return each->world; });
+        if (level == levels_.end()) {
+            archive.refuse();
+            return;
+        }
+        one.entity = ecs::Entity::from_bits(entity);
+        one.level = level->get();
+    }
 }
 
 }  // namespace cy::game_backend

@@ -1058,6 +1058,16 @@ public struct Engine: @unchecked Sendable {
     public func playRequest(request: UInt32) throws {
         try interface.playRequest(engine: raw, request: request)
     }
+
+    @inlinable
+    public func playStateSave(buffer: UnsafeMutableRawPointer?, capacity: UInt64, out_size: UnsafeMutablePointer<UInt64>?) throws {
+        try interface.playStateSave(engine: raw, buffer: buffer, capacity: capacity, out_size: out_size)
+    }
+
+    @inlinable
+    public func playStateRestore(bytes: UnsafeRawPointer?, size: UInt64) throws {
+        try interface.playStateRestore(engine: raw, bytes: bytes, size: size)
+    }
 }
 
 public struct World: @unchecked Sendable {

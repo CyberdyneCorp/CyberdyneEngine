@@ -461,11 +461,20 @@ CY_TEST_CASE("the 1.26 table appends health, bars and the picture's fog") {
                 offsetof(CyInterface, play_request));
 }
 
-CY_TEST_CASE("the 1.27 table appends what a game asks of its host, and ends") {
+CY_TEST_CASE("the 1.27 table appends what a game asks of its host") {
     const CyInterface& iface = table();
     CY_CHECK_GE(iface.header.abi_minor, 27U);
     CY_CHECK(iface.play_request != nullptr);
-    CY_CHECK_EQ(offsetof(CyInterface, play_request) + sizeof(void*), sizeof(CyInterface));
+    CY_CHECK_EQ(offsetof(CyInterface, play_request) + sizeof(void*),
+                offsetof(CyInterface, play_state_save));
+}
+
+CY_TEST_CASE("the 1.28 table appends a play's state, and ends") {
+    const CyInterface& iface = table();
+    CY_CHECK_GE(iface.header.abi_minor, 28U);
+    CY_CHECK(iface.play_state_save != nullptr);
+    CY_CHECK(iface.play_state_restore != nullptr);
+    CY_CHECK_EQ(offsetof(CyInterface, play_state_restore) + sizeof(void*), sizeof(CyInterface));
 }
 
 CY_TEST_CASE("each scheduler stage runs in the phase cy_abi.h states") {

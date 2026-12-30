@@ -567,6 +567,10 @@ ENTRIES: dict[str, Entry] = {
                    doc="Draw the picture as a team sees it."),
     "play_request": Entry(("engine", "request"), result="fallible",
                        doc="Ask the host to start the world over, or to end."),
+    "play_state_save": Entry(("engine", "buffer", "capacity", "out_size"), result="fallible",
+                          doc="The simulation between two steps, as bytes."),
+    "play_state_restore": Entry(("engine", "bytes", "size"), result="fallible",
+                             doc="Go on from such bytes."),
 }
 
 RESULT_KINDS = frozenset({"value", "fallible"})

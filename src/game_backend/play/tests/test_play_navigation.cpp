@@ -4,6 +4,8 @@
 // baked here over the yard's ground and a wall across it; no editor is needed. And a battle on it,
 // as the picture has it: combat is where navigation is.
 
+#include <cy/abi/game/menus.h>
+#include <cy/abi/game/play_state.h>
 #include <cy/core/assets/file.h>
 #include <cy/game_backend/authored_navigation.h>
 #include <cy/game_backend/play_picture.h>
@@ -22,6 +24,7 @@
 #include "yard.h"
 
 using namespace cy::play_test;
+using cy::usize;
 namespace nav = cy::navigation;
 namespace backend = cy::game_backend;
 
@@ -619,4 +622,154 @@ CY_TEST_CASE("a health bar is over the hurt whom the player may see, and nobody 
     CY_CHECK_LT(ours.middle.x, 400.0F);
     yard_.game->stop();
     yard_.game->set_interface(nullptr);
+}
+
+// --- A play that is gone on with -----------------------------------------------------------------
+
+namespace {
+
+/// The player's one file.
+class OneFile final : public cy::abi::game::UserDataBackend {
+public:
+    std::vector<cy::u8> bytes;
+
+    [[nodiscard]] CyResult write(const char* /*name*/, const void* /*bytes*/,
+                                 u64 /*size*/) noexcept override {
+        return CY_RESULT_UNSUPPORTED;
+    }
+    [[nodiscard]] CyResult read(const char* /*name*/, void* buffer, u64 capacity,
+                                u64& size) noexcept override {
+        size = bytes.size();
+        if (buffer != nullptr) {
+            std::copy_n(bytes.begin(), std::min<usize>(bytes.size(), capacity),
+                        static_cast<cy::u8*>(buffer));
+        }
+        return bytes.empty() ? CY_RESULT_NOT_FOUND : CY_RESULT_OK;
+    }
+};
+
+constexpr u32 kCaller = 4;
+constexpr u32 kWalkers = 12;
+
+/// Towers that shoot at each other and see; walkers sent round the wall in step 20, who are gone in
+/// step 200; and a house that closes the gap from step 30 to step 90. Everybody made here is made
+/// while it plays, and some of the walkers under numbers the house had.
+[[nodiscard]] std::string busy() {
+    const auto tower_at = [](int ordinal, std::string_view at, u32 side) {
+        return node(ordinal, "Tower" + std::to_string(ordinal), at, tower(side, 90, 12));
+    };
+    return walled(
+        node(3, "Arrow", "0 0 0", std::string(kOff)) +
+        node(kCaller, "Caller", "0 0 0", maker(3, 1, 0, "Caller")) + tower_at(5, "2 2 3", 0) +
+        tower_at(6, "9 2 4", 1) + node(7, "Camp", "0 0 0", "") +
+        node(8, "Pattern", "1 9 1", seeker("4", false) + std::string(kOff), "7") +
+        node(9, "Maker", "1 1.9 13", maker(kWalkers, 20, 200), "7") +
+        node(10, "Town", "0 0 0", "") +
+        node(11, "Pattern", "1 9 1",
+             "  component 8\n    field 23 3.2 2 1\n    field 28 1\n" + std::string(kOff), "10") +
+        node(12, "Maker", "17 1.5 10", maker(1, 30, 90), "10") + node(13, "Late", "0 0 0", "") +
+        node(14, "Pattern", "1 9 1", seeker("3", false) + std::string(kOff), "13") +
+        node(15, "Maker", "2 1.9 17", maker(5, 95, 0), "13"));
+}
+
+/// `busy`, gone on from `state` if that is one.
+struct Going {
+    explicit Going(std::vector<cy::u8> state = {}, const std::string& text = busy()) : yard(text) {
+        file.bytes = std::move(state);
+        yard.what.navigation = kProject;
+        yard.game->host().game.user_data = &file;
+        CY_REQUIRE(yard.start().has_value());
+    }
+
+    [[nodiscard]] std::vector<cy::u8> saved() {
+        cy::abi::game::PlayStateBackend& state = *yard.game->host().game.state;
+        u64 size = 0;
+        CY_REQUIRE_EQ(state.save({}, size), CY_RESULT_OK);
+        std::vector<cy::u8> out(size);
+        CY_REQUIRE_EQ(state.save(out, size), CY_RESULT_OK);
+        return out;
+    }
+
+    OneFile file;
+    Yard yard;
+};
+
+}  // namespace
+
+CY_TEST_CASE("a play that is gone on with is the one that was left, whenever that was") {
+    // The step the walkers were made in, and one before and after; the one the house came in, and
+    // fell in; the one the last were made in, where the house was; the one the walkers went in.
+    constexpr u32 kLast = 320;
+    Going first;
+    std::vector<std::string> steps(1);
+    std::vector<std::vector<cy::u8>> states(1);
+    for (u32 tick = 1; tick <= kLast; ++tick) {
+        first.yard.run(1);
+        steps.push_back(first.yard.game->describe());
+        states.push_back(first.saved());
+    }
+    CY_CHECK_EQ(first.yard.count(9, "made"), kWalkers);
+    CY_CHECK(steps[60].find("shots 0") == std::string::npos);
+    for (const u32 left : {1U, 19U, 20U, 21U, 30U, 31U, 60U, 90U, 91U, 95U, 150U, 200U, 201U}) {
+        Going second(states[left]);
+        second.yard.run(2);
+        CY_CHECK_EQ(second.yard.session->clock().tick(), left);
+        CY_CHECK_EQ(second.yard.count(kCaller, "refused"), 0);
+        u32 same = 0;
+        for (u32 tick = left; tick <= kLast; ++tick) {
+            if (tick > left) {
+                second.yard.run(1);
+            }
+            // To the byte, and so in everything that is not to be read off it too.
+            const bool seen = second.yard.game->describe() == steps[tick];
+            if (!seen || second.saved() != states[tick]) {
+                CY_TEST_MESSAGE("left at ", left, ", another at ", tick, ", seen ", seen);
+                break;
+            }
+            ++same;
+        }
+        CY_CHECK_EQ(same, kLast - left + 1U);
+    }
+}
+
+CY_TEST_CASE("what is no state of this world changes nothing in it") {
+    const auto answered = [](std::vector<cy::u8> bytes, const std::string& text = busy()) {
+        Going one(std::move(bytes), text);
+        one.yard.run(3);
+        CY_CHECK_EQ(one.yard.session->clock().tick(), 3U);
+        return one.yard.count(kCaller, "refused");
+    };
+    Going whole;
+    whole.yard.run(100);
+    const std::vector<cy::u8> state = whole.saved();
+    const auto changed = [&state](usize at) {
+        std::vector<cy::u8> out;
+        for (const cy::u8 byte : state) {
+            out.push_back(out.size() == at ? static_cast<cy::u8>(byte ^ 1U) : byte);
+        }
+        return out;
+    };
+    std::vector<cy::u8> cut = state;
+    cut.pop_back();
+    std::vector<cy::u8> longer = state;
+    longer.push_back(0);
+    CY_CHECK_EQ(answered({1, 2, 3}), CY_RESULT_INVALID_ARGUMENT);
+    CY_CHECK_EQ(answered(changed(0)), CY_RESULT_INVALID_ARGUMENT);
+    CY_CHECK_EQ(answered(cut), CY_RESULT_INVALID_ARGUMENT);
+    CY_CHECK_EQ(answered(longer), CY_RESULT_INVALID_ARGUMENT);
+    CY_CHECK_EQ(answered(changed(state.size() / 2)), CY_RESULT_INVALID_ARGUMENT);
+    CY_CHECK_EQ(answered(changed(state.size() - 1)), CY_RESULT_INVALID_ARGUMENT);
+    CY_CHECK_EQ(answered(changed(6)), CY_RESULT_VERSION_MISMATCH);
+    CY_CHECK_EQ(answered(state, busy() + node(16, "New", "0 0 0", "")), CY_RESULT_NOT_FOUND);
+    // And a world that has gone its own way is not brought into another's.
+    whole.yard.game->host().game.clock.phase = CY_PHASE_FIXED_UPDATE;
+    CY_CHECK_EQ(whole.yard.game->host().game.state->restore(state), CY_RESULT_OK);
+    CY_CHECK_EQ(whole.yard.game->host().game.state->restore(state), CY_RESULT_ALREADY_EXISTS);
+}
+
+CY_TEST_CASE("a world whose bodies the solver moves is not saved") {
+    Going one({}, busy() + node(16, "Crate", "5 3 5", kCrate));
+    one.yard.run(2);
+    u64 size = 0;
+    CY_CHECK_EQ(one.yard.game->host().game.state->save({}, size), CY_RESULT_UNAVAILABLE);
 }

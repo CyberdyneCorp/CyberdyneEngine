@@ -39,16 +39,36 @@ Expected<ecs::Entity, Error> PlaySpawn::make(CyPrefab prefab, CyEntity parent,
     if ((prefab & ~CyPrefab{0xFFFFFFFFU}) != kAuthored) {
         return fail(ErrorCode::NotFound, "spawn: the prefab is null or not of this world");
     }
-    const auto copy =
-        session_->copy_node(static_cast<u32>(prefab), placement, abi::from_abi(parent));
+    const Within within(*this);
+    const auto row = static_cast<u32>(prefab);
+    const auto copy = session_->copy_node(row, placement, abi::from_abi(parent));
     if (!copy) {
+        // Nobody was there to copy, or to hold it; anything else was found out half way.
+        repeatable_ = repeatable_ && copy.error().code == ErrorCode::NotFound;
         return make_unexpected(copy.error());
     }
     if (Status populated = populate_(user_, *copy); !populated) {
+        repeatable_ = false;
         remove(copy->root);
         return make_unexpected(populated.error());
     }
+    if (within.outermost()) {
+        log_.note({PlayLog::Kind::Copy, row, copy->root.bits(), parent, placement});
+    }
     return copy->root;
+}
+
+bool PlaySpawn::repeat(const PlayLog::Entry& entry) noexcept {
+    if (entry.kind == PlayLog::Kind::Copy) {
+        const auto made = make(kAuthored | entry.row, entry.parent, entry.placement);
+        return made && made->bits() == entry.entity;
+    }
+    if (entry.kind == PlayLog::Kind::Destroy) {
+        return destroy(entry.entity) == CY_RESULT_OK;
+    }
+    const bool retired = entry.kind == PlayLog::Kind::Retire && session_->retire_copies();
+    log_.note_step();
+    return retired;
 }
 
 void PlaySpawn::remove(ecs::Entity root) noexcept {
@@ -76,6 +96,7 @@ CyResult PlaySpawn::instantiate_many(CyPrefab prefab, CyEntity parent, Span<cons
     for (const CyPose& pose : poses) {
         const auto made = make(prefab, parent, placement_of(pose, kAuthoredSize));
         if (!made) {
+            repeatable_ = repeatable_ && batch.empty();
             for (const ecs::Entity root : batch) {
                 remove(root);
             }
@@ -98,7 +119,11 @@ CyResult PlaySpawn::destroy(CyEntity root) noexcept {
         return abi::report(CY_RESULT_INVALID_ARGUMENT,
                            "spawn_destroy: the world's root is not a copy of anything");
     }
+    const Within within(*this);
     const Status destroyed = session_->tree()->destroy_node(node);
+    if (within.outermost()) {
+        log_.note({PlayLog::Kind::Destroy, 0, root, 0, {}});
+    }
     return destroyed ? CY_RESULT_OK : abi::report(destroyed.error());
 }
 

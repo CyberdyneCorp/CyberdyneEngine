@@ -68,6 +68,7 @@ class NetworkBackend;
 class NetMatchBackend;
 class CombatBackend;
 class PlayRequestBackend;
+class PlayStateBackend;
 
 // --- Phases --------------------------------------------------------------------------------------
 
@@ -144,6 +145,8 @@ struct GameServices {
     CombatBackend* combat = nullptr;
     /// ABI 1.27: `play_request`. Null in a host that plays one world once.
     PlayRequestBackend* requests = nullptr;
+    /// ABI 1.28: `play_state_*`. Null in a host that does not keep its world.
+    PlayStateBackend* state = nullptr;
     GameClock clock;
 };
 

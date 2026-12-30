@@ -49,6 +49,7 @@
 
 namespace cy::game_backend {
 
+class StateArchive;
 struct TrunkStand;
 
 /// Whether any node of `world` runs a behaviour: whether playing it needs a module.
@@ -185,6 +186,10 @@ private:
     [[nodiscard]] Status populate(const gameplay::CopiedNode& copy) noexcept;
     /// Behaviours for the nodes that have been enabled since they were authored or copied.
     [[nodiscard]] Status wake() noexcept;
+    /// The same for one of them, that another play had enabled when it came to this.
+    [[nodiscard]] Status rouse(u32 row) noexcept;
+    /// What the behaviours export, written to `archive` or read from it: play_state.h.
+    void keep_scripts(StateArchive& archive) noexcept;
     /// Forget the behaviours whose node is gone.
     void prune() noexcept;
     /// The author's name for an authored node, the tree's own for a copy.

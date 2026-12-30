@@ -8,6 +8,7 @@
 #include <cy/core/base/expected.h>
 #include <cy/game_backend/fog_backend.h>
 #include <cy/game_backend/play_picture.h>
+#include <cy/game_backend/state_archive.h>
 #include <cy/gameplay/play/session.h>
 #include <cy/scene/serialization/worldfile.h>
 #include <cy/terrain/region.h>
@@ -29,6 +30,8 @@ public:
     [[nodiscard]] Status update(u64 tick) noexcept;
     /// Whether anybody was given sight.
     [[nodiscard]] bool in_use() const noexcept { return adapter_.vision_count() > 0; }
+    /// What everybody has seen, written to `archive` or read from it, between two steps.
+    void keep(StateArchive& archive) noexcept { adapter_.keep(archive); }
     [[nodiscard]] u64 digest() const noexcept { return adapter_.fog().digest(); }
 
     /// Whom the shown team does not see, with all below them, and the fog itself.

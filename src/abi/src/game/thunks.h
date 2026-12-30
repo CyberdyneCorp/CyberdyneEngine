@@ -228,6 +228,10 @@ CyResult fog_show(CyEngine engine, uint32_t team);
 // --- 1.27: starting over, and ending
 CyResult play_request(CyEngine engine, uint32_t request);
 
+// --- 1.28: a play that is gone on with
+CyResult play_state_save(CyEngine engine, void* buffer, uint64_t capacity, uint64_t* out_size);
+CyResult play_state_restore(CyEngine engine, const void* bytes, uint64_t size);
+
 // --- 1.11: lights
 CyResult light_spawn(CyEngine engine, const CyLightDesc* desc, CyLight* out_light);
 CyResult light_update(CyEngine engine, CyLight light, const CyLightDesc* desc);

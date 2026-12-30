@@ -20,12 +20,16 @@
  *   Maker   on tick `at` makes `many` copies of its sibling "Pattern", 1.2 m apart from where it
  *           stands itself, east; and on tick `until` (0: never) destroys them all
  *           exports: many (0..64), at, until (0..1000), made, refused (copies)
- *   Caller  on tick `at` asks its host for `many`: 1 to start over, 2 to end
+ *   Caller  on tick `at` asks its host for `many`: 1 to start over, 2 to end; or, for 3, goes on
+ *           from the state in the player's file "state", if there is one
  *           exports: a Maker's; made (its steps), refused (1 when the host would not)
+ *
+ * All that one knows is in what it serializes.
  */
 #include <cy/abi/cy_abi.h>
 
 #include <math.h>
+#include <stddef.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -83,23 +87,29 @@ static void player_destroy(CyInstance instance, void* user_data) {
     free(instance);
 }
 
-/* The vtable gives the type. NOLINTNEXTLINE(readability-non-const-parameter) */
 static uint32_t player_serialize(CyInstance self, uint8_t* buffer, uint32_t capacity,
                                  void* user_data) {
-    (void)self;
-    (void)buffer;
-    (void)capacity;
     (void)user_data;
-    return 0;
+    if (buffer != NULL && capacity >= sizeof(Player)) {
+        memcpy(buffer, self, sizeof(Player));
+        memset(buffer + offsetof(Player, engine), 0, sizeof(CyEngine)); /* another in each run */
+    }
+    return (uint32_t)sizeof(Player);
 }
 
-static int32_t player_deserialize(CyInstance self, const uint8_t* buffer, uint32_t size,
+static int32_t player_deserialize(CyInstance instance, const uint8_t* buffer, uint32_t size,
                                   uint32_t from_schema, void* user_data) {
-    (void)self;
-    (void)buffer;
-    (void)size;
+    Player* self = (Player*)instance;
+    const CyEngine engine = self->engine;
+    const CyEntity entity = self->entity;
     (void)from_schema;
     (void)user_data;
+    if (size != sizeof(Player)) {
+        return CY_RESULT_INVALID_ARGUMENT;
+    }
+    memcpy(self, buffer, sizeof(Player));
+    self->engine = engine;
+    self->entity = entity;
     return CY_RESULT_OK;
 }
 
@@ -607,12 +617,36 @@ static void tower_frame_update(CyInstance instance, float dt, void* user_data) {
     }
 }
 
+/* What a Caller goes on from. A file is not read in a step. */
+static void* g_state = NULL;
+static uint64_t g_state_size = 0;
+
+static void caller_ready(CyInstance instance, void* user_data) {
+    const Player* self = (const Player*)instance;
+    (void)user_data;
+    if ((int)self->act == 3 && g_interface->user_data_read(self->engine, "state", NULL, 0,
+                                                           &g_state_size) == CY_RESULT_OK) {
+        g_state = malloc((size_t)g_state_size);
+        (void)g_interface->user_data_read(self->engine, "state", g_state, g_state_size,
+                                          &g_state_size);
+    }
+}
+
 /* A Caller asks its host in the step `at`: for `many` less one, a CyPlayRequest. */
 static void caller_fixed_update(CyInstance instance, float dt, void* user_data) {
     Player* self = (Player*)instance;
     (void)dt;
     (void)user_data;
     self->made += 1;
+    if ((int)self->act == 3) {
+        if (g_state != NULL) {
+            self->refused =
+                (int64_t)g_interface->play_state_restore(self->engine, g_state, g_state_size);
+            free(g_state);
+            g_state = NULL;
+        }
+        return;
+    }
     if (self->made == (int64_t)self->at) {
         self->refused =
             g_interface->play_request(self->engine, (uint32_t)self->act - 1U) == CY_RESULT_OK ? 0
@@ -721,6 +755,7 @@ static void module_initialize(CyEngine engine, CyInitLevel level, void* user_dat
     (void)g_interface->register_behaviour(engine, "Maker", &vtable);
 
     vtable.fixed_update = &caller_fixed_update;
+    vtable.ready = &caller_ready;
     (void)g_interface->register_behaviour(engine, "Caller", &vtable);
 
     vtable.fixed_update = &idle;
