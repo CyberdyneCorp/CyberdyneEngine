@@ -342,7 +342,8 @@ if(CY_BUILD_TESTS AND CY_SHADER_SLANG)
         LAYER tools
         TYPE EXECUTABLE
         SOURCES tests/viewport_picture.cpp world_view.cpp ${authored_frame_sources}
-        PRIVATE_DEPENDENCIES ${authored_frame_dependencies} cy_world_material_cook)
+        PRIVATE_DEPENDENCIES ${authored_frame_dependencies} cy_world_material_cook cy::gameplay-play
+                             cy::physics-reference)
     target_include_directories(cy_world_viewport_picture
                                PRIVATE "${authored_viewport}" "${CMAKE_SOURCE_DIR}/tests/render")
     target_compile_definitions(cy_world_viewport_picture PRIVATE
@@ -413,6 +414,18 @@ add_test(NAME smoke.packaged_world
 set_tests_properties(smoke.packaged_world PROPERTIES
                      LABELS "smoke" TIMEOUT "${authored_smoke_timeout}")
 cy_sample_requires_editor("${authored_profile}" smoke.packaged_world)
+
+# smoke.gltf_editor: a textured glTF imported and placed by the editor's command, in the viewport, in Play
+# and in the packaged game. tools/ship/test_gltf_editor.py.
+if(TARGET cy_world_viewport_picture)
+    add_test(NAME smoke.gltf_editor
+             COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tools/ship/test_gltf_editor.py"
+                     --build-dir "${CMAKE_BINARY_DIR}" --profile "${authored_profile}"
+             WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}")
+    set_tests_properties(smoke.gltf_editor PROPERTIES
+                         LABELS "smoke" TIMEOUT "${authored_smoke_timeout}")
+    cy_sample_requires_editor("${authored_profile}" smoke.gltf_editor)
+endif()
 
 # smoke.playable_world: a level with behaviours, packaged, played with a recorded input and compared
 # with the editor's Play mode. tools/ship/test_playable_world.py.
