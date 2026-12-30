@@ -54,6 +54,22 @@ and the end of the game wait for it. A game that is killed at any moment has the
 So a flush that fails later is logged, and the player was told "Saved". A disk that is full fails at the write, which
 is told.
 
+An autosave comes in the middle of play, so it takes three frames: in the first the match is taken down, in the second the file
+is put together and its sums made, and in the third it is written. All of it is as it was in the first frame. A save the player asks for is one
+frame, in the pause.
+
+## What was made is made again
+
+A thing's number follows from everything that was made and destroyed before it, so the engine keeps that as a log and repeats it. The log
+cannot be shortened: a pair that is made and destroyed leaves other numbers behind. The other way would be to put back the tables of entities,
+rows, slots and bodies themselves, each with its free places, through six modules. The log is written whether or not the game saves,
+as the engine cannot know. So it has an end, 65,536 entries in 4 MB, at which it is given back and the play is not saved any more. That
+is some 20,000 things spawned and destroyed. A match of this game against the hard opponent had 57 entries after two minutes.
+
+What would be repeated twice is refused when saving and not when loading. That is what a behaviour spawns in its `onReady` when it was itself
+made during play, as a restored world tells everybody again that they are ready. In `onCreate` it belongs to whoever is being made, and is repeated
+with them.
+
 ## The pause is the host's
 
 Escape already pauses a packaged game, and with it the steps. The game's page is what
@@ -66,7 +82,11 @@ open there. The title and its pages work, Quit says to press Stop, and there is 
 ## Leaving
 
 Main menu and Quit save the match to the autosave first and so do not ask. They ask when that fails. Load and New match
-ask before something is lost. Closing the window gives the game no moment to save: the last autosave is what is left.
+ask before something is lost.
+
+Closing the window is told in the last frame (`CY_TIME_CLOSING`), in which the match is saved to the autosave without a question. The match
+that was on its way out or in already is not. After a match is over its last autosave stays: it is the only way back to a moment before
+the end, and shows its date and time.
 
 ## What is not kept
 

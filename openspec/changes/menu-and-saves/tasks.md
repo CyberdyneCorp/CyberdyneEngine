@@ -9,6 +9,9 @@
 - [x] 3.2 What each behaviour keeps, the file of a match and what is refused; `smoke.rts_saves`
 - [x] 3.3 Four slots, the autosave now and then and on leaving, and Continue; `smoke.rts_saves`
 - [x] 3.4 `CY_RTS_START=match`, with which the other smokes of the match begin
+- [x] 3.5 The match is saved when the window is closed; `CY_TIME_CLOSING`; `integration.play_host_without_vulkan`, `smoke.rts_saves`
+- [x] 3.6 A map without a menu; `smoke.rts_menu`
+- [x] 3.7 What cannot be put back is refused when saving, and the log has an end; `integration.play_navigation`
 - [x] 4.1 Pictures of every screen at 1280x720 and in a window of 1000x900
 - [x] 4.2 Cost of a frame beside the main branch's, and of saving and loading with 200 units (`evidence/cost.txt`)
 - [x] 4.3 README, its controls and pictures, the guides and the ABI's record

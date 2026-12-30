@@ -752,7 +752,8 @@ if try Time.phase == .fixedUpdate { … }
 ```
 
 `GameTime` carries `phase`, `tick` (in `F` the tick being simulated, otherwise the last committed
-one), `fixedDelta`, `frameDelta`, `interpolation`, `isResimulating` and `isPaused`. In a fixed step
+one), `fixedDelta`, `frameDelta`, `interpolation`, `isResimulating`, `isPaused` and `isClosing` (the last frame of a window that is
+being closed: write what is to be kept). In a fixed step
 the engine writes `frameDelta` and `interpolation` as zero, so a fixed step cannot come to depend on
 the frame rate by accident. Use `fixedDelta` there.
 
@@ -1022,7 +1023,17 @@ for another world and `.invalidArgument` for a damaged state, and has changed no
 solver moves cannot be kept. `samples/12-rts/project/game/Session.swift` does all of it.
 
 `UserData` works in a packaged world, and is unavailable in the editor's Play. `UserData.read(_:first:)` reads the head of a
-file, for a list of saves.
+file, for a list of saves. Save as well when `Time.now.isClosing`: the player has closed the window. The state of a large world
+takes some milliseconds, and so do your sums and the write: do them in three frames, as `Menu.swift` there does.
+
+What was spawned is spawned again on a load, in the same order. So `Play.state()` throws `.unavailable`, and says why, in a
+play in which
+
+- a behaviour that was spawned or enabled during play spawned or destroyed somebody in its `onReady`, which the load would do twice: do it in
+  `onCreate` or in the first step. Those that were in the world from its first step may;
+- `makeEntity`, `destroy(_:)` or a change of parent went to the `World` itself and not through `Spawn`;
+- more than some 20,000 things were spawned and destroyed (65,536 entries). Shots and effects that a game makes by the thousand are
+  better `Combat`'s arrows and the particles'.
 
 ### Audio
 

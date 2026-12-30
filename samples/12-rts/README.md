@@ -47,11 +47,11 @@ python3 tools/content/make_rts_kit.py                                           
 | Use the minimap | The left button takes the camera there, and along while it is held. The right button gives the selected the order it gives on the map there: go, with Control go and fight, gather, or attack the building that stands there |
 
 **A match can be saved** in four slots, from the pause. The game also saves it by itself every two minutes, and when you
-leave for the main menu or quit. Each save shows its date, the opponent's level and the time played, and goes on exactly
+leave for the main menu, quit or close the window. Each save shows its date, the opponent's level and the time played, and goes on exactly
 where it was: the same orders, queues, fog and thoughts of the opponent. A file that is damaged, or was saved by another
 version of the game or on another map, is refused in words and costs you nothing. The files are `autosave.cyridge` and
-`slot-1.cyridge` to `slot-4.cyridge`, in the folder the game keeps for its player. **Closing the window does not save**: what
-is left is the last autosave. The editor's Play saves nothing.
+`slot-1.cyridge` to `slot-4.cyridge`, in the folder the game keeps for its player. The editor's
+Play saves nothing. When a match is won or lost its last autosave stays, for whoever wants to try the end again.
 
 ![The saves](../../docs/design/images/rts-saves.png)
 
@@ -244,9 +244,10 @@ groups are made, added to, selected and visited, the dead leave them, and no num
 
 `smoke.rts_menu` (`tools/ship/test_rts_saves.py`): the game begins with its menu and the map stands still; New match is the
 match of a game without one, against the opponent that was picked; Escape lets go of a plan and then pauses, and what is
-pressed in the pause changes nothing; a volume is kept; and in Play the menu works and Quit ends nothing.
-`smoke.rts_saves`: a match that was saved is, 600 ticks on, the one that was never left; the autosave changes nothing and
-Continue finds it; eleven files that are no save of this game are refused in words; and a game killed while it saves
+pressed in the pause changes nothing; a volume is kept; in Play the menu works and Quit ends nothing; and on a map
+without a menu Play again begins the match again.
+`smoke.rts_saves`: a match that was saved is, 600 ticks on, the one that was never left; the autosave changes nothing,
+closing the window saves too, and Continue finds it; eleven files that are no save of this game are refused in words; and a game killed while it saves
 leaves the old save. The other smokes of the match begin with `CY_RTS_START=match`.
 
 ## What you will notice

@@ -15,6 +15,10 @@ map behind it SHALL stand still. A way to begin with a match SHALL be kept for t
 - **WHEN** the author plays the map in the editor
 - **THEN** the menu SHALL work, Quit SHALL say how to leave Play, and nothing SHALL be saved
 
+#### Scenario: A map without a menu
+- **WHEN** a map has a match and no menu, and the player begins it again at its end
+- **THEN** the match SHALL begin again against the opponent that was picked, and no way to a menu SHALL be offered
+
 ### Requirement: The strategy game can be paused
 Escape SHALL let go of a plan in hand, and otherwise pause the match. While it is paused nothing of the match SHALL
 change, whatever is pressed, and it SHALL go on as one that was never paused.
@@ -35,6 +39,10 @@ gone on with SHALL be the match that was never left. Whatever would lose a match
 #### Scenario: A file that is no save
 - **WHEN** a file in a slot is foreign, cut off, damaged, of another version or of another map
 - **THEN** the game SHALL say so in words, and no match SHALL begin or be lost by it
+
+#### Scenario: The window is closed
+- **WHEN** the player closes the window in a match, paused or not
+- **THEN** the match SHALL be saved as it is when the player leaves it by the menu
 
 #### Scenario: Saved by itself
 - **WHEN** the autosave is written during a match

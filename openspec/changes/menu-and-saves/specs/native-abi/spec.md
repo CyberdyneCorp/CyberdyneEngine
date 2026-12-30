@@ -24,6 +24,23 @@ is not part of it. A state that is refused SHALL change nothing.
 - **WHEN** a world has characters, or bodies that the solver moves
 - **THEN** `play_state_save` SHALL return `CY_RESULT_UNAVAILABLE`
 
+#### Scenario: What would be made twice
+- **WHEN** a behaviour that was made during play makes or destroys others as it is told that it is ready, or the module makes an
+  entity other than through `spawn`
+- **THEN** `play_state_save` SHALL return `CY_RESULT_UNAVAILABLE` from there on, and say why
+
+#### Scenario: A play that makes without end
+- **WHEN** more was made and destroyed in a play than the host keeps an account of
+- **THEN** the account SHALL be given back, the play SHALL go on, and `play_state_save` SHALL return `CY_RESULT_UNAVAILABLE`
+
+### Requirement: The last frame of a window that is closed
+When the player closes the window of a packaged world, the host SHALL run one more frame in which `time_get` reports
+`CY_TIME_CLOSING`, paused or not, and wait for the files written in it before it ends.
+
+#### Scenario: Saving at the end
+- **WHEN** a game writes a file of the player's in that frame
+- **THEN** the file SHALL be there, whole, after the game has ended
+
 ### Requirement: Nothing of a world outlasts its start over
 When a playing world starts over or stops, the host SHALL take away the interface its game made and the input contexts
 its game pushed.
