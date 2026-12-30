@@ -28,6 +28,7 @@ use cy_editor_services::illumination::IlluminationScene;
 use cy_editor_services::lighting::{LightingScene, Mobility, Volume};
 use cy_editor_services::lightmap_description::MODES;
 use cy_editor_services::mirror::engine_identity;
+use cy_editor_services::scene_light_size::LightSize;
 use cy_editor_visual::colour::{Semantic, Surface};
 
 use super::specialised::{SpecialisedTool, ToolDiagnostic, ToolFrame};
@@ -45,6 +46,8 @@ pub struct LightingInputs {
     pub grid: Option<(NodeId, Grid, Grid)>,
     /// The Inspector's lightmap resolution while a drag or typing is in progress on it.
     pub resolution: Option<(NodeId, f32)>,
+    /// The Inspector's light size, likewise.
+    pub light_size: Option<(NodeId, f32)>,
     /// What the last bake that finished made, read once when it ended.
     pub baked: Option<Baked>,
     /// The last bake that failed, and why.
@@ -710,6 +713,7 @@ pub(super) fn inspector_rows(panels: &mut Panels<'_>, ui: &mut egui::Ui) {
     let placed = cy_editor_viewport::gizmo::TransformBinding::of_schema(document.schema())
         .is_some_and(|binding| document.content().has_component(node, binding.component));
     let light = scene.mobility_of(node);
+    let size = cy_editor_services::scene_light_size::size_of(document, node);
     if !placed && light.is_none() {
         return;
     }
@@ -724,6 +728,9 @@ pub(super) fn inspector_rows(panels: &mut Panels<'_>, ui: &mut egui::Ui) {
                 ));
             }
         });
+    }
+    if let Some(size) = size {
+        size_row(panels, ui, node, size);
     }
     if placed && light.is_none() && !scene.volumes.iter().any(|volume| volume.id == node) {
         resolution_row(panels, ui, node, scene.resolution_of(node));
@@ -751,6 +758,39 @@ fn single_selection(panels: &Panels<'_>) -> Option<NodeId> {
 
 /// A resolution field that commits once, when the drag or the typing ends. Between gestures it
 /// shows the document's value, so an undo is seen at once.
+/// How wide a light itself is, which its shadow is thrown by.
+fn size_row(panels: &mut Panels<'_>, ui: &mut egui::Ui, node: NodeId, light: LightSize) {
+    let staged = &mut panels.inputs.lighting.light_size;
+    let mut value = match staged {
+        Some((held, value)) if *held == node => *value,
+        _ => light.size,
+    };
+    let response = ui
+        .horizontal(|ui| {
+            ui.label("Light size");
+            ui.add(
+                egui::DragValue::new(&mut value)
+                    .range(0.0..=light.maximum)
+                    .speed(0.01)
+                    .suffix(light.unit),
+            )
+            .on_hover_text(
+                "How wide the light itself is. A point light without a size casts no shadow.",
+            )
+        })
+        .inner;
+    let finished = response.drag_stopped() || response.lost_focus();
+    *staged = (!finished && (response.dragged() || response.has_focus())).then_some((node, value));
+    if finished && (value - light.size).abs() > f32::EPSILON {
+        panels.intents.push(Intent::Invoke(
+            "scene.set-light-size".into(),
+            Arguments::new()
+                .with("entity", Value::Text(node.to_string()))
+                .with("size", Value::Float(value)),
+        ));
+    }
+}
+
 fn resolution_row(panels: &mut Panels<'_>, ui: &mut egui::Ui, node: NodeId, authored: f32) {
     let staged = &mut panels.inputs.lighting.resolution;
     let mut value = match staged {
