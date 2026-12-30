@@ -1,0 +1,55 @@
+What the menu and the saves cost, 2026-12-30.
+
+i9-12900K, GeForce RTX 5060, Linux; dev profile (-O1, asserts on), packaged. Milliseconds. Others used the processor
+meanwhile, with a load average of 4 to 12 of 24 threads.
+
+
+A frame of the ridge
+
+1920x1008 in a window, no vsync, fixed clock, one tick a frame, no sound. worlds/ridge.cyworld with
+samples/12-rts/play/storm-the-keep.input as far as frame 1650. The game and the engine before this change (d5bcde2e0) and with it,
+one after the other in turn, four times. Frames from 151 on. Budget 16.7 ms.
+
+                        frame                        step              behaviours' frame
+                  median    p99   worst        median   worst          median   worst
+  before    1      10.03  11.77   12.79          3.84    5.89            0.17    0.47
+            2      10.07  11.78   13.18          3.87    5.70            0.17    0.34
+            3       9.89  11.46   14.86          3.81    6.94            0.16    0.36
+            4      10.82  16.02   19.69          4.17   11.05            0.19    0.52
+  with it   1      10.10  12.00   13.10          3.93    5.86            0.17    0.37
+            2      10.13  11.96   16.49          3.98    8.03            0.17    0.48
+            3      10.34  13.09   19.77          3.95    9.53            0.18    0.44
+            4      10.91  14.83   22.17          4.23   13.94            0.19    0.75
+
+A game is the same to the last bit in every run, so of each frame the least of four is the nearest to its own cost:
+
+                  median   worst
+  before            9.79   11.11
+  with it           9.88   11.17
+
+About 0.1 ms, 0.1 of which is in the step. The frames over the budget are there with both, in the runs when others were busiest. The
+two battles end in the same state, line for line.
+
+
+Saving
+
+The match with 208 units, 175 of which still live at the end, headless, an autosave every ten seconds, three runs. The
+file has 1.76 MB, most of which are the ways that marching groups follow.
+
+  second of the match     the frame that saves     what the frames beside it take
+         10                   8.8   10.2  10.4               2.7 to 2.9
+         20                   7.1    7.1   7.3               2.5 to 2.7
+         30                   5.4    5.6   5.6               2.4
+
+So a save adds 3 to 7.5 ms to one frame, without a picture. Before the file was flushed by a thread it was 10 to 18.
+
+
+Loading
+
+The same match, from the title. All of it is behind the page that says "Loading".
+
+  the frame that starts the world over and makes everybody     194 to 208
+  the frame in which they take back what they knew             5 to 8
+
+New match, which only starts the world over as Play again did before this change, has a frame of 200 too. So the long frame
+is the start of a world, and the save adds nothing that can be told from the noise.
