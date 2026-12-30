@@ -509,7 +509,7 @@ CY_TEST_CASE("whatever shaders draw a mesh, it throws and takes the same shadow"
         {"skinned-slat", Drawn::Plain, Drawn::Skinned},
         {"imported-plate", Drawn::Imported, Drawn::Plain},
         {"imported-slat", Drawn::Plain, Drawn::Imported},
-#if CY_SHADER_SLANG
+#if defined(CY_SHADER_SLANG) && CY_SHADER_SLANG
         {"compiled-plate", Drawn::Compiled, Drawn::Plain},
         {"compiled-slat", Drawn::Plain, Drawn::Compiled},
 #endif
