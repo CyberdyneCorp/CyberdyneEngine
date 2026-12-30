@@ -1,0 +1,23 @@
+An NVIDIA desktop GPU under Vulkan, the `dev` profile, `samples/17-authored-world`'s program in a window of 1920 x 1008, a fixed
+clock and no vertical sync. "Before" is the commit this change starts from. Milliseconds.
+
+                                             before             after
+                                             p50     p99        p50     p99     the sun's pass   cascades
+the strategy map, two hundred soldiers, storm  8.658  10.853    8.771  10.114   0.124            1
+the dusk world                                 6.219            6.120           0.128            3
+the wood                                       4.657            4.995           0.050            3
+
+On the strategy map at 1920 x 1080 from fixed cameras, the pass is 0.13 with the world's map alone and 0.22 to 0.35
+with one to three cascades. The frame is at most 0.2 longer.
+
+Memory of the sun's maps, colour and depth: 32 MiB (2048 x 2048) before, and after in a world that needs no cascade;
+126 MiB (4608 x 3584) in one that does.
+
+A texel near the camera     world of 24 m   strategy map, 96 m   world of 1 km
+  before                    2 cm            8 cm                 83 cm
+  after                     7 mm            7 mm                 7 mm
+
+A slat's edge over 24 steps of a pan and a turn, a millimetre and a hundredth of a degree at a time, stays between 118.0 and
+118.8 mm. Where the first map gives way to the second, the same edge is 21 mm wide before, 32 half way and 42 after.
+
+render.gi_gpu_resolve misses its 16 ms with and without this change on this machine: 17.0 with, 19 to 24 without.

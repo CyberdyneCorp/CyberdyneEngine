@@ -347,7 +347,7 @@ could miss. `ClusterGrid` is the one struct member; it is 32 bytes on both sides
 **Size and offsets are asserted** at the foot of the struct:
 
 ```cpp
-static_assert(sizeof(FrameViewData) == 1360, "CyFrameData's std140 block is 1360 bytes");
+static_assert(sizeof(FrameViewData) == 1472, "CyFrameData's std140 block is 1472 bytes");
 static_assert(offsetof(FrameViewData, decal_control) == 512);
 static_assert(offsetof(FrameViewData, volumetric_fog_control) == 528);
 static_assert(offsetof(FrameViewData, motion_control) == 544);

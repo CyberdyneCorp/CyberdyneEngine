@@ -1783,7 +1783,7 @@ row = "rendering-lighting-and-shadows"
 requirement = "Directional shadow cascades"
 evidence = "test:unit.render_lighting"
 case = "cascade splits blend the logarithmic and uniform distributions"
-note = "splits from a blend of the two distributions with an artist factor. Stabilisation is the pair beside it — `a cascade's radius does not change when the camera rotates` and `the cascade centre is snapped to whole texels` — and the blended transition is `cascade selection blends at the boundary and fades past the last one`. Mutation-proven by change `sweep-rendering-core-rows` (ls04: the logarithmic half of the blend dropped): the named case goes red with that deletion (evidence/falsification.txt)."
+note = "splits from a blend of the two distributions with an artist factor. Stabilisation is the pair beside it — `a cascade's radius does not change when the camera rotates` and `the cascade centre is snapped to whole texels` — and the blended transition is `cascade selection blends at the boundary and fades past the last one`. The authored frame draws another fit, `fit_sun_shadows`: a ladder of distances beside one map of the whole world, held by `test_sun_shadows.cpp` in the same suite and on the device by `smoke.editor_sun_shadows`. Mutation-proven by change `sweep-rendering-core-rows` (ls04: the logarithmic half of the blend dropped): the named case goes red with that deletion (evidence/falsification.txt)."
 
 [[coverage]]
 row = "rendering-lighting-and-shadows"
