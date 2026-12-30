@@ -75,6 +75,9 @@ Nor is what may go away: an entity that is disabled, or that has a `NavObstacle`
 something above it. The obstacle is marked on the mesh while the entity is there, and a hole baked under it would stay
 when it had gone.
 
+**What is only invisible is baked.** A model that a game shows later, or keeps to copy from, is a wall that nobody sees
+where it waits. Disable it, or let it wait outside the surface's box: below the ground will do.
+
 **Painted trees.** A bake keeps the agent's radius away from every trunk under a surface. Bushes, ferns and
 grass stop nobody and are not in it. Trees painted outside every surface change nothing. Until a world's
 plants have grown, a second or so after it is opened, **Bake** is refused with that reason; its saved bake is

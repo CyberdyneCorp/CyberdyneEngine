@@ -1,0 +1,59 @@
+What the models of the strategy game cost, 2026-12-30.
+
+i9-12900K, GeForce RTX 5060, Linux, Vulkan; dev profile (-O1, asserts on), packaged. Milliseconds. Others used the processor and
+the graphics card meanwhile. "Before" is the commit that the branch starts from, bf98d225d.
+
+
+THE SAME CAMERA AND THE SAME ARMY
+
+1920x1008 in a window, no vsync, fixed clock, one tick a frame, no sound, 1,270 frames as the world starts, the first 30 left
+out. Two runs of each, taken in turn. Budget 16.7.
+
+                              before                                    after
+                              mean          p99           worst         mean          p99           worst
+ridge, 312 units of both      10.4  10.4    13.7  13.5    17.0  18.9     9.1   9.2    11.8  13.4    22.7  14.6
+match, 24 units of both        6.4   6.7     9.8  12.0    16.9  15.7     6.5   6.4    10.8   9.2    14.1  15.0
+
+   of the ridge's frame       before          after
+   the step                   2.07  2.07      1.61  1.61
+   drawing, on the processor  7.79  7.82      7.05  7.09
+   the sun's shadows on the graphics card     0.70 -> 0.74; in the match 0.32 -> 0.32
+   draw calls                 4,167 -> 1,850; in the match 1,880 -> 1,852
+
+The ridge is cheaper than it was, though a swordsman has 4,280 triangles. An archer was a soldier with a hood and a bow as two more
+nodes, and a worker a node with a hat; each unit is one mesh now. A keep was two boxes and is one mesh in five sections.
+
+Single frames go over the budget with either, one to three of 1,240 where any do, and not the same ones in two runs of the same game.
+
+
+THE BATTLE
+
+1280x720, samples/12-rts/play/storm-the-keep.input as far as frame 2700: 200 against 72, with the bodies.
+
+                              mean    p99     worst    over 16.7
+before                        10.1    12.6    22.0     2
+after                          9.0    11.1    15.5     0
+before, no driver cache       12.4    19.4    95.2     103
+after, no driver cache         9.9    12.5    16.5     0
+
+The two battles are not blow for blow the same (design.md, "Buildings keep their ground").
+
+
+MEMORY AND SIZE
+
+The most memory of a run without a picture, 300 ticks: ridge 466 -> 467 MB, match 474 -> 474 MB.
+The package: ridge 35.3 -> 40.3 MB, match 35.3 -> 40.5 MB.
+The models in the repository: 4.0 MB of .glb, and 11.3 MB of what the importer makes of them, which the project keeps as it did.
+The seven archives they are made from are not in it.
+
+
+THE TESTS
+
+Processor time to make one of a test's worlds, in the dev profile: 2.0 s before and 9.3 s with the larger models, which
+each world imported from nothing. smoke.rts_duel makes fourteen, and went over its 300 s with other work beside it. The worlds of one test
+share the importer's cache now: the first takes 9.6 s and each other one 0.4 s, and all 303 files of each are the same.
+In the debug profile smoke.rts_duel takes 160 s, and smoke.rts_looks 104 s.
+
+NOT MEASURED
+
+Any other graphics card. The graphics card's time for each pass but the sun's: the game does not print it.

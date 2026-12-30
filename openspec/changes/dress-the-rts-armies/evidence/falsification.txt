@@ -1,0 +1,68 @@
+Each change below was made, smoke.rts_looks run, and the source put back. All of it passes without them.
+
+A BLOW AND ITS STROKE
+nobody is seen to strike
+  "step 62: 1 to 1 blows, and nobody is seen to strike one"
+the stroke begins half a second after the blow
+  "step 62: 1 to 1 blows, and nobody is seen to strike one"
+whoever stands strikes at the air
+  "Soldier 2 moves at 4.0 m/s in step 12 and is seen to strike"
+
+RUNNING AND STANDING
+nobody is ever seen to run
+  "Soldier 2 moves at 4.0 m/s in step 12 and is seen to idle"
+whoever ran goes on running where they stand
+  "Worker 5 stands in step 1375 and is seen to run"
+whoever begins a stroke may go on running (a fault this change had: a worker's first stroke was lost, and they stood there
+for most of a second)
+  "Worker 2 stands at what it is to dig in step 1116 and is seen to idle"
+
+WORK
+timber is dug and not chopped
+  "Worker 3 stands at what it is to chop in step 1184 and is seen to dig"
+
+A BODY
+nobody leaves one; it is of the other side
+  "Red Soldier 2 fell in step 247, and there are 0 bodies in their place"
+it stands
+  "Red Fallen Soldier_2 is seen to idle"
+it stays
+  "Red Fallen Soldier_2 is still there 300 steps later"
+the module does not know its behaviour (a fault this change had: whoever felled somebody was disabled by the engine)
+  "27 live and 28 are in the fight in the next step"
+
+WHAT IS SHOWN
+a red worker has the blue material
+  "match: Red Worker is {'blue'}"
+a picture was not cooked
+  "cy_world_cook failed"
+a model that no world shows
+  "nothing in either world shows old.glb"
+
+THE GROUND
+the plans of the buildings wait in the middle of the map and not under it (a fault of the map before this change)
+  "nobody can walk at 75 of 289 places in the middle of the map, as at [[44.0, 44.5]]"      on the mesh before this change
+
+TESTS THAT WERE CHANGED
+
+smoke.rts_sound looks at red's dark camp after 840 frames and not after 1,200. It took it that nobody of red's has set out by then, but a scout has:
+blue saw them from frame 960 to 1,140 on the old mesh and sees them from 1,020 to 1,260 on this one. What it asks is what it was.
+smoke.rts_game_battle no longer looks for the roofs as nodes: they are part of the buildings.
+The way through the middle is open and straighter, so the army is there some 120 frames earlier. By frame 2400, when its hand
+sent it at the keep, it had felled a tower for want of anything else. The hand does so at 2200, and the test looks from 2620.
+smoke.rts_duel has another pair of seeds for its match without gold: the soonest over of 56, at tick 10,001.
+
+A MATCH WITHOUT AN END
+
+56 pairs of seeds, normal against normal, next to nothing in the ground, 80,000 ticks at most:
+  before     55 end, the median at tick 27,951. 7 against 5 does not: a blue soldier and a red archer stand at the
+             corner of the invisible wall, at (52.8, 51.5) and (53.0, 50.7), from tick 60,000 at the latest
+  after      56 end, the median at tick 27,823, the last at 64,108
+With the new barracks as that wall, 1 against 6 had no end in 200,000 ticks either.
+smoke.rts_saves expects version 2 in the head of a save. It asks that some of the fight is heard after the load and not all of it, and
+counts the bows with the swords: there are two blows of swords in the match, both before it is saved, and three shots after.
+
+THE RULES ARE WHAT THEY WERE
+
+The exports of Soldier, Worker and Building, the bodies, the obstacles and the footprints are the same numbers in author.cyscript
+and in the Swift before and after. smoke.rts_duel, _match and _fair_play pass as they were.
