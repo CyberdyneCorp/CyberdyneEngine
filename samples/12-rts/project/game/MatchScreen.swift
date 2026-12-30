@@ -27,6 +27,7 @@ final class MatchScreen {
     enum Button: Equatable {
         case level(Int)
         case again
+        case menu
         case quit
     }
 
@@ -53,7 +54,8 @@ final class MatchScreen {
     private var level: Int?
     private var shown: Summary?
 
-    init(for owner: Behaviour) throws {
+    /// The way to the menu is there where the map has one.
+    init(for owner: Behaviour, hasMenu: Bool) throws {
         let presses = Presses()
         self.presses = presses
         tree = try owner.mountUI {
@@ -67,6 +69,7 @@ final class MatchScreen {
                 .visibility(.collapsed)
                 .id("end")
         }
+        if !hasMenu { try tree["home"].setShown(false) }
     }
 
     /// The button pressed since this was last asked.
@@ -104,8 +107,9 @@ final class MatchScreen {
             line("ours")
             line("theirs")
             Panel("end-buttons") {
-                button("Play again", id: "again", width: 220) { presses.last = .again }
-                button("Quit", id: "quit", width: 220) { presses.last = .quit }
+                button("Play again", id: "again", width: 190) { presses.last = .again }
+                button("Main menu", id: "home", width: 190) { presses.last = .menu }
+                button("Quit", id: "quit", width: 190) { presses.last = .quit }
             }
             .layout(UILayout().flex(.row, gap: 16, align: .centre).sized(height: 52))
             line("refusal")

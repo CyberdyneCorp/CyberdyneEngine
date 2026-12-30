@@ -7,7 +7,7 @@
 import CyberdyneKit
 
 @Behaviour(name: "Commander", schema: 1)
-final class Commander: Behaviour {
+final class Commander: Behaviour, Keeper {
     /// Metres between two soldiers where they are sent.
     @Export(range: 0.8...5) var spacing: Float = 1.3
     /// The map's edge in metres; the camera looks at no ground beyond it.
@@ -90,25 +90,64 @@ final class Commander: Behaviour {
         pictures = SitePictures(beside: entity)
         eye = StrategyCamera(
             over: try Placement(entity, in: world).position(), extent: extent, surroundings: surroundings)
-        screen = try CommandScreen(for: self)
-        minimap = try Minimap(for: self, side: side, extent: extent)
+        Session.enter(self)
+        Session.open(beside: entity)
+        if Session.isMenu {
+            // Only the map, and all of it.
+            eye = StrategyCamera(
+                over: Vec3(x: extent / 2, y: 0, z: extent / 2), extent: extent, surroundings: surroundings)
+        } else {
+            screen = try CommandScreen(for: self)
+            minimap = try Minimap(for: self, side: side, extent: extent)
+        }
         placing = try Input.context("placing")
         // The picture is what this side sees.
-        try FogOfWar.show(team: Realm.team(side))
+        try FogOfWar.show(team: Session.isMenu ? 0 : Realm.team(side))
         for side in 0..<2 {
             try Combatant.showHealth(ofSide: UInt32(side), colour: Realm.colour(of: side))
         }
     }
 
     override func onDestroy() throws {
+        Session.leave(self)
+        Session.close()
         Realm.disband()
+    }
+
+    func keep(in archive: inout Archive) throws {
+        try quartermaster?.keep(in: &archive)
+        try selection.keep(in: &archive)
+        try archive.keep(&post, among: realm.buildings)
+        try archive.keep(&mourned)
+        var notes = given.map(OrderNote.init)
+        try archive.keep(&notes, blank: OrderNote()) { try $1.keep(in: &$0) }
+        if archive.isReading { given = notes.compactMap { $0.order(to: realm) } }
+        try archive.keep(&sent)
+        try eye.keep(in: &archive)
+        try groups.keep(in: &archive)
+        try minimap?.keep(in: &archive)
+        try archive.keep(&flashed)
+        // The plan in hand, for which Escape is the game's.
+        var (plan, aim) = (choosing, self.aim)
+        try archive.keep(&plan, blank: .barracks) { try $0.keep(&$1) }
+        try archive.keep(&aim)
+        try pictures?.keep(in: &archive)
+        guard archive.isReading else { return }
+        try hold(plan)
+        self.aim = aim
     }
 
     // --- The frame -------------------------------------------------------------------------------
 
     override func onUpdate(_ delta: Double) throws {
-        mourn()
         guard let camera = try Camera.active() else { return }
+        // The picture goes on behind the menu, and nothing else does.
+        if try Session.isMenu || Session.isReturning || Time.now.isPaused {
+            if Session.isMenu { eye.drift(Float(delta)) }
+            try camera.overridePose(eye.pose)
+            return
+        }
+        mourn()
         let pointer = try Input.pointer()
         let view = try camera.view()
         try steer(pointer, view, delta)
@@ -391,6 +430,7 @@ final class Commander: Behaviour {
     // --- The fixed step --------------------------------------------------------------------------
 
     override func onFixedUpdate(_ delta: Double) throws {
+        guard try Session.runs() else { return }
         mourn()
         selected = selection.chosen.count
         // Nobody gives orders once the match is over.

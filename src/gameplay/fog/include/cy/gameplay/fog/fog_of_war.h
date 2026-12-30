@@ -165,6 +165,33 @@ public:
     [[nodiscard]] u64 digest() const noexcept;
     [[nodiscard]] const FogStatistics& statistics() const noexcept { return statistics_; }
 
+    /// What every team sees, has seen and remembers, written to `archive` or read from it into a
+    /// grid of the same size: one of another refuses it.
+    template <class Archive>
+    void keep(Archive& archive) noexcept {
+        const usize cells = visible_.size();
+        archive.bulk(visible_);
+        archive.bulk(explored_);
+        for (u32& teams : share_) {
+            archive(teams);
+        }
+        archive.list(
+            seen_, [] { return Seen{}; },
+            [&archive](Seen& seen) { archive(seen.id, seen.team, seen.seen_by); });
+        archive.list(
+            ghosts_, [] { return FogGhost{}; },
+            [&archive](FogGhost& ghost) {
+                archive(ghost.observer, ghost.id, ghost.owner, ghost.x_raw, ghost.z_raw,
+                        ghost.seen_tick);
+            });
+        archive(statistics_.tick, statistics_.units, statistics_.cells_visible_any,
+                statistics_.ghosts);
+        if (archive.reading() &&
+            (visible_.size() != cells || explored_.size() != cells || !index_seen())) {
+            archive.refuse();
+        }
+    }
+
 private:
     struct Seen {
         u64 id = 0;
@@ -181,6 +208,8 @@ private:
     [[nodiscard]] Status record_units(Span<const FogUnit> units, u64 tick) noexcept;
     [[nodiscard]] Status refresh_ghost(TeamId observer, const FogUnit& unit, u64 tick) noexcept;
     void forget_ghosts() noexcept;
+    /// `seen_index_` made anew from `seen_`. False when there is no room for it.
+    [[nodiscard]] bool index_seen() noexcept;
     [[nodiscard]] usize ghost_index(TeamId observer, u64 id) const noexcept;
     /// The bits of the teams `team` sees through: its own and its allies'.
     [[nodiscard]] u32 vision_of(TeamId team) const noexcept;

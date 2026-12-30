@@ -107,6 +107,14 @@ public:
     /// Advance positions by the velocities `step()` produced: a stand-in for a controller.
     void integrate(Scalar dt) noexcept;
 
+    /// Every agent in its slot and the slots that are free, written to `archive` or read from it:
+    /// what an agent does depends on which slot it and its neighbours have.
+    template <class Archive, class Each>
+    void keep(Archive& archive, const Each& each) noexcept {
+        archive.list(agents_, [] { return Agent{}; }, each);
+        archive(live_);
+    }
+
 protected:
     /// One occupied cell. `cells_` is ordered by `key`, which is `cell_key(x, z)`.
     struct GridCell {

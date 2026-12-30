@@ -186,6 +186,8 @@ final class Soundscape: Behaviour {
 struct Wounds {
     private var health: UInt32?
 
+    mutating func keep(in archive: inout Archive) throws { try archive.keep(&health) }
+
     /// The harm done to `entity` since it was last asked.
     mutating func feel(
         _ state: Combatant.State, of entity: Entity, at place: @autoclosure () throws -> Vec3, side: Int

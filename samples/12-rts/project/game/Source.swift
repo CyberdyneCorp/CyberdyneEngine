@@ -4,7 +4,7 @@
 import CyberdyneKit
 
 @Behaviour(name: "Source", schema: 1)
-final class Source: Behaviour {
+final class Source: Behaviour, Keeper {
     /// What there is: "gold" or "wood".
     @Export var kind: String = "gold"
     /// How much is left.
@@ -50,10 +50,23 @@ final class Source: Behaviour {
         ground = Footprint(
             centre: centre, half: goods == .gold ? Vec2(x: 1.7, y: 1.7) : Vec2(x: 1.8, y: 1.3))
         Source.all.append(self)
+        Session.enter(self)
     }
 
     override func onDestroy() throws {
+        Session.leave(self)
         Source.all.removeAll { $0 === self }
+    }
+
+    func keep(in archive: inout Archive) throws {
+        try archive.keep(&taken)
+        guard taken.count == Source.seats else { throw Archive.Spoilt() }
+    }
+
+    static func keepOrder(in archive: inout Archive) throws {
+        let known = all
+        try archive.keep(&all, among: known)
+        guard all.count == known.count else { throw Archive.Spoilt() }
     }
 
     /// The free seat nearest to `point`, now taken.

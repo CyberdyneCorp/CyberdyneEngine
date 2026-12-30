@@ -1,7 +1,7 @@
 {
   "abi": {
     "major": 1,
-    "minor": 27,
+    "minor": 28,
     "patch": 0
   },
   "functions": [
@@ -1282,10 +1282,20 @@
         "index": 251,
         "name": "play_request",
         "type": "CyResult(*)(CyEngine, uint32_t)"
+      },
+      {
+        "index": 252,
+        "name": "play_state_save",
+        "type": "CyResult(*)(CyEngine, void*, uint64_t, uint64_t*)"
+      },
+      {
+        "index": 253,
+        "name": "play_state_restore",
+        "type": "CyResult(*)(CyEngine, const void*, uint64_t)"
       }
     ],
     "name": "CyInterface",
-    "size": 2024
+    "size": 2040
   },
   "types": [
     {
@@ -10803,10 +10813,24 @@
           "offset": 2016,
           "size": 8,
           "type": "CyResult(*)(CyEngine, uint32_t)"
+        },
+        {
+          "alignment": 8,
+          "name": "play_state_save",
+          "offset": 2024,
+          "size": 8,
+          "type": "CyResult(*)(CyEngine, void*, uint64_t, uint64_t*)"
+        },
+        {
+          "alignment": 8,
+          "name": "play_state_restore",
+          "offset": 2032,
+          "size": 8,
+          "type": "CyResult(*)(CyEngine, const void*, uint64_t)"
         }
       ],
       "name": "CyInterface",
-      "size": 2024
+      "size": 2040
     },
     {
       "kind": "enum",

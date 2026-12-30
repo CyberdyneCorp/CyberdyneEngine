@@ -69,7 +69,7 @@ extern "C" {
 /* The version this header declares. A module records it at compile time and the loader compares it
  * with what the engine exports; see `cy_module_entry` for which direction each check runs in. */
 #define CY_ABI_MAJOR 1u
-#define CY_ABI_MINOR 27u
+#define CY_ABI_MINOR 28u
 #define CY_ABI_PATCH 0u
 
 /* One comparable number, so a `#if` in a module can ask "is this at least 1.3?" without arithmetic
@@ -630,6 +630,9 @@ typedef struct CyRay {
 #define CY_TIME_RESIMULATING 0x1u
 /* The simulation is paused; frames still run. */
 #define CY_TIME_PAUSED 0x2u
+/* 1.28: the player closes the window, and this is the last frame: what is to be kept is written
+ * now. A host that is ended in another way does not say so. */
+#define CY_TIME_CLOSING 0x4u
 
 typedef struct CyTime {
     uint32_t struct_size;
@@ -3632,6 +3635,28 @@ typedef struct CyInterface {
      * request. UNAVAILABLE from a host that does not do it: an editor's Play is ended by its
      * author, not by the game. */
     CyResult (*play_request)(CyEngine engine, uint32_t request);
+
+    /* --- 1.28: a play that is gone on with --- */
+
+    /* [U] The simulation as it stands between two steps: every node and what `spawn` made, the
+     * behaviours' exports, agents and their ways, combat and the fog of war. Not what the module
+     * keeps in members of its own, which the game writes beside it. A null buffer takes it down and
+     * asks its size; the next call copies what was taken down. BUFFER_TOO_SMALL copies nothing.
+     * UNAVAILABLE before the first step, while a state is being restored, and in a world that could
+     * not be put back: with characters or bodies that the solver moves; where a behaviour that was
+     * made in this play made or destroyed others in its `ready`; where the module made, destroyed
+     * or reparented entities other than through `spawn`; and where more was spawned than is kept.
+     */
+    CyResult (*play_state_save)(CyEngine engine, void* buffer, uint64_t capacity,
+                                uint64_t* out_size);
+    /* [F] Go on from such a state, asked in the first step of the same world. Before it returns
+     * everybody is there who was, under the same entities. In the next step they are told that
+     * they are ready; at that one's end the rest is put back over whatever the two steps came to;
+     * and the step after it is the one after the saved. INVALID_ARGUMENT for what is no state or a
+     * damaged one, VERSION_MISMATCH for one of another version, NOT_FOUND for one of another world
+     * and UNAVAILABLE where the world has gone its own way: nothing has changed then. INTERNAL
+     * when it does not come out the same, and the host is asked to start over. */
+    CyResult (*play_state_restore)(CyEngine engine, const void* bytes, uint64_t size);
 } CyInterface;
 
 /* THE ONE EXPORTED SYMBOL.

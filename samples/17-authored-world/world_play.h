@@ -5,6 +5,7 @@
 // (`cy::game_backend::AuthoredPlay`), started from what the package holds.
 
 #include <cy/game_backend/authored_play.h>
+#include <cy/game_backend/menu_backends.h>
 #include <cy/gameplay/play/session.h>
 #include <cy/servers/input/server.h>
 #include <cy/servers/physics/server.h>
@@ -39,6 +40,8 @@ public:
     WorldPlay(WorldPlay&&) = delete;
     WorldPlay& operator=(WorldPlay&&) = delete;
 
+    /// Where the game keeps its player's files, or null for nowhere. Borrowed; before `start`.
+    void keep_files(cy::game_backend::UserDataDirectory* files) noexcept { files_ = files; }
     /// `directory` holds the package, `library` is the Swift module or empty. On a refusal `detail`
     /// names what was refused, and nothing is running.
     [[nodiscard]] cy::Status start(const std::string& directory, const std::string& library,
@@ -58,6 +61,10 @@ public:
 
     /// The game asked to end.
     [[nodiscard]] bool finished() noexcept { return game_.requests().asked(CY_PLAY_REQUEST_QUIT); }
+    /// It asked for the world to start over, which the next step does.
+    [[nodiscard]] bool starts_over() noexcept {
+        return game_.requests().asked(CY_PLAY_REQUEST_RESTART);
+    }
 
     /// Folds the state after every tick from here on, for `state`; again from nothing when the
     /// world starts over.
@@ -88,6 +95,7 @@ private:
     cy::gameplay::PlaySession session_;
     cy::game_backend::AuthoredPlay game_;
     WorldPresence presence_;
+    cy::game_backend::UserDataDirectory* files_ = nullptr;
     /// What the manifest's strings point into.
     std::vector<char> manifest_text_;
     cy::abi::ModuleManifest manifest_;

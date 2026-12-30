@@ -87,6 +87,14 @@ struct NavAreaCosts {
     [[nodiscard]] f32 of(AreaType area) const noexcept {
         return multiplier[area & (kAreaCount - 1)];
     }
+
+    /// Written to `archive`, or read from it.
+    template <class Archive>
+    void keep(Archive& archive) noexcept {
+        for (f32& each : multiplier) {
+            archive(each);
+        }
+    }
 };
 
 // --- Polygon references --------------------------------------------------------------------------
@@ -412,6 +420,29 @@ public:
         return static_cast<u32>(obstacles_.size());
     }
     [[nodiscard]] const NavObstacleShape* obstacle(ObstacleId id) const noexcept;
+    /// The obstacles with their ids, the version and the last changes, written to `archive` or read
+    /// from it into a mesh with the same tiles and links, which is then cut once for all of them.
+    /// Whoever has kept a version finds it means the same. A reference to a polygon does not: its
+    /// salt is the tile's, which counts how often that was laid.
+    template <class Archive>
+    void keep_obstacles(Archive& archive) noexcept {
+        Aabb where = all_extents();
+        archive.list(
+            obstacles_, [] { return ObstacleEntry{}; },
+            [&archive](ObstacleEntry& entry) {
+                NavObstacleShape& shape = entry.shape;
+                archive(entry.id, entry.live, shape.centre, shape.radius, shape.height,
+                        shape.bounds, shape.area);
+            });
+        where.grow(all_extents());
+        if (archive.reading() && !where.is_empty() && !remark(where)) {
+            archive.refuse();
+        }
+        archive(version_);
+        archive.list(
+            changes_, [] { return Change{}; },
+            [&archive](Change& change) { archive(change.version, change.where); });
+    }
     /// The area a polygon presents to a query: its own, unless an obstacle marks it.
     [[nodiscard]] AreaType effective_area(PolyRef ref) const noexcept;
 
@@ -535,6 +566,8 @@ private:
     [[nodiscard]] Status rebuild_links(u32 slot) noexcept;
     void reapply_obstacles(u32 slot) noexcept;
     [[nodiscard]] Aabb whole_bounds() const noexcept;
+    /// Round every obstacle there is.
+    [[nodiscard]] Aabb all_extents() const noexcept;
     /// What an obstacle marks: its own box and that of every polygon it marks.
     [[nodiscard]] Aabb footprint_of(const NavObstacleShape& shape) const noexcept;
     /// Advance the version, for a change within `where`.

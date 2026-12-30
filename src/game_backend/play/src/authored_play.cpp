@@ -26,6 +26,7 @@
 #include "play_navigation.h"
 #include "play_presence.h"
 #include "play_spawn.h"
+#include "play_state.h"
 #include "script_component.h"
 
 namespace cy::game_backend {
@@ -177,7 +178,7 @@ u32 play_body_capacity(const ser::World& world, const TrunkStand& trunks) noexce
 
 struct AuthoredPlay::Running {
     Running(Allocator& allocator, gameplay::PlaySession& session, const ser::World& world,
-            PlaySpawn::Populate populate, void* user) noexcept
+            PlaySpawn::Populate populate, PlayState::Parts kept) noexcept
         : play(&session),
           authored(&world),
           binding(allocator, *session.world()),
@@ -190,7 +191,21 @@ struct AuthoredPlay::Running {
           camera(allocator),
           marks(allocator),
           bars(allocator),
-          spawn(allocator, session, populate, user) {}
+          spawn(allocator, session, populate, kept.user),
+          state(allocator, whole(kept)) {}
+
+    /// `kept`, with everything there is here.
+    [[nodiscard]] PlayState::Parts whole(PlayState::Parts kept) noexcept {
+        kept.session = play;
+        kept.authored = authored;
+        kept.binding = &binding;
+        kept.characters = &characters;
+        kept.presence = &presence;
+        kept.navigation = &navigation;
+        kept.fog = &fog;
+        kept.spawn = &spawn;
+        return kept;
+    }
 
     gameplay::PlaySession* play;
     const ser::World* authored;
@@ -208,6 +223,7 @@ struct AuthoredPlay::Running {
     PlayMarks marks;
     BattleBars bars;
     PlaySpawn spawn;
+    PlayState state;
     /// Made once the module is loaded, and gone before the runtime it calls.
     std::unique_ptr<ScriptSceneBridge> nodes;
     std::vector<camera::TargetSample> targets;
@@ -262,7 +278,15 @@ Status AuthoredPlay::start(gameplay::PlaySession& session, const ser::World& aut
         [](void* self, const gameplay::CopiedNode& copy) noexcept {
             return static_cast<AuthoredPlay*>(self)->populate(copy);
         },
-        this);
+        PlayState::Parts{
+            .requests = &requests_,
+            .keep_scripts =
+                [](void* self, StateArchive& archive) noexcept {
+                    static_cast<AuthoredPlay*>(self)->keep_scripts(archive);
+                },
+            .wake = [](void* self,
+                       u32 row) noexcept { return static_cast<AuthoredPlay*>(self)->rouse(row); },
+            .user = this});
     Status started = start_services(what);
     started = started ? start_scripts(what) : started;
     if (!started) {
@@ -326,6 +350,7 @@ Status AuthoredPlay::start_services(const AuthoredPlayStart& what) noexcept {
     bind_characters(host_, &running_->characters);
     host_.game.spawn = &running_->spawn;
     host_.game.requests = &requests_;
+    host_.game.state = &running_->state;
     host_.game.clock = abi::game::GameClock{};
     if (interface_ != nullptr) {
         interface_->bind(host_);
@@ -489,11 +514,45 @@ Status AuthoredPlay::wake() noexcept {
         if (!node.valid()) {
             continue;
         }
-        if (Status attached = attach(row); !attached) {
-            return attached;
+        if (Status roused = rouse(row); !roused) {
+            return roused;
         }
     }
     return ok();
+}
+
+Status AuthoredPlay::rouse(u32 row) noexcept {
+    std::erase(dormant_, row);
+    running_->spawn.log().note({PlayLog::Kind::Wake, row, 0, 0, {}});
+    // What its `onCreate` makes comes with it, whoever wakes it.
+    const PlaySpawn::Within within(running_->spawn);
+    return attach(row, class_of(*running_->authored, running_->authored->nodes()[row]));
+}
+
+void AuthoredPlay::keep_scripts(StateArchive& archive) noexcept {
+    prune();
+    archive(collisions_);
+    auto count = static_cast<u32>(scripts_.size());
+    archive(count);
+    if (count != scripts_.size()) {
+        archive.refuse();
+    }
+    Array<u8> held(*allocator_);
+    for (usize index = 0; index < scripts_.size() && archive.ok(); ++index) {
+        const Script& script = scripts_[index];
+        u32 row = script.row;
+        u32 slot = script.slot;
+        archive(row, slot);
+        held.clear();
+        if (!archive.reading() && !runtime_->save(script.slot, held)) {
+            archive.refuse();
+        }
+        archive.bulk(held);
+        if (row != script.row || slot != script.slot ||
+            (archive.reading() && archive.ok() && !runtime_->load(script.slot, held.span()))) {
+            archive.refuse();
+        }
+    }
 }
 
 void AuthoredPlay::prune() noexcept {
@@ -550,6 +609,7 @@ void AuthoredPlay::stop() noexcept {
             interface_->clear();
         }
     }
+    input_adapter_.pop_pushed();
 }
 
 // --- Running -------------------------------------------------------------------------------------
@@ -558,6 +618,13 @@ void AuthoredPlay::resolve_input(Nanoseconds now, f32 dt) noexcept {
     const u64 tick = running_ ? running_->play->clock().tick() + 1U : 0U;
     input_adapter_.observe_pending();
     input_->resolve_tick(tick, now, dt);
+}
+
+Status AuthoredPlay::tell_ready() noexcept {
+    const PlaySpawn::Telling telling(running_->spawn);
+    Status pumped = running_->play->tree()->pump();
+    running_->spawn.log().note_ready();
+    return pumped;
 }
 
 Status AuthoredPlay::tick(f32 dt) noexcept {
@@ -572,7 +639,7 @@ Status AuthoredPlay::tick(f32 dt) noexcept {
     if (Status woken = wake(); !woken) {
         return woken;
     }
-    if (Status pumped = session.tree()->pump(); !pumped) {
+    if (Status pumped = tell_ready(); !pumped) {
         return pumped;
     }
     running_->presence.note(session, *running_->authored);
@@ -591,7 +658,11 @@ Status AuthoredPlay::tick(f32 dt) noexcept {
     if (Status seen = running_->fog.update(session.clock().tick()); !seen) {
         return seen;
     }
+    if (Status kept = running_->state.step_over(); !kept) {
+        return kept;
+    }
     prune();
+    running_->spawn.log().note_step();
     for (const Script& script : scripts_) {
         const scene::Node node = session.tree()->node(script.entity);
         if (Status changed = node.mark_transform_changed(); !changed) {
@@ -629,7 +700,8 @@ Status AuthoredPlay::frame(const PlayFrame& frame) noexcept {
         return routed;
     }
     host_.game.clock.interpolation = frame.interpolation;
-    host_.game.clock.flags = frame.paused ? CY_TIME_PAUSED : 0U;
+    host_.game.clock.flags =
+        (frame.paused ? CY_TIME_PAUSED : 0U) | (frame.closing ? CY_TIME_CLOSING : 0U);
     runtime_->frame_update(frame.seconds);
 
     running_->targets.clear();

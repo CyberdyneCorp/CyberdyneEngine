@@ -229,6 +229,13 @@ Status PlayHost::attach_audio(PlayGame& game) noexcept {
     return ok();
 }
 
+Status PlayHost::meet_new_world() noexcept {
+    if (options_.settings != nullptr) {
+        ui_->track_settings(&settings_);
+    }
+    return attach_audio(*game_);
+}
+
 void PlayHost::apply_settings(u32 changed) noexcept {
     if (changed == kNoChange) {
         return;
@@ -390,8 +397,15 @@ Status PlayHost::simulate(const StepPlan& plan, Nanoseconds now) noexcept {
         return game_->drain(now);
     }
     for (u32 tick = 0; tick < plan.ticks; ++tick) {
+        const bool again = game_->starts_over();
         if (Status ticked = game_->tick(now); !ticked) {
             return ticked;
+        }
+        // Asked in the frame before, or by an earlier tick of this one.
+        if (again && !game_->starts_over()) {
+            if (Status met = meet_new_world(); !met) {
+                return met;
+            }
         }
     }
     report_.ticks += plan.ticks;
@@ -465,6 +479,10 @@ Status PlayHost::frame() noexcept {
         return handled;
     }
     scan_pause_keys();
+    if (pause_.paused() && game_->starts_over()) {
+        pause_.resume();
+        ++report_.resumes;
+    }
     assign_gamepads();
     hold_mouse();
     const Nanoseconds now = platform.process.monotonic_nanoseconds();
@@ -486,6 +504,7 @@ Status PlayHost::frame() noexcept {
     clock.interpolation = plan.interpolation;
     clock.ticks = pause_.paused() ? 0U : plan.ticks;
     clock.paused = pause_.paused();
+    clock.closing = report_.closed;
     clock.viewport = viewport();
     if (Status framed = game_->frame(clock); !framed) {
         return framed;

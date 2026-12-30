@@ -92,6 +92,8 @@
 
 namespace cy::game_backend {
 
+class StateArchive;
+
 /// Where an agent's motion comes from and goes to: a character controller, or a transform. With
 /// none bound, the adapter moves `NavAgent::position` itself and the host reads it from there.
 class AgentMotion {
@@ -184,6 +186,12 @@ public:
     void go_on(CyEntity entity) noexcept;
     /// It is an agent no longer, at once: in nobody's way, though its entity is still there.
     void retire(CyEntity entity) noexcept;
+
+    /// Every agent on its way, its group, that one's field and the crowd, written to `archive` or
+    /// read from it, between two updates: navigation_state.cpp. To be read, the meshes are as they
+    /// were and everyone who was an agent is one again. A path that a script asked for is not
+    /// kept.
+    void keep(StateArchive& archive) noexcept;
 
     CyResult find_path(const CyNavPathRequest& request, Span<f32> out_points_xyz,
                        CyNavPathResult& out_result) noexcept override;
@@ -301,6 +309,13 @@ private:
         u32 world = 0;
         navigation::Crowd crowd;
     };
+
+    // keep()'s parts.
+    void keep_agents(StateArchive& archive) noexcept;
+    void keep_agent(StateArchive& archive, Agent& agent) noexcept;
+    void keep_component(StateArchive& archive, const Agent& agent) noexcept;
+    void keep_groups(StateArchive& archive) noexcept;
+    void keep_worlds(StateArchive& archive) noexcept;
 
     [[nodiscard]] Agent* find_agent(u64 entity) noexcept;
     [[nodiscard]] const Agent* find_agent(u64 entity) const noexcept;

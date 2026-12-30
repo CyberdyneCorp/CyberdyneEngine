@@ -80,6 +80,20 @@ final class Minimap {
     /// How many pieces of the camera's outline are on it.
     var outlined: Int { outline.filter { $0.mark != nil }.count }
 
+    /// What it has seen, where it is attacked and when it looks next. The ground it has drawn in a few frames.
+    func keep(in archive: inout Archive) throws {
+        try sightings.keep(in: &archive)
+        try archive.keep(&looks)
+        try archive.keep(&wait)
+        try archive.keep(&attacks, blank: (Vec3(), 0)) {
+            try $0.keep(&$1.place)
+            try $0.keep(&$1.age)
+        }
+        try archive.keep(&tally.friends)
+        try archive.keep(&tally.foes)
+        try archive.keep(&tally.sources)
+    }
+
     init(for owner: Behaviour, side: Int, extent: Float) throws {
         self.side = side
         self.extent = extent

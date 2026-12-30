@@ -23,6 +23,7 @@ final class Temper: Behaviour {
     /// Fixed steps from one scout to the next.
     @Export(range: 60...100_000) var scouting: Int = 1800
 
+    static let names = ["Easy", "Normal", "Hard"]
     /// From the easiest to the hardest, as they are on the map.
     nonisolated(unsafe) private(set) static var all: [Temper] = []
 
@@ -43,6 +44,8 @@ struct Dice {
         mixed = (mixed ^ (mixed >> 27)) &* 0x94D0_49BB_1331_11EB
         return mixed ^ (mixed >> 31)
     }
+
+    mutating func keep(in archive: inout Archive) throws { try archive.keep(&state) }
 
     /// From 0 to `sides` less one.
     mutating func roll(_ sides: Int) -> Int { Int(next() % UInt64(max(sides, 1))) }

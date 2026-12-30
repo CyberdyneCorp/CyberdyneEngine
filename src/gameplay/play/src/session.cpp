@@ -574,6 +574,10 @@ Status PlaySession::tick() noexcept {
     return advance_one();
 }
 
+void PlaySession::go_on_from(u64 tick) noexcept {
+    clock_.resume({clock_.epoch(), tick}, determinism::EpochReason::CheckpointRestore);
+}
+
 Status PlaySession::advance_one() noexcept {
     clock_.advance();
     if (Status ran = schedule_->run_serial(ecs::Stage::Physics); !ran) {

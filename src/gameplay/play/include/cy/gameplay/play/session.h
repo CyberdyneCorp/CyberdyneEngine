@@ -289,6 +289,13 @@ public:
     [[nodiscard]] Expected<CopiedNode, Error> copy_node(u32 row, const Transform& placement,
                                                         ecs::Entity parent = {}) noexcept;
 
+    /// Let go of the copies that were destroyed, as the end of every step does: from here on their
+    /// rows are the next copy's. For who repeats the steps of another session.
+    [[nodiscard]] Status retire_copies() noexcept { return settle_presence(); }
+    /// The step that ran is number `tick`, and the next is the one after it: for who has put this
+    /// session into the state another had then.
+    void go_on_from(u64 tick) noexcept;
+
     /// The configuration this session entered with, so a restart can re-enter with the same one.
     /// Meaningless outside a session.
     [[nodiscard]] const PlayConfiguration& configuration() const noexcept { return configuration_; }

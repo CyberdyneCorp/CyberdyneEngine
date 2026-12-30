@@ -173,6 +173,15 @@ Status FogOfWar::check(Span<const FogUnit> units) noexcept {
     return ok();
 }
 
+bool FogOfWar::index_seen() noexcept {
+    seen_index_.clear();
+    bool indexed = seen_index_.reserve(seen_.size()).has_value();
+    for (usize index = 0; indexed && index < seen_.size(); ++index) {
+        indexed = seen_index_.insert(seen_[index].id, static_cast<u32>(index)).has_value();
+    }
+    return indexed;
+}
+
 u32 FogOfWar::stamp(const FogUnit& unit) noexcept {
     if (!valid_team(unit.team) || unit.reveal_radius_raw <= 0) {
         return 0;

@@ -45,7 +45,7 @@ final class TimeTests: XCTestCase {
                 time.pointee.fixed_delta = 1.0 / 30.0
                 time.pointee.frame_delta = 0.016
                 time.pointee.interpolation = 0.5
-                time.pointee.flags = CY_TIME_RESIMULATING
+                time.pointee.flags = CY_TIME_RESIMULATING | CY_TIME_CLOSING
                 return CY_RESULT_OK
             }
         }
@@ -57,6 +57,7 @@ final class TimeTests: XCTestCase {
         XCTAssertEqual(now.interpolation, 0.5)
         XCTAssertTrue(now.isResimulating)
         XCTAssertFalse(now.isPaused)
+        XCTAssertTrue(now.isClosing)
         XCTAssertEqual(try Time.phase, .frameUpdate)
     }
 

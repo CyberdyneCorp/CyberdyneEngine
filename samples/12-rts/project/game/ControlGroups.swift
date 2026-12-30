@@ -32,6 +32,11 @@ struct ControlGroups {
     /// How many each has.
     var sizes: [Int] { members.map(\.count) }
 
+    mutating func keep(in archive: inout Archive) throws {
+        try archive.keep(&members, blank: []) { try $0.keep(&$1) }
+        guard members.count == ControlGroups.count else { throw Archive.Spoilt() }
+    }
+
     mutating func advance(_ delta: Double) { now += delta }
 
     /// Lets go of those that are not to be kept.

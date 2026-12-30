@@ -5,7 +5,7 @@
 import CyberdyneKit
 
 @Behaviour(name: "Worker", schema: 1)
-final class Worker: Behaviour {
+final class Worker: Behaviour, Keeper {
     @Export(range: 0...12) var speed: Float = 4.5
     /// Whose it is.
     @Export(range: 0...7) var side: Int = 0
@@ -78,11 +78,50 @@ final class Worker: Behaviour {
         try FogOfWar.setVision(
             .init(team: Realm.team(side), revealRadius: Fixed(Worker.eyes)), of: entity)
         Realm.of(side).enlist(self)
+        Session.enter(self)
     }
 
     override func onDestroy() throws {
+        Session.leave(self)
         rise()
         Realm.of(side).dismiss(self)
+    }
+
+    func keep(in archive: inout Archive) throws {
+        try gait?.keep(in: &archive)
+        try wounds.keep(in: &archive)
+        try keepTask(in: &archive)
+        var (source, seat) = (place?.source, place?.seat ?? 0)
+        try archive.keep(&source, among: Source.all)
+        try archive.keep(&seat)
+        if archive.isReading { place = source.map { ($0, seat) } }
+        try archive.keep(&worked)
+        try archive.keep(&goal)
+        try archive.keep(&walked)
+        try archive.keep(&tries)
+    }
+
+    private func keepTask(in archive: inout Archive) throws {
+        var (kind, goods, point, site, part) = (0, Goods.gold, Vec3(), Entity.null, Float(0))
+        switch task {
+        case .none: break
+        case .gather(let wanted, let near): (kind, goods, point) = (1, wanted, near)
+        case .build(let entity, let place): (kind, site, part) = (2, entity, place)
+        case .bring: kind = 3
+        }
+        try archive.keep(&kind)
+        try archive.keep(&goods)
+        try archive.keep(&point)
+        try archive.keep(&site)
+        try archive.keep(&part)
+        guard archive.isReading else { return }
+        switch kind {
+        case 0: task = .none
+        case 1: task = .gather(goods, near: point)
+        case 2: task = .build(site, place: part)
+        case 3: task = .bring
+        default: throw Archive.Spoilt()
+        }
     }
 
     // --- Orders ----------------------------------------------------------------------------------
@@ -122,6 +161,7 @@ final class Worker: Behaviour {
     var carries: Bool { load != Stock() }
 
     override func onFixedUpdate(_ delta: Double) throws {
+        guard try Session.runs() else { return }
         let state = try Combatant(entity).state
         wounds.feel(state, of: entity, at: position, side: side)
         guard state.isAlive else {

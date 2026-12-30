@@ -172,8 +172,11 @@ type 27 runtime "VolumetricFog"
   field 144 float "albedo.g" "The authored albedo.g value."
   field 145 float "albedo.b" "The authored albedo.b value."
   field 146 float "anisotropy" "The authored anisotropy value."
-  field 147 float "max_distance_metres" "The authored max_distance_metres value."
-  field 148 text "quality" "The authored quality value."
+  field 147 float "noise_strength" "The authored noise_strength value."
+  field 148 float "noise_scale_metres" "The authored noise_scale_metres value."
+  field 149 float "noise_speed" "The authored noise_speed value."
+  field 150 float "max_distance_metres" "The authored max_distance_metres value."
+  field 151 text "quality" "The authored quality value."
 node 0 - "" "Terrain"
   component 3
     field 3 0 0 0 1
@@ -9311,8 +9314,11 @@ node 505 - "" "Volumetric Fog"
     field 144 0.95
     field 145 0.95
     field 146 0.2
-    field 147 300
-    field 148 "medium"
+    field 147 0
+    field 148 12
+    field 149 1
+    field 150 300
+    field 151 "medium"
 node 506 - "" "Red Soldier"
   component 3
     field 3 0 0 0 1

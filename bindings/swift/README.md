@@ -227,6 +227,9 @@ lockstep session has its own (`Lockstep.arm`), under the same rules. See
 `Play.restart()` and `Play.quit()` (ABI 1.27) ask the host to start the world over as it was authored, and to end the
 game. See [the guide](../../docs/guides/swift.md#starting-over-and-ending-abi-127).
 
+`Play.state()` and `Play.goOn(from:)` (ABI 1.28) are a playing world as bytes, and going on from them. See
+[the guide](../../docs/guides/swift.md#saving-a-world-that-is-played-and-going-on-from-it-abi-128).
+
 ### Audio, spawning and time
 
 ```swift

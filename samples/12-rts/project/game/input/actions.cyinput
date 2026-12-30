@@ -26,6 +26,12 @@ action group6 Digital
 action group7 Digital
 action group8 Digital
 action group9 Digital
+action menuUp Digital
+action menuDown Digital
+action menuLeft Digital
+action menuRight Digital
+action menuAccept Digital
+action menuBack Digital
 
 # The cursor is free: the player points with it.
 context command priority 0 cursor free
@@ -88,4 +94,30 @@ binding group9 Simple schemes KeyboardMouse
 # While a place for a building is chosen. Escape is the game's only then: it pauses at any other time.
 context placing priority 1 cursor free
 binding cancel Simple schemes KeyboardMouse
+  control keyboard/escape
+
+# While the menu is open. Behind the title Escape is the game's, which goes a page back; it resumes a paused match
+# whoever binds it.
+context menu priority 2 cursor free
+binding menuUp Simple schemes KeyboardMouse
+  control keyboard/up
+binding menuUp Simple schemes KeyboardMouse
+  control keyboard/w
+binding menuDown Simple schemes KeyboardMouse
+  control keyboard/down
+binding menuDown Simple schemes KeyboardMouse
+  control keyboard/s
+binding menuLeft Simple schemes KeyboardMouse
+  control keyboard/left
+binding menuLeft Simple schemes KeyboardMouse
+  control keyboard/a
+binding menuRight Simple schemes KeyboardMouse
+  control keyboard/right
+binding menuRight Simple schemes KeyboardMouse
+  control keyboard/d
+binding menuAccept Simple schemes KeyboardMouse
+  control keyboard/enter
+binding menuAccept Simple schemes KeyboardMouse
+  control keyboard/space
+binding menuBack Simple schemes KeyboardMouse
   control keyboard/escape

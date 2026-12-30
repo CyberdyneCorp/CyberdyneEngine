@@ -84,22 +84,22 @@ type 18 runtime "ScriptBehaviour"
   field 131 float "cooldown" "An override of the behaviour's exported property of this name."
   field 132 float "range" "An override of the behaviour's exported property of this name."
   field 133 int "side" "An override of the behaviour's exported property of this name."
-  field 144 int "armour" "An override of the behaviour's exported property of this name."
-  field 145 float "sight" "An override of the behaviour's exported property of this name."
-  field 146 float "arrowSpeed" "An override of the behaviour's exported property of this name."
-  field 147 float "arrowArc" "An override of the behaviour's exported property of this name."
-  field 148 int "pause" "An override of the behaviour's exported property of this name."
-  field 149 int "workers" "An override of the behaviour's exported property of this name."
-  field 150 int "builders" "An override of the behaviour's exported property of this name."
-  field 151 int "barracks" "An override of the behaviour's exported property of this name."
-  field 152 int "queue" "An override of the behaviour's exported property of this name."
-  field 153 float "archers" "An override of the behaviour's exported property of this name."
-  field 154 int "army" "An override of the behaviour's exported property of this name."
-  field 155 int "patience" "An override of the behaviour's exported property of this name."
-  field 156 float "nerve" "An override of the behaviour's exported property of this name."
-  field 157 int "scouting" "An override of the behaviour's exported property of this name."
-  field 158 int "level" "An override of the behaviour's exported property of this name."
-  field 159 int "seed" "An override of the behaviour's exported property of this name."
+  field 147 int "armour" "An override of the behaviour's exported property of this name."
+  field 148 float "sight" "An override of the behaviour's exported property of this name."
+  field 149 float "arrowSpeed" "An override of the behaviour's exported property of this name."
+  field 150 float "arrowArc" "An override of the behaviour's exported property of this name."
+  field 151 int "pause" "An override of the behaviour's exported property of this name."
+  field 152 int "workers" "An override of the behaviour's exported property of this name."
+  field 153 int "builders" "An override of the behaviour's exported property of this name."
+  field 154 int "barracks" "An override of the behaviour's exported property of this name."
+  field 155 int "queue" "An override of the behaviour's exported property of this name."
+  field 156 float "archers" "An override of the behaviour's exported property of this name."
+  field 157 int "army" "An override of the behaviour's exported property of this name."
+  field 158 int "patience" "An override of the behaviour's exported property of this name."
+  field 159 float "nerve" "An override of the behaviour's exported property of this name."
+  field 160 int "scouting" "An override of the behaviour's exported property of this name."
+  field 161 int "level" "An override of the behaviour's exported property of this name."
+  field 162 int "seed" "An override of the behaviour's exported property of this name."
 type 19 runtime "Camera"
   field 57 int "projection.kind" "The authored projection.kind value."
   field 58 float "projection.fov_y" "The authored projection.fov_y value."
@@ -183,8 +183,11 @@ type 27 runtime "VolumetricFog"
   field 139 float "albedo.g" "The authored albedo.g value."
   field 140 float "albedo.b" "The authored albedo.b value."
   field 141 float "anisotropy" "The authored anisotropy value."
-  field 142 float "max_distance_metres" "The authored max_distance_metres value."
-  field 143 text "quality" "The authored quality value."
+  field 142 float "noise_strength" "The authored noise_strength value."
+  field 143 float "noise_scale_metres" "The authored noise_scale_metres value."
+  field 144 float "noise_speed" "The authored noise_speed value."
+  field 145 float "max_distance_metres" "The authored max_distance_metres value."
+  field 146 text "quality" "The authored quality value."
 node 0 - "" "Terrain"
   component 3
     field 3 0 0 0 1
@@ -1562,8 +1565,11 @@ node 85 - "" "Volumetric Fog"
     field 139 0.95
     field 140 0.95
     field 141 0.2
-    field 142 300
-    field 143 "medium"
+    field 142 0
+    field 143 12
+    field 144 1
+    field 145 300
+    field 146 "medium"
 node 86 - "" "Arrow"
   component 3
     field 3 0 0 0 1
@@ -1668,10 +1674,10 @@ node 92 - "" "Archer"
     field 131 1.5
     field 132 9
     field 133 0
-    field 144 0
-    field 145 11
-    field 146 14
-    field 147 0.6
+    field 147 0
+    field 148 11
+    field 149 14
+    field 150 0.6
 node 93 92 "" "Hood"
   component 3
     field 3 0 0 0 1
@@ -2604,10 +2610,10 @@ node 135 - "" "Red Archer"
     field 131 1.5
     field 132 9
     field 133 1
-    field 144 0
-    field 145 11
-    field 146 14
-    field 147 0.6
+    field 147 0
+    field 148 11
+    field 149 14
+    field 150 0.6
 node 136 135 "" "Hood"
   component 3
     field 3 0 0 0 1
@@ -3630,16 +3636,16 @@ node 180 - "" "Easy"
     field 5 1 1 1
   component 18
     field 55 "Temper"
-    field 148 150
-    field 149 12
-    field 150 2
-    field 151 1
-    field 152 1
-    field 153 0.2
-    field 154 14
-    field 155 9000
-    field 156 3.5
-    field 157 4200
+    field 151 150
+    field 152 12
+    field 153 2
+    field 154 1
+    field 155 1
+    field 156 0.2
+    field 157 14
+    field 158 9000
+    field 159 3.5
+    field 160 4200
 node 181 - "" "Normal"
   component 3
     field 3 0 0 0 1
@@ -3647,16 +3653,16 @@ node 181 - "" "Normal"
     field 5 1 1 1
   component 18
     field 55 "Temper"
-    field 148 60
-    field 149 20
-    field 150 3
-    field 151 2
-    field 152 2
-    field 153 0.35
-    field 154 22
-    field 155 6000
-    field 156 2
-    field 157 2400
+    field 151 60
+    field 152 20
+    field 153 3
+    field 154 2
+    field 155 2
+    field 156 0.35
+    field 157 22
+    field 158 6000
+    field 159 2
+    field 160 2400
 node 182 - "" "Hard"
   component 3
     field 3 0 0 0 1
@@ -3664,16 +3670,16 @@ node 182 - "" "Hard"
     field 5 1 1 1
   component 18
     field 55 "Temper"
-    field 148 24
-    field 149 24
-    field 150 4
-    field 151 4
-    field 152 3
-    field 153 0.4
-    field 154 28
-    field 155 4200
-    field 156 1.5
-    field 157 1500
+    field 151 24
+    field 152 24
+    field 153 4
+    field 154 4
+    field 155 3
+    field 156 0.4
+    field 157 28
+    field 158 4200
+    field 159 1.5
+    field 160 1500
 node 183 - "" "Red Opponent"
   component 3
     field 3 0 0 0 1
@@ -3682,8 +3688,8 @@ node 183 - "" "Red Opponent"
   component 18
     field 55 "Opponent"
     field 133 1
-    field 158 1
-    field 159 1
+    field 161 1
+    field 162 1
 node 184 - "" "Soundscape"
   component 3
     field 3 0 0 0 1
@@ -3691,3 +3697,10 @@ node 184 - "" "Soundscape"
     field 5 1 1 1
   component 18
     field 55 "Soundscape"
+node 185 - "" "Menu"
+  component 3
+    field 3 0 0 0 1
+    field 4 48 0 48
+    field 5 1 1 1
+  component 18
+    field 55 "Menu"

@@ -6,8 +6,8 @@ import CyberdyneKit
 struct Steward {
     /// A building it has the money for, and the places it tries one after another.
     private struct Search {
-        let plan: Plan
-        let round: Vec3
+        var plan: Plan
+        var round: Vec3
         var tried = 0
     }
 
@@ -35,6 +35,28 @@ struct Steward {
     init(_ realm: Realm, extent: Float) {
         self.realm = realm
         self.extent = extent
+    }
+
+    mutating func keep(in archive: inout Archive) throws {
+        try archive.keep(&search, blank: Search(plan: .barracks, round: Vec3())) {
+            try $0.keep(&$1.plan)
+            try $0.keep(&$1.round)
+            try $0.keep(&$1.tried)
+        }
+        // A dictionary has no order of its own.
+        var bars = [Plan.barracks, .storehouse].compactMap { plan in
+            barred[plan].map { (plan: plan, at: $0.at, times: $0.times) }
+        }
+        try archive.keep(&bars, blank: (.barracks, 0, 0)) {
+            try $0.keep(&$1.plan)
+            try $0.keep(&$1.at)
+            try $0.keep(&$1.times)
+        }
+        if archive.isReading {
+            barred = Dictionary(bars.map { ($0.plan, (at: $0.at, times: $0.times)) }) { first, _ in first }
+        }
+        try archive.keep(&drilled)
+        try archive.keep(&archers)
     }
 
     private var keep: Building? { realm.buildings.first { $0.plan == .keep } }

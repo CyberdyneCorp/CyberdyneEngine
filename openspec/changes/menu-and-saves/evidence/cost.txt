@@ -1,0 +1,83 @@
+What the menu and the saves cost, 2026-12-30.
+
+i9-12900K, GeForce RTX 5060, Linux; dev profile (-O1, asserts on), packaged. Milliseconds. Others used the processor
+meanwhile, with a load average of 4 to 12 of 24 threads.
+
+
+A frame of the ridge
+
+1920x1008 in a window, no vsync, fixed clock, one tick a frame, no sound. worlds/ridge.cyworld with
+samples/12-rts/play/storm-the-keep.input as far as frame 1650. The game and the engine before this change (d5bcde2e0) and with it,
+one after the other in turn, four times. Frames from 151 on. Budget 16.7 ms.
+
+                        frame                        step              behaviours' frame
+                  median    p99   worst        median   worst          median   worst
+  before    1      10.03  11.77   12.79          3.84    5.89            0.17    0.47
+            2      10.07  11.78   13.18          3.87    5.70            0.17    0.34
+            3       9.89  11.46   14.86          3.81    6.94            0.16    0.36
+            4      10.82  16.02   19.69          4.17   11.05            0.19    0.52
+  with it   1      10.10  12.00   13.10          3.93    5.86            0.17    0.37
+            2      10.13  11.96   16.49          3.98    8.03            0.17    0.48
+            3      10.34  13.09   19.77          3.95    9.53            0.18    0.44
+            4      10.91  14.83   22.17          4.23   13.94            0.19    0.75
+
+A game is the same to the last bit in every run, so of each frame the least of four is the nearest to its own cost:
+
+                  median   worst
+  before            9.79   11.11
+  with it           9.88   11.17
+
+About 0.1 ms, 0.1 of which is in the step. The frames over the budget are there with both, in the runs when others were busiest. The
+two battles end in the same state, line for line.
+
+
+Saving
+
+The match with 208 units, 175 of which still live at the end, 1920x1008 in a window, no vsync, fixed clock, an autosave every ten
+seconds. The file has 1.74 MB, most of which are the ways that marching groups follow. Milliseconds of a frame with its picture;
+the frames beside it take 7.0 to 9.2.
+
+  second of the match     in one frame          in three frames, as it is now
+                          (one run)             (three runs: the first, the second and the third of them)
+         10                  19.1               13.2  13.9  14.9      11.4 to 12.0    9.6 to 10.2
+         20                  16.6               12.7  12.7  10.7       9.4 to 11.6    8.4 to 10.2
+         30                  14.0               10.3   9.4  11.1       8.5 to 10.2    7.8 to  9.8
+
+In one frame it was over the budget of 16.7. Now the first frame takes the match down, which takes 2.4 to 6.1 ms; the second puts the file
+together and makes its sums, 1.4 to 3.5; the third writes it, 0.8 to 1.9. A flush by the disk, up to some 25 ms, is a thread's.
+
+A save that the player asks for, on leaving or in a slot, is still one frame, and nothing moves then.
+
+
+What was made and destroyed
+
+The log that a restore repeats, by copying and destroying a node with a body 20,000 times, 20 at a time, over 2,000 steps, without a picture:
+
+  made and destroyed      the state     to save it     the two steps that restore it
+        5,000               0.4 MB          1.5                 41
+       10,000               0.8 MB          2.5                 55
+       15,000               1.1 MB          2.5                 75
+       20,000               1.5 MB          2.6                 97
+
+It ends a little after the last line, at 65,536 entries. The match above had 81, and one against the hard opponent 57 after two minutes.
+
+
+Loading
+
+The same match, from the title. All of it is behind the page that says "Loading".
+
+  the frame that starts the world over and makes everybody     194 to 208
+  the frame in which they take back what they knew             5 to 8
+
+New match, which only starts the world over as Play again did before this change, has a frame of 200 too. So the long frame
+is the start of a world, and the save adds nothing that can be told from the noise.
+
+
+The tests in an unoptimised build
+
+Debug profile (-O0), this machine with others at work, a load average of 7 to 8. The limit of a smoke is 300 s, that of an integration
+case 4 s of processor time.
+
+  smoke.rts_menu      69 s, and 95 with the game's module built from nothing and more at work beside it
+  smoke.rts_saves     91 s; a third of it is six files that are each refused in a game of their own
+  integration.play_navigation, a play that is gone on with      1.7, 1.2 and 1.3 s in three cases; as one it took 3.9

@@ -30,6 +30,9 @@ struct StrategyCamera {
     /// Metres that a corner of the picture keeps from the end of the ground, which is lower in places than
     /// where it is looked at.
     private static let spare: Float = 5
+    /// How far it is behind the menu, and the radians a second it goes round there.
+    private static let idle: Float = 30
+    private static let idling: Float = 0.03
     /// How near an edge of the screen the pointer pans, in pixels.
     private static let edge: Float = 6
 
@@ -46,6 +49,18 @@ struct StrategyCamera {
         focus = point
         self.extent = extent
         self.surroundings = surroundings
+    }
+
+    mutating func keep(in archive: inout Archive) throws {
+        try archive.keep(&focus)
+        try archive.keep(&distance)
+        try archive.keep(&heading)
+    }
+
+    /// Slowly round what it looks at: what is behind the menu.
+    mutating func drift(_ delta: Float) {
+        distance = StrategyCamera.idle
+        heading += StrategyCamera.idling * delta
     }
 
     /// Looks at `point` from now on.

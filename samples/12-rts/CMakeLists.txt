@@ -9,7 +9,9 @@
 # tools/ship/test_rts_match.py.
 # smoke.rts_sound and _minimap: what the player hears, and the minimap with the control groups.
 # tools/ship/test_rts_sound.py.
-# Nine entries, each inside the smoke tier's time on a hosted runner.
+# smoke.rts_menu and _saves: the menu and the pause, and a match saved and gone on with.
+# tools/ship/test_rts_saves.py.
+# Eleven entries, each inside the smoke tier's time on a hosted runner.
 get_property(rts_profile GLOBAL PROPERTY CY_PLAYABLE_WORLD_PROFILE)
 if(NOT rts_profile)
     message(STATUS "samples/12-rts: smoke.rts_game needs what smoke.playable_world does; "
@@ -53,6 +55,14 @@ foreach(rts_play IN ITEMS match duel fair_play)
                      --build-dir "${CMAKE_BINARY_DIR}" --profile "${rts_profile}" ${rts_mode_${rts_play}}
              WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}")
     list(APPEND rts_smokes smoke.rts_${rts_play})
+endforeach()
+set(rts_mode_menu --menu)
+foreach(rts_act IN ITEMS menu saves)
+    add_test(NAME smoke.rts_${rts_act}
+             COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tools/ship/test_rts_saves.py"
+                     --build-dir "${CMAKE_BINARY_DIR}" --profile "${rts_profile}" ${rts_mode_${rts_act}}
+             WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}")
+    list(APPEND rts_smokes smoke.rts_${rts_act})
 endforeach()
 # They compile into the directory the other project's module does, so all take turns.
 set_tests_properties(${rts_smokes} PROPERTIES

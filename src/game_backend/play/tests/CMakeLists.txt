@@ -42,6 +42,8 @@ function(cy_authored_play_declare_tests)
         DEPENDENCIES cy::game-backend-play cy::physics-jolt cy::core-assets cy::navigation-recast
         DEFINITIONS "CY_PLAYERS_MODULE=\"$<TARGET_FILE:cy_authored_play_players>\""
                     "CY_PLAY_NAVIGATION_WORK=\"${CMAKE_BINARY_DIR}/play-navigation-work\"")
+    # What a play has made, whose end is too far away for a world to come to in a test.
+    target_include_directories(cy_test_integration_play_navigation PRIVATE "${tests_dir}/../src")
     add_dependencies(cy_test_integration_authored_play cy_authored_play_players)
     add_dependencies(cy_test_integration_play_navigation cy_authored_play_players)
 endfunction()

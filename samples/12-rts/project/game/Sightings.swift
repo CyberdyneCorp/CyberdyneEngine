@@ -37,6 +37,32 @@ struct Sightings {
 
     init(of side: Int) { self.side = side }
 
+    mutating func keep(in archive: inout Archive) throws {
+        var known = units
+        try archive.keep(&known, blank: Unit(entity: .null, fights: false, place: Vec3(), tick: 0)) {
+            var (entity, fights) = ($1.entity, $1.fights)
+            try $0.keep(&entity)
+            try $0.keep(&fights)
+            try $0.keep(&$1.place)
+            try $0.keep(&$1.tick)
+            $1 = Unit(entity: entity, fights: fights, place: $1.place, tick: $1.tick)
+        }
+        if archive.isReading {
+            order = known.map(\.entity)
+            seen = Dictionary(known.map { ($0.entity, $0) }) { first, _ in first }
+        }
+        let nowhere = Footprint(centre: Vec3(), half: Vec2())
+        try archive.keep(&posts, blank: Post(entity: .null, plan: .keep, ground: nowhere)) {
+            var (entity, plan, centre) = ($1.entity, $1.plan, $1.ground.centre)
+            try $0.keep(&entity)
+            try $0.keep(&plan)
+            try $0.keep(&centre)
+            $1 = Post(entity: entity, plan: plan, ground: Footprint(centre: centre, half: plan.half))
+        }
+        try archive.keep(&sources, among: Source.all)
+        try archive.keep(&met)
+    }
+
     var units: [Unit] { order.compactMap { seen[$0] } }
 
     /// The `share`th part of a look, in the step `now`.

@@ -27,6 +27,8 @@ struct Selection {
         chosen = units
     }
 
+    mutating func keep(in archive: inout Archive) throws { try archive.keep(&chosen) }
+
     /// Lets go of those that are not to be kept.
     mutating func keep(_ wanted: (Entity) -> Bool) {
         chosen.removeAll { !wanted($0) }
