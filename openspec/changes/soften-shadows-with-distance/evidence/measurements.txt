@@ -2,9 +2,9 @@
 
 Off the light that rays to every part of it give, on average over the edges:
                  with its size   the same edges without
-sun, 6 degrees   0.018           0.197
-spot, 0.3 m      0.058           0.172
-lamp, 0.3 m      0.062           -
+sun, 6 degrees   0.018           0.209
+spot, 0.3 m      0.060           0.181
+lamp, 0.3 m      0.063           -
 Under a moving camera no place in an edge changes by more than 0.017 of the light.
 
                                    opaque pass         sun's maps and blocks

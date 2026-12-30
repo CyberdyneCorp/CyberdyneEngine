@@ -52,13 +52,25 @@ f32 traced(Vec3 from, Vec3 towards, f32 radius) {
     const Vec3 axis = normalize(towards);
     const Vec3 across = normalize(cross(axis, Vec3{0.3F, 0.1F, 0.9F}));
     const Vec3 up = cross(across, axis);
-    u32 open = 0;
-    for (u32 ray = 0; ray < kRays; ++ray) {
+    const auto opens = [&](u32 ray) {
         const f32 out =
             radius * std::sqrt((static_cast<f32>(ray) + 0.5F) / static_cast<f32>(kRays));
         const f32 turn = static_cast<f32>(ray) * 2.39996F;
         const Vec3 to = towards + (across * (out * std::cos(turn))) + (up * (out * std::sin(turn)));
-        open += blocked(from, to, 1.0F) ? 0U : 1U;
+        return blocked(from, to, 1.0F) ? 0U : 1U;
+    };
+    // Most places see all of the light or none of it, and an eighth of the rays say so.
+    constexpr u32 kEvery = 8;
+    u32 open = 0;
+    for (u32 ray = kEvery - 1U; ray < kRays; ray += kEvery) {
+        open += opens(ray);
+    }
+    if (open == 0 || open == kRays / kEvery) {
+        return open == 0 ? 0.0F : 1.0F;
+    }
+    open = 0;
+    for (u32 ray = 0; ray < kRays; ++ray) {
+        open += opens(ray);
     }
     return static_cast<f32>(open) / static_cast<f32>(kRays);
 }
