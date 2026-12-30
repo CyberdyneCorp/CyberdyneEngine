@@ -29,7 +29,8 @@ the measurements of the earlier steps need. It has no menu and starts at once, a
 just package world linux --project samples/12-rts/project --world worlds/match.cyworld     the game, packaged
 just author-rts                                                                            make project/ again
 just test-named rts_ --profile dev                                                         play it, headless
-python3 tools/content/make_rts_kit.py                                                      the models again
+python3 tools/content/make_rts_models.py --originals <dir>                                 the soldiers, workers and buildings again
+python3 tools/content/make_rts_kit.py                                                      the gold, the timber and the scaffolds
 ```
 
 | To | Do |
@@ -140,7 +141,8 @@ minutes, and up to 22 when all the gold goes first.
 | `project/author.cyscript` | The whole map as editor commands: ground, ridge, road, paint, bases, walls, plants, soldiers, workers, gold, timber, buildings, light, bake |
 | `project/match.cyscript` | The match, written from it by `tools/content/make_rts_match.py`: the same ground, and other units |
 | `project/worlds/`, `project/navigation/`, `project/export/` | What the editor made of it. Never edited by hand: change the script and run `just author-rts` |
-| `project/models/` | The buildings of both sides, their scaffolds and plans, gold, timber, hats, hoods, loads and the arrow, made by `tools/content/make_rts_kit.py` |
+| `project/characters/` | A swordsman, an archer and a worker with their motions, each in both colours, made by `tools/content/make_rts_models.py` from the work of others. [Where they came from](project/models/PROVENANCE.md) |
+| `project/models/` | The buildings with their plans, by the same tool; and their scaffolds, gold, timber, loads and the arrow, by `tools/content/make_rts_kit.py` |
 | `project/game/Commander.swift` | The player: what is selected, the plan in hand, and the orders |
 | `project/game/Orders.swift` | What may be asked of a side, and how it is done: march, attack, stop, gather, build, train. For any player, a person or not |
 | `project/game/Realm.swift` | What a side has: stock, units, buildings, and what it was last told |
@@ -160,6 +162,8 @@ minutes, and up to 22 when all the gold goes first.
 | `project/game/StrategyCamera.swift` | The camera's arithmetic: pan, zoom, turn, and the map's edge |
 | `project/game/CommandScreen.swift` | The stock, the buttons, what the player is told, the box, and the line that counts |
 | `project/game/Soldier.swift`, `Gait.swift` | One soldier or archer with what it fights with, and how anybody walks, stands and turns |
+| `project/game/Motion.swift` | What a unit is seen to do: the motion that goes with what it is at |
+| `project/game/Fallen.swift` | The body of whoever falls: it goes down, lies there for a while and is gone. Nothing in the rules knows of it |
 | `project/game/Minimap.swift` | The minimap: what it shows, by the fog, and which place a point of it is |
 | `project/game/ControlGroups.swift` | The units under each number. Knows nothing of the engine |
 | `project/game/Soundscape.swift` | What of all that happens the player hears: near enough, seen by their side, and not too many at once; and the music |
@@ -174,6 +178,10 @@ An order is one call, `Combatant.order(_:_:spacing:)`. The two hundred follow on
 Whom they see, chase and strike on the way is the engine's ([the guide](../../docs/guides/rts-combat.md)); the game
 gives the numbers, turns them to face whom they fight, and removes who has fallen.
 
+**What you see follows from what happens, and never the other way.** In every step a unit says what it is at, and its
+motion goes with it: a blow, a shot or a stroke of a pick is seen in the step after it. Who falls is out of the fight, the
+way and the count at once; the body that lies there is a node of its own, which nothing asks about.
+
 **What the game makes, it copies from the map.** A barracks is a copy of `Barracks`, a node that stands hidden and
 disabled in the middle of the map with its walls and its scaffold below it, and a soldier trained is a copy of
 `Soldier`, with its model, animation, agent and behaviour (`Spawn.copy(of:)`). A building has a `NavObstacle`, so
@@ -186,15 +194,18 @@ soldier, it steps aside like one.
 
 - **In the editor's own vocabulary**: the terrain, its paint and its road, the plants, the lights, sky and haze, every
   object and its place, the navigation mesh, and the soldiers and workers, one of each placed and copied into a grid.
-- **Copied from `samples/17-authored-world`**: the soldier's model, rig and animation, and the masonry texture.
-- **Generated outside it**: the project's icon, and the models of the economy, by a script of the engine's. No model was
-  downloaded. The music, by another.
+- **Copied from `samples/17-authored-world`**: the masonry texture.
+- **Generated outside it**: the project's icon, and the gold, the timber, the loads, the scaffolds and the arrow, by a
+  script of the engine's. The music, by another.
+- **Modelled by others**: the soldiers, archers, workers and buildings, from seven archives under CC0 1.0 from
+  OpenGameArt, cut, joined, dyed and animated by `tools/content/make_rts_models.py` in Blender
+  ([the record](project/models/PROVENANCE.md)).
 - **Recorded by others**: the other sounds, pieces of nine recordings under CC0 1.0 from OpenGameArt, cut and levelled by
   `tools/content/make_rts_sounds.py` ([the record](project/game/audio/PROVENANCE.md)).
 - **Written by hand**: the Swift, the input actions, and the numbers in `author.cyscript`. A script names an
   entity by its identity, not its name, so those were computed.
 - **Not possible yet**: a posed model takes no material graph, so
-  the sides' colours are imported materials, one for each kind of unit and side.
+  the sides' colours are imported materials, one for each kind of unit and side. It has one level of detail too.
 
 ## Adding something to the game
 
@@ -209,8 +220,9 @@ hundred in view, and `openspec/changes/gather-and-build-in-an-authored-game/evid
 `openspec/changes/fight-in-an-authored-game/evidence/cost.txt` has a battle of two hundred a side, and
 `openspec/changes/play-against-an-opponent/evidence/cost.txt` a late match and the opponent's own ticks.
 `openspec/changes/hear-and-read-the-battle/evidence/cost.txt` has what the sounds and the minimap add,
-`openspec/changes/menu-and-saves/evidence/cost.txt` what saving and loading take, and
-`openspec/changes/surround-the-rts-map/evidence/cost.txt` the hills round the map.
+`openspec/changes/menu-and-saves/evidence/cost.txt` what saving and loading take,
+`openspec/changes/surround-the-rts-map/evidence/cost.txt` the hills round the map, and
+`openspec/changes/dress-the-rts-armies/evidence/cost.txt` the models.
 
 ## Tests
 
@@ -227,8 +239,13 @@ and paid, to the piece, nobody is inside a building, and what goes up has the he
 digest twice, and in Play.
 
 `smoke.rts_game_battle` (`tools/ship/test_rts_battle.py`): the third hand storms the red base. Its whole
-garrison falls and some of blue, the keep and then the towers beside it go with their roofs, the army walks through
+garrison falls and some of blue, the keep and then the towers beside it go, the army walks through
 where the keep stood, and C holds it.
+
+`smoke.rts_looks` (`tools/ship/test_rts_looks.py`): three swordsmen against three, three archers against three, and a side
+at its work, looked at in every step. As many are seen to strike or to shoot as do, in the step after; who moves runs; who
+works digs, chops or hammers, and has a load when a stroke ends; and who falls leaves a body of their kind and side,
+which is gone five seconds later, workers too. Every model that is shown is packaged, and every unit and building has its own side's colour.
 
 `smoke.rts_match` (`tools/ship/test_rts_match.py`): the match is what the map's script makes; the opponent beats a player
 who does nothing, and everything it has was dug and paid for; the defeat is on the screen, Play again gives the same
@@ -254,13 +271,21 @@ match of a game without one, against the opponent that was picked; Escape lets g
 pressed in the pause changes nothing; a volume is kept; in Play the menu works and Quit ends nothing; and on a map
 without a menu Play again begins the match again.
 `smoke.rts_saves`: a match that was saved is, 600 ticks on, the one that was never left; the autosave changes nothing,
-closing the window saves too, and Continue finds it; eleven files that are no save of this game are refused in words; and a game killed while it saves
-leaves the old save. The other smokes of the match begin with `CY_RTS_START=match`.
+closing the window saves too, and Continue finds it; and a game killed while it saves
+leaves the old save.
+`smoke.rts_saves_any_step`: a match that is saved in the very step in which somebody falls or a source is spent, or while the last
+of a source is carried, is the one that was never left. `smoke.rts_save_files`: twelve files that are no save of this game, or do not
+know everybody who is there, are refused in words. The other smokes of the match begin with `CY_RTS_START=match`.
 
 ## What you will notice
 
 - In the pause's pages Escape resumes the match, and Back goes a page back.
-- After a load, whoever walks begins the step anew, which decides nothing.
+- After a load, whoever walks begins the step anew, and whoever fights or works is seen to again from their next stroke,
+  which decides nothing.
+- Who falls lies there for four seconds, sinks into the ground and is gone. Nobody goes round them, and they cannot be
+  clicked. A building that falls is gone at once, with its sound, and leaves no ruin.
+- A building goes up in one piece, so its flag shows first and its roof before its walls.
+- Saves made before the soldiers had their own models are refused, as those of another version.
 - A wall does not stop an arrow, and arrows are drawn larger than they would be, to be seen from the camera's height.
 - The fog limits what you see and click, not whom units fight: they go by how far each of them sees.
 - A building may not stand where units are, nor on ground your side does not see just now.

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MIT
-"""smoke.rts_menu and smoke.rts_saves — the way into a match of samples/12-rts and out of it, as it ships.
+"""smoke.rts_menu, _saves, _saves_any_step and _save_files — the way into a match of samples/12-rts and out of it, as it ships.
 
 smoke.rts_menu:
   1. TITLE       the game begins with its menu, behind which nothing goes on. New match begins the match that a game
@@ -16,10 +16,14 @@ smoke.rts_saves:
                  that was never left: every value of its world, and every byte of the save that is made of it then.
   2. AUTOSAVE    the match is saved by itself, which changes nothing in it, and when it is left, by the menu or by
                  closing the window. Continue finds it.
-  3. REFUSED     a file that is foreign, cut off, damaged anywhere, of another version or of another map is refused in
-                 words, and there is a match to be played after each.
-  4. CUT SHORT   a game that is killed while it saves leaves the save before it whole, and one that has no room says so
+  3. CUT SHORT   a game that is killed while it saves leaves the save before it whole, and one that has no room says so
                  and plays on.
+
+smoke.rts_saves_any_step: a match that is saved in the step in which somebody falls or a source is spent, or while the
+last of a source is carried, goes on as the one that was never left.
+
+smoke.rts_save_files: a file that is foreign, cut off, damaged anywhere, of another version or of another map, or that does
+not know everybody, is refused in words, and there is a match to be played after each.
 
 A pause is some frames without a tick, so what is compared is compared at the same tick of the match, which each state
 begins with.
@@ -49,10 +53,11 @@ sys.path.insert(0, str(ROOT / "tools" / "content"))
 import package  # noqa: E402
 from artefact import Failed, Report, expect  # noqa: E402
 from authored_level import act_package, packageable, played  # noqa: E402
+from make_rts_match import Player as Mind  # noqa: E402
 from make_rts_match import Setup  # noqa: E402
 from test_packaged_world import built_editor  # noqa: E402
 from test_rts_game import AT_ONCE_IN_A_MATCH, Game, together  # noqa: E402
-from test_rts_match import DEFEAT, HARD, HOME, NORMAL, Matches, Moment, click  # noqa: E402
+from test_rts_match import DEFEAT, EASY, HARD, HOME, NORMAL, Matches, Moment, click  # noqa: E402
 from test_ship_games import clean_environment  # noqa: E402
 
 #: `Menu.page`: samples/12-rts/project/game/MenuScreen.swift.
@@ -375,7 +380,7 @@ def act_goes_on(game: Game, report: Report) -> bytes:
     content = first.file("slot-1").read_bytes()
     save, again = Save.of(content), Save.of(first.file("slot-2").read_bytes())
     expect(save.sealed() == content, "the save is not what SaveFile.swift says")
-    expect(save.fields[VERSION] == 1 and save.fields[LEVEL] == NORMAL and save.fields[SECONDS] == SAVED // 60
+    expect(save.fields[VERSION] == 2 and save.fields[LEVEL] == NORMAL and save.fields[SECONDS] == SAVED // 60
            and began <= save.fields[DATE] <= time.time(), f"the head of the save says {save.fields}")
 
     closed_and_saved(first.file("autosave"), end, end.tick // OFTEN * AUTOSAVE, said)
@@ -432,7 +437,7 @@ def act_refused(game: Game, content: bytes, report: Report) -> None:
     listed = {
         "autosave": (b"\x89PNG\r\n\x1a\n" + bytes(200), "Autosave is not a save of this game"),
         "slot_1": (content[:len(content) // 2], "Slot 1 is damaged"),
-        "slot_2": (save.but({VERSION: 2}), "Slot 2 was made by a newer version of the game"),
+        "slot_2": (save.but({VERSION: 3}), "Slot 2 was made by a newer version of the game"),
         "slot_3": (save.but({VERSION: 0}), "Slot 3 was made by an older version of the game"),
         "slot_4": (b"", "Slot 4 is damaged"),
     }
@@ -446,6 +451,7 @@ def act_refused(game: Game, content: bytes, report: Report) -> None:
             (save.but(engine=with_byte(save.engine, ENGINE_WORLD)), "is not of this map"),
         "the game's part is cut off": (save.but(game=save.game[:-9]), "is damaged"),
         "the game's part names nobody": (save.but(game=save.game[:-600] + bytes(600)), "is damaged"),
+        "the game's part does not know everybody": (with_one_less(save), "is damaged"),
     }
 
     def shown() -> str:
@@ -525,10 +531,105 @@ def act_cut_short(game: Game, content: bytes, report: Report) -> None:
     report.did("a game that is killed while it saves leaves the old save, and one without room says so and plays on")
 
 
+# --- smoke.rts_saves_any_step ------------------------------------------------------------------------
+
+#: The red soldiers begin before the blue side's towers, and there is next to nothing in the ground.
+BRIEF = Setup(blue=Mind(EASY, 1), red=None, barren=True, aside=((0.0, 0.0), (45.0, -48.0)))
+#: Ticks by which all of STEPS have come, and frames for which a match goes on after it was loaded.
+ALL_COME, ON = 400, 100
+#: What comes or goes in a step: the names of those who are there, and whether it is new. Whoever falls is gone, and their
+#: body is made.
+STEPS = {
+    "somebody falls": (r"(Red )?Fallen \w+_\d+", True),
+    "a source is spent": (r"(Gold|Timber) \d+", False),
+}
+#: And steps after a source was spent in which whoever took the last of it is on their way with it.
+CARRIED, SPENT = "the last of a source is carried", "a source is spent"
+ON_THE_WAY = 20
+
+
+def steps_of(way: list[Moment]) -> list[tuple[int, str]]:
+    """For each of STEPS a tick in which it comes about, one after the other and with time for a hand between them."""
+    there = [set(re.findall(r"^node (\S.*?) [0-9a-f]{8} ", moment.state, re.MULTILINE)) for moment in way]
+    changes = [(moment.tick, now - before, before - now) for before, now, moment in zip(there, there[1:], way[1:])]
+    found: dict[str, int] = {}
+
+    def is_free(tick: int) -> bool:
+        return all(abs(tick - other) > BEAT for other in found.values())
+
+    for what, (name, comes) in STEPS.items():
+        ticks = [tick for tick, new, gone in changes if any(re.fullmatch(name, one) for one in (new if comes else gone))]
+        free = [tick for tick in ticks if is_free(tick)]
+        expect(free != [], f"{what} at {ticks} by tick {ALL_COME}, and there is {found}")
+        found[what] = free[0]
+    found[CARRIED] = next(filter(is_free, range(found[SPENT] + ON_THE_WAY, ALL_COME)))
+    return sorted((tick, what) for what, tick in found.items())
+
+
+def saved_in(game: Game, steps: list[tuple[int, str]]) -> list[bytes]:
+    """One match, saved in a slot in each step but the last, in which its window is closed."""
+    player, hand, paused = Player(game, "saved-in-steps").given(), Hand(), 0
+    for slot, (tick, _) in enumerate(steps[:-1], 1):
+        # A pause begins in the frame in which its key goes down, and so many frames have no tick.
+        began = hand.until(tick + paused).at
+        hand.save(slot).rest(4)
+        paused += hand.at - began
+        hand.tap("escape")
+    last = steps[-1][0]
+    end, _, _ = player.play(hand.until(last + paused + 1).close(), in_match=True)
+    expect(end.tick == last, f"the match was left at tick {end.tick} and not at {last}")
+    return [player.file(name).read_bytes() for name in (*(f"slot-{slot}" for slot in range(1, len(steps))), "autosave")]
+
+
+def act_any_step(game: Game, report: Report) -> None:
+    ticks = tuple(range(20, ALL_COME + ON + 20))
+    _, way, _ = Player(game, "never-left").play(Hand(at=ticks[-1] + 1), at=ticks, in_match=True)
+    at_tick = {moment.tick: moment for moment in way}
+    steps = steps_of([moment for moment in way if moment.tick <= ALL_COME])
+    saves = saved_in(game, steps)
+
+    def tried(tick: int, what: str, content: bytes) -> int:
+        end, _, said = Player(game, f"goes-on-{tick}").given(slot_1=content).play(Hand(at=30).tap("enter").rest(ON))
+        expect(end.one("Menu.page") == NONE, f"a match saved when {what}, at tick {tick}, is refused:\n{said[-600:]}")
+        expect(end.tick in at_tick, f"a match saved at tick {tick} is at {end.tick}")
+        same(end, at_tick[end.tick], f"a match saved when {what} and gone on with, and one that was never left")
+        return end.tick - tick
+
+    longer = together(*(lambda step=step, content=content: tried(*step, content)
+                        for step, content in zip(steps, saves)))
+    expect(len(set(longer)) == 1 and ON - 2 * BEAT < longer[0] <= ON + BEAT,
+           f"the matches went on for {longer} ticks: they were not saved in the steps {steps}")
+    report.did("a match that is saved in any step goes on as the one that was never left",
+               ", ".join(f"{what} at {tick}" for tick, what in steps))
+
+
+def play_any_step(_: Matches, __: list[package.AuthoredWorld], game: Game, report: Report) -> None:
+    act_any_step(game, report)
+
+
+# --- smoke.rts_save_files ----------------------------------------------------------------------------
+
+def with_one_less(save: Save) -> bytes:
+    """Without what the match itself knew, whose nine bytes nobody else has as many of: Match.swift."""
+    count, at, parts = struct.unpack_from("<Q", save.game)[0], 8, []
+    for _ in range(count):
+        size = struct.unpack_from("<Q", save.game, at + 8)[0]
+        parts.append(save.game[at:at + 16 + size])
+        at += 16 + size
+    left = [part for part in parts if len(part) != 16 + 9]
+    expect(len(left) == count - 1, f"{count - len(left)} of {count} have nine bytes in the save")
+    return save.but(game=struct.pack("<Q", len(left)) + b"".join(left) + save.game[at:])
+
+
+def play_files(_: Matches, __: list[package.AuthoredWorld], game: Game, report: Report) -> None:
+    player = Player(game, "saves-one").given()
+    player.play(Hand().until(60).close(), in_match=True)
+    act_refused(game, player.file("autosave").read_bytes(), report)
+
+
 def play_saves(_: Matches, __: list[package.AuthoredWorld], game: Game, report: Report) -> None:
     # One game each at a time.
     content, _ = together(lambda: act_goes_on(game, report), lambda: act_autosave(game, report))
-    act_refused(game, content, report)
     act_cut_short(game, content, report)
 
 
@@ -537,6 +638,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--build-dir", required=True)
     parser.add_argument("--profile", required=True, help="the profile the editor was built in")
     parser.add_argument("--menu", dest="act", action="store_const", const=play_menu, default=play_saves)
+    parser.add_argument("--any-step", dest="act", action="store_const", const=play_any_step)
+    parser.add_argument("--files", dest="act", action="store_const", const=play_files)
     arguments = parser.parse_args(argv)
     act: Callable = arguments.act
     report = Report()
@@ -544,7 +647,7 @@ def main(argv: list[str] | None = None) -> int:
         with tempfile.TemporaryDirectory(prefix="cy-rts-saves-") as scratch_name:
             build, scratch = package.Build.of(Path(arguments.build_dir).resolve()), Path(scratch_name).resolve()
             matches = Matches(built_editor(arguments.profile), build, scratch, report)
-            setups = {"often": Setup(autosaves=AUTOSAVE)}
+            setups = {"often": BRIEF if act in (play_any_step, play_files) else Setup(autosaves=AUTOSAVE)}
             if act is play_menu:
                 setups |= {"over": OVER, "bare": BARE}
             # Making a level is a good part of the time in an unoptimised build, and neither needs the other.

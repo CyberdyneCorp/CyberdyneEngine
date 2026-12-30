@@ -1,0 +1,12 @@
+cyrig 1
+rig "archer"
+model "characters/archer.glb"
+skeleton "fa422cb677e0a5d7a459380398f70157"
+mesh "b80d37648c47bfd7c4e0e6f34b3d257b"
+program "program.cyasset"
+clip "idle" "clips/0.cyasset"
+clip "fall" "clips/1.cyasset"
+clip "guard" "clips/2.cyasset"
+clip "lying" "clips/3.cyasset"
+clip "run" "clips/4.cyasset"
+clip "strike" "clips/5.cyasset"

@@ -47,7 +47,7 @@ struct SaveFile {
     let engine: [UInt8]
 
     /// Another whenever any `keep` writes something else.
-    static let version = 1
+    static let version = 2
     private static let magic: [UInt8] = Array("CYRIDGE\0".utf8)
     static let headSize = magic.count + 7 * 8
 

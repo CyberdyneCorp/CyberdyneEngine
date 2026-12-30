@@ -4,5 +4,5 @@ meta_version = 1
 id = "501271a0e1c653f28e632bddd8013f6b"
 kind = "prefab"
 source = "models/plan-storehouse.glb"
-source_hash = "c458019554f0d47b2b7b7115f9b5b9cc9c6c12d756dac7f8a1f68fb843944175"
+source_hash = "e048bcddb399d2b93ad9f5ec59bb93df7d87edfb11105d03bc9e9b81b60d6277"
 cooked_hash = "4816cd52f4e022f169a4777b792af714aefcc74566c1c572e00639f46f6ad97d"

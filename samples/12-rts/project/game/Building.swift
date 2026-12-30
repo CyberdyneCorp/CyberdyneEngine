@@ -16,6 +16,8 @@ enum Trade: Int, CaseIterable {
         case .archer: return "archer"
         }
     }
+    /// What it looks like.
+    var rig: Rig { self == .worker ? .worker : self == .archer ? .archer : .swordsman }
     /// With its article.
     var one: String { (self == .archer ? "an " : "a ") + name }
     /// What the node of the map that they are copies of is called; `Realm.name` has whose.

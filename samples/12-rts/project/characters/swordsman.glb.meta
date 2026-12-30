@@ -1,0 +1,8 @@
+# CyberdyneEngine asset sidecar. Committed beside its source; the id is assigned once and
+# never changes, so moving or renaming the source does not break a reference to it.
+meta_version = 1
+id = "12e2016eec5ba66047fcc73dd9284671"
+kind = "prefab"
+source = "characters/swordsman.glb"
+source_hash = "1cb9f93d2b46771d4953386fe4f552122fab10ff42d5fa03bbfa783d6f30bd84"
+cooked_hash = "b3a8025e12efd776d889d6b449b067c35c9da32b5c291da9b3270eb2f574abdf"

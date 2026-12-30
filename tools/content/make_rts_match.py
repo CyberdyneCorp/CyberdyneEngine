@@ -34,10 +34,9 @@ HEADER = """\
 # workers and a handful of soldiers, and the red one is an opponent's. Written by
 # tools/content/make_rts_match.py from author.cyscript; change those.
 """
-SOLDIER_MESH = "8a72a978262e11527a1fa608f7728f9d"
-CLOTH = {0: "b7a84a7eeafdf204b6f402d52b0e93d9", 1: "a9bcba031d5bc4a8b8084f3996163476"}
-LINEN = "e1e48dab2b76cf8f287bacde7ea6eb2f"
-TUNIC = {0: "6d9b07d4a6660b0d92a3015da4cb46f3", 1: CLOTH[1]}
+#: What a unit and a building look like is taken from the map: the identities of these in what was imported.
+UNITS = {"Soldier": "swordsman", "Archer": "archer", "Worker": "worker"}
+COLOURS = ("blue", "red")
 #: What there is in the ground, for a match that goes on until both sides are large.
 AMOUNTS = {"1500": "6000", "600": "4000", "60": "1200"}
 #: And for one that is soon over because neither side has anything left.
@@ -63,6 +62,8 @@ class Setup:
     #: rows, the first of which is the pattern and not there.
     workers: tuple[int, int] = (3, 3)
     soldiers: tuple[tuple[int, int], tuple[int, int]] = ((5, 1), (5, 1))
+    #: The archers of either side, in the same way.
+    archers: tuple[int, int] = (1, 1)
     #: How far from their places the blue ones and the red ones begin, in the blue side's directions.
     aside: tuple[tuple[float, float], tuple[float, float]] = ((0.0, 0.0), (0.0, 0.0))
     #: Whether there is next to nothing in the ground.
@@ -138,10 +139,18 @@ def flags(node: str, visible: bool, enabled: bool) -> list[str]:
             f"scene.set-field entity={node} component=NodeFlags field=enabled value={str(enabled).lower()}"]
 
 
-def looks(node: str, cloth: str) -> list[str]:
+def imported(file: str) -> dict[str, str]:
+    """The identities of what is in a model, by kind and name."""
+    return dict(re.findall(r'^sub_asset\."([^"]+)" = "(\w+)"$', (PROJECT / f"{file}.glb.import").read_text(),
+                           re.MULTILINE))
+
+
+def looks(node: str, thing: str, side: int) -> list[str]:
+    ids = imported(f"characters/{UNITS[thing]}")
     return [f"scene.add-component entity={node} component=MeshRenderer",
-            f"scene.set-field entity={node} component=MeshRenderer field=mesh value={SOLDIER_MESH}",
-            f"scene.set-field entity={node} component=MeshRenderer field=material value={cloth}"]
+            f"scene.set-field entity={node} component=MeshRenderer field=mesh value={ids[f'mesh/{UNITS[thing]}']}",
+            f"scene.set-field entity={node} component=MeshRenderer field=material "
+            f"value={ids[f'material/{COLOURS[side]}']}"]
 
 
 def place(side: int, x: float, z: float) -> str:
@@ -162,37 +171,49 @@ def crowd(node: str, side: int, grid: tuple[int, int]) -> list[str]:
 
 
 def units(side: int, setup: Setup) -> list[str]:
-    colour = ("blue", "red")[side]
+    colour = COLOURS[side]
     dx, dz = setup.aside[side]
-    soldier, archer, hood = f"<{colour}-soldier>", f"<{colour}-archer>", f"<{colour}-hood>"
-    worker = f"<{colour}-worker>"
+    soldier, archer, worker = (f"<{colour}-{thing}>" for thing in ("soldier", "archer", "worker"))
     lines = [f"# The {colour} side's: a soldier, an archer and a worker who are only there to be copied, and those"
              " it begins with."]
     lines += entity(soldier, name_of(side, "Soldier"), place(side, 21 + dx, 74 + dz))
-    lines += behaviour(soldier, "Soldier", side=side) + looks(soldier, CLOTH[side])
+    lines += behaviour(soldier, "Soldier", side=side) + looks(soldier, "Soldier", side)
     lines += crowd(soldier, side, setup.soldiers[side])
     lines += entity(archer, name_of(side, "Archer"), place(side, 27 + dx, 74 + dz))
     lines += behaviour(archer, "Soldier", side=side, health=40, armour=0, damage=8, cooldown=1.5, range=9.0,
-                       sight=11.0, arrowSpeed=14.0, arrowArc=0.6) + looks(archer, LINEN)
-    lines += model(hood, "Hood", f"archer-{colour}", archer)
-    lines += crowd(archer, side, (1, 1))
+                       sight=11.0, arrowSpeed=14.0, arrowArc=0.6) + looks(archer, "Archer", side)
+    lines += crowd(archer, side, setup.archers)
     lines += entity(worker, name_of(side, "Worker"), place(side, 21 + dx, 85.5 + dz))
-    lines += behaviour(worker, "Worker", side=side) + looks(worker, TUNIC[side])
-    lines += model(f"<{colour}-hat>", "Hat", "worker", worker)
+    lines += behaviour(worker, "Worker", side=side) + looks(worker, "Worker", side)
     for load in ("Gold", "Wood"):
         lines += model(f"<{colour}-{load}>", load, f"load-{load.lower()}", worker)
         lines += flags(f"<{colour}-{load}>", False, True)
-    return lines + crowd(worker, side, setup.workers)
+    return lines + crowd(worker, side, setup.workers) + fallen(side)
+
+
+def fallen(side: int) -> list[str]:
+    """What is left of who falls, for a while: one of each kind, there only to be copied."""
+    lines = []
+    for thing, unit in UNITS.items():
+        node = f"<{COLOURS[side]}-fallen-{thing}>"
+        lines += entity(node, name_of(side, f"Fallen {thing}"), "48 1 48")
+        lines += behaviour(node, "Fallen", unit=unit, side=side) + looks(node, thing, side)
+        lines += flags(node, False, False)
+    return lines
 
 
 def red_buildings(blue: list[str]) -> list[str]:
     """What the red side may put up: the blue side's patterns, in its colours."""
-    lines = ["# And what the red side may put up."]
+    lines = ["# And what the red side may put up, which looks the other way."]
+    ids = imported("models/buildings")
+    dyed = {ids[f"material/{part}-blue"]: ids[f"material/{part}-red"] for part in ("roof", "flag")}
     for line in blue:
         line = re.sub(r"<(\d+)>", r"<red-\1>", line)
-        line = re.sub(r"models/(barracks|storehouse)\.glb", r"models/\1-red.glb", line)
+        line = IDENTITY.sub(lambda found: dyed.get(found[0], found[0]), line)
         line = re.sub(r'name="(Barracks|Storehouse)"', r'name="Red \1"', line)
         lines.append(line)
+        if shell := re.match(r'scene\.rename-entity entity=(\S+) name="Shell"', line):
+            lines.append(f'scene.set-field entity={shell[1]} component=Transform field=rotation value="0 1 0 0"')
         if side := re.match(r"script\.set-export entity=(\S+) export=kind", line):
             lines.append(f"script.set-export entity={side[1]} export=side kind=i64 value=1")
     return lines
@@ -247,7 +268,7 @@ def without_units(lines: list[str], barren: bool) -> tuple[list[str], list[str]]
     sources = between(lines, "# Gold and felled timber", "# The keeps")
     patterns = between(lines, "# The buildings a player", "# Where a building would stand")
     workers = between(lines, "# The workers", "# A light haze")
-    guards = between(lines, "# Who guards", "# What every archer")
+    guards = between(lines, "# Who guards", "# And two buildings")
     standing = between(lines, "# And two buildings", "# Round the played ground")
     kept = []
     for index, line in enumerate(lines):

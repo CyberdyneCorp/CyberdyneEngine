@@ -6,6 +6,9 @@
 // A saved match is gone on with in two steps, in which nobody does anything else. In the first the engine has
 // everybody there again, under the numbers they had. In the second they are ready and take back what they knew, and
 // at its end the engine puts everything it knows over that. The third is the step after the saved one.
+//
+// Whoever was gone at the end of the saved step is there in the second one still, as the engine undoes and does again
+// whole steps, and has nothing to be reminded of.
 
 import CyberdyneKit
 
@@ -39,6 +42,8 @@ enum Session {
         var asked: UInt64?
         /// Whether everybody was reminded.
         var isKnown = false
+        /// Whom the save does not know. By the next step they have to be gone.
+        var leaving: Set<Entity> = []
     }
 
     /// Set to `match`, the game begins with a match and not with its menu.
@@ -62,6 +67,8 @@ enum Session {
 
     /// Whether a saved match is on its way back, and not to be looked at yet.
     static var isReturning: Bool { back != nil }
+    /// Who is there still and was gone when the match was saved.
+    static var leaving: Set<Entity> { back?.leaving ?? [] }
 
     // --- Which it is -----------------------------------------------------------------------------
 
@@ -89,6 +96,7 @@ enum Session {
             next = .menu
         }
         (isOpen, hasMenu, isMenu, level, back) = (false, false, false, nil, nil)
+        Source.forget()
     }
 
     /// Has the world start over as `beginning`. Where it cannot, nothing has changed.
@@ -118,6 +126,10 @@ enum Session {
         }
         if step == asked { return false }
         guard step == asked + 1 else {
+            guard back.leaving.isDisjoint(with: keepers.keys) else {
+                try giveUp(.damaged)
+                return false
+            }
             self.back = nil
             return true
         }
@@ -149,10 +161,12 @@ enum Session {
     /// Everybody has what they knew, those too who have no step of their own.
     private static func remind(from bytes: [UInt8]) throws {
         var archive = Archive(reading: bytes)
-        try keepShared(in: &archive)
         var parts: [Entity: [UInt8]] = [:]
         try archive.keep(&parts, blank: []) { try $0.keep(&$1) }
-        guard archive.isSpent, Set(parts.keys) == Set(keepers.keys) else { throw Archive.Spoilt() }
+        guard Set(parts.keys).isSubset(of: keepers.keys) else { throw Archive.Spoilt() }
+        back?.leaving = Set(keepers.keys).subtracting(parts.keys)
+        try keepShared(in: &archive)
+        guard archive.isSpent else { throw Archive.Spoilt() }
         for (entity, bytes) in parts {
             var own = Archive(reading: bytes)
             try keepers[entity]?.keep(in: &own)
@@ -166,13 +180,13 @@ enum Session {
     static func file(_ head: SaveFile.Head) throws -> SaveFile {
         let engine = try Play.state()
         var archive = Archive()
-        try keepShared(in: &archive)
         var parts = try keepers.mapValues { one in
             var own = Archive()
             try one.keep(in: &own)
             return own.bytes
         }
         try archive.keep(&parts, blank: []) { try $0.keep(&$1) }
+        try keepShared(in: &archive)
         return SaveFile(head: head, game: archive.bytes, engine: engine)
     }
 

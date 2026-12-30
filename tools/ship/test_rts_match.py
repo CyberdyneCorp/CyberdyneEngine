@@ -34,6 +34,7 @@ import subprocess
 import sys
 import tempfile
 from dataclasses import dataclass
+from functools import partial
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -153,7 +154,8 @@ class Matches:
         apart = self.scratch / name
         apart.mkdir()
         record = (MATCH.sample / "match-navigation.cyscript").read_text()
-        return act_author(MATCH, self.editor, self.build.directory, apart, Report(), match(setup) + record)
+        return act_author(MATCH, self.editor, self.build.directory, apart, Report(), match(setup) + record,
+                          self.scratch / "imports")
 
     def to_its_end(self, name: str, world: package.AuthoredWorld, within: int, hand: list[str] | None = None) -> Moment:
         """The match just after it is over, or after `within` ticks."""
@@ -356,7 +358,7 @@ EVEN = {f"even-{blue}-{red}": Setup(Player(NORMAL, blue), Player(NORMAL, red))
 #: Next to nothing in the ground: once they have spent what they began with, nobody can win any more.
 BARREN = "barren"
 #: The ticks each must end within: several times what those of its kind took, and only a match that has no end takes so
-#: long. Of 64 uneven ones the longest took 5,198, and of 52 barren ones at this level 54,718.
+#: long. Of 64 uneven ones the longest took 5,198, and of 56 barren ones at this level 64,108.
 UNEVEN_WITHIN, EVEN_WITHIN, BARREN_WITHIN = 20_000, 200_000, 200_000
 #: Those that an unoptimised build plays.
 SOON = ("blue-over-easy", "red-over-normal")
@@ -374,11 +376,11 @@ JUDGED, BUILDINGS = 60, 3
 
 def act_counts(matches: Matches, report: Report) -> None:
     """Which buildings keep a side in the match."""
-    for index, (what, (setup, winner)) in enumerate(COUNTS.items()):
-        world = matches.world(f"counts-{index}", setup)
-        if matches.module is None:
-            matches.compile(world)
-        now = matches.play(f"counts-{index}-played", world, JUDGED)[-1]
+    worlds = [matches.world(f"counts-{index}", setup) for index, (setup, _) in enumerate(COUNTS.values())]
+    matches.compile(worlds[0])
+    judged = together(*(partial(matches.play, f"counts-{index}-played", world, JUDGED)
+                        for index, world in enumerate(worlds)))
+    for (what, (_, winner)), (*_, now) in zip(COUNTS.items(), judged):
         shown = {BLUE: VICTORY, RED: DEFEAT, 0: 0}[winner]
         expect((now.one("Match.winner"), now.one("Match.shown")) == (winner, shown),
                f"with {what} for a keep the match says {now.result()}, and not that {winner} has won")
@@ -436,9 +438,9 @@ def act_ended(name: str, end: Moment, within: int, report: Report) -> None:
 
 def play_duels(matches: Matches, report: Report) -> None:
     act_counts(matches, report)
-    # The longest one first, and the others beside it. Of twelve pairs of seeds this one is over soonest, at tick 9,615
-    # and not 25,573 to 54,718, which an unoptimised build has no time for.
-    duels = {BARREN: (Setup(Player(NORMAL, 3), Player(NORMAL, 6), barren=True), BARREN_WITHIN)}
+    # The longest one first, and the others beside it. Of 56 pairs of seeds this one is over soonest, at tick 10,001.
+    # Half of them take more than 27,800, which an unoptimised build has no time for.
+    duels = {BARREN: (Setup(Player(NORMAL, 1), Player(NORMAL, 2), barren=True), BARREN_WITHIN)}
     if matches.build.profile == "debug":
         duels |= {name: (UNEVEN[name], UNEVEN_WITHIN) for name in SOON}
     else:

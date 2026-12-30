@@ -30,120 +30,148 @@ scene.set-field entity=1f433810b12b788e7c1cef3fc10685a7 component=Transform fiel
 scene.set-field entity=cfe3c201012b78d80daf804a723ddbf5 component=Transform field=rotation value="-0.329809 0.404739 0.159316 0.837873"
 scene.create-clouds
 asset.import path=textures/masonry.png place=false options="usage=colour"
-# The blue base: a keep with a painted roof, two towers with theirs, and the place units gather at.
-scene.create-primitive shape=box name=BlueKeep at="15 2.2 81" extent="8 5 7"
-scene.add-body entity=48f16527d12b78cd8b2cd948eb35f433 kind=static shape=box extent="4 2.5 3.5"
-scene.set-field entity=48f16527d12b78cd8b2cd948eb35f433 component=MeshRenderer field=material value=materials/masonry.cygraph
-scene.add-component entity=48f16527d12b78cd8b2cd948eb35f433 component="Material: masonry"
-scene.set-field entity=48f16527d12b78cd8b2cd948eb35f433 component="Material: masonry" field=tiling value="3 1.8"
-scene.set-field entity=48f16527d12b78cd8b2cd948eb35f433 component="Material: masonry" field=tint value="0.86 0.93 1"
-scene.create-primitive shape=box name=BlueRoof at="0 2.8 0" extent="8.8 0.7 7.8" parent=48f16527d12b78cd8b2cd948eb35f433
-scene.set-field entity=7e85d9e2092b78bdc768dec6a0aa1890 component=MeshRenderer field=material value=materials/paint.cygraph
-scene.add-component entity=7e85d9e2092b78bdc768dec6a0aa1890 component="Material: paint"
-scene.set-field entity=7e85d9e2092b78bdc768dec6a0aa1890 component="Material: paint" field=paint value="0.03 0.16 0.6"
-scene.set-field entity=7e85d9e2092b78bdc768dec6a0aa1890 component="Material: paint" field=roughness value="0.6"
-scene.create-primitive shape=box name=BlueTowerA at="24 2.8 81" extent="2.6 6.4 2.6"
+# What every archer and tower shoots: the model of an arrow, drawn wherever one flies and not here,
+# but under the ground: whatever is enabled is baked into the navigation, though nobody sees it.
+asset.import path=models/arrow.glb place=true at="48 -20 48"
+scene.rename-entity entity=48f16527d12b78cd8b2cd948eb35f433 name="Arrow"
+scene.add-component entity=48f16527d12b78cd8b2cd948eb35f433 component=NodeFlags
+scene.set-field entity=48f16527d12b78cd8b2cd948eb35f433 component=NodeFlags field=visible value=false
+# The buildings, of both sides, and what they are made of: tools/content/make_rts_models.py's.
+asset.import path=models/buildings.glb place=false
+# The blue base: a keep, two towers, and the place units gather at.
+scene.create-entity
+scene.rename-entity entity=7e85d9e2092b78bdc768dec6a0aa1890 name=BlueKeep
+scene.set-field entity=7e85d9e2092b78bdc768dec6a0aa1890 component=Transform field=translation value="15 2.2 81"
+scene.add-component entity=7e85d9e2092b78bdc768dec6a0aa1890 component=MeshRenderer
+scene.set-field entity=7e85d9e2092b78bdc768dec6a0aa1890 component=MeshRenderer field=mesh value=6aad4b98f27d5c2bb5f62c4ca650cc42
+scene.set-field entity=7e85d9e2092b78bdc768dec6a0aa1890 component=MeshRenderer field=material value=f4b522f462861459095d9b5aefd5e7e2
+scene.add-component entity=7e85d9e2092b78bdc768dec6a0aa1890 component=ImportedMaterialSlots
+scene.set-field entity=7e85d9e2092b78bdc768dec6a0aa1890 component=ImportedMaterialSlots field=slot_0 value=f4b522f462861459095d9b5aefd5e7e2
+scene.set-field entity=7e85d9e2092b78bdc768dec6a0aa1890 component=ImportedMaterialSlots field=slot_1 value=b386747d8eeec4f186d0014eb7ccd598
+scene.set-field entity=7e85d9e2092b78bdc768dec6a0aa1890 component=ImportedMaterialSlots field=slot_4 value=ef9078b6ef7181da883294662ca06268
+scene.set-field entity=7e85d9e2092b78bdc768dec6a0aa1890 component=ImportedMaterialSlots field=slot_5 value=e54425c2ea170413330ed1b1a78c4df2
+scene.set-field entity=7e85d9e2092b78bdc768dec6a0aa1890 component=ImportedMaterialSlots field=slot_6 value=f29ae3228a4d8d4fb402764254fbeacb
+scene.add-body entity=7e85d9e2092b78bdc768dec6a0aa1890 kind=static shape=box extent="4 2.5 3.5"
+scene.create-entity
+scene.rename-entity entity=c1ff084ea12b78c308aa3247642e0c71 name=BlueTowerA
+scene.set-field entity=c1ff084ea12b78c308aa3247642e0c71 component=Transform field=translation value="24 2.8 81"
+scene.add-component entity=c1ff084ea12b78c308aa3247642e0c71 component=MeshRenderer
+scene.set-field entity=c1ff084ea12b78c308aa3247642e0c71 component=MeshRenderer field=mesh value=2da1a1431a3d9cb2cd73b45534479eee
+scene.set-field entity=c1ff084ea12b78c308aa3247642e0c71 component=MeshRenderer field=material value=f4b522f462861459095d9b5aefd5e7e2
+scene.add-component entity=c1ff084ea12b78c308aa3247642e0c71 component=ImportedMaterialSlots
+scene.set-field entity=c1ff084ea12b78c308aa3247642e0c71 component=ImportedMaterialSlots field=slot_0 value=f4b522f462861459095d9b5aefd5e7e2
+scene.set-field entity=c1ff084ea12b78c308aa3247642e0c71 component=ImportedMaterialSlots field=slot_1 value=b386747d8eeec4f186d0014eb7ccd598
+scene.set-field entity=c1ff084ea12b78c308aa3247642e0c71 component=ImportedMaterialSlots field=slot_4 value=ef9078b6ef7181da883294662ca06268
+scene.set-field entity=c1ff084ea12b78c308aa3247642e0c71 component=ImportedMaterialSlots field=slot_5 value=e54425c2ea170413330ed1b1a78c4df2
+scene.set-field entity=c1ff084ea12b78c308aa3247642e0c71 component=ImportedMaterialSlots field=slot_6 value=f29ae3228a4d8d4fb402764254fbeacb
 scene.add-body entity=c1ff084ea12b78c308aa3247642e0c71 kind=static shape=box extent="1.3 3.2 1.3"
-scene.set-field entity=c1ff084ea12b78c308aa3247642e0c71 component=MeshRenderer field=material value=materials/masonry.cygraph
-scene.add-component entity=c1ff084ea12b78c308aa3247642e0c71 component="Material: masonry"
-scene.set-field entity=c1ff084ea12b78c308aa3247642e0c71 component="Material: masonry" field=tiling value="1 2.2"
-scene.set-field entity=c1ff084ea12b78c308aa3247642e0c71 component="Material: masonry" field=tint value="0.86 0.93 1"
-scene.create-primitive shape=box name=BlueCapA at="0 3.4 0" extent="3.1 0.6 3.1" parent=c1ff084ea12b78c308aa3247642e0c71
-scene.set-field entity=2f2663d2592b790758fb6fd151e16ede component=MeshRenderer field=material value=materials/paint.cygraph
-scene.add-component entity=2f2663d2592b790758fb6fd151e16ede component="Material: paint"
-scene.set-field entity=2f2663d2592b790758fb6fd151e16ede component="Material: paint" field=paint value="0.03 0.16 0.6"
-scene.set-field entity=2f2663d2592b790758fb6fd151e16ede component="Material: paint" field=roughness value="0.6"
-scene.create-primitive shape=box name=BlueTowerB at="15 2.8 72" extent="2.6 6.4 2.6"
-scene.add-body entity=729f923ef12b790c9a3cc352156562bf kind=static shape=box extent="1.3 3.2 1.3"
-scene.set-field entity=729f923ef12b790c9a3cc352156562bf component=MeshRenderer field=material value=materials/masonry.cygraph
-scene.add-component entity=729f923ef12b790c9a3cc352156562bf component="Material: masonry"
-scene.set-field entity=729f923ef12b790c9a3cc352156562bf component="Material: masonry" field=tiling value="1 2.2"
-scene.set-field entity=729f923ef12b790c9a3cc352156562bf component="Material: masonry" field=tint value="0.86 0.93 1"
-scene.create-primitive shape=box name=BlueCapB at="0 3.4 0" extent="3.1 0.6 3.1" parent=729f923ef12b790c9a3cc352156562bf
-scene.set-field entity=a83406f9292b78fcd678c8cfcad9871c component=MeshRenderer field=material value=materials/paint.cygraph
-scene.add-component entity=a83406f9292b78fcd678c8cfcad9871c component="Material: paint"
-scene.set-field entity=a83406f9292b78fcd678c8cfcad9871c component="Material: paint" field=paint value="0.03 0.16 0.6"
-scene.set-field entity=a83406f9292b78fcd678c8cfcad9871c component="Material: paint" field=roughness value="0.6"
 scene.create-entity
-scene.rename-entity entity=ebad3565c12b790217ba1c508e5d7afd name=BlueBase
-scene.set-field entity=ebad3565c12b790217ba1c508e5d7afd component=Transform field=translation value="24 0 72"
-# The red base: a keep with a painted roof, two towers, and the place units gather at.
-scene.create-primitive shape=box name=RedKeep at="81 2.2 15" extent="8 5 7"
-scene.add-body entity=2141aa1ff92b78f253f621ce43d19f5a kind=static shape=box extent="4 2.5 3.5"
-scene.set-field entity=2141aa1ff92b78f253f621ce43d19f5a component=MeshRenderer field=material value=materials/masonry.cygraph
-scene.add-component entity=2141aa1ff92b78f253f621ce43d19f5a component="Material: masonry"
-scene.set-field entity=2141aa1ff92b78f253f621ce43d19f5a component="Material: masonry" field=tiling value="3 1.8"
-scene.set-field entity=2141aa1ff92b78f253f621ce43d19f5a component="Material: masonry" field=tint value="1 0.9 0.84"
-scene.create-primitive shape=box name=RedRoof at="0 2.8 0" extent="8.8 0.7 7.8" parent=2141aa1ff92b78f253f621ce43d19f5a
-scene.set-field entity=64bad88c912b78f79537754f0755933b component=MeshRenderer field=material value=materials/paint.cygraph
-scene.add-component entity=64bad88c912b78f79537754f0755933b component="Material: paint"
-scene.set-field entity=64bad88c912b78f79537754f0755933b component="Material: paint" field=paint value="0.6 0.04 0.03"
-scene.set-field entity=64bad88c912b78f79537754f0755933b component="Material: paint" field=roughness value="0.6"
-scene.create-primitive shape=box name=RedTowerA at="72 2.8 15" extent="2.6 6.4 2.6"
-scene.add-body entity=9a4f4d46c92b78e7d1737accbcc9b798 kind=static shape=box extent="1.3 3.2 1.3"
-scene.set-field entity=9a4f4d46c92b78e7d1737accbcc9b798 component=MeshRenderer field=material value=materials/masonry.cygraph
-scene.add-component entity=9a4f4d46c92b78e7d1737accbcc9b798 component="Material: masonry"
-scene.set-field entity=9a4f4d46c92b78e7d1737accbcc9b798 component="Material: masonry" field=tiling value="1 2.2"
-scene.set-field entity=9a4f4d46c92b78e7d1737accbcc9b798 component="Material: masonry" field=tint value="1 0.9 0.84"
-scene.create-primitive shape=box name=RedCapA at="0 3.4 0" extent="3.1 0.6 3.1" parent=9a4f4d46c92b78e7d1737accbcc9b798
-scene.set-field entity=ddc87bb3612b78ed12b4ce4d804dab79 component=MeshRenderer field=material value=materials/paint.cygraph
-scene.add-component entity=ddc87bb3612b78ed12b4ce4d804dab79 component="Material: paint"
-scene.set-field entity=ddc87bb3612b78ed12b4ce4d804dab79 component="Material: paint" field=paint value="0.6 0.04 0.03"
-scene.set-field entity=ddc87bb3612b78ed12b4ce4d804dab79 component="Material: paint" field=roughness value="0.6"
-scene.create-primitive shape=box name=RedTowerB at="81 2.8 24" extent="2.6 6.4 2.6"
-scene.add-body entity=4aefd737192b793163060bd76e010de6 kind=static shape=box extent="1.3 3.2 1.3"
-scene.set-field entity=4aefd737192b793163060bd76e010de6 component=MeshRenderer field=material value=materials/masonry.cygraph
-scene.add-component entity=4aefd737192b793163060bd76e010de6 component="Material: masonry"
-scene.set-field entity=4aefd737192b793163060bd76e010de6 component="Material: masonry" field=tiling value="1 2.2"
-scene.set-field entity=4aefd737192b793163060bd76e010de6 component="Material: masonry" field=tint value="1 0.9 0.84"
-scene.create-primitive shape=box name=RedCapB at="0 3.4 0" extent="3.1 0.6 3.1" parent=4aefd737192b793163060bd76e010de6
-scene.set-field entity=8e6905a3b12b7936a4475f58318501c7 component=MeshRenderer field=material value=materials/paint.cygraph
-scene.add-component entity=8e6905a3b12b7936a4475f58318501c7 component="Material: paint"
-scene.set-field entity=8e6905a3b12b7936a4475f58318501c7 component="Material: paint" field=paint value="0.6 0.04 0.03"
-scene.set-field entity=8e6905a3b12b7936a4475f58318501c7 component="Material: paint" field=roughness value="0.6"
+scene.rename-entity entity=2f2663d2592b790758fb6fd151e16ede name=BlueTowerB
+scene.set-field entity=2f2663d2592b790758fb6fd151e16ede component=Transform field=translation value="15 2.8 72"
+scene.add-component entity=2f2663d2592b790758fb6fd151e16ede component=MeshRenderer
+scene.set-field entity=2f2663d2592b790758fb6fd151e16ede component=MeshRenderer field=mesh value=2da1a1431a3d9cb2cd73b45534479eee
+scene.set-field entity=2f2663d2592b790758fb6fd151e16ede component=MeshRenderer field=material value=f4b522f462861459095d9b5aefd5e7e2
+scene.add-component entity=2f2663d2592b790758fb6fd151e16ede component=ImportedMaterialSlots
+scene.set-field entity=2f2663d2592b790758fb6fd151e16ede component=ImportedMaterialSlots field=slot_0 value=f4b522f462861459095d9b5aefd5e7e2
+scene.set-field entity=2f2663d2592b790758fb6fd151e16ede component=ImportedMaterialSlots field=slot_1 value=b386747d8eeec4f186d0014eb7ccd598
+scene.set-field entity=2f2663d2592b790758fb6fd151e16ede component=ImportedMaterialSlots field=slot_4 value=ef9078b6ef7181da883294662ca06268
+scene.set-field entity=2f2663d2592b790758fb6fd151e16ede component=ImportedMaterialSlots field=slot_5 value=e54425c2ea170413330ed1b1a78c4df2
+scene.set-field entity=2f2663d2592b790758fb6fd151e16ede component=ImportedMaterialSlots field=slot_6 value=f29ae3228a4d8d4fb402764254fbeacb
+scene.add-body entity=2f2663d2592b790758fb6fd151e16ede kind=static shape=box extent="1.3 3.2 1.3"
 scene.create-entity
-scene.rename-entity entity=c3fd7a5de92b7926e08364d5e6f92624 name=RedBase
-scene.set-field entity=c3fd7a5de92b7926e08364d5e6f92624 component=Transform field=translation value="72 0 24"
+scene.rename-entity entity=729f923ef12b790c9a3cc352156562bf name=BlueBase
+scene.set-field entity=729f923ef12b790c9a3cc352156562bf component=Transform field=translation value="24 0 72"
+# The red base, which looks the other way: a keep, two towers, and the place units gather at.
+scene.create-entity
+scene.rename-entity entity=a83406f9292b78fcd678c8cfcad9871c name=RedKeep
+scene.set-field entity=a83406f9292b78fcd678c8cfcad9871c component=Transform field=translation value="81 2.2 15"
+scene.set-field entity=a83406f9292b78fcd678c8cfcad9871c component=Transform field=rotation value="0 1 0 0"
+scene.add-component entity=a83406f9292b78fcd678c8cfcad9871c component=MeshRenderer
+scene.set-field entity=a83406f9292b78fcd678c8cfcad9871c component=MeshRenderer field=mesh value=6aad4b98f27d5c2bb5f62c4ca650cc42
+scene.set-field entity=a83406f9292b78fcd678c8cfcad9871c component=MeshRenderer field=material value=f4b522f462861459095d9b5aefd5e7e2
+scene.add-component entity=a83406f9292b78fcd678c8cfcad9871c component=ImportedMaterialSlots
+scene.set-field entity=a83406f9292b78fcd678c8cfcad9871c component=ImportedMaterialSlots field=slot_0 value=f4b522f462861459095d9b5aefd5e7e2
+scene.set-field entity=a83406f9292b78fcd678c8cfcad9871c component=ImportedMaterialSlots field=slot_1 value=b386747d8eeec4f186d0014eb7ccd598
+scene.set-field entity=a83406f9292b78fcd678c8cfcad9871c component=ImportedMaterialSlots field=slot_4 value=ef9078b6ef7181da883294662ca06268
+scene.set-field entity=a83406f9292b78fcd678c8cfcad9871c component=ImportedMaterialSlots field=slot_5 value=a8344a3e88e297fffee0e8b23069210c
+scene.set-field entity=a83406f9292b78fcd678c8cfcad9871c component=ImportedMaterialSlots field=slot_6 value=b22d66278dfdf038b70180082a1f856e
+scene.add-body entity=a83406f9292b78fcd678c8cfcad9871c kind=static shape=box extent="4 2.5 3.5"
+scene.create-entity
+scene.rename-entity entity=ebad3565c12b790217ba1c508e5d7afd name=RedTowerA
+scene.set-field entity=ebad3565c12b790217ba1c508e5d7afd component=Transform field=translation value="72 2.8 15"
+scene.set-field entity=ebad3565c12b790217ba1c508e5d7afd component=Transform field=rotation value="0 1 0 0"
+scene.add-component entity=ebad3565c12b790217ba1c508e5d7afd component=MeshRenderer
+scene.set-field entity=ebad3565c12b790217ba1c508e5d7afd component=MeshRenderer field=mesh value=2da1a1431a3d9cb2cd73b45534479eee
+scene.set-field entity=ebad3565c12b790217ba1c508e5d7afd component=MeshRenderer field=material value=f4b522f462861459095d9b5aefd5e7e2
+scene.add-component entity=ebad3565c12b790217ba1c508e5d7afd component=ImportedMaterialSlots
+scene.set-field entity=ebad3565c12b790217ba1c508e5d7afd component=ImportedMaterialSlots field=slot_0 value=f4b522f462861459095d9b5aefd5e7e2
+scene.set-field entity=ebad3565c12b790217ba1c508e5d7afd component=ImportedMaterialSlots field=slot_1 value=b386747d8eeec4f186d0014eb7ccd598
+scene.set-field entity=ebad3565c12b790217ba1c508e5d7afd component=ImportedMaterialSlots field=slot_4 value=ef9078b6ef7181da883294662ca06268
+scene.set-field entity=ebad3565c12b790217ba1c508e5d7afd component=ImportedMaterialSlots field=slot_5 value=a8344a3e88e297fffee0e8b23069210c
+scene.set-field entity=ebad3565c12b790217ba1c508e5d7afd component=ImportedMaterialSlots field=slot_6 value=b22d66278dfdf038b70180082a1f856e
+scene.add-body entity=ebad3565c12b790217ba1c508e5d7afd kind=static shape=box extent="1.3 3.2 1.3"
+scene.create-entity
+scene.rename-entity entity=2141aa1ff92b78f253f621ce43d19f5a name=RedTowerB
+scene.set-field entity=2141aa1ff92b78f253f621ce43d19f5a component=Transform field=translation value="81 2.8 24"
+scene.set-field entity=2141aa1ff92b78f253f621ce43d19f5a component=Transform field=rotation value="0 1 0 0"
+scene.add-component entity=2141aa1ff92b78f253f621ce43d19f5a component=MeshRenderer
+scene.set-field entity=2141aa1ff92b78f253f621ce43d19f5a component=MeshRenderer field=mesh value=2da1a1431a3d9cb2cd73b45534479eee
+scene.set-field entity=2141aa1ff92b78f253f621ce43d19f5a component=MeshRenderer field=material value=f4b522f462861459095d9b5aefd5e7e2
+scene.add-component entity=2141aa1ff92b78f253f621ce43d19f5a component=ImportedMaterialSlots
+scene.set-field entity=2141aa1ff92b78f253f621ce43d19f5a component=ImportedMaterialSlots field=slot_0 value=f4b522f462861459095d9b5aefd5e7e2
+scene.set-field entity=2141aa1ff92b78f253f621ce43d19f5a component=ImportedMaterialSlots field=slot_1 value=b386747d8eeec4f186d0014eb7ccd598
+scene.set-field entity=2141aa1ff92b78f253f621ce43d19f5a component=ImportedMaterialSlots field=slot_4 value=ef9078b6ef7181da883294662ca06268
+scene.set-field entity=2141aa1ff92b78f253f621ce43d19f5a component=ImportedMaterialSlots field=slot_5 value=a8344a3e88e297fffee0e8b23069210c
+scene.set-field entity=2141aa1ff92b78f253f621ce43d19f5a component=ImportedMaterialSlots field=slot_6 value=b22d66278dfdf038b70180082a1f856e
+scene.add-body entity=2141aa1ff92b78f253f621ce43d19f5a kind=static shape=box extent="1.3 3.2 1.3"
+scene.create-entity
+scene.rename-entity entity=64bad88c912b78f79537754f0755933b name=RedBase
+scene.set-field entity=64bad88c912b78f79537754f0755933b component=Transform field=translation value="72 0 24"
 # What is left of an older wall on either side of the pass.
 scene.create-primitive shape=box name=OldWall1 at="40 1.1 47" extent="0.9 2.6 5"
-scene.add-body entity=0776a8ca812b792c21c4b856aa7d1a05 kind=static shape=box extent="0.45 1.3 2.5"
-scene.set-field entity=0776a8ca812b792c21c4b856aa7d1a05 component=MeshRenderer field=material value=materials/masonry.cygraph
-scene.add-component entity=0776a8ca812b792c21c4b856aa7d1a05 component="Material: masonry"
-scene.set-field entity=0776a8ca812b792c21c4b856aa7d1a05 component="Material: masonry" field=tiling value="1.9 1"
-scene.set-field entity=0776a8ca812b792c21c4b856aa7d1a05 component="Material: masonry" field=tint value="0.8 0.8 0.74"
+scene.add-body entity=9a4f4d46c92b78e7d1737accbcc9b798 kind=static shape=box extent="0.45 1.3 2.5"
+scene.set-field entity=9a4f4d46c92b78e7d1737accbcc9b798 component=MeshRenderer field=material value=materials/masonry.cygraph
+scene.add-component entity=9a4f4d46c92b78e7d1737accbcc9b798 component="Material: masonry"
+scene.set-field entity=9a4f4d46c92b78e7d1737accbcc9b798 component="Material: masonry" field=tiling value="1.9 1"
+scene.set-field entity=9a4f4d46c92b78e7d1737accbcc9b798 component="Material: masonry" field=tint value="0.8 0.8 0.74"
 scene.create-primitive shape=box name=OldWall2 at="41.6 0.7 43.2" extent="3.6 1.8 0.9"
-scene.add-body entity=3d0b1d84b92b791c5e00bdd45ff13e62 kind=static shape=box extent="1.8 0.9 0.45"
-scene.set-field entity=3d0b1d84b92b791c5e00bdd45ff13e62 component=MeshRenderer field=material value=materials/masonry.cygraph
-scene.add-component entity=3d0b1d84b92b791c5e00bdd45ff13e62 component="Material: masonry"
-scene.set-field entity=3d0b1d84b92b791c5e00bdd45ff13e62 component="Material: masonry" field=tiling value="1.4 0.69"
-scene.set-field entity=3d0b1d84b92b791c5e00bdd45ff13e62 component="Material: masonry" field=tint value="0.8 0.8 0.74"
+scene.add-body entity=ddc87bb3612b78ed12b4ce4d804dab79 kind=static shape=box extent="1.8 0.9 0.45"
+scene.set-field entity=ddc87bb3612b78ed12b4ce4d804dab79 component=MeshRenderer field=material value=materials/masonry.cygraph
+scene.add-component entity=ddc87bb3612b78ed12b4ce4d804dab79 component="Material: masonry"
+scene.set-field entity=ddc87bb3612b78ed12b4ce4d804dab79 component="Material: masonry" field=tiling value="1.4 0.69"
+scene.set-field entity=ddc87bb3612b78ed12b4ce4d804dab79 component="Material: masonry" field=tint value="0.8 0.8 0.74"
 scene.create-primitive shape=box name=OldWall3 at="56 1.1 50" extent="0.9 2.6 5"
-scene.add-body entity=80844bf1512b79219f42115523753243 kind=static shape=box extent="0.45 1.3 2.5"
-scene.set-field entity=80844bf1512b79219f42115523753243 component=MeshRenderer field=material value=materials/masonry.cygraph
-scene.add-component entity=80844bf1512b79219f42115523753243 component="Material: masonry"
-scene.set-field entity=80844bf1512b79219f42115523753243 component="Material: masonry" field=tiling value="1.9 1"
-scene.set-field entity=80844bf1512b79219f42115523753243 component="Material: masonry" field=tint value="0.8 0.8 0.74"
+scene.add-body entity=4aefd737192b793163060bd76e010de6 kind=static shape=box extent="0.45 1.3 2.5"
+scene.set-field entity=4aefd737192b793163060bd76e010de6 component=MeshRenderer field=material value=materials/masonry.cygraph
+scene.add-component entity=4aefd737192b793163060bd76e010de6 component="Material: masonry"
+scene.set-field entity=4aefd737192b793163060bd76e010de6 component="Material: masonry" field=tiling value="1.9 1"
+scene.set-field entity=4aefd737192b793163060bd76e010de6 component="Material: masonry" field=tint value="0.8 0.8 0.74"
 scene.create-primitive shape=box name=OldWall4 at="54.4 0.7 53.6" extent="3.6 1.8 0.9"
-scene.add-body entity=b618c0ab892b7911db7e16d2d8e956a0 kind=static shape=box extent="1.8 0.9 0.45"
-scene.set-field entity=b618c0ab892b7911db7e16d2d8e956a0 component=MeshRenderer field=material value=materials/masonry.cygraph
-scene.add-component entity=b618c0ab892b7911db7e16d2d8e956a0 component="Material: masonry"
-scene.set-field entity=b618c0ab892b7911db7e16d2d8e956a0 component="Material: masonry" field=tiling value="1.4 0.69"
-scene.set-field entity=b618c0ab892b7911db7e16d2d8e956a0 component="Material: masonry" field=tint value="0.8 0.8 0.74"
+scene.add-body entity=8e6905a3b12b7936a4475f58318501c7 kind=static shape=box extent="1.8 0.9 0.45"
+scene.set-field entity=8e6905a3b12b7936a4475f58318501c7 component=MeshRenderer field=material value=materials/masonry.cygraph
+scene.add-component entity=8e6905a3b12b7936a4475f58318501c7 component="Material: masonry"
+scene.set-field entity=8e6905a3b12b7936a4475f58318501c7 component="Material: masonry" field=tiling value="1.4 0.69"
+scene.set-field entity=8e6905a3b12b7936a4475f58318501c7 component="Material: masonry" field=tint value="0.8 0.8 0.74"
 # The banner that goes where the army is sent, and the commander, whose place is where the camera starts.
-scene.create-primitive shape=box name=Banner at="24 2.2 70" extent="0.3 5 0.3"
-scene.set-field entity=f991ef18212b79171cbf6a539c6d4a81 component=MeshRenderer field=material value=materials/paint.cygraph
-scene.add-component entity=f991ef18212b79171cbf6a539c6d4a81 component="Material: paint"
-scene.set-field entity=f991ef18212b79171cbf6a539c6d4a81 component="Material: paint" field=paint value="0.1 0.45 0.9"
-scene.set-field entity=f991ef18212b79171cbf6a539c6d4a81 component="Material: paint" field=roughness value="0.4"
 scene.create-entity
-scene.rename-entity entity=66b94a9bd92b795b6d10a7dd8a20acee name=Commander
-scene.set-field entity=66b94a9bd92b795b6d10a7dd8a20acee component=Transform field=translation value="24 0 76"
-scene.add-component entity=66b94a9bd92b795b6d10a7dd8a20acee component=ScriptBehaviour
-scene.set-field entity=66b94a9bd92b795b6d10a7dd8a20acee component=ScriptBehaviour field=class value=Commander
-script.set-export entity=66b94a9bd92b795b6d10a7dd8a20acee export=extent kind=f32 value=96 range=16..512
+scene.rename-entity entity=c3fd7a5de92b7926e08364d5e6f92624 name=Banner
+scene.set-field entity=c3fd7a5de92b7926e08364d5e6f92624 component=Transform field=translation value="24 2.2 70"
+scene.add-component entity=c3fd7a5de92b7926e08364d5e6f92624 component=MeshRenderer
+scene.set-field entity=c3fd7a5de92b7926e08364d5e6f92624 component=MeshRenderer field=mesh value=9e79af819d985cc6f70a67eaf0aa4b1f
+scene.set-field entity=c3fd7a5de92b7926e08364d5e6f92624 component=MeshRenderer field=material value=f4b522f462861459095d9b5aefd5e7e2
+scene.add-component entity=c3fd7a5de92b7926e08364d5e6f92624 component=ImportedMaterialSlots
+scene.set-field entity=c3fd7a5de92b7926e08364d5e6f92624 component=ImportedMaterialSlots field=slot_1 value=b386747d8eeec4f186d0014eb7ccd598
+scene.set-field entity=c3fd7a5de92b7926e08364d5e6f92624 component=ImportedMaterialSlots field=slot_6 value=f29ae3228a4d8d4fb402764254fbeacb
+scene.create-entity
+scene.rename-entity entity=0776a8ca812b792c21c4b856aa7d1a05 name=Commander
+scene.set-field entity=0776a8ca812b792c21c4b856aa7d1a05 component=Transform field=translation value="24 0 76"
+scene.add-component entity=0776a8ca812b792c21c4b856aa7d1a05 component=ScriptBehaviour
+scene.set-field entity=0776a8ca812b792c21c4b856aa7d1a05 component=ScriptBehaviour field=class value=Commander
+script.set-export entity=0776a8ca812b792c21c4b856aa7d1a05 export=extent kind=f32 value=96 range=16..512
 scene.create-camera at="30 32 86"
-asset.import path=characters/soldier.glb place=false
-asset.import path=models/dyes.glb place=false
+asset.import path=characters/swordsman.glb place=false
+asset.import path=characters/archer.glb place=false
+asset.import path=characters/worker.glb place=false
 # Plants: woods the army goes round, whose trunks the bake leaves out, and grass.
 foliage.brush.apply terrain=1f433810b12b788e7c1cef3fc10685a7 plant=grass points="0.40687 0.50489; 0.50489 0.59068; 0.45588 0.4804; 0.54167 0.50981; 0.50489 0.43136; 0.59805 0.5; 0.43136 0.45588; 0.58824 0.54412" radius=9 density=1 falloff=0.5
 foliage.brush.apply terrain=1f433810b12b788e7c1cef3fc10685a7 plant=fir points="0.40196 0.4804; 0.41176 0.45099; 0.52452 0.58334; 0.54901 0.60294; 0.60294 0.52941; 0.59313 0.55882; 0.4804 0.41176; 0.45588 0.39706" radius=5 density=0.7 falloff=0.5
@@ -151,102 +179,102 @@ foliage.brush.apply terrain=1f433810b12b788e7c1cef3fc10685a7 plant=fir points="0
 foliage.brush.apply terrain=1f433810b12b788e7c1cef3fc10685a7 plant=broadleaf points="0.49511 0.56372; 0.55393 0.46569; 0.40196 0.53431; 0.52941 0.40196" radius=4 density=0.7 falloff=0.5
 navigation.world.create values="agent_radius=0.4; agent_height=1.8; cell_size=0.4; cell_height=0.1; tile_size=16"
 navigation.surface.add values="bounds.min=0, -4, 0; bounds.max=96, 12, 96"
-# What there is to gather and to build. The models are tools/content/make_rts_kit.py's. A NavObstacle is
+# What there is to gather and to build. The gold, timber and scaffolds are make_rts_kit.py's. A NavObstacle is
 # half a metre and more wider than what it stands for, so that who goes round it does not brush it.
 asset.import path=models/plan-barracks.glb place=false
 asset.import path=models/plan-storehouse.glb place=false
 asset.import path=models/refused.glb place=false
 # Gold and felled timber by each base. The first pile of timber is a small one.
 asset.import path=models/gold.glb place=true at="27 0 87.5"
-scene.rename-entity entity=8282be00992b7985771b43e3a6404bf6 name="Gold 1"
-scene.add-body entity=8282be00992b7985771b43e3a6404bf6 kind=static shape=box extent="1.5 1.5 1.5"
-navigation.obstacle.add node=8282be00992b7985771b43e3a6404bf6 values="shape.half_extents=2.3, 2, 2.3; area=63"
+scene.rename-entity entity=23401c2f412b79562bcf545cc69cb90d name="Gold 1"
+scene.add-body entity=23401c2f412b79562bcf545cc69cb90d kind=static shape=box extent="1.5 1.5 1.5"
+navigation.obstacle.add node=23401c2f412b79562bcf545cc69cb90d values="shape.half_extents=2.3, 2, 2.3; area=63"
+scene.add-component entity=23401c2f412b79562bcf545cc69cb90d component=ScriptBehaviour
+scene.set-field entity=23401c2f412b79562bcf545cc69cb90d component=ScriptBehaviour field=class value=Source
+script.set-export entity=23401c2f412b79562bcf545cc69cb90d export=kind kind=string value=gold
+script.set-export entity=23401c2f412b79562bcf545cc69cb90d export=amount kind=i64 value=6000
+asset.import path=models/gold.glb place=true at="34 0 85"
+scene.rename-entity entity=58d490e9792b7946680b59da7c10dd6a name="Gold 2"
+scene.add-body entity=58d490e9792b7946680b59da7c10dd6a kind=static shape=box extent="1.5 1.5 1.5"
+navigation.obstacle.add node=58d490e9792b7946680b59da7c10dd6a values="shape.half_extents=2.3, 2, 2.3; area=63"
+scene.add-component entity=58d490e9792b7946680b59da7c10dd6a component=ScriptBehaviour
+scene.set-field entity=58d490e9792b7946680b59da7c10dd6a component=ScriptBehaviour field=class value=Source
+script.set-export entity=58d490e9792b7946680b59da7c10dd6a export=kind kind=string value=gold
+script.set-export entity=58d490e9792b7946680b59da7c10dd6a export=amount kind=i64 value=6000
+asset.import path=models/gold.glb place=true at="69 0 8.5"
+scene.rename-entity entity=9c4dbf56112b794ba94cad5b3f94d14b name="Gold 3"
+scene.add-body entity=9c4dbf56112b794ba94cad5b3f94d14b kind=static shape=box extent="1.5 1.5 1.5"
+navigation.obstacle.add node=9c4dbf56112b794ba94cad5b3f94d14b values="shape.half_extents=2.3, 2, 2.3; area=63"
+scene.add-component entity=9c4dbf56112b794ba94cad5b3f94d14b component=ScriptBehaviour
+scene.set-field entity=9c4dbf56112b794ba94cad5b3f94d14b component=ScriptBehaviour field=class value=Source
+script.set-export entity=9c4dbf56112b794ba94cad5b3f94d14b export=kind kind=string value=gold
+script.set-export entity=9c4dbf56112b794ba94cad5b3f94d14b export=amount kind=i64 value=6000
+asset.import path=models/gold.glb place=true at="62 0 11"
+scene.rename-entity entity=d1e23410492b793be588b2d8f508f5a8 name="Gold 4"
+scene.add-body entity=d1e23410492b793be588b2d8f508f5a8 kind=static shape=box extent="1.5 1.5 1.5"
+navigation.obstacle.add node=d1e23410492b793be588b2d8f508f5a8 values="shape.half_extents=2.3, 2, 2.3; area=63"
+scene.add-component entity=d1e23410492b793be588b2d8f508f5a8 component=ScriptBehaviour
+scene.set-field entity=d1e23410492b793be588b2d8f508f5a8 component=ScriptBehaviour field=class value=Source
+script.set-export entity=d1e23410492b793be588b2d8f508f5a8 export=kind kind=string value=gold
+script.set-export entity=d1e23410492b793be588b2d8f508f5a8 export=amount kind=i64 value=6000
+asset.import path=models/timber.glb place=true at="8 0 69.5"
+scene.rename-entity entity=155b627ce12b794126ca0659b88ce989 name="Timber 1"
+scene.add-body entity=155b627ce12b794126ca0659b88ce989 kind=static shape=box extent="1.7 1.3 1.2"
+navigation.obstacle.add node=155b627ce12b794126ca0659b88ce989 values="shape.half_extents=2.4, 2, 1.9; area=63"
+scene.add-component entity=155b627ce12b794126ca0659b88ce989 component=ScriptBehaviour
+scene.set-field entity=155b627ce12b794126ca0659b88ce989 component=ScriptBehaviour field=class value=Source
+script.set-export entity=155b627ce12b794126ca0659b88ce989 export=kind kind=string value=wood
+script.set-export entity=155b627ce12b794126ca0659b88ce989 export=amount kind=i64 value=1200
+asset.import path=models/timber.glb place=true at="8 0 74"
+scene.rename-entity entity=8282be00992b7985771b43e3a6404bf6 name="Timber 2"
+scene.add-body entity=8282be00992b7985771b43e3a6404bf6 kind=static shape=box extent="1.7 1.3 1.2"
+navigation.obstacle.add node=8282be00992b7985771b43e3a6404bf6 values="shape.half_extents=2.4, 2, 1.9; area=63"
 scene.add-component entity=8282be00992b7985771b43e3a6404bf6 component=ScriptBehaviour
 scene.set-field entity=8282be00992b7985771b43e3a6404bf6 component=ScriptBehaviour field=class value=Source
-script.set-export entity=8282be00992b7985771b43e3a6404bf6 export=kind kind=string value=gold
-script.set-export entity=8282be00992b7985771b43e3a6404bf6 export=amount kind=i64 value=6000
-asset.import path=models/gold.glb place=true at="34 0 85"
-scene.rename-entity entity=c5fbec6d312b798ab85c976469c43fd7 name="Gold 2"
-scene.add-body entity=c5fbec6d312b798ab85c976469c43fd7 kind=static shape=box extent="1.5 1.5 1.5"
-navigation.obstacle.add node=c5fbec6d312b798ab85c976469c43fd7 values="shape.half_extents=2.3, 2, 2.3; area=63"
+script.set-export entity=8282be00992b7985771b43e3a6404bf6 export=kind kind=string value=wood
+script.set-export entity=8282be00992b7985771b43e3a6404bf6 export=amount kind=i64 value=4000
+asset.import path=models/timber.glb place=true at="43 0 82"
+scene.rename-entity entity=c5fbec6d312b798ab85c976469c43fd7 name="Timber 3"
+scene.add-body entity=c5fbec6d312b798ab85c976469c43fd7 kind=static shape=box extent="1.7 1.3 1.2"
+navigation.obstacle.add node=c5fbec6d312b798ab85c976469c43fd7 values="shape.half_extents=2.4, 2, 1.9; area=63"
 scene.add-component entity=c5fbec6d312b798ab85c976469c43fd7 component=ScriptBehaviour
 scene.set-field entity=c5fbec6d312b798ab85c976469c43fd7 component=ScriptBehaviour field=class value=Source
-script.set-export entity=c5fbec6d312b798ab85c976469c43fd7 export=kind kind=string value=gold
-script.set-export entity=c5fbec6d312b798ab85c976469c43fd7 export=amount kind=i64 value=6000
-asset.import path=models/gold.glb place=true at="69 0 8.5"
-scene.rename-entity entity=fb906127692b797af4989ce21f386434 name="Gold 3"
-scene.add-body entity=fb906127692b797af4989ce21f386434 kind=static shape=box extent="1.5 1.5 1.5"
-navigation.obstacle.add node=fb906127692b797af4989ce21f386434 values="shape.half_extents=2.3, 2, 2.3; area=63"
+script.set-export entity=c5fbec6d312b798ab85c976469c43fd7 export=kind kind=string value=wood
+script.set-export entity=c5fbec6d312b798ab85c976469c43fd7 export=amount kind=i64 value=4000
+asset.import path=models/timber.glb place=true at="88 0 26.5"
+scene.rename-entity entity=fb906127692b797af4989ce21f386434 name="Timber 4"
+scene.add-body entity=fb906127692b797af4989ce21f386434 kind=static shape=box extent="1.7 1.3 1.2"
+navigation.obstacle.add node=fb906127692b797af4989ce21f386434 values="shape.half_extents=2.4, 2, 1.9; area=63"
 scene.add-component entity=fb906127692b797af4989ce21f386434 component=ScriptBehaviour
 scene.set-field entity=fb906127692b797af4989ce21f386434 component=ScriptBehaviour field=class value=Source
-script.set-export entity=fb906127692b797af4989ce21f386434 export=kind kind=string value=gold
-script.set-export entity=fb906127692b797af4989ce21f386434 export=amount kind=i64 value=6000
-asset.import path=models/gold.glb place=true at="62 0 11"
-scene.rename-entity entity=3f098f94012b798035d9f062e2bc5815 name="Gold 4"
-scene.add-body entity=3f098f94012b798035d9f062e2bc5815 kind=static shape=box extent="1.5 1.5 1.5"
-navigation.obstacle.add node=3f098f94012b798035d9f062e2bc5815 values="shape.half_extents=2.3, 2, 2.3; area=63"
+script.set-export entity=fb906127692b797af4989ce21f386434 export=kind kind=string value=wood
+script.set-export entity=fb906127692b797af4989ce21f386434 export=amount kind=i64 value=1200
+asset.import path=models/timber.glb place=true at="88 0 22"
+scene.rename-entity entity=3f098f94012b798035d9f062e2bc5815 name="Timber 5"
+scene.add-body entity=3f098f94012b798035d9f062e2bc5815 kind=static shape=box extent="1.7 1.3 1.2"
+navigation.obstacle.add node=3f098f94012b798035d9f062e2bc5815 values="shape.half_extents=2.4, 2, 1.9; area=63"
 scene.add-component entity=3f098f94012b798035d9f062e2bc5815 component=ScriptBehaviour
 scene.set-field entity=3f098f94012b798035d9f062e2bc5815 component=ScriptBehaviour field=class value=Source
-script.set-export entity=3f098f94012b798035d9f062e2bc5815 export=kind kind=string value=gold
-script.set-export entity=3f098f94012b798035d9f062e2bc5815 export=amount kind=i64 value=6000
-asset.import path=models/timber.glb place=true at="8 0 69.5"
-scene.rename-entity entity=749e044e392b79707215f5e098307c72 name="Timber 1"
+script.set-export entity=3f098f94012b798035d9f062e2bc5815 export=kind kind=string value=wood
+script.set-export entity=3f098f94012b798035d9f062e2bc5815 export=amount kind=i64 value=4000
+asset.import path=models/timber.glb place=true at="53 0 14"
+scene.rename-entity entity=749e044e392b79707215f5e098307c72 name="Timber 6"
 scene.add-body entity=749e044e392b79707215f5e098307c72 kind=static shape=box extent="1.7 1.3 1.2"
 navigation.obstacle.add node=749e044e392b79707215f5e098307c72 values="shape.half_extents=2.4, 2, 1.9; area=63"
 scene.add-component entity=749e044e392b79707215f5e098307c72 component=ScriptBehaviour
 scene.set-field entity=749e044e392b79707215f5e098307c72 component=ScriptBehaviour field=class value=Source
 script.set-export entity=749e044e392b79707215f5e098307c72 export=kind kind=string value=wood
-script.set-export entity=749e044e392b79707215f5e098307c72 export=amount kind=i64 value=1200
-asset.import path=models/timber.glb place=true at="8 0 74"
-scene.rename-entity entity=b81732bad12b7975b35749615bb47053 name="Timber 2"
-scene.add-body entity=b81732bad12b7975b35749615bb47053 kind=static shape=box extent="1.7 1.3 1.2"
-navigation.obstacle.add node=b81732bad12b7975b35749615bb47053 values="shape.half_extents=2.4, 2, 1.9; area=63"
-scene.add-component entity=b81732bad12b7975b35749615bb47053 component=ScriptBehaviour
-scene.set-field entity=b81732bad12b7975b35749615bb47053 component=ScriptBehaviour field=class value=Source
-script.set-export entity=b81732bad12b7975b35749615bb47053 export=kind kind=string value=wood
-script.set-export entity=b81732bad12b7975b35749615bb47053 export=amount kind=i64 value=4000
-asset.import path=models/timber.glb place=true at="43 0 82"
-scene.rename-entity entity=edaba775092b7965ef934edf112894b0 name="Timber 3"
-scene.add-body entity=edaba775092b7965ef934edf112894b0 kind=static shape=box extent="1.7 1.3 1.2"
-navigation.obstacle.add node=edaba775092b7965ef934edf112894b0 values="shape.half_extents=2.4, 2, 1.9; area=63"
-scene.add-component entity=edaba775092b7965ef934edf112894b0 component=ScriptBehaviour
-scene.set-field entity=edaba775092b7965ef934edf112894b0 component=ScriptBehaviour field=class value=Source
-script.set-export entity=edaba775092b7965ef934edf112894b0 export=kind kind=string value=wood
-script.set-export entity=edaba775092b7965ef934edf112894b0 export=amount kind=i64 value=4000
-asset.import path=models/timber.glb place=true at="88 0 26.5"
-scene.rename-entity entity=3124d5e1a12b796b30d4a25fd4ac8891 name="Timber 4"
-scene.add-body entity=3124d5e1a12b796b30d4a25fd4ac8891 kind=static shape=box extent="1.7 1.3 1.2"
-navigation.obstacle.add node=3124d5e1a12b796b30d4a25fd4ac8891 values="shape.half_extents=2.4, 2, 1.9; area=63"
-scene.add-component entity=3124d5e1a12b796b30d4a25fd4ac8891 component=ScriptBehaviour
-scene.set-field entity=3124d5e1a12b796b30d4a25fd4ac8891 component=ScriptBehaviour field=class value=Source
-script.set-export entity=3124d5e1a12b796b30d4a25fd4ac8891 export=kind kind=string value=wood
-script.set-export entity=3124d5e1a12b796b30d4a25fd4ac8891 export=amount kind=i64 value=1200
-asset.import path=models/timber.glb place=true at="88 0 22"
-scene.rename-entity entity=9e4c3165592b79af8125dfe9c25feafe name="Timber 5"
-scene.add-body entity=9e4c3165592b79af8125dfe9c25feafe kind=static shape=box extent="1.7 1.3 1.2"
-navigation.obstacle.add node=9e4c3165592b79af8125dfe9c25feafe values="shape.half_extents=2.4, 2, 1.9; area=63"
-scene.add-component entity=9e4c3165592b79af8125dfe9c25feafe component=ScriptBehaviour
-scene.set-field entity=9e4c3165592b79af8125dfe9c25feafe component=ScriptBehaviour field=class value=Source
-script.set-export entity=9e4c3165592b79af8125dfe9c25feafe export=kind kind=string value=wood
-script.set-export entity=9e4c3165592b79af8125dfe9c25feafe export=amount kind=i64 value=4000
-asset.import path=models/timber.glb place=true at="53 0 14"
-scene.rename-entity entity=e1c55fd1f12b79b4c267336a85e3dedf name="Timber 6"
-scene.add-body entity=e1c55fd1f12b79b4c267336a85e3dedf kind=static shape=box extent="1.7 1.3 1.2"
-navigation.obstacle.add node=e1c55fd1f12b79b4c267336a85e3dedf values="shape.half_extents=2.4, 2, 1.9; area=63"
-scene.add-component entity=e1c55fd1f12b79b4c267336a85e3dedf component=ScriptBehaviour
-scene.set-field entity=e1c55fd1f12b79b4c267336a85e3dedf component=ScriptBehaviour field=class value=Source
-script.set-export entity=e1c55fd1f12b79b4c267336a85e3dedf export=kind kind=string value=wood
-script.set-export entity=e1c55fd1f12b79b4c267336a85e3dedf export=amount kind=i64 value=4000
+script.set-export entity=749e044e392b79707215f5e098307c72 export=amount kind=i64 value=4000
 # The keeps take what is gathered and train workers, and the towers shoot. Each is an obstacle and not a hole in
 # the bake, so that where one falls the way is open.
-navigation.obstacle.add node=48f16527d12b78cd8b2cd948eb35f433 values="shape.half_extents=4.6, 3, 4.1; area=63"
-scene.add-component entity=48f16527d12b78cd8b2cd948eb35f433 component=ScriptBehaviour
-scene.set-field entity=48f16527d12b78cd8b2cd948eb35f433 component=ScriptBehaviour field=class value=Building
-script.set-export entity=48f16527d12b78cd8b2cd948eb35f433 export=kind kind=string value=keep
-script.set-export entity=48f16527d12b78cd8b2cd948eb35f433 export=health kind=i64 value=1500
-script.set-export entity=48f16527d12b78cd8b2cd948eb35f433 export=unitGold kind=i64 value=50
-script.set-export entity=48f16527d12b78cd8b2cd948eb35f433 export=unitWood kind=i64 value=0
-script.set-export entity=48f16527d12b78cd8b2cd948eb35f433 export=unitTime kind=i64 value=300
+navigation.obstacle.add node=7e85d9e2092b78bdc768dec6a0aa1890 values="shape.half_extents=4.6, 3, 4.1; area=63"
+scene.add-component entity=7e85d9e2092b78bdc768dec6a0aa1890 component=ScriptBehaviour
+scene.set-field entity=7e85d9e2092b78bdc768dec6a0aa1890 component=ScriptBehaviour field=class value=Building
+script.set-export entity=7e85d9e2092b78bdc768dec6a0aa1890 export=kind kind=string value=keep
+script.set-export entity=7e85d9e2092b78bdc768dec6a0aa1890 export=health kind=i64 value=1500
+script.set-export entity=7e85d9e2092b78bdc768dec6a0aa1890 export=unitGold kind=i64 value=50
+script.set-export entity=7e85d9e2092b78bdc768dec6a0aa1890 export=unitWood kind=i64 value=0
+script.set-export entity=7e85d9e2092b78bdc768dec6a0aa1890 export=unitTime kind=i64 value=300
 navigation.obstacle.add node=c1ff084ea12b78c308aa3247642e0c71 values="shape.half_extents=1.9, 3, 1.9; area=63"
 scene.add-component entity=c1ff084ea12b78c308aa3247642e0c71 component=ScriptBehaviour
 scene.set-field entity=c1ff084ea12b78c308aa3247642e0c71 component=ScriptBehaviour field=class value=Building
@@ -255,126 +283,145 @@ script.set-export entity=c1ff084ea12b78c308aa3247642e0c71 export=health kind=i64
 script.set-export entity=c1ff084ea12b78c308aa3247642e0c71 export=damage kind=i64 value=16
 script.set-export entity=c1ff084ea12b78c308aa3247642e0c71 export=cooldown kind=f32 value=1.2
 script.set-export entity=c1ff084ea12b78c308aa3247642e0c71 export=range kind=f32 value=12.0
-navigation.obstacle.add node=729f923ef12b790c9a3cc352156562bf values="shape.half_extents=1.9, 3, 1.9; area=63"
-scene.add-component entity=729f923ef12b790c9a3cc352156562bf component=ScriptBehaviour
-scene.set-field entity=729f923ef12b790c9a3cc352156562bf component=ScriptBehaviour field=class value=Building
-script.set-export entity=729f923ef12b790c9a3cc352156562bf export=kind kind=string value=tower
-script.set-export entity=729f923ef12b790c9a3cc352156562bf export=health kind=i64 value=500
-script.set-export entity=729f923ef12b790c9a3cc352156562bf export=damage kind=i64 value=16
-script.set-export entity=729f923ef12b790c9a3cc352156562bf export=cooldown kind=f32 value=1.2
-script.set-export entity=729f923ef12b790c9a3cc352156562bf export=range kind=f32 value=12.0
-navigation.obstacle.add node=2141aa1ff92b78f253f621ce43d19f5a values="shape.half_extents=4.6, 3, 4.1; area=63"
+navigation.obstacle.add node=2f2663d2592b790758fb6fd151e16ede values="shape.half_extents=1.9, 3, 1.9; area=63"
+scene.add-component entity=2f2663d2592b790758fb6fd151e16ede component=ScriptBehaviour
+scene.set-field entity=2f2663d2592b790758fb6fd151e16ede component=ScriptBehaviour field=class value=Building
+script.set-export entity=2f2663d2592b790758fb6fd151e16ede export=kind kind=string value=tower
+script.set-export entity=2f2663d2592b790758fb6fd151e16ede export=health kind=i64 value=500
+script.set-export entity=2f2663d2592b790758fb6fd151e16ede export=damage kind=i64 value=16
+script.set-export entity=2f2663d2592b790758fb6fd151e16ede export=cooldown kind=f32 value=1.2
+script.set-export entity=2f2663d2592b790758fb6fd151e16ede export=range kind=f32 value=12.0
+navigation.obstacle.add node=a83406f9292b78fcd678c8cfcad9871c values="shape.half_extents=4.6, 3, 4.1; area=63"
+scene.add-component entity=a83406f9292b78fcd678c8cfcad9871c component=ScriptBehaviour
+scene.set-field entity=a83406f9292b78fcd678c8cfcad9871c component=ScriptBehaviour field=class value=Building
+script.set-export entity=a83406f9292b78fcd678c8cfcad9871c export=kind kind=string value=keep
+script.set-export entity=a83406f9292b78fcd678c8cfcad9871c export=health kind=i64 value=1500
+script.set-export entity=a83406f9292b78fcd678c8cfcad9871c export=unitGold kind=i64 value=50
+script.set-export entity=a83406f9292b78fcd678c8cfcad9871c export=unitWood kind=i64 value=0
+script.set-export entity=a83406f9292b78fcd678c8cfcad9871c export=unitTime kind=i64 value=300
+script.set-export entity=a83406f9292b78fcd678c8cfcad9871c export=side kind=i64 value=1
+navigation.obstacle.add node=ebad3565c12b790217ba1c508e5d7afd values="shape.half_extents=1.9, 3, 1.9; area=63"
+scene.add-component entity=ebad3565c12b790217ba1c508e5d7afd component=ScriptBehaviour
+scene.set-field entity=ebad3565c12b790217ba1c508e5d7afd component=ScriptBehaviour field=class value=Building
+script.set-export entity=ebad3565c12b790217ba1c508e5d7afd export=kind kind=string value=tower
+script.set-export entity=ebad3565c12b790217ba1c508e5d7afd export=health kind=i64 value=500
+script.set-export entity=ebad3565c12b790217ba1c508e5d7afd export=damage kind=i64 value=16
+script.set-export entity=ebad3565c12b790217ba1c508e5d7afd export=cooldown kind=f32 value=1.2
+script.set-export entity=ebad3565c12b790217ba1c508e5d7afd export=range kind=f32 value=12.0
+script.set-export entity=ebad3565c12b790217ba1c508e5d7afd export=side kind=i64 value=1
+navigation.obstacle.add node=2141aa1ff92b78f253f621ce43d19f5a values="shape.half_extents=1.9, 3, 1.9; area=63"
 scene.add-component entity=2141aa1ff92b78f253f621ce43d19f5a component=ScriptBehaviour
 scene.set-field entity=2141aa1ff92b78f253f621ce43d19f5a component=ScriptBehaviour field=class value=Building
-script.set-export entity=2141aa1ff92b78f253f621ce43d19f5a export=kind kind=string value=keep
-script.set-export entity=2141aa1ff92b78f253f621ce43d19f5a export=health kind=i64 value=1500
-script.set-export entity=2141aa1ff92b78f253f621ce43d19f5a export=unitGold kind=i64 value=50
-script.set-export entity=2141aa1ff92b78f253f621ce43d19f5a export=unitWood kind=i64 value=0
-script.set-export entity=2141aa1ff92b78f253f621ce43d19f5a export=unitTime kind=i64 value=300
+script.set-export entity=2141aa1ff92b78f253f621ce43d19f5a export=kind kind=string value=tower
+script.set-export entity=2141aa1ff92b78f253f621ce43d19f5a export=health kind=i64 value=500
+script.set-export entity=2141aa1ff92b78f253f621ce43d19f5a export=damage kind=i64 value=16
+script.set-export entity=2141aa1ff92b78f253f621ce43d19f5a export=cooldown kind=f32 value=1.2
+script.set-export entity=2141aa1ff92b78f253f621ce43d19f5a export=range kind=f32 value=12.0
 script.set-export entity=2141aa1ff92b78f253f621ce43d19f5a export=side kind=i64 value=1
-navigation.obstacle.add node=9a4f4d46c92b78e7d1737accbcc9b798 values="shape.half_extents=1.9, 3, 1.9; area=63"
-scene.add-component entity=9a4f4d46c92b78e7d1737accbcc9b798 component=ScriptBehaviour
-scene.set-field entity=9a4f4d46c92b78e7d1737accbcc9b798 component=ScriptBehaviour field=class value=Building
-script.set-export entity=9a4f4d46c92b78e7d1737accbcc9b798 export=kind kind=string value=tower
-script.set-export entity=9a4f4d46c92b78e7d1737accbcc9b798 export=health kind=i64 value=500
-script.set-export entity=9a4f4d46c92b78e7d1737accbcc9b798 export=damage kind=i64 value=16
-script.set-export entity=9a4f4d46c92b78e7d1737accbcc9b798 export=cooldown kind=f32 value=1.2
-script.set-export entity=9a4f4d46c92b78e7d1737accbcc9b798 export=range kind=f32 value=12.0
-script.set-export entity=9a4f4d46c92b78e7d1737accbcc9b798 export=side kind=i64 value=1
-navigation.obstacle.add node=4aefd737192b793163060bd76e010de6 values="shape.half_extents=1.9, 3, 1.9; area=63"
-scene.add-component entity=4aefd737192b793163060bd76e010de6 component=ScriptBehaviour
-scene.set-field entity=4aefd737192b793163060bd76e010de6 component=ScriptBehaviour field=class value=Building
-script.set-export entity=4aefd737192b793163060bd76e010de6 export=kind kind=string value=tower
-script.set-export entity=4aefd737192b793163060bd76e010de6 export=health kind=i64 value=500
-script.set-export entity=4aefd737192b793163060bd76e010de6 export=damage kind=i64 value=16
-script.set-export entity=4aefd737192b793163060bd76e010de6 export=cooldown kind=f32 value=1.2
-script.set-export entity=4aefd737192b793163060bd76e010de6 export=range kind=f32 value=12.0
-script.set-export entity=4aefd737192b793163060bd76e010de6 export=side kind=i64 value=1
 # The buildings a player may put up. Each is a pattern that the game copies: hidden and disabled, so
 # nobody sees it and nobody walks round it. The shell rises out of the ground inside its scaffold.
 scene.create-entity
-scene.rename-entity entity=1759d48c292b79a4fea338e83b58033c name="Barracks"
-scene.set-field entity=1759d48c292b79a4fea338e83b58033c component=Transform field=translation value="48 0 48"
-scene.add-component entity=1759d48c292b79a4fea338e83b58033c component=NodeFlags
-scene.set-field entity=1759d48c292b79a4fea338e83b58033c component=NodeFlags field=visible value=false
-scene.set-field entity=1759d48c292b79a4fea338e83b58033c component=NodeFlags field=enabled value=false
-scene.add-body entity=1759d48c292b79a4fea338e83b58033c kind=static shape=box extent="4 4.5 3.1"
-navigation.obstacle.add node=1759d48c292b79a4fea338e83b58033c values="shape.half_extents=4.6, 3, 3.8; area=63"
-scene.add-component entity=1759d48c292b79a4fea338e83b58033c component=ScriptBehaviour
-scene.set-field entity=1759d48c292b79a4fea338e83b58033c component=ScriptBehaviour field=class value=Building
-script.set-export entity=1759d48c292b79a4fea338e83b58033c export=kind kind=string value=barracks
-asset.import path=models/barracks.glb place=true at="0 0 0" parent=1759d48c292b79a4fea338e83b58033c
-scene.rename-entity entity=5ad302f8c12b79aa3fe48c68fedbf71d name="Shell"
-asset.import path=models/scaffold-barracks.glb place=true at="0 0 0" parent=1759d48c292b79a4fea338e83b58033c
-scene.rename-entity entity=906777b2f92b799a7c2091e6b4501b7a name="Scaffold"
+scene.rename-entity entity=b81732bad12b7975b35749615bb47053 name="Barracks"
+scene.set-field entity=b81732bad12b7975b35749615bb47053 component=Transform field=translation value="48 0 48"
+scene.add-component entity=b81732bad12b7975b35749615bb47053 component=NodeFlags
+scene.set-field entity=b81732bad12b7975b35749615bb47053 component=NodeFlags field=visible value=false
+scene.set-field entity=b81732bad12b7975b35749615bb47053 component=NodeFlags field=enabled value=false
+scene.add-body entity=b81732bad12b7975b35749615bb47053 kind=static shape=box extent="4 4.5 3.1"
+navigation.obstacle.add node=b81732bad12b7975b35749615bb47053 values="shape.half_extents=4.6, 3, 3.8; area=63"
+scene.add-component entity=b81732bad12b7975b35749615bb47053 component=ScriptBehaviour
+scene.set-field entity=b81732bad12b7975b35749615bb47053 component=ScriptBehaviour field=class value=Building
+script.set-export entity=b81732bad12b7975b35749615bb47053 export=kind kind=string value=barracks
+scene.create-entity parent=b81732bad12b7975b35749615bb47053
+scene.set-field entity=edaba775092b7965ef934edf112894b0 component=Transform field=translation value="0 0 0"
+scene.add-component entity=edaba775092b7965ef934edf112894b0 component=MeshRenderer
+scene.set-field entity=edaba775092b7965ef934edf112894b0 component=MeshRenderer field=mesh value=5a09d04bee0d92e096fc479bd36f8cb2
+scene.set-field entity=edaba775092b7965ef934edf112894b0 component=MeshRenderer field=material value=f4b522f462861459095d9b5aefd5e7e2
+scene.add-component entity=edaba775092b7965ef934edf112894b0 component=ImportedMaterialSlots
+scene.set-field entity=edaba775092b7965ef934edf112894b0 component=ImportedMaterialSlots field=slot_0 value=f4b522f462861459095d9b5aefd5e7e2
+scene.set-field entity=edaba775092b7965ef934edf112894b0 component=ImportedMaterialSlots field=slot_1 value=b386747d8eeec4f186d0014eb7ccd598
+scene.set-field entity=edaba775092b7965ef934edf112894b0 component=ImportedMaterialSlots field=slot_2 value=94597e85adbe566b446a6b85c935d516
+scene.set-field entity=edaba775092b7965ef934edf112894b0 component=ImportedMaterialSlots field=slot_3 value=ae57ddce47ffc3e0d915909b91cbab92
+scene.set-field entity=edaba775092b7965ef934edf112894b0 component=ImportedMaterialSlots field=slot_4 value=ef9078b6ef7181da883294662ca06268
+scene.set-field entity=edaba775092b7965ef934edf112894b0 component=ImportedMaterialSlots field=slot_5 value=e54425c2ea170413330ed1b1a78c4df2
+scene.set-field entity=edaba775092b7965ef934edf112894b0 component=ImportedMaterialSlots field=slot_6 value=f29ae3228a4d8d4fb402764254fbeacb
+scene.rename-entity entity=edaba775092b7965ef934edf112894b0 name="Shell"
+asset.import path=models/scaffold-barracks.glb place=true at="0 0 0" parent=b81732bad12b7975b35749615bb47053
+scene.rename-entity entity=3124d5e1a12b796b30d4a25fd4ac8891 name="Scaffold"
 scene.create-entity
-scene.rename-entity entity=d3e0a61f912b799fbd61e56777d40f5b name="Storehouse"
-scene.set-field entity=d3e0a61f912b799fbd61e56777d40f5b component=Transform field=translation value="48 0 48"
+scene.rename-entity entity=9e4c3165592b79af8125dfe9c25feafe name="Storehouse"
+scene.set-field entity=9e4c3165592b79af8125dfe9c25feafe component=Transform field=translation value="48 0 48"
+scene.add-component entity=9e4c3165592b79af8125dfe9c25feafe component=NodeFlags
+scene.set-field entity=9e4c3165592b79af8125dfe9c25feafe component=NodeFlags field=visible value=false
+scene.set-field entity=9e4c3165592b79af8125dfe9c25feafe component=NodeFlags field=enabled value=false
+scene.add-body entity=9e4c3165592b79af8125dfe9c25feafe kind=static shape=box extent="3 3.5 2.5"
+navigation.obstacle.add node=9e4c3165592b79af8125dfe9c25feafe values="shape.half_extents=3.6, 3, 3.2; area=63"
+scene.add-component entity=9e4c3165592b79af8125dfe9c25feafe component=ScriptBehaviour
+scene.set-field entity=9e4c3165592b79af8125dfe9c25feafe component=ScriptBehaviour field=class value=Building
+script.set-export entity=9e4c3165592b79af8125dfe9c25feafe export=kind kind=string value=storehouse
+scene.create-entity parent=9e4c3165592b79af8125dfe9c25feafe
+scene.set-field entity=e1c55fd1f12b79b4c267336a85e3dedf component=Transform field=translation value="0 0 0"
+scene.add-component entity=e1c55fd1f12b79b4c267336a85e3dedf component=MeshRenderer
+scene.set-field entity=e1c55fd1f12b79b4c267336a85e3dedf component=MeshRenderer field=mesh value=0b60006ea43f84b4dd7471fc58288cec
+scene.set-field entity=e1c55fd1f12b79b4c267336a85e3dedf component=MeshRenderer field=material value=f4b522f462861459095d9b5aefd5e7e2
+scene.add-component entity=e1c55fd1f12b79b4c267336a85e3dedf component=ImportedMaterialSlots
+scene.set-field entity=e1c55fd1f12b79b4c267336a85e3dedf component=ImportedMaterialSlots field=slot_0 value=f4b522f462861459095d9b5aefd5e7e2
+scene.set-field entity=e1c55fd1f12b79b4c267336a85e3dedf component=ImportedMaterialSlots field=slot_1 value=b386747d8eeec4f186d0014eb7ccd598
+scene.set-field entity=e1c55fd1f12b79b4c267336a85e3dedf component=ImportedMaterialSlots field=slot_2 value=94597e85adbe566b446a6b85c935d516
+scene.set-field entity=e1c55fd1f12b79b4c267336a85e3dedf component=ImportedMaterialSlots field=slot_3 value=ae57ddce47ffc3e0d915909b91cbab92
+scene.set-field entity=e1c55fd1f12b79b4c267336a85e3dedf component=ImportedMaterialSlots field=slot_4 value=ef9078b6ef7181da883294662ca06268
+scene.set-field entity=e1c55fd1f12b79b4c267336a85e3dedf component=ImportedMaterialSlots field=slot_5 value=e54425c2ea170413330ed1b1a78c4df2
+scene.set-field entity=e1c55fd1f12b79b4c267336a85e3dedf component=ImportedMaterialSlots field=slot_6 value=f29ae3228a4d8d4fb402764254fbeacb
+scene.rename-entity entity=e1c55fd1f12b79b4c267336a85e3dedf name="Shell"
+asset.import path=models/scaffold-storehouse.glb place=true at="0 0 0" parent=9e4c3165592b79af8125dfe9c25feafe
+scene.rename-entity entity=1759d48c292b79a4fea338e83b58033c name="Scaffold"
+# Where a building would stand, in green or in red: shown while the player chooses, and until then under the ground.
+scene.create-entity
+scene.rename-entity entity=5ad302f8c12b79aa3fe48c68fedbf71d name="Barracks Plan"
+scene.set-field entity=5ad302f8c12b79aa3fe48c68fedbf71d component=Transform field=translation value="48 -20 48"
+scene.create-entity parent=5ad302f8c12b79aa3fe48c68fedbf71d
+scene.rename-entity entity=906777b2f92b799a7c2091e6b4501b7a name="Allowed"
+scene.set-field entity=906777b2f92b799a7c2091e6b4501b7a component=Transform field=translation value="0 0 0"
+scene.add-component entity=906777b2f92b799a7c2091e6b4501b7a component=MeshRenderer
+scene.set-field entity=906777b2f92b799a7c2091e6b4501b7a component=MeshRenderer field=mesh value=8b02f80abccd0b2cb26aa99bc328256e
+scene.set-field entity=906777b2f92b799a7c2091e6b4501b7a component=MeshRenderer field=material value=c0f7982f2d3cdc73259f9c2651dfa20e
+scene.add-component entity=906777b2f92b799a7c2091e6b4501b7a component=NodeFlags
+scene.set-field entity=906777b2f92b799a7c2091e6b4501b7a component=NodeFlags field=visible value=false
+scene.set-field entity=906777b2f92b799a7c2091e6b4501b7a component=NodeFlags field=enabled value=true
+scene.create-entity parent=5ad302f8c12b79aa3fe48c68fedbf71d
+scene.rename-entity entity=d3e0a61f912b799fbd61e56777d40f5b name="Refused"
+scene.set-field entity=d3e0a61f912b799fbd61e56777d40f5b component=Transform field=translation value="0 0 0"
+scene.add-component entity=d3e0a61f912b799fbd61e56777d40f5b component=MeshRenderer
+scene.set-field entity=d3e0a61f912b799fbd61e56777d40f5b component=MeshRenderer field=mesh value=8b02f80abccd0b2cb26aa99bc328256e
+scene.set-field entity=d3e0a61f912b799fbd61e56777d40f5b component=MeshRenderer field=material value=bb4b240d39f1259dd307517ed446b0c5
 scene.add-component entity=d3e0a61f912b799fbd61e56777d40f5b component=NodeFlags
 scene.set-field entity=d3e0a61f912b799fbd61e56777d40f5b component=NodeFlags field=visible value=false
-scene.set-field entity=d3e0a61f912b799fbd61e56777d40f5b component=NodeFlags field=enabled value=false
-scene.add-body entity=d3e0a61f912b799fbd61e56777d40f5b kind=static shape=box extent="3 3.5 2.5"
-navigation.obstacle.add node=d3e0a61f912b799fbd61e56777d40f5b values="shape.half_extents=3.6, 3, 3.2; area=63"
-scene.add-component entity=d3e0a61f912b799fbd61e56777d40f5b component=ScriptBehaviour
-scene.set-field entity=d3e0a61f912b799fbd61e56777d40f5b component=ScriptBehaviour field=class value=Building
-script.set-export entity=d3e0a61f912b799fbd61e56777d40f5b export=kind kind=string value=storehouse
-asset.import path=models/storehouse.glb place=true at="0 0 0" parent=d3e0a61f912b799fbd61e56777d40f5b
-scene.rename-entity entity=09751ad9c92b798ff99deae52d4833b8 name="Shell"
-asset.import path=models/scaffold-storehouse.glb place=true at="0 0 0" parent=d3e0a61f912b799fbd61e56777d40f5b
-scene.rename-entity entity=4cee4946612b79953adf3e65f0cc2799 name="Scaffold"
-# Where a building would stand, in green or in red: shown while the player chooses.
+scene.set-field entity=d3e0a61f912b799fbd61e56777d40f5b component=NodeFlags field=enabled value=true
 scene.create-entity
-scene.rename-entity entity=ba15a4ca192b79d98b307befde7f8a06 name="Barracks Plan"
-scene.set-field entity=ba15a4ca192b79d98b307befde7f8a06 component=Transform field=translation value="48 0 48"
-scene.create-entity parent=ba15a4ca192b79d98b307befde7f8a06
-scene.rename-entity entity=fd8ed336b12b79decc71cf70a2037de7 name="Allowed"
-scene.set-field entity=fd8ed336b12b79decc71cf70a2037de7 component=Transform field=translation value="0 0 0"
-scene.add-component entity=fd8ed336b12b79decc71cf70a2037de7 component=MeshRenderer
-scene.set-field entity=fd8ed336b12b79decc71cf70a2037de7 component=MeshRenderer field=mesh value=8b02f80abccd0b2cb26aa99bc328256e
-scene.set-field entity=fd8ed336b12b79decc71cf70a2037de7 component=MeshRenderer field=material value=c0f7982f2d3cdc73259f9c2651dfa20e
-scene.add-component entity=fd8ed336b12b79decc71cf70a2037de7 component=NodeFlags
-scene.set-field entity=fd8ed336b12b79decc71cf70a2037de7 component=NodeFlags field=visible value=false
-scene.set-field entity=fd8ed336b12b79decc71cf70a2037de7 component=NodeFlags field=enabled value=true
-scene.create-entity parent=ba15a4ca192b79d98b307befde7f8a06
-scene.rename-entity entity=332347f0e92b79cf08add4ee5777a244 name="Refused"
-scene.set-field entity=332347f0e92b79cf08add4ee5777a244 component=Transform field=translation value="0 0 0"
-scene.add-component entity=332347f0e92b79cf08add4ee5777a244 component=MeshRenderer
-scene.set-field entity=332347f0e92b79cf08add4ee5777a244 component=MeshRenderer field=mesh value=8b02f80abccd0b2cb26aa99bc328256e
-scene.set-field entity=332347f0e92b79cf08add4ee5777a244 component=MeshRenderer field=material value=bb4b240d39f1259dd307517ed446b0c5
-scene.add-component entity=332347f0e92b79cf08add4ee5777a244 component=NodeFlags
-scene.set-field entity=332347f0e92b79cf08add4ee5777a244 component=NodeFlags field=visible value=false
-scene.set-field entity=332347f0e92b79cf08add4ee5777a244 component=NodeFlags field=enabled value=true
-scene.create-entity
-scene.rename-entity entity=769c765d812b79d449ef286f1afb9625 name="Storehouse Plan"
-scene.set-field entity=769c765d812b79d449ef286f1afb9625 component=Transform field=translation value="48 0 48"
-scene.create-entity parent=769c765d812b79d449ef286f1afb9625
-scene.rename-entity entity=ac30eb17b92b79c4862b2decd06fba82 name="Allowed"
-scene.set-field entity=ac30eb17b92b79c4862b2decd06fba82 component=Transform field=translation value="0 0 0"
-scene.add-component entity=ac30eb17b92b79c4862b2decd06fba82 component=MeshRenderer
-scene.set-field entity=ac30eb17b92b79c4862b2decd06fba82 component=MeshRenderer field=mesh value=7851ae8ec006d29ca98fb63432a0f34f
-scene.set-field entity=ac30eb17b92b79c4862b2decd06fba82 component=MeshRenderer field=material value=f99d52021068c5e635762d33dd44c9dc
-scene.add-component entity=ac30eb17b92b79c4862b2decd06fba82 component=NodeFlags
-scene.set-field entity=ac30eb17b92b79c4862b2decd06fba82 component=NodeFlags field=visible value=false
-scene.set-field entity=ac30eb17b92b79c4862b2decd06fba82 component=NodeFlags field=enabled value=true
-scene.create-entity parent=769c765d812b79d449ef286f1afb9625
-scene.rename-entity entity=efaa1984512b79c9c76c816d93f3ae63 name="Refused"
-scene.set-field entity=efaa1984512b79c9c76c816d93f3ae63 component=Transform field=translation value="0 0 0"
-scene.add-component entity=efaa1984512b79c9c76c816d93f3ae63 component=MeshRenderer
-scene.set-field entity=efaa1984512b79c9c76c816d93f3ae63 component=MeshRenderer field=mesh value=7851ae8ec006d29ca98fb63432a0f34f
-scene.set-field entity=efaa1984512b79c9c76c816d93f3ae63 component=MeshRenderer field=material value=bb4b240d39f1259dd307517ed446b0c5
-scene.add-component entity=efaa1984512b79c9c76c816d93f3ae63 component=NodeFlags
-scene.set-field entity=efaa1984512b79c9c76c816d93f3ae63 component=NodeFlags field=visible value=false
-scene.set-field entity=efaa1984512b79c9c76c816d93f3ae63 component=NodeFlags field=enabled value=true
+scene.rename-entity entity=09751ad9c92b798ff99deae52d4833b8 name="Storehouse Plan"
+scene.set-field entity=09751ad9c92b798ff99deae52d4833b8 component=Transform field=translation value="48 -20 48"
+scene.create-entity parent=09751ad9c92b798ff99deae52d4833b8
+scene.rename-entity entity=4cee4946612b79953adf3e65f0cc2799 name="Allowed"
+scene.set-field entity=4cee4946612b79953adf3e65f0cc2799 component=Transform field=translation value="0 0 0"
+scene.add-component entity=4cee4946612b79953adf3e65f0cc2799 component=MeshRenderer
+scene.set-field entity=4cee4946612b79953adf3e65f0cc2799 component=MeshRenderer field=mesh value=7851ae8ec006d29ca98fb63432a0f34f
+scene.set-field entity=4cee4946612b79953adf3e65f0cc2799 component=MeshRenderer field=material value=f99d52021068c5e635762d33dd44c9dc
+scene.add-component entity=4cee4946612b79953adf3e65f0cc2799 component=NodeFlags
+scene.set-field entity=4cee4946612b79953adf3e65f0cc2799 component=NodeFlags field=visible value=false
+scene.set-field entity=4cee4946612b79953adf3e65f0cc2799 component=NodeFlags field=enabled value=true
+scene.create-entity parent=09751ad9c92b798ff99deae52d4833b8
+scene.rename-entity entity=ba15a4ca192b79d98b307befde7f8a06 name="Refused"
+scene.set-field entity=ba15a4ca192b79d98b307befde7f8a06 component=Transform field=translation value="0 0 0"
+scene.add-component entity=ba15a4ca192b79d98b307befde7f8a06 component=MeshRenderer
+scene.set-field entity=ba15a4ca192b79d98b307befde7f8a06 component=MeshRenderer field=mesh value=7851ae8ec006d29ca98fb63432a0f34f
+scene.set-field entity=ba15a4ca192b79d98b307befde7f8a06 component=MeshRenderer field=material value=bb4b240d39f1259dd307517ed446b0c5
+scene.add-component entity=ba15a4ca192b79d98b307befde7f8a06 component=NodeFlags
+scene.set-field entity=ba15a4ca192b79d98b307befde7f8a06 component=NodeFlags field=visible value=false
+scene.set-field entity=ba15a4ca192b79d98b307befde7f8a06 component=NodeFlags field=enabled value=true
 # A light haze that lies on the ground: it takes the hard edge off the map and stays out of the units' way.
 scene.create-fog
-scene.set-field entity=253e8e3e892b79ba03a886eb4967d2c0 component=VolumetricFog field=visibility_metres value=400
-scene.set-field entity=253e8e3e892b79ba03a886eb4967d2c0 component=VolumetricFog field=falloff_height_metres value=5
-scene.set-field entity=253e8e3e892b79ba03a886eb4967d2c0 component=VolumetricFog field=max_distance_metres value=300
-# What every archer and tower shoots: the model of an arrow, drawn wherever one flies and not here.
-asset.import path=models/arrow.glb place=true at="48 0 48"
-scene.rename-entity entity=68b7bcab212b79bf44e9da6c0cebc6a1 name="Arrow"
-scene.add-component entity=68b7bcab212b79bf44e9da6c0cebc6a1 component=NodeFlags
-scene.set-field entity=68b7bcab212b79bf44e9da6c0cebc6a1 component=NodeFlags field=visible value=false
+scene.set-field entity=fd8ed336b12b79decc71cf70a2037de7 component=VolumetricFog field=visibility_metres value=400
+scene.set-field entity=fd8ed336b12b79decc71cf70a2037de7 component=VolumetricFog field=falloff_height_metres value=5
+scene.set-field entity=fd8ed336b12b79decc71cf70a2037de7 component=VolumetricFog field=max_distance_metres value=300
 # Round the played ground: hills that rise away from it and woods on them, lower by the edge than the lowest camera there.
 terrain.brush.apply terrain=1f433810b12b788e7c1cef3fc10685a7 tool=raise points="0.40658 0.32982; 0.42726 0.3255; 0.44311 0.32342; 0.46505 0.32451; 0.4877 0.32955; 0.51465 0.31872; 0.53285 0.3276; 0.56178 0.31695; 0.58333 0.32505; 0.61087 0.3302; 0.63066 0.32816; 0.64086 0.33448; 0.66602 0.34125; 0.67392 0.36145; 0.67459 0.38976; 0.67004 0.41076; 0.67541 0.45696; 0.67773 0.4743; 0.67353 0.49837; 0.6794 0.52513; 0.67757 0.54001; 0.68199 0.56598; 0.67335 0.59091; 0.6786 0.63194; 0.66773 0.64819; 0.65576 0.66566; 0.62535 0.67705; 0.60153 0.67373; 0.58172 0.67786; 0.56104 0.67583; 0.53536 0.68301; 0.51802 0.67888; 0.47128 0.68372; 0.44673 0.6733; 0.43033 0.67895; 0.41295 0.67591; 0.3888 0.67084; 0.32584 0.64829; 0.32532 0.62858; 0.31789 0.60033; 0.31818 0.57451; 0.32478 0.55951; 0.31788 0.53622; 0.32866 0.50602; 0.32747 0.49422; 0.32375 0.47124; 0.32702 0.44428; 0.32154 0.37237; 0.3276 0.35649; 0.34807 0.3429; 0.36453 0.32199" radius=13 strength=0.9 falloff=0.95
 terrain.brush.apply terrain=1f433810b12b788e7c1cef3fc10685a7 tool=raise points="0.38272 0.27386; 0.40701 0.28349; 0.44654 0.27669; 0.48942 0.25618; 0.51873 0.25675; 0.56425 0.25623; 0.58576 0.27783; 0.61728 0.27853; 0.65176 0.27107; 0.69947 0.29084; 0.71352 0.31486; 0.71505 0.35748; 0.74244 0.38566; 0.73775 0.42254; 0.72094 0.45063; 0.72547 0.49141; 0.74426 0.52602; 0.72749 0.55204; 0.737 0.59776; 0.71942 0.61611; 0.73717 0.65302; 0.6951 0.68454; 0.68395 0.72581; 0.64718 0.72189; 0.61664 0.71954; 0.5933 0.74424; 0.54583 0.73117; 0.50561 0.72845; 0.47252 0.73998; 0.45177 0.72309; 0.41572 0.72276; 0.37575 0.72311; 0.34869 0.71382; 0.30993 0.69836; 0.28842 0.68432; 0.27487 0.64291; 0.26956 0.60903; 0.26892 0.58262; 0.27137 0.55884; 0.2842 0.52108; 0.27924 0.47401; 0.26298 0.44636; 0.27473 0.41029; 0.26812 0.37663; 0.28932 0.34263; 0.29961 0.31715; 0.30923 0.28625; 0.34813 0.27302" radius=24 strength=1 falloff=0.95
@@ -394,228 +441,324 @@ foliage.brush.apply terrain=1f433810b12b788e7c1cef3fc10685a7 plant=shrub points=
 foliage.brush.apply terrain=1f433810b12b788e7c1cef3fc10685a7 plant=grass points="0.39181 0.36632; 0.41802 0.36068; 0.46043 0.36025; 0.48316 0.3635; 0.51268 0.3559; 0.56416 0.36684; 0.57886 0.36634; 0.62025 0.35695; 0.64221 0.39927; 0.64147 0.41594; 0.63941 0.46392; 0.63072 0.50394; 0.641 0.52096; 0.63986 0.57166; 0.6386 0.5928; 0.62549 0.62901; 0.60411 0.63368; 0.57389 0.63698; 0.53864 0.63341; 0.50483 0.63987; 0.47318 0.64045; 0.43509 0.63043; 0.38566 0.63315; 0.35735 0.61729; 0.36804 0.58389; 0.36867 0.55865; 0.35771 0.51439; 0.36345 0.48625; 0.35799 0.45786; 0.36086 0.42069; 0.36684 0.39325" radius=11 density=0.8 falloff=0.7
 # The blue side's: a soldier, an archer and a worker who are only there to be copied, and those it begins with.
 scene.create-entity
-scene.rename-entity entity=0d71fef8592b7a57a950500232de671e name="Soldier"
-scene.set-field entity=0d71fef8592b7a57a950500232de671e component=Transform field=translation value="21 1 74"
+scene.rename-entity entity=6ab62eba692b7a231cc30cfa8fb6e054 name="Soldier"
+scene.set-field entity=6ab62eba692b7a231cc30cfa8fb6e054 component=Transform field=translation value="21 1 74"
+scene.add-component entity=6ab62eba692b7a231cc30cfa8fb6e054 component=ScriptBehaviour
+scene.set-field entity=6ab62eba692b7a231cc30cfa8fb6e054 component=ScriptBehaviour field=class value=Soldier
+script.set-export entity=6ab62eba692b7a231cc30cfa8fb6e054 export=side kind=i64 value=0
+scene.add-component entity=6ab62eba692b7a231cc30cfa8fb6e054 component=MeshRenderer
+scene.set-field entity=6ab62eba692b7a231cc30cfa8fb6e054 component=MeshRenderer field=mesh value=6f0182ca84d9bd439b1320252bc8e0e6
+scene.set-field entity=6ab62eba692b7a231cc30cfa8fb6e054 component=MeshRenderer field=material value=02e845e4fcd2204ab09a867dcd6f4a82
+scene.duplicate-entity entity=6ab62eba692b7a231cc30cfa8fb6e054 columns=5 rows=1 step="1.1 0 1.1"
+scene.add-component entity=6ab62eba692b7a231cc30cfa8fb6e054 component=NodeFlags
+scene.set-field entity=6ab62eba692b7a231cc30cfa8fb6e054 component=NodeFlags field=visible value=false
+scene.set-field entity=6ab62eba692b7a231cc30cfa8fb6e054 component=NodeFlags field=enabled value=false
+scene.create-entity
+scene.rename-entity entity=a04aa374a12b7a1358ff1278452b04b1 name="Archer"
+scene.set-field entity=a04aa374a12b7a1358ff1278452b04b1 component=Transform field=translation value="27 1 74"
+scene.add-component entity=a04aa374a12b7a1358ff1278452b04b1 component=ScriptBehaviour
+scene.set-field entity=a04aa374a12b7a1358ff1278452b04b1 component=ScriptBehaviour field=class value=Soldier
+script.set-export entity=a04aa374a12b7a1358ff1278452b04b1 export=side kind=i64 value=0
+script.set-export entity=a04aa374a12b7a1358ff1278452b04b1 export=health kind=i64 value=40
+script.set-export entity=a04aa374a12b7a1358ff1278452b04b1 export=armour kind=i64 value=0
+script.set-export entity=a04aa374a12b7a1358ff1278452b04b1 export=damage kind=i64 value=8
+script.set-export entity=a04aa374a12b7a1358ff1278452b04b1 export=cooldown kind=f32 value=1.5
+script.set-export entity=a04aa374a12b7a1358ff1278452b04b1 export=range kind=f32 value=9.0
+script.set-export entity=a04aa374a12b7a1358ff1278452b04b1 export=sight kind=f32 value=11.0
+script.set-export entity=a04aa374a12b7a1358ff1278452b04b1 export=arrowSpeed kind=f32 value=14.0
+script.set-export entity=a04aa374a12b7a1358ff1278452b04b1 export=arrowArc kind=f32 value=0.6
+scene.add-component entity=a04aa374a12b7a1358ff1278452b04b1 component=MeshRenderer
+scene.set-field entity=a04aa374a12b7a1358ff1278452b04b1 component=MeshRenderer field=mesh value=b80d37648c47bfd7c4e0e6f34b3d257b
+scene.set-field entity=a04aa374a12b7a1358ff1278452b04b1 component=MeshRenderer field=material value=29ad30470e5fcbef2ee67b28c1776067
+scene.add-component entity=a04aa374a12b7a1358ff1278452b04b1 component=NodeFlags
+scene.set-field entity=a04aa374a12b7a1358ff1278452b04b1 component=NodeFlags field=visible value=false
+scene.set-field entity=a04aa374a12b7a1358ff1278452b04b1 component=NodeFlags field=enabled value=false
+scene.create-entity
+scene.rename-entity entity=0d71fef8592b7a57a950500232de671e name="Worker"
+scene.set-field entity=0d71fef8592b7a57a950500232de671e component=Transform field=translation value="21 1 85.5"
 scene.add-component entity=0d71fef8592b7a57a950500232de671e component=ScriptBehaviour
-scene.set-field entity=0d71fef8592b7a57a950500232de671e component=ScriptBehaviour field=class value=Soldier
+scene.set-field entity=0d71fef8592b7a57a950500232de671e component=ScriptBehaviour field=class value=Worker
 script.set-export entity=0d71fef8592b7a57a950500232de671e export=side kind=i64 value=0
 scene.add-component entity=0d71fef8592b7a57a950500232de671e component=MeshRenderer
-scene.set-field entity=0d71fef8592b7a57a950500232de671e component=MeshRenderer field=mesh value=8a72a978262e11527a1fa608f7728f9d
-scene.set-field entity=0d71fef8592b7a57a950500232de671e component=MeshRenderer field=material value=b7a84a7eeafdf204b6f402d52b0e93d9
-scene.duplicate-entity entity=0d71fef8592b7a57a950500232de671e columns=5 rows=1 step="1.1 0 1.1"
+scene.set-field entity=0d71fef8592b7a57a950500232de671e component=MeshRenderer field=mesh value=4b00ee438a08f77c35b52d9ae3fd6d35
+scene.set-field entity=0d71fef8592b7a57a950500232de671e component=MeshRenderer field=material value=2e76f5e140911b9c9829f66d9a153ff2
+asset.import path=models/load-gold.glb place=true at="0 0 0" parent=0d71fef8592b7a57a950500232de671e
+scene.rename-entity entity=50eb2d64f12b7a5cea91a382f6625aff name="Gold"
+scene.add-component entity=50eb2d64f12b7a5cea91a382f6625aff component=NodeFlags
+scene.set-field entity=50eb2d64f12b7a5cea91a382f6625aff component=NodeFlags field=visible value=false
+scene.set-field entity=50eb2d64f12b7a5cea91a382f6625aff component=NodeFlags field=enabled value=true
+asset.import path=models/load-wood.glb place=true at="0 0 0" parent=0d71fef8592b7a57a950500232de671e
+scene.rename-entity entity=867fa21f292b7a4d26cda900abd67f5c name="Wood"
+scene.add-component entity=867fa21f292b7a4d26cda900abd67f5c component=NodeFlags
+scene.set-field entity=867fa21f292b7a4d26cda900abd67f5c component=NodeFlags field=visible value=false
+scene.set-field entity=867fa21f292b7a4d26cda900abd67f5c component=NodeFlags field=enabled value=true
+scene.duplicate-entity entity=0d71fef8592b7a57a950500232de671e columns=3 rows=3 step="1.1 0 1.1"
 scene.add-component entity=0d71fef8592b7a57a950500232de671e component=NodeFlags
 scene.set-field entity=0d71fef8592b7a57a950500232de671e component=NodeFlags field=visible value=false
 scene.set-field entity=0d71fef8592b7a57a950500232de671e component=NodeFlags field=enabled value=false
 scene.create-entity
-scene.rename-entity entity=430673b2912b7a47e58c557fe8528b7b name="Archer"
-scene.set-field entity=430673b2912b7a47e58c557fe8528b7b component=Transform field=translation value="27 1 74"
-scene.add-component entity=430673b2912b7a47e58c557fe8528b7b component=ScriptBehaviour
-scene.set-field entity=430673b2912b7a47e58c557fe8528b7b component=ScriptBehaviour field=class value=Soldier
-script.set-export entity=430673b2912b7a47e58c557fe8528b7b export=side kind=i64 value=0
-script.set-export entity=430673b2912b7a47e58c557fe8528b7b export=health kind=i64 value=40
-script.set-export entity=430673b2912b7a47e58c557fe8528b7b export=armour kind=i64 value=0
-script.set-export entity=430673b2912b7a47e58c557fe8528b7b export=damage kind=i64 value=8
-script.set-export entity=430673b2912b7a47e58c557fe8528b7b export=cooldown kind=f32 value=1.5
-script.set-export entity=430673b2912b7a47e58c557fe8528b7b export=range kind=f32 value=9.0
-script.set-export entity=430673b2912b7a47e58c557fe8528b7b export=sight kind=f32 value=11.0
-script.set-export entity=430673b2912b7a47e58c557fe8528b7b export=arrowSpeed kind=f32 value=14.0
-script.set-export entity=430673b2912b7a47e58c557fe8528b7b export=arrowArc kind=f32 value=0.6
-scene.add-component entity=430673b2912b7a47e58c557fe8528b7b component=MeshRenderer
-scene.set-field entity=430673b2912b7a47e58c557fe8528b7b component=MeshRenderer field=mesh value=8a72a978262e11527a1fa608f7728f9d
-scene.set-field entity=430673b2912b7a47e58c557fe8528b7b component=MeshRenderer field=material value=e1e48dab2b76cf8f287bacde7ea6eb2f
-asset.import path=models/archer-blue.glb place=true at="0 0 0" parent=430673b2912b7a47e58c557fe8528b7b
-scene.rename-entity entity=789ae86cc92b7a3821c85afd9dc6afd8 name="Hood"
-scene.add-component entity=430673b2912b7a47e58c557fe8528b7b component=NodeFlags
-scene.set-field entity=430673b2912b7a47e58c557fe8528b7b component=NodeFlags field=visible value=false
-scene.set-field entity=430673b2912b7a47e58c557fe8528b7b component=NodeFlags field=enabled value=false
+scene.rename-entity entity=1d552aba012b7ad0862ed093c3b95055 name="Fallen Soldier"
+scene.set-field entity=1d552aba012b7ad0862ed093c3b95055 component=Transform field=translation value="48 1 48"
+scene.add-component entity=1d552aba012b7ad0862ed093c3b95055 component=ScriptBehaviour
+scene.set-field entity=1d552aba012b7ad0862ed093c3b95055 component=ScriptBehaviour field=class value=Fallen
+script.set-export entity=1d552aba012b7ad0862ed093c3b95055 export=unit kind=string value=swordsman
+script.set-export entity=1d552aba012b7ad0862ed093c3b95055 export=side kind=i64 value=0
+scene.add-component entity=1d552aba012b7ad0862ed093c3b95055 component=MeshRenderer
+scene.set-field entity=1d552aba012b7ad0862ed093c3b95055 component=MeshRenderer field=mesh value=6f0182ca84d9bd439b1320252bc8e0e6
+scene.set-field entity=1d552aba012b7ad0862ed093c3b95055 component=MeshRenderer field=material value=02e845e4fcd2204ab09a867dcd6f4a82
+scene.add-component entity=1d552aba012b7ad0862ed093c3b95055 component=NodeFlags
+scene.set-field entity=1d552aba012b7ad0862ed093c3b95055 component=NodeFlags field=visible value=false
+scene.set-field entity=1d552aba012b7ad0862ed093c3b95055 component=NodeFlags field=enabled value=false
 scene.create-entity
-scene.rename-entity entity=bc1416d9612b7a3d6309ae7e614aa3b9 name="Worker"
-scene.set-field entity=bc1416d9612b7a3d6309ae7e614aa3b9 component=Transform field=translation value="21 1 85.5"
-scene.add-component entity=bc1416d9612b7a3d6309ae7e614aa3b9 component=ScriptBehaviour
-scene.set-field entity=bc1416d9612b7a3d6309ae7e614aa3b9 component=ScriptBehaviour field=class value=Worker
-script.set-export entity=bc1416d9612b7a3d6309ae7e614aa3b9 export=side kind=i64 value=0
-scene.add-component entity=bc1416d9612b7a3d6309ae7e614aa3b9 component=MeshRenderer
-scene.set-field entity=bc1416d9612b7a3d6309ae7e614aa3b9 component=MeshRenderer field=mesh value=8a72a978262e11527a1fa608f7728f9d
-scene.set-field entity=bc1416d9612b7a3d6309ae7e614aa3b9 component=MeshRenderer field=material value=6d9b07d4a6660b0d92a3015da4cb46f3
-asset.import path=models/worker.glb place=true at="0 0 0" parent=bc1416d9612b7a3d6309ae7e614aa3b9
-scene.rename-entity entity=293b725d192b7a81b35aec084efe0626 name="Hat"
-asset.import path=models/load-gold.glb place=true at="0 0 0" parent=bc1416d9612b7a3d6309ae7e614aa3b9
-scene.rename-entity entity=6cb4a0c9b12b7a86f49c3f891281fa07 name="Gold"
-scene.add-component entity=6cb4a0c9b12b7a86f49c3f891281fa07 component=NodeFlags
-scene.set-field entity=6cb4a0c9b12b7a86f49c3f891281fa07 component=NodeFlags field=visible value=false
-scene.set-field entity=6cb4a0c9b12b7a86f49c3f891281fa07 component=NodeFlags field=enabled value=true
-asset.import path=models/load-wood.glb place=true at="0 0 0" parent=bc1416d9612b7a3d6309ae7e614aa3b9
-scene.rename-entity entity=a2491583e92b7a7730d84506c7f61e64 name="Wood"
-scene.add-component entity=a2491583e92b7a7730d84506c7f61e64 component=NodeFlags
-scene.set-field entity=a2491583e92b7a7730d84506c7f61e64 component=NodeFlags field=visible value=false
-scene.set-field entity=a2491583e92b7a7730d84506c7f61e64 component=NodeFlags field=enabled value=true
-scene.duplicate-entity entity=bc1416d9612b7a3d6309ae7e614aa3b9 columns=3 rows=3 step="1.1 0 1.1"
-scene.add-component entity=bc1416d9612b7a3d6309ae7e614aa3b9 component=NodeFlags
-scene.set-field entity=bc1416d9612b7a3d6309ae7e614aa3b9 component=NodeFlags field=visible value=false
-scene.set-field entity=bc1416d9612b7a3d6309ae7e614aa3b9 component=NodeFlags field=enabled value=false
+scene.rename-entity entity=52e99f74392b7ac0c26ad611792d74b2 name="Fallen Archer"
+scene.set-field entity=52e99f74392b7ac0c26ad611792d74b2 component=Transform field=translation value="48 1 48"
+scene.add-component entity=52e99f74392b7ac0c26ad611792d74b2 component=ScriptBehaviour
+scene.set-field entity=52e99f74392b7ac0c26ad611792d74b2 component=ScriptBehaviour field=class value=Fallen
+script.set-export entity=52e99f74392b7ac0c26ad611792d74b2 export=unit kind=string value=archer
+script.set-export entity=52e99f74392b7ac0c26ad611792d74b2 export=side kind=i64 value=0
+scene.add-component entity=52e99f74392b7ac0c26ad611792d74b2 component=MeshRenderer
+scene.set-field entity=52e99f74392b7ac0c26ad611792d74b2 component=MeshRenderer field=mesh value=b80d37648c47bfd7c4e0e6f34b3d257b
+scene.set-field entity=52e99f74392b7ac0c26ad611792d74b2 component=MeshRenderer field=material value=29ad30470e5fcbef2ee67b28c1776067
+scene.add-component entity=52e99f74392b7ac0c26ad611792d74b2 component=NodeFlags
+scene.set-field entity=52e99f74392b7ac0c26ad611792d74b2 component=NodeFlags field=visible value=false
+scene.set-field entity=52e99f74392b7ac0c26ad611792d74b2 component=NodeFlags field=enabled value=false
+scene.create-entity
+scene.rename-entity entity=9662cde0d12b7ac603ac29923cb16893 name="Fallen Worker"
+scene.set-field entity=9662cde0d12b7ac603ac29923cb16893 component=Transform field=translation value="48 1 48"
+scene.add-component entity=9662cde0d12b7ac603ac29923cb16893 component=ScriptBehaviour
+scene.set-field entity=9662cde0d12b7ac603ac29923cb16893 component=ScriptBehaviour field=class value=Fallen
+script.set-export entity=9662cde0d12b7ac603ac29923cb16893 export=unit kind=string value=worker
+script.set-export entity=9662cde0d12b7ac603ac29923cb16893 export=side kind=i64 value=0
+scene.add-component entity=9662cde0d12b7ac603ac29923cb16893 component=MeshRenderer
+scene.set-field entity=9662cde0d12b7ac603ac29923cb16893 component=MeshRenderer field=mesh value=4b00ee438a08f77c35b52d9ae3fd6d35
+scene.set-field entity=9662cde0d12b7ac603ac29923cb16893 component=MeshRenderer field=material value=2e76f5e140911b9c9829f66d9a153ff2
+scene.add-component entity=9662cde0d12b7ac603ac29923cb16893 component=NodeFlags
+scene.set-field entity=9662cde0d12b7ac603ac29923cb16893 component=NodeFlags field=visible value=false
+scene.set-field entity=9662cde0d12b7ac603ac29923cb16893 component=NodeFlags field=enabled value=false
 # The red side's: a soldier, an archer and a worker who are only there to be copied, and those it begins with.
 scene.create-entity
-scene.rename-entity entity=dbb9a4eb812b75e358f087dc7804ad65 name="Red Soldier"
-scene.set-field entity=dbb9a4eb812b75e358f087dc7804ad65 component=Transform field=translation value="75 1 22"
-scene.add-component entity=dbb9a4eb812b75e358f087dc7804ad65 component=ScriptBehaviour
-scene.set-field entity=dbb9a4eb812b75e358f087dc7804ad65 component=ScriptBehaviour field=class value=Soldier
-script.set-export entity=dbb9a4eb812b75e358f087dc7804ad65 export=side kind=i64 value=1
-scene.add-component entity=dbb9a4eb812b75e358f087dc7804ad65 component=MeshRenderer
-scene.set-field entity=dbb9a4eb812b75e358f087dc7804ad65 component=MeshRenderer field=mesh value=8a72a978262e11527a1fa608f7728f9d
-scene.set-field entity=dbb9a4eb812b75e358f087dc7804ad65 component=MeshRenderer field=material value=a9bcba031d5bc4a8b8084f3996163476
-scene.duplicate-entity entity=dbb9a4eb812b75e358f087dc7804ad65 columns=5 rows=1 step="-1.1 0 -1.1"
-scene.add-component entity=dbb9a4eb812b75e358f087dc7804ad65 component=NodeFlags
-scene.set-field entity=dbb9a4eb812b75e358f087dc7804ad65 component=NodeFlags field=visible value=false
-scene.set-field entity=dbb9a4eb812b75e358f087dc7804ad65 component=NodeFlags field=enabled value=false
+scene.rename-entity entity=cbf7429b092b7ab63fe82f0ff2258cf0 name="Red Soldier"
+scene.set-field entity=cbf7429b092b7ab63fe82f0ff2258cf0 component=Transform field=translation value="75 1 22"
+scene.add-component entity=cbf7429b092b7ab63fe82f0ff2258cf0 component=ScriptBehaviour
+scene.set-field entity=cbf7429b092b7ab63fe82f0ff2258cf0 component=ScriptBehaviour field=class value=Soldier
+script.set-export entity=cbf7429b092b7ab63fe82f0ff2258cf0 export=side kind=i64 value=1
+scene.add-component entity=cbf7429b092b7ab63fe82f0ff2258cf0 component=MeshRenderer
+scene.set-field entity=cbf7429b092b7ab63fe82f0ff2258cf0 component=MeshRenderer field=mesh value=6f0182ca84d9bd439b1320252bc8e0e6
+scene.set-field entity=cbf7429b092b7ab63fe82f0ff2258cf0 component=MeshRenderer field=material value=4faffa0a5f9d397cedd44328155c8966
+scene.duplicate-entity entity=cbf7429b092b7ab63fe82f0ff2258cf0 columns=5 rows=1 step="-1.1 0 -1.1"
+scene.add-component entity=cbf7429b092b7ab63fe82f0ff2258cf0 component=NodeFlags
+scene.set-field entity=cbf7429b092b7ab63fe82f0ff2258cf0 component=NodeFlags field=visible value=false
+scene.set-field entity=cbf7429b092b7ab63fe82f0ff2258cf0 component=NodeFlags field=enabled value=false
 scene.create-entity
-scene.rename-entity entity=3afc46bcd92b7612a43c776357a8404e name="Red Archer"
-scene.set-field entity=3afc46bcd92b7612a43c776357a8404e component=Transform field=translation value="69 1 22"
-scene.add-component entity=3afc46bcd92b7612a43c776357a8404e component=ScriptBehaviour
-scene.set-field entity=3afc46bcd92b7612a43c776357a8404e component=ScriptBehaviour field=class value=Soldier
-script.set-export entity=3afc46bcd92b7612a43c776357a8404e export=side kind=i64 value=1
-script.set-export entity=3afc46bcd92b7612a43c776357a8404e export=health kind=i64 value=40
-script.set-export entity=3afc46bcd92b7612a43c776357a8404e export=armour kind=i64 value=0
-script.set-export entity=3afc46bcd92b7612a43c776357a8404e export=damage kind=i64 value=8
-script.set-export entity=3afc46bcd92b7612a43c776357a8404e export=cooldown kind=f32 value=1.5
-script.set-export entity=3afc46bcd92b7612a43c776357a8404e export=range kind=f32 value=9.0
-script.set-export entity=3afc46bcd92b7612a43c776357a8404e export=sight kind=f32 value=11.0
-script.set-export entity=3afc46bcd92b7612a43c776357a8404e export=arrowSpeed kind=f32 value=14.0
-script.set-export entity=3afc46bcd92b7612a43c776357a8404e export=arrowArc kind=f32 value=0.6
-scene.add-component entity=3afc46bcd92b7612a43c776357a8404e component=MeshRenderer
-scene.set-field entity=3afc46bcd92b7612a43c776357a8404e component=MeshRenderer field=mesh value=8a72a978262e11527a1fa608f7728f9d
-scene.set-field entity=3afc46bcd92b7612a43c776357a8404e component=MeshRenderer field=material value=e1e48dab2b76cf8f287bacde7ea6eb2f
-asset.import path=models/archer-red.glb place=true at="0 0 0" parent=3afc46bcd92b7612a43c776357a8404e
-scene.rename-entity entity=7e757529712b7617e57dcae41b2c342f name="Hood"
-scene.add-component entity=3afc46bcd92b7612a43c776357a8404e component=NodeFlags
-scene.set-field entity=3afc46bcd92b7612a43c776357a8404e component=NodeFlags field=visible value=false
-scene.set-field entity=3afc46bcd92b7612a43c776357a8404e component=NodeFlags field=enabled value=false
+scene.rename-entity entity=391e9e1ec12b7afa90396c99dfd8ef5d name="Red Archer"
+scene.set-field entity=391e9e1ec12b7afa90396c99dfd8ef5d component=Transform field=translation value="69 1 22"
+scene.add-component entity=391e9e1ec12b7afa90396c99dfd8ef5d component=ScriptBehaviour
+scene.set-field entity=391e9e1ec12b7afa90396c99dfd8ef5d component=ScriptBehaviour field=class value=Soldier
+script.set-export entity=391e9e1ec12b7afa90396c99dfd8ef5d export=side kind=i64 value=1
+script.set-export entity=391e9e1ec12b7afa90396c99dfd8ef5d export=health kind=i64 value=40
+script.set-export entity=391e9e1ec12b7afa90396c99dfd8ef5d export=armour kind=i64 value=0
+script.set-export entity=391e9e1ec12b7afa90396c99dfd8ef5d export=damage kind=i64 value=8
+script.set-export entity=391e9e1ec12b7afa90396c99dfd8ef5d export=cooldown kind=f32 value=1.5
+script.set-export entity=391e9e1ec12b7afa90396c99dfd8ef5d export=range kind=f32 value=9.0
+script.set-export entity=391e9e1ec12b7afa90396c99dfd8ef5d export=sight kind=f32 value=11.0
+script.set-export entity=391e9e1ec12b7afa90396c99dfd8ef5d export=arrowSpeed kind=f32 value=14.0
+script.set-export entity=391e9e1ec12b7afa90396c99dfd8ef5d export=arrowArc kind=f32 value=0.6
+scene.add-component entity=391e9e1ec12b7afa90396c99dfd8ef5d component=MeshRenderer
+scene.set-field entity=391e9e1ec12b7afa90396c99dfd8ef5d component=MeshRenderer field=mesh value=b80d37648c47bfd7c4e0e6f34b3d257b
+scene.set-field entity=391e9e1ec12b7afa90396c99dfd8ef5d component=MeshRenderer field=material value=dc196c4db5b584f2603ae8a5aee538e4
+scene.add-component entity=391e9e1ec12b7afa90396c99dfd8ef5d component=NodeFlags
+scene.set-field entity=391e9e1ec12b7afa90396c99dfd8ef5d component=NodeFlags field=visible value=false
+scene.set-field entity=391e9e1ec12b7afa90396c99dfd8ef5d component=NodeFlags field=enabled value=false
 scene.create-entity
-scene.rename-entity entity=b409e9e3a92b760821b9d061d0a0588c name="Red Worker"
-scene.set-field entity=b409e9e3a92b760821b9d061d0a0588c component=Transform field=translation value="75 1 10.5"
-scene.add-component entity=b409e9e3a92b760821b9d061d0a0588c component=ScriptBehaviour
-scene.set-field entity=b409e9e3a92b760821b9d061d0a0588c component=ScriptBehaviour field=class value=Worker
-script.set-export entity=b409e9e3a92b760821b9d061d0a0588c export=side kind=i64 value=1
-scene.add-component entity=b409e9e3a92b760821b9d061d0a0588c component=MeshRenderer
-scene.set-field entity=b409e9e3a92b760821b9d061d0a0588c component=MeshRenderer field=mesh value=8a72a978262e11527a1fa608f7728f9d
-scene.set-field entity=b409e9e3a92b760821b9d061d0a0588c component=MeshRenderer field=material value=a9bcba031d5bc4a8b8084f3996163476
-asset.import path=models/worker.glb place=true at="0 0 0" parent=b409e9e3a92b760821b9d061d0a0588c
-scene.rename-entity entity=f7831850412b760d62fb23e294244c6d name="Hat"
-asset.import path=models/load-gold.glb place=true at="0 0 0" parent=b409e9e3a92b760821b9d061d0a0588c
-scene.rename-entity entity=2d178d0a792b75fd9f372960499870ca name="Gold"
-scene.add-component entity=2d178d0a792b75fd9f372960499870ca component=NodeFlags
-scene.set-field entity=2d178d0a792b75fd9f372960499870ca component=NodeFlags field=visible value=false
-scene.set-field entity=2d178d0a792b75fd9f372960499870ca component=NodeFlags field=enabled value=true
-asset.import path=models/load-wood.glb place=true at="0 0 0" parent=b409e9e3a92b760821b9d061d0a0588c
-scene.rename-entity entity=7090bb77112b7602e0787ce10d1c64ab name="Wood"
-scene.add-component entity=7090bb77112b7602e0787ce10d1c64ab component=NodeFlags
-scene.set-field entity=7090bb77112b7602e0787ce10d1c64ab component=NodeFlags field=visible value=false
-scene.set-field entity=7090bb77112b7602e0787ce10d1c64ab component=NodeFlags field=enabled value=true
-scene.duplicate-entity entity=b409e9e3a92b760821b9d061d0a0588c columns=3 rows=3 step="-1.1 0 -1.1"
-scene.add-component entity=b409e9e3a92b760821b9d061d0a0588c component=NodeFlags
-scene.set-field entity=b409e9e3a92b760821b9d061d0a0588c component=NodeFlags field=visible value=false
-scene.set-field entity=b409e9e3a92b760821b9d061d0a0588c component=NodeFlags field=enabled value=false
-# And what the red side may put up.
+scene.rename-entity entity=6eb312d8f92b7aeacc757217954d13ba name="Red Worker"
+scene.set-field entity=6eb312d8f92b7aeacc757217954d13ba component=Transform field=translation value="75 1 10.5"
+scene.add-component entity=6eb312d8f92b7aeacc757217954d13ba component=ScriptBehaviour
+scene.set-field entity=6eb312d8f92b7aeacc757217954d13ba component=ScriptBehaviour field=class value=Worker
+script.set-export entity=6eb312d8f92b7aeacc757217954d13ba export=side kind=i64 value=1
+scene.add-component entity=6eb312d8f92b7aeacc757217954d13ba component=MeshRenderer
+scene.set-field entity=6eb312d8f92b7aeacc757217954d13ba component=MeshRenderer field=mesh value=4b00ee438a08f77c35b52d9ae3fd6d35
+scene.set-field entity=6eb312d8f92b7aeacc757217954d13ba component=MeshRenderer field=material value=ce63869ea07f6b3f6d0c25536c9241a3
+asset.import path=models/load-gold.glb place=true at="0 0 0" parent=6eb312d8f92b7aeacc757217954d13ba
+scene.rename-entity entity=b22c4145912b7af00db6c59858d1079b name="Gold"
+scene.add-component entity=b22c4145912b7af00db6c59858d1079b component=NodeFlags
+scene.set-field entity=b22c4145912b7af00db6c59858d1079b component=NodeFlags field=visible value=false
+scene.set-field entity=b22c4145912b7af00db6c59858d1079b component=NodeFlags field=enabled value=true
+asset.import path=models/load-wood.glb place=true at="0 0 0" parent=6eb312d8f92b7aeacc757217954d13ba
+scene.rename-entity entity=e7c0b5ffc92b7ae049f2cb160e452bf8 name="Wood"
+scene.add-component entity=e7c0b5ffc92b7ae049f2cb160e452bf8 component=NodeFlags
+scene.set-field entity=e7c0b5ffc92b7ae049f2cb160e452bf8 component=NodeFlags field=visible value=false
+scene.set-field entity=e7c0b5ffc92b7ae049f2cb160e452bf8 component=NodeFlags field=enabled value=true
+scene.duplicate-entity entity=6eb312d8f92b7aeacc757217954d13ba columns=3 rows=3 step="-1.1 0 -1.1"
+scene.add-component entity=6eb312d8f92b7aeacc757217954d13ba component=NodeFlags
+scene.set-field entity=6eb312d8f92b7aeacc757217954d13ba component=NodeFlags field=visible value=false
+scene.set-field entity=6eb312d8f92b7aeacc757217954d13ba component=NodeFlags field=enabled value=false
+scene.create-entity
+scene.rename-entity entity=0567d202a12b7622680071e5a2341bf1 name="Red Fallen Soldier"
+scene.set-field entity=0567d202a12b7622680071e5a2341bf1 component=Transform field=translation value="48 1 48"
+scene.add-component entity=0567d202a12b7622680071e5a2341bf1 component=ScriptBehaviour
+scene.set-field entity=0567d202a12b7622680071e5a2341bf1 component=ScriptBehaviour field=class value=Fallen
+script.set-export entity=0567d202a12b7622680071e5a2341bf1 export=unit kind=string value=swordsman
+script.set-export entity=0567d202a12b7622680071e5a2341bf1 export=side kind=i64 value=1
+scene.add-component entity=0567d202a12b7622680071e5a2341bf1 component=MeshRenderer
+scene.set-field entity=0567d202a12b7622680071e5a2341bf1 component=MeshRenderer field=mesh value=6f0182ca84d9bd439b1320252bc8e0e6
+scene.set-field entity=0567d202a12b7622680071e5a2341bf1 component=MeshRenderer field=material value=4faffa0a5f9d397cedd44328155c8966
+scene.add-component entity=0567d202a12b7622680071e5a2341bf1 component=NodeFlags
+scene.set-field entity=0567d202a12b7622680071e5a2341bf1 component=NodeFlags field=visible value=false
+scene.set-field entity=0567d202a12b7622680071e5a2341bf1 component=NodeFlags field=enabled value=false
+scene.create-entity
+scene.rename-entity entity=728f2d86592b7666b851af6f8fe77e5e name="Red Fallen Archer"
+scene.set-field entity=728f2d86592b7666b851af6f8fe77e5e component=Transform field=translation value="48 1 48"
+scene.add-component entity=728f2d86592b7666b851af6f8fe77e5e component=ScriptBehaviour
+scene.set-field entity=728f2d86592b7666b851af6f8fe77e5e component=ScriptBehaviour field=class value=Fallen
+script.set-export entity=728f2d86592b7666b851af6f8fe77e5e export=unit kind=string value=archer
+script.set-export entity=728f2d86592b7666b851af6f8fe77e5e export=side kind=i64 value=1
+scene.add-component entity=728f2d86592b7666b851af6f8fe77e5e component=MeshRenderer
+scene.set-field entity=728f2d86592b7666b851af6f8fe77e5e component=MeshRenderer field=mesh value=b80d37648c47bfd7c4e0e6f34b3d257b
+scene.set-field entity=728f2d86592b7666b851af6f8fe77e5e component=MeshRenderer field=material value=dc196c4db5b584f2603ae8a5aee538e4
+scene.add-component entity=728f2d86592b7666b851af6f8fe77e5e component=NodeFlags
+scene.set-field entity=728f2d86592b7666b851af6f8fe77e5e component=NodeFlags field=visible value=false
+scene.set-field entity=728f2d86592b7666b851af6f8fe77e5e component=NodeFlags field=enabled value=false
+scene.create-entity
+scene.rename-entity entity=b6085bf2f12b766bf99302f0536b723f name="Red Fallen Worker"
+scene.set-field entity=b6085bf2f12b766bf99302f0536b723f component=Transform field=translation value="48 1 48"
+scene.add-component entity=b6085bf2f12b766bf99302f0536b723f component=ScriptBehaviour
+scene.set-field entity=b6085bf2f12b766bf99302f0536b723f component=ScriptBehaviour field=class value=Fallen
+script.set-export entity=b6085bf2f12b766bf99302f0536b723f export=unit kind=string value=worker
+script.set-export entity=b6085bf2f12b766bf99302f0536b723f export=side kind=i64 value=1
+scene.add-component entity=b6085bf2f12b766bf99302f0536b723f component=MeshRenderer
+scene.set-field entity=b6085bf2f12b766bf99302f0536b723f component=MeshRenderer field=mesh value=4b00ee438a08f77c35b52d9ae3fd6d35
+scene.set-field entity=b6085bf2f12b766bf99302f0536b723f component=MeshRenderer field=material value=ce63869ea07f6b3f6d0c25536c9241a3
+scene.add-component entity=b6085bf2f12b766bf99302f0536b723f component=NodeFlags
+scene.set-field entity=b6085bf2f12b766bf99302f0536b723f component=NodeFlags field=visible value=false
+scene.set-field entity=b6085bf2f12b766bf99302f0536b723f component=NodeFlags field=enabled value=false
+# And what the red side may put up, which looks the other way.
 # nobody sees it and nobody walks round it. The shell rises out of the ground inside its scaffold.
 scene.create-entity
-scene.rename-entity entity=154afdc4492b769b44def277330f0528 name="Red Barracks"
-scene.set-field entity=154afdc4492b769b44def277330f0528 component=Transform field=translation value="48 0 48"
-scene.add-component entity=154afdc4492b769b44def277330f0528 component=NodeFlags
-scene.set-field entity=154afdc4492b769b44def277330f0528 component=NodeFlags field=visible value=false
-scene.set-field entity=154afdc4492b769b44def277330f0528 component=NodeFlags field=enabled value=false
-scene.add-body entity=154afdc4492b769b44def277330f0528 kind=static shape=box extent="4 4.5 3.1"
-navigation.obstacle.add node=154afdc4492b769b44def277330f0528 values="shape.half_extents=4.6, 3, 3.8; area=63"
-scene.add-component entity=154afdc4492b769b44def277330f0528 component=ScriptBehaviour
-scene.set-field entity=154afdc4492b769b44def277330f0528 component=ScriptBehaviour field=class value=Building
-script.set-export entity=154afdc4492b769b44def277330f0528 export=kind kind=string value=barracks
-script.set-export entity=154afdc4492b769b44def277330f0528 export=side kind=i64 value=1
-asset.import path=models/barracks-red.glb place=true at="0 0 0" parent=154afdc4492b769b44def277330f0528
-scene.rename-entity entity=58c42c30e12b76a0862045f7f692f909 name="Shell"
-asset.import path=models/scaffold-barracks.glb place=true at="0 0 0" parent=154afdc4492b769b44def277330f0528
-scene.rename-entity entity=c5eb87b4992b76e4d6718381e4465b76 name="Scaffold"
+scene.rename-entity entity=eb9cd0ad292b765c35cf086e08df969c name="Red Barracks"
+scene.set-field entity=eb9cd0ad292b765c35cf086e08df969c component=Transform field=translation value="48 0 48"
+scene.add-component entity=eb9cd0ad292b765c35cf086e08df969c component=NodeFlags
+scene.set-field entity=eb9cd0ad292b765c35cf086e08df969c component=NodeFlags field=visible value=false
+scene.set-field entity=eb9cd0ad292b765c35cf086e08df969c component=NodeFlags field=enabled value=false
+scene.add-body entity=eb9cd0ad292b765c35cf086e08df969c kind=static shape=box extent="4 4.5 3.1"
+navigation.obstacle.add node=eb9cd0ad292b765c35cf086e08df969c values="shape.half_extents=4.6, 3, 3.8; area=63"
+scene.add-component entity=eb9cd0ad292b765c35cf086e08df969c component=ScriptBehaviour
+scene.set-field entity=eb9cd0ad292b765c35cf086e08df969c component=ScriptBehaviour field=class value=Building
+script.set-export entity=eb9cd0ad292b765c35cf086e08df969c export=kind kind=string value=barracks
+script.set-export entity=eb9cd0ad292b765c35cf086e08df969c export=side kind=i64 value=1
+scene.create-entity parent=eb9cd0ad292b765c35cf086e08df969c
+scene.set-field entity=2f15ff19c12b766177105beecc638a7d component=Transform field=translation value="0 0 0"
+scene.add-component entity=2f15ff19c12b766177105beecc638a7d component=MeshRenderer
+scene.set-field entity=2f15ff19c12b766177105beecc638a7d component=MeshRenderer field=mesh value=5a09d04bee0d92e096fc479bd36f8cb2
+scene.set-field entity=2f15ff19c12b766177105beecc638a7d component=MeshRenderer field=material value=f4b522f462861459095d9b5aefd5e7e2
+scene.add-component entity=2f15ff19c12b766177105beecc638a7d component=ImportedMaterialSlots
+scene.set-field entity=2f15ff19c12b766177105beecc638a7d component=ImportedMaterialSlots field=slot_0 value=f4b522f462861459095d9b5aefd5e7e2
+scene.set-field entity=2f15ff19c12b766177105beecc638a7d component=ImportedMaterialSlots field=slot_1 value=b386747d8eeec4f186d0014eb7ccd598
+scene.set-field entity=2f15ff19c12b766177105beecc638a7d component=ImportedMaterialSlots field=slot_2 value=94597e85adbe566b446a6b85c935d516
+scene.set-field entity=2f15ff19c12b766177105beecc638a7d component=ImportedMaterialSlots field=slot_3 value=ae57ddce47ffc3e0d915909b91cbab92
+scene.set-field entity=2f15ff19c12b766177105beecc638a7d component=ImportedMaterialSlots field=slot_4 value=ef9078b6ef7181da883294662ca06268
+scene.set-field entity=2f15ff19c12b766177105beecc638a7d component=ImportedMaterialSlots field=slot_5 value=a8344a3e88e297fffee0e8b23069210c
+scene.set-field entity=2f15ff19c12b766177105beecc638a7d component=ImportedMaterialSlots field=slot_6 value=b22d66278dfdf038b70180082a1f856e
+scene.rename-entity entity=2f15ff19c12b766177105beecc638a7d name="Shell"
+scene.set-field entity=2f15ff19c12b766177105beecc638a7d component=Transform field=rotation value="0 1 0 0"
+asset.import path=models/scaffold-barracks.glb place=true at="0 0 0" parent=eb9cd0ad292b765c35cf086e08df969c
+scene.rename-entity entity=64aa73d3f92b7651b34c616c81d7aeda name="Scaffold"
 scene.create-entity
-scene.rename-entity entity=0964b621312b76ea17b2d702a7ca4f57 name="Red Storehouse"
-scene.set-field entity=0964b621312b76ea17b2d702a7ca4f57 component=Transform field=translation value="48 0 48"
-scene.add-component entity=0964b621312b76ea17b2d702a7ca4f57 component=NodeFlags
-scene.set-field entity=0964b621312b76ea17b2d702a7ca4f57 component=NodeFlags field=visible value=false
-scene.set-field entity=0964b621312b76ea17b2d702a7ca4f57 component=NodeFlags field=enabled value=false
-scene.add-body entity=0964b621312b76ea17b2d702a7ca4f57 kind=static shape=box extent="3 3.5 2.5"
-navigation.obstacle.add node=0964b621312b76ea17b2d702a7ca4f57 values="shape.half_extents=3.6, 3, 3.2; area=63"
-scene.add-component entity=0964b621312b76ea17b2d702a7ca4f57 component=ScriptBehaviour
-scene.set-field entity=0964b621312b76ea17b2d702a7ca4f57 component=ScriptBehaviour field=class value=Building
-script.set-export entity=0964b621312b76ea17b2d702a7ca4f57 export=kind kind=string value=storehouse
-script.set-export entity=0964b621312b76ea17b2d702a7ca4f57 export=side kind=i64 value=1
-asset.import path=models/storehouse-red.glb place=true at="0 0 0" parent=0964b621312b76ea17b2d702a7ca4f57
-scene.rename-entity entity=3ef92adb692b76da53eedc805d3e73b4 name="Shell"
-asset.import path=models/scaffold-storehouse.glb place=true at="0 0 0" parent=0964b621312b76ea17b2d702a7ca4f57
-scene.rename-entity entity=82725948012b76df9530300120c26795 name="Scaffold"
+scene.rename-entity entity=a823a240912b7656f48db4ed455ba2bb name="Red Storehouse"
+scene.set-field entity=a823a240912b7656f48db4ed455ba2bb component=Transform field=translation value="48 0 48"
+scene.add-component entity=a823a240912b7656f48db4ed455ba2bb component=NodeFlags
+scene.set-field entity=a823a240912b7656f48db4ed455ba2bb component=NodeFlags field=visible value=false
+scene.set-field entity=a823a240912b7656f48db4ed455ba2bb component=NodeFlags field=enabled value=false
+scene.add-body entity=a823a240912b7656f48db4ed455ba2bb kind=static shape=box extent="3 3.5 2.5"
+navigation.obstacle.add node=a823a240912b7656f48db4ed455ba2bb values="shape.half_extents=3.6, 3, 3.2; area=63"
+scene.add-component entity=a823a240912b7656f48db4ed455ba2bb component=ScriptBehaviour
+scene.set-field entity=a823a240912b7656f48db4ed455ba2bb component=ScriptBehaviour field=class value=Building
+script.set-export entity=a823a240912b7656f48db4ed455ba2bb export=kind kind=string value=storehouse
+script.set-export entity=a823a240912b7656f48db4ed455ba2bb export=side kind=i64 value=1
+scene.create-entity parent=a823a240912b7656f48db4ed455ba2bb
+scene.set-field entity=ddb816fac92b764730c9ba6afacfc718 component=Transform field=translation value="0 0 0"
+scene.add-component entity=ddb816fac92b764730c9ba6afacfc718 component=MeshRenderer
+scene.set-field entity=ddb816fac92b764730c9ba6afacfc718 component=MeshRenderer field=mesh value=0b60006ea43f84b4dd7471fc58288cec
+scene.set-field entity=ddb816fac92b764730c9ba6afacfc718 component=MeshRenderer field=material value=f4b522f462861459095d9b5aefd5e7e2
+scene.add-component entity=ddb816fac92b764730c9ba6afacfc718 component=ImportedMaterialSlots
+scene.set-field entity=ddb816fac92b764730c9ba6afacfc718 component=ImportedMaterialSlots field=slot_0 value=f4b522f462861459095d9b5aefd5e7e2
+scene.set-field entity=ddb816fac92b764730c9ba6afacfc718 component=ImportedMaterialSlots field=slot_1 value=b386747d8eeec4f186d0014eb7ccd598
+scene.set-field entity=ddb816fac92b764730c9ba6afacfc718 component=ImportedMaterialSlots field=slot_2 value=94597e85adbe566b446a6b85c935d516
+scene.set-field entity=ddb816fac92b764730c9ba6afacfc718 component=ImportedMaterialSlots field=slot_3 value=ae57ddce47ffc3e0d915909b91cbab92
+scene.set-field entity=ddb816fac92b764730c9ba6afacfc718 component=ImportedMaterialSlots field=slot_4 value=ef9078b6ef7181da883294662ca06268
+scene.set-field entity=ddb816fac92b764730c9ba6afacfc718 component=ImportedMaterialSlots field=slot_5 value=a8344a3e88e297fffee0e8b23069210c
+scene.set-field entity=ddb816fac92b764730c9ba6afacfc718 component=ImportedMaterialSlots field=slot_6 value=b22d66278dfdf038b70180082a1f856e
+scene.rename-entity entity=ddb816fac92b764730c9ba6afacfc718 name="Shell"
+scene.set-field entity=ddb816fac92b764730c9ba6afacfc718 component=Transform field=rotation value="0 1 0 0"
+asset.import path=models/scaffold-storehouse.glb place=true at="0 0 0" parent=a823a240912b7656f48db4ed455ba2bb
+scene.rename-entity entity=21314567612b764c720b0debbe53baf9 name="Scaffold"
 # The match, how good an opponent may be, and who plays.
 scene.create-entity
-scene.rename-entity entity=b806ce02392b76cfd16c357ed6368bf2 name="Match"
-scene.set-field entity=b806ce02392b76cfd16c357ed6368bf2 component=Transform field=translation value="48 0 48"
-scene.add-component entity=b806ce02392b76cfd16c357ed6368bf2 component=ScriptBehaviour
-scene.set-field entity=b806ce02392b76cfd16c357ed6368bf2 component=ScriptBehaviour field=class value=Match
+scene.rename-entity entity=8e58a0eb192b7690c25c4b75ac071d66 name="Match"
+scene.set-field entity=8e58a0eb192b7690c25c4b75ac071d66 component=Transform field=translation value="48 0 48"
+scene.add-component entity=8e58a0eb192b7690c25c4b75ac071d66 component=ScriptBehaviour
+scene.set-field entity=8e58a0eb192b7690c25c4b75ac071d66 component=ScriptBehaviour field=class value=Match
 scene.create-entity
-scene.rename-entity entity=fb7ffc6ed12b76d512ad88ff99ba7fd3 name="Easy"
-scene.set-field entity=fb7ffc6ed12b76d512ad88ff99ba7fd3 component=Transform field=translation value="48 0 48"
-scene.add-component entity=fb7ffc6ed12b76d512ad88ff99ba7fd3 component=ScriptBehaviour
-scene.set-field entity=fb7ffc6ed12b76d512ad88ff99ba7fd3 component=ScriptBehaviour field=class value=Temper
-script.set-export entity=fb7ffc6ed12b76d512ad88ff99ba7fd3 export=pause kind=i64 value=150
-script.set-export entity=fb7ffc6ed12b76d512ad88ff99ba7fd3 export=workers kind=i64 value=12
-script.set-export entity=fb7ffc6ed12b76d512ad88ff99ba7fd3 export=builders kind=i64 value=2
-script.set-export entity=fb7ffc6ed12b76d512ad88ff99ba7fd3 export=barracks kind=i64 value=1
-script.set-export entity=fb7ffc6ed12b76d512ad88ff99ba7fd3 export=queue kind=i64 value=1
-script.set-export entity=fb7ffc6ed12b76d512ad88ff99ba7fd3 export=archers kind=f32 value=0.2
-script.set-export entity=fb7ffc6ed12b76d512ad88ff99ba7fd3 export=army kind=i64 value=14
-script.set-export entity=fb7ffc6ed12b76d512ad88ff99ba7fd3 export=patience kind=i64 value=9000
-script.set-export entity=fb7ffc6ed12b76d512ad88ff99ba7fd3 export=nerve kind=f32 value=3.5
-script.set-export entity=fb7ffc6ed12b76d512ad88ff99ba7fd3 export=scouting kind=i64 value=4200
+scene.rename-entity entity=d1d1cf57b12b7696039d9ef66f8b1147 name="Easy"
+scene.set-field entity=d1d1cf57b12b7696039d9ef66f8b1147 component=Transform field=translation value="48 0 48"
+scene.add-component entity=d1d1cf57b12b7696039d9ef66f8b1147 component=ScriptBehaviour
+scene.set-field entity=d1d1cf57b12b7696039d9ef66f8b1147 component=ScriptBehaviour field=class value=Temper
+script.set-export entity=d1d1cf57b12b7696039d9ef66f8b1147 export=pause kind=i64 value=150
+script.set-export entity=d1d1cf57b12b7696039d9ef66f8b1147 export=workers kind=i64 value=12
+script.set-export entity=d1d1cf57b12b7696039d9ef66f8b1147 export=builders kind=i64 value=2
+script.set-export entity=d1d1cf57b12b7696039d9ef66f8b1147 export=barracks kind=i64 value=1
+script.set-export entity=d1d1cf57b12b7696039d9ef66f8b1147 export=queue kind=i64 value=1
+script.set-export entity=d1d1cf57b12b7696039d9ef66f8b1147 export=archers kind=f32 value=0.2
+script.set-export entity=d1d1cf57b12b7696039d9ef66f8b1147 export=army kind=i64 value=14
+script.set-export entity=d1d1cf57b12b7696039d9ef66f8b1147 export=patience kind=i64 value=9000
+script.set-export entity=d1d1cf57b12b7696039d9ef66f8b1147 export=nerve kind=f32 value=3.5
+script.set-export entity=d1d1cf57b12b7696039d9ef66f8b1147 export=scouting kind=i64 value=4200
 scene.create-entity
-scene.rename-entity entity=31147129092b76c54ee98e7d4f2ea430 name="Normal"
-scene.set-field entity=31147129092b76c54ee98e7d4f2ea430 component=Transform field=translation value="48 0 48"
-scene.add-component entity=31147129092b76c54ee98e7d4f2ea430 component=ScriptBehaviour
-scene.set-field entity=31147129092b76c54ee98e7d4f2ea430 component=ScriptBehaviour field=class value=Temper
-script.set-export entity=31147129092b76c54ee98e7d4f2ea430 export=pause kind=i64 value=60
-script.set-export entity=31147129092b76c54ee98e7d4f2ea430 export=workers kind=i64 value=20
-script.set-export entity=31147129092b76c54ee98e7d4f2ea430 export=builders kind=i64 value=3
-script.set-export entity=31147129092b76c54ee98e7d4f2ea430 export=barracks kind=i64 value=2
-script.set-export entity=31147129092b76c54ee98e7d4f2ea430 export=queue kind=i64 value=2
-script.set-export entity=31147129092b76c54ee98e7d4f2ea430 export=archers kind=f32 value=0.35
-script.set-export entity=31147129092b76c54ee98e7d4f2ea430 export=army kind=i64 value=22
-script.set-export entity=31147129092b76c54ee98e7d4f2ea430 export=patience kind=i64 value=6000
-script.set-export entity=31147129092b76c54ee98e7d4f2ea430 export=nerve kind=f32 value=2.0
-script.set-export entity=31147129092b76c54ee98e7d4f2ea430 export=scouting kind=i64 value=2400
+scene.rename-entity entity=07664411e92b76863fd9a47424ff35a4 name="Normal"
+scene.set-field entity=07664411e92b76863fd9a47424ff35a4 component=Transform field=translation value="48 0 48"
+scene.add-component entity=07664411e92b76863fd9a47424ff35a4 component=ScriptBehaviour
+scene.set-field entity=07664411e92b76863fd9a47424ff35a4 component=ScriptBehaviour field=class value=Temper
+script.set-export entity=07664411e92b76863fd9a47424ff35a4 export=pause kind=i64 value=60
+script.set-export entity=07664411e92b76863fd9a47424ff35a4 export=workers kind=i64 value=20
+script.set-export entity=07664411e92b76863fd9a47424ff35a4 export=builders kind=i64 value=3
+script.set-export entity=07664411e92b76863fd9a47424ff35a4 export=barracks kind=i64 value=2
+script.set-export entity=07664411e92b76863fd9a47424ff35a4 export=queue kind=i64 value=2
+script.set-export entity=07664411e92b76863fd9a47424ff35a4 export=archers kind=f32 value=0.35
+script.set-export entity=07664411e92b76863fd9a47424ff35a4 export=army kind=i64 value=22
+script.set-export entity=07664411e92b76863fd9a47424ff35a4 export=patience kind=i64 value=6000
+script.set-export entity=07664411e92b76863fd9a47424ff35a4 export=nerve kind=f32 value=2.0
+script.set-export entity=07664411e92b76863fd9a47424ff35a4 export=scouting kind=i64 value=2400
 scene.create-entity
-scene.rename-entity entity=748d9f95a12b76ca902ae1fe12b29811 name="Hard"
-scene.set-field entity=748d9f95a12b76ca902ae1fe12b29811 component=Transform field=translation value="48 0 48"
-scene.add-component entity=748d9f95a12b76ca902ae1fe12b29811 component=ScriptBehaviour
-scene.set-field entity=748d9f95a12b76ca902ae1fe12b29811 component=ScriptBehaviour field=class value=Temper
-script.set-export entity=748d9f95a12b76ca902ae1fe12b29811 export=pause kind=i64 value=24
-script.set-export entity=748d9f95a12b76ca902ae1fe12b29811 export=workers kind=i64 value=24
-script.set-export entity=748d9f95a12b76ca902ae1fe12b29811 export=builders kind=i64 value=4
-script.set-export entity=748d9f95a12b76ca902ae1fe12b29811 export=barracks kind=i64 value=4
-script.set-export entity=748d9f95a12b76ca902ae1fe12b29811 export=queue kind=i64 value=3
-script.set-export entity=748d9f95a12b76ca902ae1fe12b29811 export=archers kind=f32 value=0.4
-script.set-export entity=748d9f95a12b76ca902ae1fe12b29811 export=army kind=i64 value=28
-script.set-export entity=748d9f95a12b76ca902ae1fe12b29811 export=patience kind=i64 value=4200
-script.set-export entity=748d9f95a12b76ca902ae1fe12b29811 export=nerve kind=f32 value=1.5
-script.set-export entity=748d9f95a12b76ca902ae1fe12b29811 export=scouting kind=i64 value=1500
+scene.rename-entity entity=4adf727e812b768b811af7f4e8832985 name="Hard"
+scene.set-field entity=4adf727e812b768b811af7f4e8832985 component=Transform field=translation value="48 0 48"
+scene.add-component entity=4adf727e812b768b811af7f4e8832985 component=ScriptBehaviour
+scene.set-field entity=4adf727e812b768b811af7f4e8832985 component=ScriptBehaviour field=class value=Temper
+script.set-export entity=4adf727e812b768b811af7f4e8832985 export=pause kind=i64 value=24
+script.set-export entity=4adf727e812b768b811af7f4e8832985 export=workers kind=i64 value=24
+script.set-export entity=4adf727e812b768b811af7f4e8832985 export=builders kind=i64 value=4
+script.set-export entity=4adf727e812b768b811af7f4e8832985 export=barracks kind=i64 value=4
+script.set-export entity=4adf727e812b768b811af7f4e8832985 export=queue kind=i64 value=3
+script.set-export entity=4adf727e812b768b811af7f4e8832985 export=archers kind=f32 value=0.4
+script.set-export entity=4adf727e812b768b811af7f4e8832985 export=army kind=i64 value=28
+script.set-export entity=4adf727e812b768b811af7f4e8832985 export=patience kind=i64 value=4200
+script.set-export entity=4adf727e812b768b811af7f4e8832985 export=nerve kind=f32 value=1.5
+script.set-export entity=4adf727e812b768b811af7f4e8832985 export=scouting kind=i64 value=1500
 scene.create-entity
-scene.rename-entity entity=e1b4fb19592b770ee07c1f880065fa7e name="Red Opponent"
-scene.set-field entity=e1b4fb19592b770ee07c1f880065fa7e component=Transform field=translation value="48 0 48"
-scene.add-component entity=e1b4fb19592b770ee07c1f880065fa7e component=ScriptBehaviour
-scene.set-field entity=e1b4fb19592b770ee07c1f880065fa7e component=ScriptBehaviour field=class value=Opponent
-script.set-export entity=e1b4fb19592b770ee07c1f880065fa7e export=side kind=i64 value=1
-script.set-export entity=e1b4fb19592b770ee07c1f880065fa7e export=level kind=i64 value=1
-script.set-export entity=e1b4fb19592b770ee07c1f880065fa7e export=seed kind=i64 value=1
+scene.rename-entity entity=8073e738b92b767bbd56fd729df74de2 name="Red Opponent"
+scene.set-field entity=8073e738b92b767bbd56fd729df74de2 component=Transform field=translation value="48 0 48"
+scene.add-component entity=8073e738b92b767bbd56fd729df74de2 component=ScriptBehaviour
+scene.set-field entity=8073e738b92b767bbd56fd729df74de2 component=ScriptBehaviour field=class value=Opponent
+script.set-export entity=8073e738b92b767bbd56fd729df74de2 export=side kind=i64 value=1
+script.set-export entity=8073e738b92b767bbd56fd729df74de2 export=level kind=i64 value=1
+script.set-export entity=8073e738b92b767bbd56fd729df74de2 export=seed kind=i64 value=1
 # What the player hears of it.
 scene.create-entity
-scene.rename-entity entity=252e2985f12b771421bd7308c3e9ee5f name="Soundscape"
-scene.set-field entity=252e2985f12b771421bd7308c3e9ee5f component=Transform field=translation value="48 0 48"
-scene.add-component entity=252e2985f12b771421bd7308c3e9ee5f component=ScriptBehaviour
-scene.set-field entity=252e2985f12b771421bd7308c3e9ee5f component=ScriptBehaviour field=class value=Soundscape
+scene.rename-entity entity=c3ed15a5512b7680fe9850f3617b41c3 name="Soundscape"
+scene.set-field entity=c3ed15a5512b7680fe9850f3617b41c3 component=Transform field=translation value="48 0 48"
+scene.add-component entity=c3ed15a5512b7680fe9850f3617b41c3 component=ScriptBehaviour
+scene.set-field entity=c3ed15a5512b7680fe9850f3617b41c3 component=ScriptBehaviour field=class value=Soundscape
 # The way into a match and out of it.
 scene.create-entity
-scene.rename-entity entity=5ac29e40292b77045df97886795e12bc name="Menu"
-scene.set-field entity=5ac29e40292b77045df97886795e12bc component=Transform field=translation value="48 0 48"
-scene.add-component entity=5ac29e40292b77045df97886795e12bc component=ScriptBehaviour
-scene.set-field entity=5ac29e40292b77045df97886795e12bc component=ScriptBehaviour field=class value=Menu
+scene.rename-entity entity=f9818a5f892b76713ad4567116ef6620 name="Menu"
+scene.set-field entity=f9818a5f892b76713ad4567116ef6620 component=Transform field=translation value="48 0 48"
+scene.add-component entity=f9818a5f892b76713ad4567116ef6620 component=ScriptBehaviour
+scene.set-field entity=f9818a5f892b76713ad4567116ef6620 component=ScriptBehaviour field=class value=Menu
