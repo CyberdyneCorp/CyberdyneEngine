@@ -477,6 +477,11 @@ CY_TEST_CASE(
     CY_CHECK_EQ(cook_with("looks/day.cygrade"), "'Colours', looks/day.cygrade");
     CY_CHECK_EQ(cook_with("../project/looks/night.cygrade"),
                 "'Colours', ../project/looks/night.cygrade");
+    // A table that is there and is not the project's.
+    spill(folder.at("outside.cube"), slurp(table));
+    spill(look, "cygrade 1\ncube ../../outside.cube\n");
+    CY_CHECK_EQ(cook_with("looks/night.cygrade"), "'Colours', looks/night.cygrade");
+    CY_CHECK_FALSE(files::exists(folder.at("out/outside.cube")));
     spill(look, "cygrade 1\nsaturaton 1.2\n");
     CY_CHECK_EQ(cook_with("looks/night.cygrade"), "'Colours', looks/night.cygrade");
 }

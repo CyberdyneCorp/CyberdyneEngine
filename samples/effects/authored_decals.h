@@ -51,6 +51,8 @@ struct AuthoredDecal {
     bool shown = false;
     /// A cooked texture. Nil for none.
     AssetId image;
+    /// The world names an image that is no texture's identity, such as the path of its file.
+    bool image_unknown = false;
     rendering::DecalInstance placed;
     rendering::decals::DecalMaterial paint;
 };

@@ -3869,8 +3869,8 @@ void AuthoredFrame::note_effects_without_file(const ser::World& world) {
             material_problems_.push_back(
                 MaterialProblem{identity, std::string(world.text(node->name)),
                                 field_reference(world, *node, "Decal", "image"),
-                                "the image of the decal cannot be read, or the texture table is "
-                                "full: import it again"});
+                                "the image of the decal is not an imported texture, or cannot be "
+                                "read, or the texture table is full: import and assign it again"});
         }
     }
 }

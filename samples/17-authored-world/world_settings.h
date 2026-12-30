@@ -25,7 +25,8 @@ inline constexpr auto kWorldSettings = [] {
         "--render-scale",
         nullptr,
         "How much of each side of the picture is drawn before it is upscaled, in percent: "
-        "50 is the fastest, 100 is all of it, auto is what the game's makers chose."};
+        "50 is the fastest, 100 is all of it, auto is what the game's makers chose.",
+        50U};
     all[kShared + 1U] = {
         "sharpness",   "auto",  SettingKind::Percent,
         "--sharpness", nullptr, "How much an upscaled picture is sharpened, 0 to 100, or auto."};

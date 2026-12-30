@@ -258,6 +258,31 @@ CY_TEST_CASE("a look is a file inside the project") {
     }
 }
 
+CY_TEST_CASE("the table that a look names is a file inside the project too") {
+    CY_CHECK_EQ(table_of_look("looks/day.cygrade", "cold.cube"), std::string("looks/cold.cube"));
+    CY_CHECK_EQ(table_of_look("looks/day.cygrade", "../cold.cube"), std::string("cold.cube"));
+    CY_CHECK_EQ(table_of_look("day.cygrade", "tables/cold.cube"), std::string("tables/cold.cube"));
+    for (const char* cube : {"../../cold.cube", "/cold.cube", "C:/cold.cube", "..\\cold.cube"}) {
+        CY_CHECK_EQ(table_of_look("looks/day.cygrade", cube), std::string());
+    }
+}
+
+CY_TEST_CASE("an image that is no asset's identity is not read as no image") {
+    const std::string schema =
+        std::string(kSchema) + "type 7 runtime \"Decal\"\n" + "  field 26 text \"image\" \"\"\n";
+    const auto image = [&schema](const std::string& value) {
+        const auto decals = read_text(schema + "node 0 - \"test\" \"Decal\"\n  component 7\n" +
+                                          "    field 26 \"" + value + "\"\n",
+                                      read_decals);
+        CY_REQUIRE_EQ(decals.size(), 1U);
+        return decals[0];
+    };
+    CY_CHECK_FALSE(image("").image_unknown);
+    CY_CHECK_FALSE(image("00112233445566778899aabbccddeeff").image_unknown);
+    CY_CHECK(image("images/poster.png").image_unknown);
+    CY_CHECK(image("images/poster.png").image.is_nil());
+}
+
 CY_TEST_CASE("the table of a world's colours is baked when they change and not in each frame") {
     AuthoredGrade grade(system_allocator(MemoryDomain::Gpu));
     const auto show = [&grade](const std::string& fields) {

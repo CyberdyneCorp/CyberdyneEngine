@@ -90,6 +90,7 @@
 
 #include "../../plants/plant_trunks.h"
 #include "../../play/pipeline_store.h"
+#include "actor_marks.h"
 #include "authored_frame.h"
 #include "layout_file.h"
 #include "material_runtime.h"
@@ -706,55 +707,37 @@ void answer_gizmo(Host& host, const runtime::EditorRequest& request) noexcept {
     }
 }
 
-[[nodiscard]] bool marker_pixel(const render::View& view, const first_light::Camera& camera,
-                                u32 width, u32 height, Vec3 position, Vec2& pixel) noexcept {
-    const Vec3 eye{static_cast<f32>(camera.position[0]), static_cast<f32>(camera.position[1]),
-                   static_cast<f32>(camera.position[2])};
-    return project_to_pixel(view, position - eye, pixel) && pixel.x >= 0.0F && pixel.y >= 0.0F &&
-           pixel.x < static_cast<f32>(width) && pixel.y < static_cast<f32>(height);
+[[nodiscard]] Vec3 eye_of(const first_light::Camera& camera) noexcept {
+    return Vec3{static_cast<f32>(camera.position[0]), static_cast<f32>(camera.position[1]),
+                static_cast<f32>(camera.position[2])};
 }
 
 [[nodiscard]] bool marker_pixel(const Host& host, Vec3 position, Vec2& pixel) noexcept {
-    return marker_pixel(host.view, host.camera, host.options.width, host.options.height, position,
-                        pixel);
+    const MarkedFrame frame{&host.view, eye_of(host.camera), host.options.width,
+                            host.options.height};
+    return mark_pixel(frame, position, pixel);
 }
 
 [[nodiscard]] u64 picked_actor_marker(const PickFrame& frame, const PickRequest& pick, u32 width,
-                                      u32 height) noexcept {
-    if (!frame.editor_view || pick.kind != PickKind::Click) {
-        return ~u64{0};
+                                      u32 height) {
+    if (!frame.editor_view) {
+        return kNoMark;
     }
-    const auto hit = [&](u64 identity, Vec3 position) {
-        for (u64 excluded : pick.excluded) {
-            if (excluded == identity) {
-                return false;
-            }
-        }
-        Vec2 pixel;
-        return marker_pixel(frame.view, frame.camera, width, height, position, pixel) &&
-               length(Vec2{pixel.x - pick.x, pixel.y - pick.y}) <= 13.0F;
-    };
+    std::vector<ActorMark> marks;
     for (const LightMarker& light : frame.lights) {
-        if (hit(light.identity, light.position)) {
-            return light.identity;
-        }
+        marks.push_back({light.identity, light.position});
     }
     for (const CameraMarker& camera : frame.cameras) {
-        if (hit(camera.identity, camera.position)) {
-            return camera.identity;
-        }
+        marks.push_back({camera.identity, camera.position});
     }
     for (const editor::EmitterMarker& source : frame.emitters) {
-        if (hit(source.identity, source.position)) {
-            return source.identity;
-        }
+        marks.push_back({source.identity, source.position});
     }
     for (const effects::AuthoredDecal& decal : frame.decals) {
-        if (hit(decal.identity, decal.placed.center)) {
-            return decal.identity;
-        }
+        marks.push_back({decal.identity, decal.placed.center});
     }
-    return ~u64{0};
+    return picked_mark({&frame.view, eye_of(frame.camera), width, height}, pick,
+                       {marks.data(), marks.size()});
 }
 
 /// Answer one pick against the frame the editor was looking at. M8.a task 1.4.
@@ -796,7 +779,7 @@ void answer_pick(Host& host, const runtime::EditorRequest& request) noexcept {
         }
         const u64 marker_id =
             picked_actor_marker(*frame, pick, host.options.width, host.options.height);
-        if (marker_id != ~u64{0}) {
+        if (marker_id != kNoMark) {
             candidates.clear();
             render::PickCandidate marker;
             marker.stable_id = marker_id;
@@ -1587,11 +1570,6 @@ void draw_actor_direction(const Host& host, const Canvas& canvas, Vec3 position,
     if (marker_pixel(host, position + (forward * 0.85F), tip)) {
         draw_direction_marker(canvas, origin.x, origin.y, tip.x, tip.y, camera);
     }
-}
-
-[[nodiscard]] Vec3 eye_of(const first_light::Camera& camera) noexcept {
-    return Vec3{static_cast<f32>(camera.position[0]), static_cast<f32>(camera.position[1]),
-                static_cast<f32>(camera.position[2])};
 }
 
 /// The navmesh of every world whose overlay is on, under the markers and the gizmo. Editor frames

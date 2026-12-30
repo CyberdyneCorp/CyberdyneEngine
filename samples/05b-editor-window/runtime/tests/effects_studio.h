@@ -282,6 +282,18 @@ public:
     [[nodiscard]] AuthoredFrame& frame() noexcept { return *frame_; }
     [[nodiscard]] const Extent& extent() const noexcept { return extent_; }
 
+    /// Light the pictures of `world` by its global illumination from here on, where the device can.
+    /// The world is to be there until the next call, or as long as this is.
+    [[nodiscard]] bool light_by_gi(const ser::World* world) {
+        if (!frame_->global_illumination_supported()) {
+            return false;
+        }
+        if (gi_ == nullptr) {
+            gi_ = std::make_unique<AuthoredGiWorld>(allocator(), project_);
+        }
+        gi_->bind(world);
+        return true;
+    }
     void read(const Scene& scene, ser::World& world) const {
         CY_REQUIRE(ser::read_world(scene.text(), "effects.cyworld", world).has_value());
         CY_REQUIRE(ser::resolve_against(world, schema_).has_value());
@@ -294,6 +306,13 @@ public:
     }
     [[nodiscard]] Picture draw(const ser::World& world, const Camera& camera,
                                const char* name = nullptr, f32 seconds = 0.0F) {
+        cy::sample::editor_window::AuthoredGi lit;
+        bool admitted = false;
+        if (gi_ != nullptr) {
+            gi_->set_sky_radiance(frame_->ambient_radiance(false));
+            admitted = gi_->lights_frame() && gi_->advance(eye_of(camera), lit);
+        }
+        CY_REQUIRE(frame_->set_global_illumination(admitted ? &lit : nullptr).has_value());
         const Status drawn = frame_->render(world, camera, false, nullptr, seconds);
         if (!drawn) {
             std::fprintf(stderr, "effects: %s\n", drawn.error().message);

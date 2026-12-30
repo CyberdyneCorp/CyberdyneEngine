@@ -178,12 +178,14 @@ CY_TEST_CASE("an outline is drawn over an upscaled picture at the picture's own 
         /// Pixels that a mark changed and that are not its outline.
         i64 tinted = 0;
     };
+    bool drew = false;
     const auto drawn = [&](const Scene& scene, const char* name) {
         Outlined out;
         Studio studio(true);
         if (!studio.usable()) {
             return out;
         }
+        drew = true;
         SelectionOverlay outlines(allocator());
         CY_REQUIRE(studio.frame().add_overlay(outlines).has_value());
         ser::World world(allocator());
@@ -208,12 +210,14 @@ CY_TEST_CASE("an outline is drawn over an upscaled picture at the picture's own 
     std::printf("outline: %lld pixels whole, %lld upscaled; tinted %lld and %lld\n",
                 static_cast<long long>(whole.outline), static_cast<long long>(half.outline),
                 static_cast<long long>(whole.tinted), static_cast<long long>(half.tinted));
-    if (whole.outline == 0 && half.outline == 0) {
+    if (!drew) {
         return;
     }
-    // One drawn small and scaled would be twice as wide.
-    CY_CHECK_GT(half.outline, whole.outline * 9 / 10);
-    CY_CHECK_LT(half.outline, whole.outline * 11 / 10);
+    CY_REQUIRE((whole.outline > 100));
+    // One drawn small and scaled would be twice as wide. The edge it follows is that of the smaller
+    // scene, so the two are not the same to a tenth.
+    CY_CHECK_GT(half.outline, whole.outline * 3 / 4);
+    CY_CHECK_LT(half.outline, whole.outline * 5 / 4);
     // No more of the box counts as hidden than there is at its edge.
     CY_CHECK_LE(half.tinted, whole.tinted + (whole.outline / 10));
 }

@@ -122,6 +122,33 @@ CY_TEST_CASE("warmth, saturation and a look's file colour the picture, at any ex
     }
 }
 
+CY_TEST_CASE("a look whose table is outside the project is named, and colours nothing") {
+    const std::filesystem::path outside =
+        std::filesystem::path(CY_TEST_BINARY_DIR) / "effects-look-outside";
+    const std::filesystem::path project = outside / "project";
+    std::filesystem::create_directories(project / "looks");
+    std::filesystem::create_directories((project / kBlock).parent_path());
+    std::filesystem::copy_file(std::filesystem::path(CY_TEST_PROJECT) / kBlock, project / kBlock,
+                               std::filesystem::copy_options::overwrite_existing);
+    for (const std::filesystem::path& folder : {outside, project}) {
+        std::ofstream(folder / "inverted.cube", std::ios::trunc)
+            << "LUT_3D_SIZE 2\n1 1 1\n0 1 1\n1 0 1\n0 0 1\n1 1 0\n0 1 0\n1 0 0\n0 0 0\n";
+    }
+    std::ofstream(project / "looks/out.cygrade") << "cygrade 1\ncube ../../inverted.cube\n";
+    std::ofstream(project / "looks/in.cygrade") << "cygrade 1\ncube ../inverted.cube\n";
+    Studio studio(false, {}, project.string());
+    if (!studio.usable()) {
+        return;
+    }
+    const Picture plain = studio.draw(floor(), kDown);
+    CY_CHECK(studio.draw(graded(floor(), {.look = "looks/out.cygrade"}), kDown) == plain);
+    CY_REQUIRE_EQ(studio.frame().material_problems().size(), 1U);
+    CY_CHECK_EQ(studio.frame().material_problems()[0].object, std::string("Colour Grading"));
+    // One beside it in the project is used.
+    CY_CHECK(studio.draw(graded(floor(), {.look = "looks/in.cygrade"}), kDown) != plain);
+    CY_CHECK(studio.frame().material_problems().empty());
+}
+
 CY_TEST_CASE("a look that is written again is seen in the next picture") {
     const std::filesystem::path project =
         std::filesystem::path(CY_TEST_BINARY_DIR) / "effects-look-project";

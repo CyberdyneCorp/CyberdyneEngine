@@ -153,10 +153,10 @@ struct Arguments {
     return true;
 }
 
-/// A whole number of hundredths.
-[[nodiscard]] bool read_percent(const char* text, std::optional<cy::f32>& out) noexcept {
+/// A whole number of hundredths, `least` or more.
+[[nodiscard]] bool read_percent(const char* text, u32 least, std::optional<cy::f32>& out) noexcept {
     u32 hundredths = 0;
-    if (!read_count(text, hundredths) || hundredths > 100U) {
+    if (!read_count(text, hundredths) || hundredths < least || hundredths > 100U) {
         return false;
     }
     out = static_cast<cy::f32>(hundredths) / 100.0F;
@@ -191,9 +191,9 @@ struct Arguments {
     } else if (is("--moving")) {
         return read_vector(value, out.moving);
     } else if (is("--render-scale")) {
-        return read_percent(value, out.upscaling.scale);
+        return read_percent(value, 50U, out.upscaling.scale);
     } else if (is("--sharpness")) {
-        return read_percent(value, out.upscaling.sharpness);
+        return read_percent(value, 0U, out.upscaling.sharpness);
     } else if (is("--fov")) {
         return read_scalar(value, out.eye.fov_y);
     } else if (is("--at")) {

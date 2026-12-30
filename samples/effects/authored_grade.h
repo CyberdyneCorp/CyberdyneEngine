@@ -58,6 +58,10 @@ struct AuthoredGradeSettings {
 /// Whether a project's file may be this: below the project, and one of the two kinds.
 [[nodiscard]] bool is_look_path(std::string_view path) noexcept;
 
+/// The file of the project that a `.cygrade` at `look` means by `cube`, which is written from its
+/// own directory. Empty where that is outside the project.
+[[nodiscard]] std::string table_of_look(std::string_view look, std::string_view cube);
+
 class AuthoredGrade {
 public:
     explicit AuthoredGrade(Allocator& allocator) noexcept
@@ -82,7 +86,8 @@ public:
 private:
     using Written = std::filesystem::file_time_type;
 
-    [[nodiscard]] Status load(const std::string& path) noexcept;
+    /// The look the settings name, whose file is at `path`.
+    [[nodiscard]] Status load(const std::string& project, const std::string& path) noexcept;
     /// Read the look again if it is another, or was written since. Whether it was.
     [[nodiscard]] bool refresh_look(const std::string& project) noexcept;
     [[nodiscard]] Status bake() noexcept;

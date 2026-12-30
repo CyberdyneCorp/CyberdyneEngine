@@ -40,6 +40,8 @@ struct Setting {
     const char* on_flag;
     const char* off_flag;
     const char* help;
+    /// The smallest `Percent` that does anything of its own. Less is taken for it, with a warning.
+    u32 least = 0;
 };
 
 /// True when `value` is one this kind of setting can take.

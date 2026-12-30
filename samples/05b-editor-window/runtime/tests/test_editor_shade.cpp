@@ -98,6 +98,87 @@ CY_TEST_CASE("occlusion darkens the sky's light in a corner, and not the sun's n
     CY_CHECK_LT(open, 0.02F);
 }
 
+CY_TEST_CASE("the fog before a corner is as bright with occlusion as without") {
+    Studio studio;
+    if (!studio.usable()) {
+        return;
+    }
+    // A fog in which almost nothing is seen of the wall, seven metres away.
+    const auto lost = [&](const char* visibility, const char* before, const char* after) {
+        const auto foggy = [&](Scene scene) {
+            return scene.object("Fog").with("VolumetricFog",
+                                            {{"bool", "enabled", "true"},
+                                             {"float", "visibility_metres", visibility},
+                                             {"float", "falloff_height_metres", "200"}});
+        };
+        const Picture without = studio.draw(foggy(corner(0.0F)), kCorner, before);
+        const Picture with =
+            studio.draw(foggy(occluded(corner(0.0F), {.strength = 2.0F})), kCorner, after);
+        const f32 was = level_at(without, kCorner, kBeside);
+        CY_REQUIRE(was > 20.0F);
+        return (was - level_at(with, kCorner, kBeside)) / was;
+    };
+    const f32 thin = lost("2000", "fog-thin-off", "fog-thin-on");
+    const f32 thick = lost("6", "fog-thick-off", "fog-thick-on");
+    std::printf("occlusion takes %.3f of a corner in thin fog and %.3f in thick\n",
+                static_cast<double>(thin), static_cast<double>(thick));
+    CY_CHECK_GT(thin, 0.1F);
+    CY_CHECK_LT(thick, thin * 0.2F);
+}
+
+CY_TEST_CASE("occlusion does not darken again what the global illumination has darkened") {
+    ser::World flat(allocator());
+    ser::World flat_shaded(allocator());
+    ser::World lit(allocator());
+    ser::World lit_shaded(allocator());
+    Studio studio;
+    if (!studio.usable()) {
+        return;
+    }
+    const auto by_gi = [](Scene scene) {
+        return scene.object("Global Illumination")
+            .with("GiSettings", {{"text", "mode", "\"dynamic\""}});
+    };
+    const Shade wide{.reach = 2.0F, .strength = 3.0F};
+    studio.read(corner(0.0F), flat);
+    studio.read(occluded(corner(0.0F), wide), flat_shaded);
+    studio.read(by_gi(corner(0.0F)), lit);
+    studio.read(by_gi(occluded(corner(0.0F), wide)), lit_shaded);
+    // Farther from the wall than a cell of the GI is wide.
+    constexpr Vec3 kAway{0.0F, 0.0F, -1.5F};
+    const auto share = [](const Picture& without, const Picture& with, Vec3 place) {
+        const f32 was = level_at(without, kCorner, place);
+        CY_REQUIRE(was > 10.0F);
+        return (was - level_at(with, kCorner, place)) / was;
+    };
+    const Picture plain = studio.draw(flat, kCorner);
+    const Picture shaded = studio.draw(flat_shaded, kCorner);
+    const auto settled = [&](const ser::World& world, const char* name) {
+        if (!studio.light_by_gi(&world)) {
+            return Picture{};
+        }
+        for (u32 frame = 0; frame < 48U; ++frame) {
+            (void)studio.draw(world, kCorner);
+        }
+        return studio.draw(world, kCorner, name);
+    };
+    const Picture bounced = settled(lit, "gi-off");
+    if (bounced.empty()) {
+        return;
+    }
+    const Picture both = settled(lit_shaded, "gi-on");
+    std::printf(
+        "occlusion takes %.3f by the wall and %.3f away from it; under the GI %.3f and %.3f\n",
+        static_cast<double>(share(plain, shaded, kBeside)),
+        static_cast<double>(share(plain, shaded, kAway)),
+        static_cast<double>(share(bounced, both, kBeside)),
+        static_cast<double>(share(bounced, both, kAway)));
+    CY_CHECK_GT(share(plain, shaded, kAway), 0.05F);
+    CY_CHECK_LT(share(bounced, both, kAway), 0.02F);
+    CY_CHECK_GT(share(bounced, both, kBeside), 0.03F);
+    CY_CHECK_LT(share(bounced, both, kBeside), share(plain, shaded, kBeside));
+}
+
 CY_TEST_CASE("a contact shadow is the sun's, as dark as its shadow and no darker") {
     Studio studio;
     if (!studio.usable()) {

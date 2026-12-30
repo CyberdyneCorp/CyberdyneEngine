@@ -56,13 +56,17 @@ Status load_cube(const char* path, CubeLut& out) noexcept {
     return parse_cube_lut(std::string_view(text.data(), text.size()), out);
 }
 
-Status load_look(const char* path, Allocator& allocator, Look& look, Array<Vec3>& table) noexcept {
+Status read_look(const char* path, Allocator& allocator, Look& look) noexcept {
     Array<char> text(allocator);
     if (Status read = read_text(path, text); !read) {
         return read;
     }
-    if (Status parsed = parse_look(std::string_view(text.data(), text.size()), look); !parsed) {
-        return parsed;
+    return parse_look(std::string_view(text.data(), text.size()), look);
+}
+
+Status load_look(const char* path, Allocator& allocator, Look& look, Array<Vec3>& table) noexcept {
+    if (Status read = read_look(path, allocator, look); !read) {
+        return read;
     }
     CubeLut cube(allocator);
     DisplayGrade grade;

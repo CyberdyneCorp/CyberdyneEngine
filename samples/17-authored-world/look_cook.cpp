@@ -4,8 +4,6 @@
 #include <cy/core/memory/system_allocator.h>
 #include <cy/rendering/grading/look_file.h>
 
-#include <filesystem>
-
 #include "authored_grade.h"
 
 namespace sample::authored {
@@ -31,15 +29,18 @@ Status files_of_look(const std::string& project, const std::string& look,
         return grading::load_cube(path.c_str(), cube);
     }
     cy::rendering::Look held;
-    cy::Array<cy::Vec3> table(allocator);
-    if (Status read = grading::load_look(path.c_str(), allocator, held, table); !read) {
+    if (Status read = grading::read_look(path.c_str(), allocator, held); !read) {
         return read;
     }
     if (held.cube[0] != '\0') {
-        const auto folder = std::filesystem::path(look).parent_path();
-        out.push_back((folder / held.cube).lexically_normal().generic_string());
+        out.push_back(cy::sample::effects::table_of_look(look, held.cube));
+        if (out.back().empty()) {
+            return cy::fail(ErrorCode::InvalidArgument,
+                            "the .cube that a look names is a file inside the project");
+        }
     }
-    return cy::ok();
+    cy::Array<cy::Vec3> table(allocator);
+    return grading::load_look(path.c_str(), allocator, held, table);
 }
 
 }  // namespace sample::authored

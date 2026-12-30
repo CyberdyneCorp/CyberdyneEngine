@@ -31,6 +31,7 @@ function(cy_editor_window_runtime_declare_tests)
         SOURCES
             "${tests_dir}/test_runtime.cpp"
             "${tests_dir}/test_frame_history.cpp"
+            "${tests_dir}/../actor_marks.cpp"
             "${tests_dir}/../overlay.cpp"
             "${tests_dir}/../pick_wire.cpp"
             "${tests_dir}/../service_queue.cpp"
@@ -285,6 +286,8 @@ function(cy_editor_window_runtime_declare_tests)
                 "${tests_dir}/test_editor_grade.cpp"
                 "${tests_dir}/test_editor_upscale.cpp"
                 "${tests_dir}/test_editor_lens.cpp"
+                "${tests_dir}/../actor_marks.cpp"
+                "${tests_dir}/../pick_wire.cpp"
                 "${tests_dir}/../authored_bloom.cpp"
                 "${tests_dir}/../authored_components.cpp"
                 "${tests_dir}/../authored_exposure.cpp"
@@ -327,6 +330,9 @@ function(cy_editor_window_runtime_declare_tests)
                 "CY_COOKED_PLANTS=\"${cooked_plants}\""
                 "CY_EDITOR_ENGINE_ROOT=\"${CMAKE_SOURCE_DIR}\""
                 "CY_SHADER_STAGE_PARENT=\"${CMAKE_SOURCE_DIR}/src/rendering\"")
+        if(NOT APPLE)
+            target_sources(cy_test_smoke_editor_effects PRIVATE "${tests_dir}/test_editor_ground.cpp")
+        endif()
         target_include_directories(cy_test_smoke_editor_effects PRIVATE
                                    "${tests_dir}/.." "${CMAKE_SOURCE_DIR}/tests/render")
         set_tests_properties(smoke.editor_effects PROPERTIES

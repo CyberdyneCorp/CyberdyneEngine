@@ -72,6 +72,7 @@ cy_add_module(
         graph_runtime.cpp
         layout_file.cpp
         main.cpp
+        actor_marks.cpp
         material_runtime.cpp
         model_materials.cpp
         scene_program.cpp

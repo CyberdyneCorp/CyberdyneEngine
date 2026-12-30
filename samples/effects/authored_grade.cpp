@@ -59,13 +59,22 @@ constexpr usize kEntries =
            a.gain == b.gain;
 }
 
+/// Whether a path says a file below the project, wherever that is.
+[[nodiscard]] bool is_below(std::string_view path) noexcept {
+    return !path.empty() && path.front() != '/' && path.find('\\') == std::string_view::npos &&
+           path.find(':') == std::string_view::npos && path.find("..") == std::string_view::npos;
+}
+
 }  // namespace
 
 bool is_look_path(std::string_view path) noexcept {
-    const bool below =
-        !path.empty() && path.front() != '/' && path.find('\\') == std::string_view::npos &&
-        path.find(':') == std::string_view::npos && path.find("..") == std::string_view::npos;
-    return below && (path.ends_with(".cygrade") || path.ends_with(".cube"));
+    return is_below(path) && (path.ends_with(".cygrade") || path.ends_with(".cube"));
+}
+
+std::string table_of_look(std::string_view look, std::string_view cube) {
+    std::string table =
+        (files::path(look).parent_path() / files::path(cube)).lexically_normal().generic_string();
+    return is_below(table) ? table : std::string();
 }
 
 AuthoredGradeSettings read_grade(const World& world) {
@@ -101,17 +110,25 @@ rendering::grading::FilmSettings AuthoredGrade::film_at(f32 seconds) const noexc
     return film;
 }
 
-Status AuthoredGrade::load(const std::string& path) noexcept {
+Status AuthoredGrade::load(const std::string& project, const std::string& path) noexcept {
     look_size_ = 0;
     cube_path_.clear();
     Allocator& allocator = look_table_.allocator();
     if (path.ends_with(".cygrade")) {
         rendering::Look look;
+        if (Status parsed = rendering::grading::read_look(path.c_str(), allocator, look); !parsed) {
+            return parsed;
+        }
+        if (look.cube[0] != '\0') {
+            const std::string cube = table_of_look(settings_.look, look.cube);
+            if (cube.empty()) {
+                return fail(ErrorCode::InvalidArgument,
+                            "the .cube that a look names is a file inside the project");
+            }
+            cube_path_ = project + "/" + cube;
+        }
         const Status read =
             rendering::grading::load_look(path.c_str(), allocator, look, look_table_);
-        if (look.cube[0] != '\0') {
-            cube_path_ = (files::path(path).parent_path() / look.cube).string();
-        }
         if (read) {
             look_size_ = look.lut_size;
         }
@@ -150,7 +167,7 @@ bool AuthoredGrade::refresh_look(const std::string& project) noexcept {
         cube_path_.clear();
     } else if (!is_look_path(settings_.look)) {
         problem_ = "a look is a .cygrade or a .cube file inside the project";
-    } else if (Status loaded = load(path); !loaded) {
+    } else if (Status loaded = load(project, path); !loaded) {
         problem_ = loaded.error().message;
     }
     cube_written_ = written(cube_path_);

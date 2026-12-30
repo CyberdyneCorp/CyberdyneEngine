@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // `smoke.editor_effects`, decals: a world's `Decal` objects on the surfaces it draws.
 
+#include "actor_marks.h"
 #include "effects_studio.h"
 
 #include <cy/core/assets/cooked.h>
@@ -32,6 +33,23 @@ public:
         files::create_directories(root_ / ".cy" / "cooked");
         files::create_directories((root_ / kBlock).parent_path());
         files::copy_file(files::path(CY_TEST_PROJECT) / kBlock, root_ / kBlock);
+        cook(image(), kRed);
+        cook(other_image(), kBlue);
+    }
+    ~Project() {
+        std::error_code ignored;
+        files::remove_all(root_, ignored);
+    }
+    Project(const Project&) = delete;
+    Project& operator=(const Project&) = delete;
+
+    [[nodiscard]] static std::string image() { return "00112233445566778899aabbccddeeff"; }
+    /// The same but for its first quarter, which is blue.
+    [[nodiscard]] static std::string other_image() { return "00112233445566778899aabbccddeef0"; }
+    [[nodiscard]] std::string path() const { return root_.string(); }
+
+private:
+    void cook(const std::string& name, u32 first) const {
         constexpr u32 kSide = 64;
         std::vector<u8> texture;
         const auto put = [&texture](u32 value, u32 bytes) {
@@ -49,30 +67,18 @@ public:
         for (u32 at = 0; at < kSide * kSide; ++at) {
             const bool right = (at % kSide) >= kSide / 2U;
             const bool low = at / kSide >= kSide / 2U;
-            const u32 texel = low ? (right ? 0U : kBlue) : (right ? kGreen : kRed);
+            const u32 texel = low ? (right ? 0U : kBlue) : (right ? kGreen : first);
             put(texel, 4);
         }
-        const auto id = AssetId::parse(image());
-        CY_REQUIRE(id.has_value());
         Array<u8> cooked(allocator());
         CY_REQUIRE(assets::write_cooked_asset(assets::AssetKind::Texture, assets::VariantKey{},
                                               {texture.data(), texture.size()}, cooked)
                        .has_value());
-        const std::string path = (root_ / ".cy/cooked" / (image() + ".cyasset")).string();
+        const std::string path = (root_ / ".cy/cooked" / (name + ".cyasset")).string();
         CY_REQUIRE(
             assets::fs::write_atomic(path.c_str(), cooked.data(), cooked.size()).has_value());
     }
-    ~Project() {
-        std::error_code ignored;
-        files::remove_all(root_, ignored);
-    }
-    Project(const Project&) = delete;
-    Project& operator=(const Project&) = delete;
 
-    [[nodiscard]] static std::string image() { return "00112233445566778899aabbccddeeff"; }
-    [[nodiscard]] std::string path() const { return root_.string(); }
-
-private:
     files::path root_;
 };
 
@@ -113,11 +119,8 @@ Scene room() {
 }
 const Camera kAbove = look(Vec3{0.0F, 4.0F, 3.0F}, Vec3{0.0F, 0.0F, 0.0F});
 
-/// Which channel is the strongest at a place, or 'n' where none is by much.
-char hue(const Picture& picture, Vec3 place) {
-    const Vec2 spot = seen_at(kAbove, place);
-    const u32 texel =
-        picture[(static_cast<usize>(spot.y) * Extent{}.width) + static_cast<usize>(spot.x)];
+/// Which channel is the strongest, or 'n' where none is by much.
+char hue_of(u32 texel) {
     const u32 red = texel & 0xFFU;
     const u32 green = (texel >> 8U) & 0xFFU;
     const u32 blue = (texel >> 16U) & 0xFFU;
@@ -128,6 +131,12 @@ char hue(const Picture& picture, Vec3 place) {
         return 'g';
     }
     return blue > red + 40U && blue > green + 40U ? 'b' : 'n';
+}
+/// The same, of a place.
+char hue(const Picture& picture, Vec3 place) {
+    const Vec2 spot = seen_at(kAbove, place);
+    return hue_of(
+        picture[(static_cast<usize>(spot.y) * Extent{}.width) + static_cast<usize>(spot.x)]);
 }
 
 const Vec3 kNorthWest{-0.5F, 0.0F, -0.5F};
@@ -157,12 +166,15 @@ CY_TEST_CASE("a world whose decals are not to be seen is drawn as before, byte f
     const Picture without = studio.draw(room(), kAbove);
     CY_CHECK(studio.draw(with(room(), {.enabled = false}), kAbove) == without);
     CY_CHECK(studio.draw(with(room(), {.opacity = 0.0F}), kAbove) == without);
-    // One whose picture is not there is not a plain patch in its place.
-    CY_CHECK(studio.draw(with(room(), {.image = "ffeeddccbbaa99887766554433221100"}), kAbove) ==
-             without);
-    CY_CHECK_FALSE(studio.frame().effects().decals().active());
-    CY_REQUIRE_EQ(studio.frame().material_problems().size(), 1U);
-    CY_CHECK_EQ(studio.frame().material_problems()[0].object, std::string("Decal"));
+    // One whose picture is not there, or is a file's path and not an identity, is not a plain patch
+    // in its place.
+    for (const char* image : {"ffeeddccbbaa99887766554433221100", "images/poster.png"}) {
+        CY_CHECK(studio.draw(with(room(), {.image = image}), kAbove) == without);
+        CY_CHECK_FALSE(studio.frame().effects().decals().active());
+        CY_REQUIRE_EQ(studio.frame().material_problems().size(), 1U);
+        CY_CHECK_EQ(studio.frame().material_problems()[0].object, std::string("Decal"));
+        CY_CHECK_EQ(studio.frame().material_problems()[0].material, std::string(image));
+    }
     CY_CHECK(studio.draw(with(room(), {.colour = kRedPaint}), kAbove) != without);
     CY_CHECK_EQ(studio.frame().effects().decals().drawn(), 1U);
     CY_CHECK(studio.draw(room(), kAbove) == without);
@@ -188,6 +200,96 @@ CY_TEST_CASE("a picture lies on the ground upright, where its box is and nowhere
         studio.draw(with(room(), {.image = Project::image(), .turn = left}), kAbove);
     CY_CHECK_EQ(hue(turned, kSouthWest), 'r');
     CY_CHECK_EQ(hue(turned, kNorthWest), 'g');
+}
+
+CY_TEST_CASE("another image is another look, which the picture's history does not outlive") {
+    const Project project;
+    Studio studio(true, {}, project.path());
+    if (!studio.usable()) {
+        return;
+    }
+    const Scene first = with(room(), {.image = Project::image()});
+    const Scene second = with(room(), {.image = Project::other_image()});
+    for (u32 frame = 0; frame < 3U; ++frame) {
+        (void)studio.draw(first, kAbove);
+    }
+    CY_CHECK_FALSE(studio.frame().history_dropped());
+    const Picture swapped = studio.draw(second, kAbove);
+    CY_CHECK(studio.frame().history_dropped());
+    CY_CHECK_EQ(hue(swapped, kNorthWest), 'b');
+}
+
+CY_TEST_CASE("a click on a decal's mark takes it, where it is seen in a picture drawn smaller") {
+    using cy::sample::editor_window::kNoMark;
+    using cy::sample::editor_window::MarkedFrame;
+    using cy::sample::editor_window::picked_mark;
+    using cy::sample::editor_window::PickKind;
+    using cy::sample::editor_window::PickRequest;
+    const Project project;
+    Studio studio(true, {}, project.path());
+    if (!studio.usable()) {
+        return;
+    }
+    Paint left{.colour = kRedPaint, .middle = kNorthWest, .size = {0.3F, 0.4F, 0.3F}};
+    Paint right{.colour = kGreenPaint, .middle = kNorthEast, .size = {0.3F, 0.4F, 0.3F}};
+    // The view that the editor describes the picture with.
+    render::View view;
+    view.desc.viewport = render::ViewportRect{0, 0, studio.extent().width, studio.extent().height};
+    view.desc.projection.kind = render::ProjectionKind::Perspective;
+    view.desc.projection.fov_y_radians = kAbove.fov_y_radians;
+    view.desc.projection.near_plane = kAbove.near_plane;
+    view.desc.projection.far_plane = 0.0F;
+    const Vec3 side = normalize(cross(kAbove.forward, kAbove.up));
+    view.desc.camera.rotation =
+        Quat::from_basis(side, cross(side, kAbove.forward), -kAbove.forward);
+    view.refresh();
+    const MarkedFrame frame{&view, eye_of(kAbove), studio.extent().width, studio.extent().height};
+
+    for (const char* const scale : {"1", "0.5"}) {
+        ser::World world(allocator());
+        studio.read(with(with(room(), left, "Left"), right, "Right")
+                        .object("Upscaling")
+                        .with("Upscaling", {{"float", "scale", scale}}),
+                    world);
+        Picture picture;
+        for (u32 drawn = 0; drawn < 12U; ++drawn) {
+            picture = studio.draw(world, kAbove);
+        }
+        CY_CHECK_EQ(studio.frame().scene_width() < studio.extent().width, scale[0] == '0');
+        std::vector<cy::sample::editor_window::ActorMark> marks;
+        for (const effects::AuthoredDecal& decal : studio.frame().effects().decals().authored()) {
+            marks.push_back({decal.identity, decal.placed.center});
+        }
+        const auto clicked = [&](Vec2 at, u64 locked = kNoMark) {
+            PickRequest pick(allocator());
+            pick.kind = PickKind::Click;
+            pick.x = at.x;
+            pick.y = at.y;
+            CY_REQUIRE(pick.excluded.push_back(locked).has_value());
+            return picked_mark(frame, pick, {marks.data(), marks.size()});
+        };
+        // The pixels that are the most red and the most green, as a person would aim at them.
+        const auto middle = [&](char wanted) {
+            Vec2 sum{};
+            f32 count = 0.0F;
+            for (usize at = 0; at < picture.size(); ++at) {
+                const auto x = static_cast<f32>(at % studio.extent().width);
+                const auto y = static_cast<f32>(at / studio.extent().width);
+                if (hue_of(picture[at]) == wanted) {
+                    sum = sum + Vec2{x, y};
+                    count += 1.0F;
+                }
+            }
+            CY_REQUIRE((count > 50.0F));
+            return Vec2{sum.x / count, sum.y / count};
+        };
+        const u64 red = identity_of(world, "Left");
+        const u64 green = identity_of(world, "Right");
+        CY_CHECK_EQ(clicked(middle('r')), red);
+        CY_CHECK_EQ(clicked(middle('g')), green);
+        CY_CHECK_EQ(clicked(middle('g'), green), kNoMark);
+        CY_CHECK_EQ(clicked(seen_at(kAbove, kSouthEast)), kNoMark);
+    }
 }
 
 CY_TEST_CASE("a decal is not smeared down a wall, and one far away is gone") {

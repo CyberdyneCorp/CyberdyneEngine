@@ -89,6 +89,23 @@ void switch_arguments(const Setting& setting, const std::string& value, Settings
     }
 }
 
+/// The flag and the number of a percentage that is one, or nothing for `auto`.
+void percent_arguments(const Setting& setting, const std::string& value, Settings& settings,
+                       std::vector<std::string>& out) {
+    if (value == kAuto) {
+        return;
+    }
+    out.emplace_back(setting.on_flag);
+    if (std::stoul(value) >= setting.least) {
+        out.push_back(value);
+        return;
+    }
+    const std::string least = std::to_string(setting.least);
+    settings.warnings.push_back(std::string(setting.key) + " = " + value + " is less than " +
+                                least + ", so it is " + least);
+    out.push_back(least);
+}
+
 [[nodiscard]] bool digits(const std::string& text, usize from, usize until) noexcept {
     if (from >= until || until - from > 5) {
         return false;
@@ -211,7 +228,9 @@ void settings_arguments(const Setting* table, usize count, Settings& settings,
         } else if (!valid_setting(setting.kind, value)) {
             settings.warnings.push_back(std::string(setting.key) + " = " + value +
                                         " is not a value it can take, so it is ignored");
-        } else if (setting.kind != SettingKind::Percent || value != kAuto) {
+        } else if (setting.kind == SettingKind::Percent) {
+            percent_arguments(setting, value, settings, out);
+        } else {
             out.emplace_back(setting.on_flag);
             out.push_back(value);
         }

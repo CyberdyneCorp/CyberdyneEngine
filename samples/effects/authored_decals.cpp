@@ -9,6 +9,7 @@
 #include <cmath>
 #include <iterator>
 #include <numbers>
+#include <string>
 
 namespace cy::sample::effects {
 namespace {
@@ -38,11 +39,22 @@ void stand(const Transform& stands, DecalInstance& decal) noexcept {
     decal.axis_z = stands.rotation * Vec3{0.0F, 1.0F, 0.0F};
 }
 
+/// Sixteen bits to a number, which holds them exactly.
+void append_identity(const AssetId& image, std::vector<f32>& said) {
+    for (const u64 half : {image.high(), image.low()}) {
+        for (u32 shift = 0; shift < 64U; shift += 16U) {
+            said.push_back(static_cast<f32>((half >> shift) & 0xFFFFU));
+        }
+    }
+}
+
 [[nodiscard]] AuthoredDecal read_decal(const WorldNode& node, const ComponentReader& from) {
     AuthoredDecal out;
     out.identity = node.identity;
-    if (const auto image = AssetId::parse(from.text("image")); image) {
-        out.image = *image;
+    if (const std::string named(from.text("image")); !named.empty()) {
+        const auto image = AssetId::parse(named);
+        out.image = image ? *image : AssetId{};
+        out.image_unknown = out.image.is_nil();
     }
     const f32 opacity = number(from, "opacity", 1.0F, FieldRange{});
     out.paint.albedo = Vec3{number(from, "colour.r", 1.0F, FieldRange{}),
@@ -120,8 +132,9 @@ void AuthoredDecals::read(const World& world) {
 void AuthoredDecals::add(const AuthoredDecal& look, DecalInstance placed,
                          const DecalImages& images) {
     rendering::decals::DecalMaterial paint = look.paint;
-    if (!look.image.is_nil()) {
-        paint.mask_texture = images.slot(images.user, look.image);
+    if (look.image_unknown || !look.image.is_nil()) {
+        paint.mask_texture =
+            look.image_unknown ? kNoMaterialTexture : images.slot(images.user, look.image);
         paint.mask_is_image = true;
         // One whose image cannot be had is not a plain patch in its place.
         if (paint.mask_texture == kNoMaterialTexture) {
@@ -177,12 +190,11 @@ void AuthoredDecals::append_to(std::vector<f32>& said) const {
         if (!decal.shown) {
             continue;
         }
-        const auto image = static_cast<f32>(decal.image.is_nil() ? 0U : 1U);
-        said.insert(
-            said.end(),
-            {3.0F, decal.paint.albedo.x, decal.paint.albedo.y, decal.paint.albedo.z,
-             decal.paint.roughness, decal.placed.weights.albedo, decal.placed.fade_angle_radians,
-             decal.placed.fade_end, static_cast<f32>(decal.placed.sort_order), image});
+        said.insert(said.end(), {3.0F, decal.paint.albedo.x, decal.paint.albedo.y,
+                                 decal.paint.albedo.z, decal.paint.roughness,
+                                 decal.placed.weights.albedo, decal.placed.fade_angle_radians,
+                                 decal.placed.fade_end, static_cast<f32>(decal.placed.sort_order)});
+        append_identity(decal.image, said);
     }
 }
 
