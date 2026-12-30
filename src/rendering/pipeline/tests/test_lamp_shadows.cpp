@@ -303,10 +303,12 @@ CY_TEST_CASE("no shadow comes or goes at once while the camera passes more lamps
     maps.set_cells(kMaxLampShadows);
     // Two rows along a street.
     std::vector<render::LightDescription> lights;
+    lights.reserve(80);
     for (u32 index = 0; index < 80U; ++index) {
-        lights.push_back(lamp_at(
-            Vec3{static_cast<f32>(index / 2U) * 4.0F, 0.0F, index % 2U == 0U ? -3.0F : 3.0F},
-            index + 1U));
+        const u32 along = index / 2U;
+        lights.push_back(
+            lamp_at(Vec3{static_cast<f32>(along) * 4.0F, 0.0F, index % 2U == 0U ? -3.0F : 3.0F},
+                    index + 1U));
     }
     const Span<const render::LightDescription> all{lights.data(), lights.size()};
     constexpr f32 kStep = 1.0F / 30.0F;
@@ -351,6 +353,7 @@ CY_TEST_CASE("a lamp has a larger map when the camera is by it, and none trades 
     maps.set_cells(12);
     // Twelve in a row, ten metres apart: eight have the larger maps.
     std::vector<render::LightDescription> lights;
+    lights.reserve(12);
     for (u32 index = 0; index < 12U; ++index) {
         lights.push_back(lamp_at(Vec3{static_cast<f32>(index) * 10.0F, 0.0F, 0.0F}, index + 1U));
     }

@@ -263,8 +263,9 @@ CY_TEST_CASE("temporal smoothing leaves a soft edge as it is while the camera pa
     i32 darkest = 255;
     i32 lightest = 0;
     for (u32 index = 0; index < 400U; ++index) {
+        const u32 row = index / 20U;
         const Vec3 place{0.6F + (0.06F * static_cast<f32>(index % 20U)), 0.0F,
-                         0.6F + (0.04F * static_cast<f32>(index / 20U))};
+                         0.6F + (0.04F * static_cast<f32>(row))};
         const Pixel pixel = pixel_of(from(0.0F), place);
         const usize at = (static_cast<usize>(pixel.y) * kWidth) + pixel.x;
         const i32 level = static_cast<i32>(still[at] & 0xFFU);

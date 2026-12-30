@@ -112,8 +112,8 @@ namespace {
 
 /// What else a world may ask of its picture, over the same yard.
 struct Around {
-    const char* name;
-    void (*add)(Scene& scene);
+    const char* name = "";
+    void (*add)(Scene& scene) = nullptr;
     /// How far alpha one may be from solid, levels. A bloom carries what the occlusion takes at the
     /// edges of a solid one into its middle.
     i32 off = 3;
