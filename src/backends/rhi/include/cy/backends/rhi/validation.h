@@ -73,6 +73,28 @@ struct ValidationMessage {
     ValidationMessage& message) noexcept;
 [[nodiscard]] Status validate_pipeline_layout(const PipelineLayoutDescription& desc,
                                               ValidationMessage& message) noexcept;
+
+/// The texture dimensions a descriptor set layout declares, as a backend keeps them to check the
+/// writes to its sets. Only what is not 2D is stored.
+class DescriptorDimensions {
+public:
+    static constexpr u32 kCapacity = 8;
+
+    [[nodiscard]] Status declare(const DescriptorSetLayoutDescription& desc,
+                                 ValidationMessage& message) noexcept;
+    /// Whether a view of `view` dimension may be written to `binding`.
+    [[nodiscard]] Status check(u32 binding, TextureDimension view,
+                               ValidationMessage& message) const noexcept;
+
+private:
+    struct Entry {
+        u32 binding = 0;
+        TextureDimension dimension = TextureDimension::Texture2D;
+    };
+    Entry entries_[kCapacity] = {};
+    u32 count_ = 0;
+};
+
 [[nodiscard]] Status validate_graphics_pipeline(const GraphicsPipelineDescription& desc,
                                                 ValidationMessage& message) noexcept;
 [[nodiscard]] Status validate_device_limits(const DeviceLimits& limits,

@@ -104,6 +104,27 @@ fn position_argument(metadata: Metadata) -> Metadata {
     ))
 }
 
+/// Select what a command made, and answer with it.
+pub(crate) fn select_created(
+    context: &mut dyn CommandContext,
+    node: NodeId,
+    said: &str,
+) -> Outcome {
+    let mut selection = Selection::new();
+    selection.add_node(node);
+    context.set_selection(selection);
+    Outcome::new(said).with("entity", Value::Text(node.to_string()))
+}
+
+/// The object that carries `component`, of which a world has one.
+pub(crate) fn the_one_with(document: &Document, component: &str) -> Option<NodeId> {
+    let component = document.schema().type_named(component)?.id;
+    document
+        .content()
+        .nodes()
+        .find(|node| document.content().has_component(*node, component))
+}
+
 pub(crate) fn add_fields(
     document: &mut Document,
     node: NodeId,

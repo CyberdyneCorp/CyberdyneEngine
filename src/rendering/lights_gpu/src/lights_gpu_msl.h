@@ -7,7 +7,7 @@
 
 namespace cy::rendering::lights_gpu {
 
-/// cyAssignLights.metal, 16030 bytes.
+/// cyAssignLights.metal, 16044 bytes.
 inline constexpr char kAssignLightsMsl[] =
     R"cy_msl(#include <metal_stdlib>
 #include <metal_math>
@@ -194,9 +194,9 @@ bool coneReachesSphere_0(float3 apex_0, float3 axis_0, float coneCos_0, float ra
 #line 27
 struct CyClusterElement_0
 {
-    float3 viewPosition_0;
+    packed_float3 viewPosition_0;
     float radius_1;
-    float3 viewDirection_0;
+    packed_float3 viewDirection_0;
     float coneCos_1;
     uint payload_0;
     uint layerMask_0;
@@ -921,7 +921,7 @@ struct KernelContext_0
 
 )cy_msl";
 
-/// cyManyLightsCandidates.metal, 30157 bytes.
+/// cyManyLightsCandidates.metal, 30178 bytes.
 inline constexpr char kManyLightsCandidatesMsl[] =
     R"cy_msl(#include <metal_stdlib>
 #include <metal_math>
@@ -931,11 +931,11 @@ using namespace metal;
 #line 34 "src/rendering/shaders/cy/light.slang"
 struct Light_0
 {
-    float3 positionRelativeToCamera_0;
+    packed_float3 positionRelativeToCamera_0;
     float range_0;
-    float3 direction_0;
+    packed_float3 direction_0;
     float intensity_0;
-    float3 color_0;
+    packed_float3 color_0;
     uint kind_0;
     float2 spotScaleBias_0;
     uint shapeWord_0;
@@ -2643,7 +2643,7 @@ void reservoirCombine_0(Reservoir_0 thread* reservoir_7, const Reservoir_0 threa
 
 )cy_msl";
 
-/// cyManyLightsSpatial.metal, 36870 bytes.
+/// cyManyLightsSpatial.metal, 36891 bytes.
 inline constexpr char kManyLightsSpatialMsl[] =
     R"cy_msl(#include <metal_stdlib>
 #include <metal_math>
@@ -2653,11 +2653,11 @@ using namespace metal;
 #line 34 "src/rendering/shaders/cy/light.slang"
 struct Light_0
 {
-    float3 positionRelativeToCamera_0;
+    packed_float3 positionRelativeToCamera_0;
     float range_0;
-    float3 direction_0;
+    packed_float3 direction_0;
     float intensity_0;
-    float3 color_0;
+    packed_float3 color_0;
     uint kind_0;
     float2 spotScaleBias_0;
     uint shapeWord_0;
@@ -4729,7 +4729,7 @@ float traceVisibility_0(const CySurface_0 thread* surface_4, float3 to_0, uint2 
 
 )cy_msl";
 
-/// cyManyLightsAccumulate.metal, 4490 bytes.
+/// cyManyLightsAccumulate.metal, 4511 bytes.
 inline constexpr char kManyLightsAccumulateMsl[] =
     R"cy_msl(#include <metal_stdlib>
 #include <metal_math>
@@ -4739,11 +4739,11 @@ using namespace metal;
 #line 34 "src/rendering/shaders/cy/light.slang"
 struct Light_0
 {
-    float3 positionRelativeToCamera_0;
+    packed_float3 positionRelativeToCamera_0;
     float range_0;
-    float3 direction_0;
+    packed_float3 direction_0;
     float intensity_0;
-    float3 color_0;
+    packed_float3 color_0;
     uint kind_0;
     float2 spotScaleBias_0;
     uint shapeWord_0;
@@ -4934,7 +4934,7 @@ float luminance_0(float3 value_0)
 
 )cy_msl";
 
-/// cyManyLightsVariance.metal, 5986 bytes.
+/// cyManyLightsVariance.metal, 6007 bytes.
 inline constexpr char kManyLightsVarianceMsl[] =
     R"cy_msl(#include <metal_stdlib>
 #include <metal_math>
@@ -4944,11 +4944,11 @@ using namespace metal;
 #line 34 "src/rendering/shaders/cy/light.slang"
 struct Light_0
 {
-    float3 positionRelativeToCamera_0;
+    packed_float3 positionRelativeToCamera_0;
     float range_0;
-    float3 direction_0;
+    packed_float3 direction_0;
     float intensity_0;
-    float3 color_0;
+    packed_float3 color_0;
     uint kind_0;
     float2 spotScaleBias_0;
     uint shapeWord_0;
@@ -5267,7 +5267,7 @@ float stableVariance_0(float first_0, float second_0)
 
 )cy_msl";
 
-/// cyManyLightsFilter.metal, 9071 bytes.
+/// cyManyLightsFilter.metal, 9092 bytes.
 inline constexpr char kManyLightsFilterMsl[] =
     R"cy_msl(#include <metal_stdlib>
 #include <metal_math>
@@ -5277,11 +5277,11 @@ using namespace metal;
 #line 34 "src/rendering/shaders/cy/light.slang"
 struct Light_0
 {
-    float3 positionRelativeToCamera_0;
+    packed_float3 positionRelativeToCamera_0;
     float range_0;
-    float3 direction_0;
+    packed_float3 direction_0;
     float intensity_0;
-    float3 color_0;
+    packed_float3 color_0;
     uint kind_0;
     float2 spotScaleBias_0;
     uint shapeWord_0;
@@ -5737,7 +5737,7 @@ float3 filterPixel_0(uint2 pixel_0, uint2 extent_0, KernelContext_0 thread* kern
 
 )cy_msl";
 
-/// cyManyLightsFilterLast.metal, 9080 bytes.
+/// cyManyLightsFilterLast.metal, 9101 bytes.
 inline constexpr char kManyLightsFilterLastMsl[] =
     R"cy_msl(#include <metal_stdlib>
 #include <metal_math>
@@ -5747,11 +5747,11 @@ using namespace metal;
 #line 34 "src/rendering/shaders/cy/light.slang"
 struct Light_0
 {
-    float3 positionRelativeToCamera_0;
+    packed_float3 positionRelativeToCamera_0;
     float range_0;
-    float3 direction_0;
+    packed_float3 direction_0;
     float intensity_0;
-    float3 color_0;
+    packed_float3 color_0;
     uint kind_0;
     float2 spotScaleBias_0;
     uint shapeWord_0;

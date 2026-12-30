@@ -270,6 +270,7 @@ endif()
 # The viewport's frame, without what decides where a graph's shaders come from.
 set(authored_frame_sources
     "${authored_viewport}/authored_components.cpp"
+    "${authored_viewport}/authored_exposure.cpp"
     "${authored_viewport}/authored_fog.cpp"
     "${authored_viewport}/authored_frame.cpp"
     "${authored_viewport}/ground_materials.cpp"
@@ -292,6 +293,7 @@ set(authored_frame_dependencies
     cy::graph-material
     cy::import-content
     cy::rendering-fog
+    cy::rendering-grading
     cy::rendering-fog-of-war
     cy::rendering-foliage-surface
     cy::rendering-gi-gpu

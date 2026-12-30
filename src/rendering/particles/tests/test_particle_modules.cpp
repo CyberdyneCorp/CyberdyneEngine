@@ -67,6 +67,8 @@ constexpr Member kFrameMembers[] = {
     {"temporalFeedback", offsetof(FrameViewData, temporal_feedback)},
     {"temporalJitter", offsetof(FrameViewData, temporal_jitter)},
     {"materialTextures", offsetof(FrameViewData, material_textures)},
+    {"spotShadowControl", offsetof(FrameViewData, spot_shadow_control)},
+    {"spotShadowToClip", offsetof(FrameViewData, spot_shadow_to_clip)},
 };
 
 /// The `Offset` decoration a module carries for the member called `name`, or `kNotFound`.

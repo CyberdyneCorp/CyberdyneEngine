@@ -57,6 +57,12 @@ type 2 runtime "TerrainAuthoring"
 type 3 runtime "LightSource"
   field 5 int "kind" ""
   field 6 float "intensity" ""
+  field 7 float "range" ""
+  field 8 float "inner_cone" ""
+  field 9 float "outer_cone" ""
+  field 10 bool "casts_shadow" ""
+type 4 runtime "MeshRenderer"
+  field 11 text "mesh" ""
 node 0 - "test" "Terrain"
   component 1
     field 1 0 0 0 1
@@ -80,6 +86,33 @@ node 1 - "test" "Sun"
     field 6 90000
 )";
     return text;
+}
+
+/// The same terrain after dark: a lamp nine metres over its middle, and a board across the half of
+/// its light at negative x.
+std::string lamplight(bool casts) {
+    const std::string sunlit = document(0.4F);
+    return sunlit.substr(0, sunlit.find("node 1")) + R"(node 1 - "test" "Lamp"
+  component 1
+    field 1 -0.7071068 0 0 0.7071068
+    field 2 64 9 64
+    field 3 1 1 1
+  component 3
+    field 5 2
+    field 6 9000000
+    field 7 30
+    field 8 0.55
+    field 9 0.6
+    field 10 )" +
+           (casts ? "true" : "false") + R"(
+node 2 - "test" "Board"
+  component 1
+    field 1 0 0 0 1
+    field 2 62 7 64
+    field 3 2.35 0.05 5
+  component 4
+    field 11 "content/beauty/meshes/block.cyprim"
+)";
 }
 
 class Viewport {
@@ -124,10 +157,10 @@ public:
     }
     [[nodiscard]] AuthoredFrame& frame() { return *frame_; }
 
-    void light(f32 half_pitch) {
+    void light(f32 half_pitch) { show_world(document(half_pitch)); }
+    void show_world(const std::string& text) {
         world_ = std::make_unique<ser::World>(allocator());
-        CY_REQUIRE(
-            ser::read_world(document(half_pitch), "worlds/terrain.cyworld", *world_).has_value());
+        CY_REQUIRE(ser::read_world(text, "worlds/terrain.cyworld", *world_).has_value());
         reflect::TypeRegistry types;
         CY_REQUIRE(reflect::register_scene_types(types).has_value());
         ser::AuthoringSchema schema(allocator());
@@ -321,6 +354,57 @@ CY_TEST_CASE("painted grass grows where it is painted") {
     const std::vector<u32> away = view.draw(Vec3{64.0F, 1.7F, 40.0F}, Vec3{0.0F, -0.25F, -1.0F});
     CY_CHECK_EQ(view.frame().foliage_drawn().grass_patches, 0U);
     (void)away;
+}
+
+CY_TEST_CASE("the ground, its plants and its grass take a spot's shadow") {
+    Viewport view;
+    if (!view.usable()) {
+        return;
+    }
+    const terrain::RegionSnapshot ground = flat(0.0F);
+    view.show(ground, kExtent);
+    constexpr Vec3 kNear{64.0F, 3.5F, 74.0F};
+    constexpr Vec3 kDown{0.0F, -0.35F, -1.0F};
+    // The mean brightness of the left and the right of the lamp's circle.
+    struct Halves {
+        f32 left = 0.0F;
+        f32 right = 0.0F;
+    };
+    const auto halves = [](const std::vector<u32>& picture) {
+        Halves sum;
+        for (u32 y = 170; y < 230; ++y) {
+            for (u32 x = 0; x < 100; ++x) {
+                const usize row = static_cast<usize>(y) * kWidth;
+                sum.left += static_cast<f32>((picture[row + 180 + x] >> 8U) & 0xFFU);
+                sum.right += static_cast<f32>((picture[row + 360 + x] >> 8U) & 0xFFU);
+            }
+        }
+        return Halves{sum.left / 6000.0F, sum.right / 6000.0F};
+    };
+    const auto check = [&](const char* name) {
+        view.show_world(lamplight(false));
+        const Halves through = halves(view.draw(kNear, kDown));
+        view.show_world(lamplight(true));
+        const std::vector<u32> picture = view.draw(kNear, kDown);
+        keep(name, kWidth, kHeight, picture);
+        const Halves cast = halves(picture);
+        std::printf("%s: left %.1f, right %.1f; without a map %.1f, %.1f\n", name,
+                    static_cast<double>(cast.left), static_cast<double>(cast.right),
+                    static_cast<double>(through.left), static_cast<double>(through.right));
+        CY_CHECK_LT(cast.left, through.left - 15.0F);
+        CY_CHECK_NEAR(cast.right, through.right, 6.0F);
+    };
+    check("lamp-ground");
+    for (const Kind kind : {Fern, Grass}) {
+        Painter painter;
+        painter.stroke(kind, 64.0F, 64.0F, 9.0F);
+        painter.grow(ground);
+        painter.show(view);
+        check(kind == Fern ? "lamp-ferns" : "lamp-grass");
+        CY_CHECK_GT(kind == Fern ? view.frame().foliage_drawn().plants
+                                 : view.frame().foliage_drawn().grass_patches,
+                    0U);
+    }
 }
 
 CY_TEST_CASE("erasing everything leaves the picture as it was") {

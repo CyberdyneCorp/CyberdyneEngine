@@ -289,6 +289,13 @@ fn show_create_menu(panels: &mut Panels<'_>, ui: &mut egui::Ui) {
                 }
             }
         });
+        if ui.button("Exposure").clicked() {
+            panels.intents.push(Intent::Invoke(
+                "scene.create-exposure".into(),
+                Arguments::new(),
+            ));
+            ui.close();
+        }
         if ui.button("Volumetric Fog").clicked() {
             panels
                 .intents

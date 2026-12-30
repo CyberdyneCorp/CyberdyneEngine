@@ -646,7 +646,10 @@ void record_opaque(const PassContext& context, void* user) noexcept {
     const u32 width = assembly.render_width();
     const u32 height = assembly.render_height();
 
-    const rhi::RenderAttachment color = color_attachment(*context.executor, resources.color, true);
+    rhi::RenderAttachment color = color_attachment(*context.executor, resources.color, true);
+    if (recorder.black_background()) {
+        std::fill_n(color.clear.color, 3, 0.0F);
+    }
     rhi::RenderingInfo info;
     info.render_area = rhi::Rect2D{0, 0, width, height};
     info.color_attachments = Span<const rhi::RenderAttachment>(&color, 1);

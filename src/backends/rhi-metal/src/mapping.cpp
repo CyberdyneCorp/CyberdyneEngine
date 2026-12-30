@@ -1,5 +1,7 @@
 #include <cy/backends/rhi-metal/mapping.h>
 
+#include <cstring>
+
 namespace cy::rhi::metal {
 namespace {
 
@@ -271,6 +273,26 @@ MetalEnum metal_store_action(StoreOp op) noexcept {
             break;
     }
     return 0;  // MTLStoreActionDontCare
+}
+
+MetalConstantValue metal_constant_value(MetalEnum declared_type, u32 value) noexcept {
+    MetalConstantValue out;
+    switch (declared_type) {
+        case kMetalDataTypeInt:
+        case kMetalDataTypeUInt:
+        case kMetalDataTypeFloat:
+            out.supported = true;
+            std::memcpy(out.bytes, &value, sizeof(value));
+            break;
+        case kMetalDataTypeBool:
+            // MSL's bool is one byte.
+            out.supported = true;
+            out.bytes[0] = value != 0U ? 1U : 0U;
+            break;
+        default:
+            break;
+    }
+    return out;
 }
 
 const MetalGapRecord& metal_gap(MetalGap gap) noexcept {

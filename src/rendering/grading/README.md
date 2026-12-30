@@ -7,6 +7,9 @@ the resolve that run it on a frame.
 **Governed by**: `rendering-post-processing` — "Exposure", "Colour grading", "Chain order and colour
 space". OpenSpec change `add-exposure-and-grading`.
 
+The viewport, Play and packaged games use the automatic exposure where a world has an `Exposure` that asks for it
+(`samples/05b-editor-window/runtime/authored_exposure.h`).
+
 ## The files
 
 | File | What it holds |
@@ -23,6 +26,7 @@ space". OpenSpec change `add-exposure-and-grading`.
 grading.initialize(device, allocator, {output_format});      // once, outside a device frame
 grading.set_lut(table, look.lut_size, applied);               // once per look; identity -> not applied
 grading.set_automatic(settings, starting_ev100);              // or set_manual_ev100 / set_manual_stops
+grading.adjust_automatic(settings);                           // others, going on from the EV it has
 
 // every frame
 grading.import_state(graph);                                  // before assemble
