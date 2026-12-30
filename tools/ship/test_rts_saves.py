@@ -384,9 +384,12 @@ def act_goes_on(game: Game, report: Report) -> bytes:
     loaded, second = gone_on(game, "loads", content, end.tick)
     same(loaded, end, "the match that was saved and gone on with, and the one that was never left")
     # Its counts begin anew. The fight that goes on is heard, and there is music.
-    swords, tune = loaded.one("Soundscape.swords"), loaded.one("Soundscape.tune")
-    expect(0 < swords < end.one("Soundscape.swords") and tune == 1,
-           f"after a load {swords} swords are heard, and tune {tune}")
+    # Which sounds are left of it after the save is up to the ground.
+    fight, whole = (sum(moment.one(f"Soundscape.{noise}") for noise in ("swords", "bows", "arrows", "falls"))
+                    for moment in (loaded, end))
+    tune = loaded.one("Soundscape.tune")
+    expect(0 < fight < whole and tune == 1,
+           f"after a load {fight} sounds of the fight are heard, of {whole}, and tune {tune}")
     ours = Save.of(second)
     expect(ours.game == again.game, "what the game keeps of the two is not the same")
     apart = sum(a != b for a, b in zip(ours.engine[ENGINE_BODY:], again.engine[ENGINE_BODY:]))
