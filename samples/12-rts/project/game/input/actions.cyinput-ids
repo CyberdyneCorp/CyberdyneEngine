@@ -1,5 +1,5 @@
 cyinput-identity 1
-next 25
+next 31
 action 1 pan
 action 2 turn
 action 3 everyone
@@ -24,3 +24,9 @@ action 21 group6
 action 22 group7
 action 23 group8
 action 24 group9
+action 25 menuUp
+action 26 menuDown
+action 27 menuLeft
+action 28 menuRight
+action 29 menuAccept
+action 30 menuBack

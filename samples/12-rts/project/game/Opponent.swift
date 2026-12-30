@@ -8,7 +8,7 @@
 import CyberdyneKit
 
 @Behaviour(name: "Opponent", schema: 1)
-final class Opponent: Behaviour {
+final class Opponent: Behaviour, Keeper {
     @Export(range: 16...512) var extent: Float = 96
     /// Whom it plays, which of the map's tempers it has, and what its chance follows from.
     @Export(range: 0...7) var side: Int = 1
@@ -42,8 +42,6 @@ final class Opponent: Behaviour {
         (0..<Sightings.shares).map { .look($0) } + [.work, .train, .build, .scout, .army]
 
     nonisolated(unsafe) private(set) static var all: [Opponent] = []
-    /// The level a player chose, kept for the match after a restart.
-    nonisolated(unsafe) static var chosen: Int?
 
     private var realm = Realm.of(1)
     private var quartermaster: Quartermaster?
@@ -66,11 +64,27 @@ final class Opponent: Behaviour {
         // The others see it after they are ready, and two opponents think in different steps.
         began = 2 + side * Opponent.stages.count
         Opponent.all.append(self)
+        Session.enter(self)
     }
 
-    override func onDestroy() throws { Opponent.all.removeAll { $0 === self } }
+    override func onDestroy() throws {
+        Session.leave(self)
+        Opponent.all.removeAll { $0 === self }
+    }
+
+    func keep(in archive: inout Archive) throws {
+        try quartermaster?.keep(in: &archive)
+        try sightings.keep(in: &archive)
+        try steward?.keep(in: &archive)
+        try marshal?.keep(in: &archive)
+        try dice.keep(in: &archive)
+        try archive.keep(&now)
+        try archive.keep(&began)
+        try archive.keep(&hash)
+    }
 
     override func onFixedUpdate(_ delta: Double) throws {
+        guard try Session.runs() else { return }
         now += 1
         report()
         guard !Match.isOver, Temper.all.indices.contains(level) else { return }

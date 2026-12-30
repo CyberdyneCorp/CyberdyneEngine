@@ -593,3 +593,9 @@ scene.rename-entity entity=ed9b42bc712b76c00da83afc8baab04f name="Soundscape"
 scene.set-field entity=ed9b42bc712b76c00da83afc8baab04f component=Transform field=translation value="48 0 48"
 scene.add-component entity=ed9b42bc712b76c00da83afc8baab04f component=ScriptBehaviour
 scene.set-field entity=ed9b42bc712b76c00da83afc8baab04f component=ScriptBehaviour field=class value=Soundscape
+# The way into a match and out of it.
+scene.create-entity
+scene.rename-entity entity=232fb776a92b76b049e4407a411ed4ac name="Menu"
+scene.set-field entity=232fb776a92b76b049e4407a411ed4ac component=Transform field=translation value="48 0 48"
+scene.add-component entity=232fb776a92b76b049e4407a411ed4ac component=ScriptBehaviour
+scene.set-field entity=232fb776a92b76b049e4407a411ed4ac component=ScriptBehaviour field=class value=Menu

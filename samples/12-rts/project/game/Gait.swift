@@ -46,6 +46,15 @@ struct Gait {
         try mind(others: true)
     }
 
+    /// Where it is going is the engine's to know.
+    mutating func keep(in archive: inout Archive) throws {
+        try archive.keep(&last)
+        try archive.keep(&heading)
+        try archive.keep(&jogs)
+        try archive.keep(&still)
+        if archive.isReading, jogs { try animator.play("jog") }
+    }
+
     /// Whether it steps aside for others, or passes through them.
     func mind(others: Bool) throws {
         try NavAgent(entity).configure(

@@ -5,7 +5,7 @@
 import CyberdyneKit
 
 @Behaviour(name: "Soldier", schema: 1)
-final class Soldier: Behaviour {
+final class Soldier: Behaviour, Keeper {
     @Export(range: 0...12) var speed: Float = 4
     /// Whose it is.
     @Export(range: 0...7) var side: Int = 0
@@ -43,9 +43,16 @@ final class Soldier: Behaviour {
         try FogOfWar.setVision(
             .init(team: Realm.team(side), revealRadius: Fixed(Int32(sight + Soldier.margin))), of: entity)
         Realm.of(side).enlist(entity)
+        Session.enter(self)
+    }
+
+    func keep(in archive: inout Archive) throws {
+        try gait?.keep(in: &archive)
+        try wounds.keep(in: &archive)
     }
 
     override func onFixedUpdate(_ delta: Double) throws {
+        guard try Session.runs() else { return }
         let state = try Combatant(entity).state
         let place = gait?.position ?? Vec3()
         Soundscape.strike(state, shooting: arrowSpeed > 0, at: place, of: side)
@@ -61,6 +68,7 @@ final class Soldier: Behaviour {
     }
 
     override func onDestroy() throws {
+        Session.leave(self)
         Realm.of(side).dismiss(entity)
     }
 }

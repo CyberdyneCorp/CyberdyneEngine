@@ -53,6 +53,19 @@ struct Marshal {
         self.extent = extent
     }
 
+    mutating func keep(in archive: inout Archive) throws {
+        try archive.keep(&posture)
+        var out = self.out.sorted { $0.bits < $1.bits }
+        try archive.keep(&out)
+        self.out = Set(out)
+        try archive.keep(&goals, blank: Vec3()) { try $0.keep(&$1) }
+        try archive.keep(&since)
+        try archive.keep(&lessons)
+        try archive.keep(&scout)
+        try archive.keep(&scouted)
+        try archive.keep(&tried)
+    }
+
     private var home: Vec3 {
         let keep = realm.buildings.first { $0.plan == .keep } ?? realm.buildings.first
         return keep?.ground.centre ?? Vec3(x: extent / 2, y: 0, z: extent / 2)

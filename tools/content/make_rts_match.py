@@ -71,6 +71,8 @@ class Setup:
     keeps: tuple[str, str] = ("keep", "keep")
     #: What the easiest temper has other numbers in.
     easiest: tuple[tuple[str, int], ...] = ()
+    #: Seconds from one autosave to the next, where they are not the menu's own.
+    autosaves: int | None = None
 
 
 # --- Its numbers --------------------------------------------------------------------------------------
@@ -217,7 +219,11 @@ def game(setup: Setup) -> list[str]:
             lines += entity(node, name_of(side, "Opponent"), "48 0 48")
             lines += behaviour(node, "Opponent", side=side, level=player.level, seed=player.seed)
     lines += ["# What the player hears of it."]
-    return lines + entity("<sound>", "Soundscape", "48 0 48") + behaviour("<sound>", "Soundscape")
+    lines += entity("<sound>", "Soundscape", "48 0 48") + behaviour("<sound>", "Soundscape")
+    # The last, so that everybody else is ready when it is.
+    lines += ["# The way into a match and out of it."]
+    often = {} if setup.autosaves is None else {"autosaves": setup.autosaves}
+    return lines + entity("<menu>", "Menu", "48 0 48") + behaviour("<menu>", "Menu", **often)
 
 
 # --- The match ---------------------------------------------------------------------------------------
