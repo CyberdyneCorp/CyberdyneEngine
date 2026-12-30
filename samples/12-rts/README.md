@@ -4,15 +4,19 @@
 
 ![The army at the red camp: arrows in the air, bars over the hurt, two control groups, and the minimap with the attack on it](../../docs/design/images/rts-red-camp.png)
 
+![The camera as far away as it goes: before, sky past the map's edge and black where nobody has been; now, hills and woods in a dim haze](../../docs/design/images/rts-round-the-map.png)
+
 `project/` is a project of the editor and all there is of the game: a map of 96 m with a ridge across it, a base in
-each of two corners, and gold and timber beside both. It has no program of its own. Open it and press Play, or package
+each of two corners, and gold and timber beside both, with hills and woods all round it. It has no program of its own. Open it and press Play, or package
 it.
 
 **You play a match against the computer.** Each side begins with a keep, two towers, eight workers and four soldiers.
 You have workers dig gold and fell timber, build barracks and storehouses, train soldiers, archers and more workers, and
 send them through the pass. Red does the same, by the same rules, and comes for you. **Whoever has no keep and no
 finished barracks left has lost**, and when neither side has anybody who fights nor the means to get one, it is a draw.
-You see what your own side sees: the rest of the map is under the fog of war.
+You see what your own side sees: the rest of the map is under the fog of war. **Where nobody of yours has been is a dim,
+blue haze**: the hills, the woods, and the gold and timber on it show through, and neither a unit nor a building of the
+enemy does.
 
 The project has two worlds. `worlds/match.cyworld` is the match. `worlds/ridge.cyworld` is the same map with two hundred
 soldiers and forty workers of yours before a garrison of seventy-two, and nobody plays red: what the recorded hands and
@@ -28,7 +32,7 @@ python3 tools/content/make_rts_kit.py                                           
 | To | Do |
 |---|---|
 | Select | Click a unit, or drag a box: with soldiers in it, it takes only them. Shift adds one, or lets one go. F takes every soldier, G every worker |
-| Order | Right-click the ground. The banner stands where the last order pointed |
+| Order | Right-click the ground. The banner stands where the last order pointed. On the hills round the map, that is the nearest place on it |
 | Attack | Right-click an enemy, a unit or a building. With Control and a right click on the ground they go there and fight whoever they meet on the way |
 | Stop, hold | X: they stand, and go after whoever comes near. C: they stand whatever happens, and fight whoever comes in reach |
 | Gather | Select workers and right-click gold or timber. They dig, carry it to the nearest keep or storehouse, and go back until there is none left near |
@@ -106,13 +110,13 @@ How good it is, is a node of the map with a `Temper` on it. Change the numbers i
 | Scouts every | 70 s | 40 s | 25 s |
 
 What it does follows from the state, the tick and its `seed`: the same match every time you do the same. Normal beat
-easy in 16 matches of 16 and hard beat normal in 15 of 16, from either side
+easy in 16 matches of 16 and hard beat normal in 15 of 16, from either side, before the hills were round the map
 (`openspec/changes/play-against-an-opponent/evidence/fairness.txt`).
 
-**Whether the map favours a side** is not settled: of 64 matches between equals, with the seeds exchanged, blue won 37, red
-25, and 2 were drawn, which a fair map gives often enough. Keeps, towers, gold and timber are mirrored through the middle;
-the ridge's noise, the old walls and the trees are not. A match between equals takes 4 to 11 minutes, and up to 20 when
-all the gold goes first.
+**The map favours neither side**, as far as 64 matches between equals, with the seeds exchanged, can say: blue won 31, red
+31, and 2 were drawn (`openspec/changes/surround-the-rts-map/evidence/fairness.txt`). Keeps, towers, gold and timber are
+mirrored through the middle; the ridge's noise, the old walls and the trees are not. A match between equals takes 4 to 12
+minutes, and up to 22 when all the gold goes first.
 
 ## What is where
 
@@ -170,7 +174,7 @@ soldier, it steps aside like one.
   `tools/content/make_rts_sounds.py` ([the record](project/game/audio/PROVENANCE.md)).
 - **Written by hand**: the Swift, the input actions, and the numbers in `author.cyscript`. A script names an
   entity by its identity, not its name, so those were computed.
-- **Not possible yet**: ground beyond the terrain's edge, where there is sky. A posed model takes no material graph, so
+- **Not possible yet**: a posed model takes no material graph, so
   the sides' colours are imported materials, one for each kind of unit and side.
 
 ## What it costs
@@ -179,7 +183,8 @@ soldier, it steps aside like one.
 hundred in view, and `openspec/changes/gather-and-build-in-an-authored-game/evidence/cost.txt` with the economy at work.
 `openspec/changes/fight-in-an-authored-game/evidence/cost.txt` has a battle of two hundred a side, and
 `openspec/changes/play-against-an-opponent/evidence/cost.txt` a late match and the opponent's own ticks.
-`openspec/changes/hear-and-read-the-battle/evidence/cost.txt` has what the sounds and the minimap add.
+`openspec/changes/hear-and-read-the-battle/evidence/cost.txt` has what the sounds and the minimap add, and
+`openspec/changes/surround-the-rts-map/evidence/cost.txt` the hills round the map.
 
 ## Tests
 
@@ -187,7 +192,9 @@ hundred in view, and `openspec/changes/gather-and-build-in-an-authored-game/evid
 recorded hand selects all two hundred and sends them through the pass, where every one arrives, none having stood in
 a wall; and a second run gives the same digest over every tick, and so does the editor's Play mode.
 `smoke.rts_game_controls`: a click takes one soldier, Shift adds and lets go, and F takes all; and the camera moves,
-turns, zooms and stops at the edge of the map.
+turns, zooms and stops at the edge of the map; from every corner of it, as far away as it goes and all the way round, no
+corner of the picture is past the end of the ground, in a window of 21:9 either; and an order given on the hills goes to
+the nearest place on the map.
 `smoke.rts_game_economy` (`tools/ship/test_rts_economy.py`): the other hand gathers, is refused a building, builds two,
 and trains two soldiers and an archer and sends them. At eleven moments the stock is what was dug less what is carried
 and paid, to the piece, nobody is inside a building, and what goes up has the health its labour gave it. Again the same
@@ -227,15 +234,17 @@ groups are made, added to, selected and visited, the dead leave them, and no num
 - All who walk share a tick's time for finding ways, so a crowd that sets off can hold up somebody else by a tick or two.
 - When the one they were sent to attack has fallen, everybody goes to that place and fights whoever they meet.
 - On the ridge, the barracks and the storehouse of the red side are only there to be razed.
-- The last to arrive take a while. Of two hundred sent through the pass, 162 stand 22 seconds after the order and
-  the last one after 35, or 42 at the worst: they go round those who stand.
+- The last to arrive take a while. Of two hundred sent through the pass, 125 stand 22 seconds after the order and
+  the last one after 37: they go round those who stand.
 - Of many swords at once you hear a few, those nearest to where you look. Loudness goes by that too, and not by how high
   the camera is, but for a little.
 - An order that is refused, for want of gold or of room, has no sound. The words at the top say why.
 - The theme is 32 seconds long and goes round.
 - On the minimap those who stand together are one mark, and it is drawn ten times a second.
-- The ground ends at the edge of the map, with sky behind it. The haze softens the edge and does not hide it. More
-  ground would cost the soldiers their shadows, as one shadow map covers the whole world.
+- Nobody goes to the hills round the map: the navigation mesh, the minimap and the orders end with its 96 m. The ground
+  goes on for 156 m more on every side. In a window wider than 16:9 the camera does not go as far away as in others, as
+  its corners would see past that.
+- A match takes about a second longer to load, and 330 MB more memory, than when the ground ended with the map.
 - Workers who gather walk through soldiers and each other. Whoever else is stopped by a crowd that stands waits a
   second and walks through it: a recruit whose way is behind the army does so at the door.
 - Units that stand set off about a tenth of a second after an order across the map, while the way across the map is searched for.
