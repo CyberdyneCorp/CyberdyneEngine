@@ -12,6 +12,8 @@
 //   tick
 //   --state-at <n,...>   with --state: write it to <file>.<n> too, as it is after each of those
 //   ticks
+//   --user-data <dir>    with --play: where the game keeps its player's files (`UserData`); without
+//   it, below the player's own directory, and nowhere in a headless or a scripted run
 //
 //   --check              start the world without a window, say what it holds and leave, as with
 //   none of
@@ -21,6 +23,7 @@
 #include <cy/core/memory/hash.h>
 #include <cy/core/memory/system_allocator.h>
 #include <cy/game_backend/gameplay_input.h>
+#include <cy/game_backend/menu_backends.h>
 #include <cy/ship/launch.h>
 
 #include <cmath>
@@ -62,6 +65,8 @@ struct Arguments {
     std::string module;
     std::string state;
     std::vector<cy::u64> moments;
+    /// Where the player's files are kept.
+    std::string user_data;
     u32 width = 1280;
     u32 height = 720;
     /// The time the picture is of: where the clouds have drifted to and how the wind bends.
@@ -147,6 +152,8 @@ struct Arguments {
         out.module = value;
     } else if (is("--state")) {
         out.state = value;
+    } else if (is("--user-data")) {
+        out.user_data = value;
     } else if (is("--state-at")) {
         return read_moments(value, out.moments);
     } else if (is("--size")) {
@@ -393,7 +400,13 @@ void print_window(const cy::play::PlayHost& host, const cy::play::PlayOptions& o
     {
         sample::authored::WorldGame game(allocator, world, view.get(), eye, width, height,
                                          host.audio_device(), &host.ui());
-        std::string detail = "the picture";
+        std::string detail = "the player's files";
+        cy::game_backend::UserDataDirectory files(allocator);
+        if (ready && !arguments.user_data.empty()) {
+            ready = files.start(arguments.user_data);
+            game.play().keep_files(&files);
+        }
+        detail = ready ? "the picture" : detail;
         ready = ready ? game.start(arguments.world, arguments.module, detail) : ready;
         if (!arguments.state.empty()) {
             game.play().record_at(arguments.moments);
@@ -412,6 +425,17 @@ void print_window(const cy::play::PlayHost& host, const cy::play::PlayOptions& o
     view.reset();
     host.close();
     return code;
+}
+
+/// Where the game keeps its player's files. A run that nobody plays keeps none unless it is told
+/// where, as it keeps no settings.
+void finish_user_data(Arguments& arguments, const char* application) {
+    const cy::play::PlayOptions& options = arguments.play.options;
+    cy::ship::LaunchDirectories directories;
+    if (arguments.user_data.empty() && !options.headless && arguments.play.input_script.empty() &&
+        cy::ship::user_directories(application, directories)) {
+        arguments.user_data = (directories.data / "saves").string();
+    }
 }
 
 /// The window under the name and icon the package's project declares; `icon` holds the pixels.
@@ -452,6 +476,8 @@ int main(int process_argc, char** process_argv) {
     cy::play::finish_play_arguments(
         arguments.play, launch.application(),
         launch.packaged() ? launch.settings_file().string() : std::string());
+
+    finish_user_data(arguments, launch.application());
 
     std::string detail;
     const auto world = sample::authored::load_package(

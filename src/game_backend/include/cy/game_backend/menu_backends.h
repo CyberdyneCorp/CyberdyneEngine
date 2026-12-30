@@ -51,7 +51,7 @@ class UserDataDirectory final : public cy::abi::game::UserDataBackend {
 public:
     explicit UserDataDirectory(Allocator& allocator) noexcept : root_(allocator) {}
 
-    /// Keep the player's files in `root`, creating it when it does not exist.
+    /// Keep the player's files in `root`, which the first of them makes when it is not there.
     [[nodiscard]] Status start(std::string_view root) noexcept;
 
     [[nodiscard]] CyResult write(const char* name, const void* bytes, u64 size) noexcept override;

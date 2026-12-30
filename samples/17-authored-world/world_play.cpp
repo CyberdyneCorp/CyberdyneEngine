@@ -135,6 +135,7 @@ Status WorldPlay::start_game(const std::string& directory,
         return loaded;
     }
     cy::game_backend::bind(game_.host(), &sound_.playing()->adapter());
+    cy::game_backend::bind(game_.host(), nullptr, files_);
     if (Status shown = presence_.start(directory + "/" + kProjectName, session_, world_->world,
                                        game_.host(), detail);
         !shown) {
@@ -162,7 +163,7 @@ Status WorldPlay::start_over() noexcept {
 }
 
 Status WorldPlay::tick(cy::Nanoseconds now) noexcept {
-    if (game_.requests().asked(CY_PLAY_REQUEST_RESTART)) {
+    if (starts_over()) {
         if (Status started = start_over(); !started) {
             return started;
         }

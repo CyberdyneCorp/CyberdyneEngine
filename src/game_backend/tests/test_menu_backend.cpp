@@ -321,6 +321,8 @@ CY_TEST_CASE("menu: a player's file is written whole into the directory and read
     cy::abi::Host host{cy::system_allocator(cy::MemoryDomain::Scripting)};
     cy::game_backend::bind(host, nullptr, &files);
     constexpr std::string_view kText = "music=0.4\nsfx=0.9\n";
+    // A player who keeps nothing has no directory of it.
+    CY_CHECK_FALSE(std::filesystem::exists(root));
     CY_REQUIRE_EQ(table().user_data_write(&host, "settings.cfg", kText.data(), kText.size()),
                   CY_RESULT_OK);
     CY_CHECK(std::filesystem::exists(root / "nested" / "settings.cfg"));

@@ -73,10 +73,7 @@ Status UserDataDirectory::start(std::string_view root) noexcept {
     if (Status kept = root_.append(Span<const char>(root.data(), root.size())); !kept) {
         return kept;
     }
-    if (Status ended = root_.push_back('\0'); !ended) {
-        return ended;
-    }
-    return assets::fs::exists(root_.data()) ? ok() : assets::fs::create_directories(root_.data());
+    return root_.push_back('\0');
 }
 
 bool UserDataDirectory::path_of(const char* name, Array<char>& out) const noexcept {
@@ -95,8 +92,11 @@ CyResult UserDataDirectory::write(const char* name, const void* bytes, u64 size)
     if (!path_of(name, path)) {
         return cy::abi::report(CY_RESULT_UNAVAILABLE, "user_data_write: no directory was started");
     }
-    if (Status written = assets::fs::write_atomic(path.data(), bytes, static_cast<usize>(size));
-        !written) {
+    Status written =
+        assets::fs::exists(root_.data()) ? ok() : assets::fs::create_directories(root_.data());
+    written =
+        written ? assets::fs::write_atomic(path.data(), bytes, static_cast<usize>(size)) : written;
+    if (!written) {
         return cy::abi::report(CY_RESULT_IO, written.error().message);
     }
     return CY_RESULT_OK;
