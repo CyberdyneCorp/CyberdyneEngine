@@ -59,6 +59,7 @@ function(cy_pipeline_declare_tests)
             "${tests_dir}/test_bloom.cpp"
             "${tests_dir}/test_pipeline.cpp"
             "${tests_dir}/test_spot_shadows.cpp"
+            "${tests_dir}/test_sun_shadows.cpp"
             "${tests_dir}/test_texture_reload.cpp"
         DEPENDENCIES cy::rendering-pipeline cy::rendering-particles cy::rhi-null)
     target_include_directories(cy_test_integration_render_pipeline PRIVATE "${tests_dir}")

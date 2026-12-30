@@ -192,6 +192,28 @@ spots a frame had no map for.
   foot.
 - **The stochastic path over many lights** has a visibility of its own and does not read them.
 
+## The sun's shadow maps — `sun_shadows.h`
+
+A frame that draws an authored world has one map of the whole of it, 2048 texels wide, and up to four finer ones about the camera,
+1536 wide, in one texture (`SunShadowAtlas`). `rendering/lighting/cascades.h`'s `fit_sun_shadows` says how large each is and
+where; `sun_world_casters` and `sun_cascade_casters` are their views for `AssemblyView`; `write_sun_shadows` tells the view
+block; `FrameUpload::sun_cascades` gives each cascade a view block of its own, and `FrameRecorder::set_sun_atlas` has the
+shadow pass draw the world's tile and then each cascade's from the draws `FrameAssembly::cascade_casts` names.
+
+- **One light space.** A cascade is the world map's clip space scaled and moved in x and y, so a reader transforms a place once.
+- **Chosen by distance from the eye**, for a surface, a blade and a sample of fog alike. In the last 15 per cent of its reach
+  a map gives way to the next.
+- **The filter is the spots'**, a tent of 4 x 4 comparisons held inside the tile, and the bias two of the map's own texels. The
+  rotated disc and the blocker search are for a frame with one map that fills its texture, which is what a block that
+  says nothing of cascades has.
+- **The maps hold the faces turned from the sun**, unlike a spot's: a sheet thinner than the filter reaches across its depth
+  shades itself where the sun grazes it.
+- **Memory**: 32 MiB for the world's map alone, 126 with cascades. The larger texture is made when a world first needs one,
+  and kept. Replacing it needs a device that waits, so `make_room` is called before the texture is bound.
+- `SunShadowAtlas::timed` takes the pass' time on the device.
+
+Four fields hold it, appended after `spot_shadow_to_clip` (the block is 1472 bytes).
+
 ## Per-object motion — `FrameViewData::motion_control` and `instance_history.h`
 
 One word appended after `volumetric_fog_control` (the block is 560 bytes). `FrameBindings` keeps the

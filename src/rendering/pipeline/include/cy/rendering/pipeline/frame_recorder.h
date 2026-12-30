@@ -221,6 +221,9 @@ struct RecorderReport {
     u32 draw_calls = 0;
     /// Draws recorded into spot shadow maps, once for each map. Appended.
     u32 spot_shadow_draws = 0;
+    /// Draws recorded into the sun's maps: the world's, and the cascades', once for each. Appended.
+    u32 sun_shadow_draws = 0;
+    u32 sun_cascade_draws = 0;
 
     [[nodiscard]] u32 draws() const noexcept { return opaque_draws + transparent_draws; }
 };
@@ -258,6 +261,15 @@ public:
         shadow_depth_ = depth;
         shadow_extent_ = extent;
     }
+    /// Those targets are a `SunShadowAtlas` that has room for cascades, and the next frame draws
+    /// this many of them beside the world's map (`sun_shadows.h`). Unset, the default, is one map
+    /// that fills its target.
+    void set_sun_atlas(bool atlas, u32 cascades) noexcept {
+        sun_atlas_ = atlas;
+        sun_cascades_ = atlas ? cascades : 0U;
+    }
+    [[nodiscard]] bool sun_atlas() const noexcept { return sun_atlas_; }
+    [[nodiscard]] u32 sun_cascades() const noexcept { return sun_cascades_; }
     [[nodiscard]] ResourceId shadow_color() const noexcept { return shadow_color_; }
     [[nodiscard]] ResourceId shadow_depth() const noexcept { return shadow_depth_; }
     [[nodiscard]] u32 shadow_extent() const noexcept { return shadow_extent_; }
@@ -302,19 +314,35 @@ public:
     /// Draw the casters of spot shadow view `view` into the attachments being rendered to, whose
     /// viewport the caller has set. Between a frame's `FrameBindings::upload` and its submission.
     void draw_spot_shadow(const PassContext& context, u32 view) noexcept;
-    /// The spot shadow view being drawn, or `kNoSpotShadow` in every other pass.
-    static constexpr u32 kNoSpotShadow = 0xFFFFFFFFU;
-    [[nodiscard]] u32 spot_shadow() const noexcept { return spot_shadow_; }
+    /// The same for one of the sun's cascades.
+    void draw_sun_cascade(const PassContext& context, u32 cascade) noexcept;
+    /// Whether the view being drawn takes the draws of a GPU scene slot: every pass takes all of
+    /// them, but for a spot's map and a cascade's, which take what their own view holds.
+    [[nodiscard]] bool in_drawn_view(u32 gpu_slot) const noexcept {
+        if (spot_shadow_ != kNoShadowView) {
+            return assembly_->spot_casts(gpu_slot, spot_shadow_);
+        }
+        return sun_cascade_ == kNoShadowView || assembly_->cascade_casts(gpu_slot, sun_cascade_);
+    }
     /// The sets the pass being recorded draws with.
     [[nodiscard]] Span<const rhi::DescriptorSetHandle> draw_sets() const noexcept {
-        return spot_shadow_ == kNoSpotShadow ? bindings_->sets()
-                                             : bindings_->spot_shadow_sets(spot_shadow_);
+        if (spot_shadow_ != kNoShadowView) {
+            return bindings_->spot_shadow_sets(spot_shadow_);
+        }
+        return sun_cascade_ == kNoShadowView ? bindings_->sets()
+                                             : bindings_->sun_cascade_sets(sun_cascade_);
     }
     [[nodiscard]] Span<const PassExtension> extensions() const noexcept {
         return {extensions_, extension_count_};
     }
 
 private:
+    static constexpr u32 kNoShadowView = 0xFFFFFFFFU;
+    /// The casters of the shadow view just named, through `sets`. False without any.
+    [[nodiscard]] bool draw_shadow_view(const PassContext& context,
+                                        Span<const rhi::DescriptorSetHandle> sets,
+                                        u32& draws) noexcept;
+
     FrameAssembly* assembly_ = nullptr;
     FramePipelines* pipelines_ = nullptr;
     FrameBindings* bindings_ = nullptr;
@@ -326,10 +354,14 @@ private:
     ResourceId shadow_color_ = kInvalidResource;
     ResourceId shadow_depth_ = kInvalidResource;
     u32 shadow_extent_ = 0;
+    bool sun_atlas_ = false;
+    u32 sun_cascades_ = 0;
     bool black_background_ = false;
     PassExtension extensions_[kMaxPassExtensions];
     u32 extension_count_ = 0;
-    u32 spot_shadow_ = kNoSpotShadow;
+    /// The shadow view being drawn; at most one of the two is one.
+    u32 spot_shadow_ = kNoShadowView;
+    u32 sun_cascade_ = kNoShadowView;
     RecorderReport report_;
 };
 
