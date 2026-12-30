@@ -46,6 +46,20 @@ type 6 runtime "Upscaling"
   field 39 bool "enabled" "The authored enabled value."
   field 40 float "scale" "The authored scale value."
   field 41 float "sharpness" "The authored sharpness value."
+type 7 runtime "Camera"
+  field 42 int "projection.kind" "The authored projection.kind value."
+  field 43 float "projection.fov_y" "The authored projection.fov_y value."
+  field 44 float "projection.near" "The authored projection.near value."
+  field 45 float "projection.far" "The authored projection.far value."
+  field 46 bool "enabled" "The authored enabled value."
+type 8 runtime "DepthOfField"
+  field 47 bool "enabled" "The authored enabled value."
+  field 48 float "focus_distance" "The authored focus_distance value."
+  field 49 float "blur" "The authored blur value."
+type 9 runtime "MotionBlur"
+  field 50 bool "enabled" "The authored enabled value."
+  field 51 float "amount" "The authored amount value."
+  field 52 float "camera" "The authored camera value."
 node 0 - "" "Ambient Occlusion"
   component 1
     field 1 true
@@ -98,3 +112,22 @@ node 4 - "" "Upscaling"
     field 39 true
     field 40 0.625
     field 41 0.75
+node 5 - "" "Camera"
+  component 3
+    field 7 0 0 0
+    field 8 0 0 0 1
+    field 9 1 1 1
+  component 7
+    field 42 0
+    field 43 0.9
+    field 44 0.1
+    field 45 10000
+    field 46 true
+  component 8
+    field 47 true
+    field 48 7.5
+    field 49 1.5
+  component 9
+    field 50 true
+    field 51 0.25
+    field 52 0.5

@@ -40,6 +40,7 @@ pub mod backend;
 pub mod behaviour_exports;
 pub mod bodies;
 pub mod builtin;
+pub mod camera_effects;
 pub mod components;
 pub mod documents;
 pub mod duplicate;

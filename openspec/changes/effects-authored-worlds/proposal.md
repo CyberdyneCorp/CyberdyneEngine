@@ -15,6 +15,10 @@ samples written by hand draw with them: nothing that an author can set in the ed
   engine did not have, a vignette and film grain.
 - A world can carry `Upscaling`: the scene is drawn smaller and the picture rebuilt from several frames. A packaged world's player can
   choose the scale and the sharpness too.
+- A `Camera` of the world can have a `DepthOfField` (`focus_distance`, `blur`) and a `MotionBlur` (`amount`, `camera`). They are
+  drawn in the Game view, in Play and in packaged games, never in the view the world is edited in.
+- A near thing thinner than its own blur is no longer sharp in the middle of it, and the Metal modules of both effects read their
+  textures and constants from where the backend binds them.
 - The viewport, Play and packaged games draw with them through one library, `samples/effects`. A world without them, or with them
   off, draws the same bytes as before.
 - A contact shadow can be weaker than the light it takes and can fade out with the distance from the camera. A caller that asks
@@ -28,5 +32,6 @@ samples written by hand draw with them: nothing that an author can set in the ed
 - Affected capabilities: rendering-post-processing, rendering-lighting-and-shadows.
 - Affected code: `samples/effects` (new), `src/game_backend/play`, `src/rendering/decals`, `src/rendering/forward`, `cy.decal` and
   `cy.frame`, hooks in `samples/05b-editor-window/runtime/authored_frame`, `src/rendering/assembly`
-  (`set_ambient_occlusion`, `set_contact_shadows`), `src/rendering/contact_shadows`, the editor's scene commands and inspector.
+  (`set_ambient_occlusion`, `set_contact_shadows`, `set_depth_of_field`, `set_motion_blur`), `src/rendering/contact_shadows`,
+  `src/rendering/depth_of_field`, `src/rendering/motion_blur`, the editor's scene commands and inspector.
 - No ABI change. The shaders that changed are among the sources a package is stamped with, so a world has to be packaged again.

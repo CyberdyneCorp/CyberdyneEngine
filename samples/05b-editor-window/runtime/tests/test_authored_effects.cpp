@@ -307,3 +307,32 @@ CY_TEST_CASE("a world's upscaling is read as it was set, and a player's choice g
     CY_CHECK(chosen(saved, {.scale = 0.0F, .sharpness = 0.0F}) ==
              AuthoredUpscaleSettings{.scale = kLeastScale, .sharpness = 0.0F});
 }
+
+CY_TEST_CASE("a camera's focus and shutter are read for a view through it") {
+    const auto lens = [](std::optional<u64> camera) {
+        return [camera](const ser::World& world) { return read_lens(world, camera); };
+    };
+    const AuthoredLensSettings saved = read_text(saved_world(), lens(0));
+    CY_CHECK(saved.focus ==
+             AuthoredFocusSettings{.authored = true, .distance = 7.5F, .blur = 1.5F});
+    CY_CHECK(saved.motion ==
+             AuthoredMotionSettings{.authored = true, .amount = 0.25F, .camera = 0.5F});
+    // The view a world is edited in is no camera's, and neither is one that it does not have.
+    for (const std::optional<u64> none : {std::optional<u64>{}, std::optional<u64>{77}}) {
+        const AuthoredLensSettings without = read_text(saved_world(), lens(none));
+        CY_CHECK_FALSE(without.focus.authored);
+        CY_CHECK_FALSE(without.motion.authored);
+    }
+    CY_CHECK_FALSE(read_text(kSchema, lens(0)).focus.authored);
+}
+
+CY_TEST_CASE("the lens blurs what is infinitely far by the share of the picture it was given") {
+    for (const f32 distance : {0.1F, 5.0F, 10000.0F}) {
+        const AuthoredFocusSettings focus{.authored = true, .distance = distance, .blur = 1.5F};
+        const rendering::depth_of_field::DofSettings made = focus.lens();
+        // A diameter, as a share of the height.
+        CY_CHECK_NEAR(rendering::circle_of_confusion(made.lens, 1.0e9F), 0.03F, 0.0005F);
+        CY_CHECK_NEAR(rendering::circle_of_confusion(made.lens, distance), 0.0F, 0.0005F);
+        CY_CHECK_GT(made.max_radius_fraction, 0.015F);
+    }
+}

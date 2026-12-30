@@ -131,6 +131,7 @@
 #include <ctime>
 #include <deque>
 #include <filesystem>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -1992,6 +1993,8 @@ void show_game(Host& host) noexcept {
     host.camera = host.editor_camera ? host.asked_camera : host.scene->camera_at(phase);
     if (host.authored_frame != nullptr) {
         host.authored_frame->look_through(host.game_camera);
+        const bool game = host.game_camera != ~u64{0};
+        host.authored_frame->see_as(game ? std::optional<u64>(host.game_camera) : std::nullopt);
     }
     if (host.game_camera != ~u64{0} && host.authored_frame != nullptr) {
         (void)AuthoredFrame::scene_camera(host.view_world->world(), host.game_camera, host.camera);

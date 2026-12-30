@@ -39,6 +39,14 @@
 - [x] `scene.create-upscaling`, the Create menu, ranges in the inspector
 - [x] `smoke.editor_effects`, `smoke.gi_gpu_live`, `unit.rendering_selection`, `integration.render_assembly`, `integration.ship_manifest`
 
+## 6. Depth of field and motion blur
+
+- [x] `DepthOfField` and `MotionBlur` read from the object of the `Camera` that a picture is seen through
+- [x] The editing view without them; the Game view, Play and packaged games with them
+- [x] What is behind a near thing estimated from around it; the Metal modules' buffers in the backend's order
+- [x] `scene.add-depth-of-field`, `scene.add-motion-blur`, the Create menu, ranges in the inspector
+- [x] `smoke.editor_effects`, `unit.editor_effect_settings`, `render.depth_of_field`, `unit.render_dof`, `unit.rendering_motion_blur`
+
 ## Not done here
 
 - [ ] Run on Metal, on Windows and on arm64

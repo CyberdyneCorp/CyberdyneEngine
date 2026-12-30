@@ -731,6 +731,12 @@ public:
     }
     void set_contact_shadows(bool enabled) noexcept { description_.contact_shadows = enabled; }
 
+    /// Whether the next frame has a depth of field stage, and a motion blur one, for a caller whose
+    /// camera has them from one frame to the next. Motion blur needs `post.temporal_antialiasing`
+    /// or `post.motion_blur` in the description, which make the pipelines that write motion.
+    void set_depth_of_field(bool enabled) noexcept { description_.post.depth_of_field = enabled; }
+    void set_motion_blur(bool enabled) noexcept { description_.post.motion_blur = enabled; }
+
     /// Turn the frame's `SelectionOutlines` stage on or off from the next `assemble`: a frame with
     /// nothing marked is the frame it always was. Nothing `initialize` created depends on it.
     void set_selection_outlines(bool enabled) noexcept {

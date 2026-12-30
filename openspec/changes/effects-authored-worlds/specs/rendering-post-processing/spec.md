@@ -85,3 +85,34 @@ NOT depend on the scale. An automatic exposure SHALL meter the whole picture.
 
 - **WHEN** a selected object is drawn in an upscaled picture
 - **THEN** its outline SHALL be as wide as in one that is not, and what is in sight of it SHALL NOT be shown as hidden
+
+### Requirement: A world's camera has a focus and a shutter
+
+A `Camera` of a world SHALL be able to have a depth of field, with a distance and a blur in percent of the picture's height, and a motion
+blur, with a share of the time between two pictures and a share of the camera's own motion. They SHALL be given, edited, undone and saved
+from the editor and over its command interface. They SHALL be drawn where a world is seen through that camera: the editor's Game view,
+Play and a packaged game. The view a world is edited in, and a camera without them, SHALL be drawn byte for byte as without the feature.
+
+#### Scenario: Near and far
+
+- **WHEN** a camera is focused on a near row of bars and then on a far one, with the scene drawn whole or upscaled
+- **THEN** the row in focus SHALL keep its detail and the other SHALL lose it
+
+#### Scenario: The view it is edited in
+
+- **WHEN** the same world is seen from there
+- **THEN** no pixel SHALL change
+
+#### Scenario: A moving camera
+
+- **WHEN** the camera slides past a near row of bars
+- **THEN** the row SHALL be blurred, and not where only the motion of objects is asked for
+
+### Requirement: A near thing is blurred through
+
+A thing nearer than the focus and thinner than its own blur SHALL be spread over it, and SHALL NOT be left sharp within.
+
+#### Scenario: A thin bar
+
+- **WHEN** a bright bar of four pixels stands before a plane in focus, blurred by twelve
+- **THEN** its middle SHALL be about as bright as beside it, and no more than the share of the blur that the bar fills

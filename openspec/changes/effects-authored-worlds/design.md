@@ -74,3 +74,24 @@ extent with ones up to a texel away, and a slanted box hid itself in stripes.
 
 **The player's setting is a scale and a sharpness in percent, or `auto` for the world's.** It goes through the settings file that a
 packaged game has. The editor's viewport shows the world's.
+
+**Depth of field and motion blur are components of the camera's object**, not objects of their own, since they are what one camera
+does and a world can have several. The command gives them to the selected camera or the first, and refuses where there is none.
+
+**A picture is told whose it is.** `see_as` takes the camera of the Game view, the first one in a packaged game, or none. A view that
+a script moves takes the settings of the world's camera: the script moves the camera, it does not make another.
+
+**A focus is a distance and a blur**, not a focal length and an f-number. With those, a narrower field of view blurs more, and both have
+to be set again for each. The blur of what is infinitely far, in percent of the height, looks alike in every view and size of picture.
+The lens is the engine's own, scaled to it.
+
+**The near blur ends at one and a half times the far one.** It grows without a bound as a thing comes to the lens, and the gather costs
+by the largest.
+
+**What is behind a near thing is guessed from around it.** The near field covers a thing thinner than its blur only in part, and the
+composite laid that over the sharp thing itself: lanterns stood sharp inside their own discs. Under a near texel the far target now
+holds the mean of the texels around it that are not near. What is in focus and a pinhole are untouched, bit for bit.
+
+**What is rebuilt at an edge belongs to the nearer thing.** The stages after the upscaler read a depth of the picture's extent, which was
+that of the nearest sample. The colour of an edge reaches a pixel past it, was taken for the background and blurred: a halo about what is
+in focus, which moved with the jitter. The depth is now the nearest of the four samples around a pixel.

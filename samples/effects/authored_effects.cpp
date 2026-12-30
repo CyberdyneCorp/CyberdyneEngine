@@ -27,6 +27,12 @@ Status AuthoredEffects::update(const scene::serialization::World& world,
     if (Status baked = grade_.prepare(project); !baked) {
         return baked;
     }
+    lens_.read(world);
+    const rendering::assembly::AssemblyDescription& frame = assembly.description();
+    if (Status made = lens_.prepare({frame.width, frame.height}, frame.post.temporal_antialiasing);
+        !made) {
+        return made;
+    }
     return shade_.prepare({assembly.render_width(), assembly.render_height()});
 }
 
@@ -48,6 +54,9 @@ Status AuthoredEffects::attach(rendering::assembly::FrameAssembly& assembly,
                                const EffectView& seen) noexcept {
     if (Status decals = decals_.attach(graph, view, seen.eye); !decals) {
         return decals;
+    }
+    if (Status lens = lens_.attach(assembly, graph, view, seen); !lens) {
+        return lens;
     }
     return shade_.attach(assembly, graph, view, seen);
 }

@@ -151,7 +151,7 @@ fn create(effect: &'static WorldEffect) -> Command {
         let node = if let Some(node) = the_one_with(document, effect.component) {
             node
         } else {
-            document.with_transaction(&format!("Create {}", effect.name), actor, |document| {
+            document.with_transaction(format!("Create {}", effect.name), actor, |document| {
                 let node = document.create_node(None)?;
                 document.set_name(node, effect.name)?;
                 let fields: Vec<(&str, Value)> = effect

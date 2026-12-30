@@ -1,7 +1,8 @@
 # World effects
 
 Effects of the picture that a world made in the editor can switch on. Each is an object of the world: create it, set its fields in
-the inspector, undo it, save it. The viewport shows it at once, and Play and the packaged game draw the same.
+the inspector, undo it, save it. The viewport shows it at once, and Play and the packaged game draw the same. The last two belong to
+a camera, and are seen only through one.
 
 A world without an effect, or with its `enabled` off, draws the picture it always drew, byte for byte, and pays nothing.
 
@@ -12,6 +13,8 @@ A world without an effect, or with its `enabled` off, draws the picture it alway
 | [Decals](#decals) | Decal, `scene.create-decal` | `Decal`, as many as you like |
 | [Colour grading](#colour-grading), vignette and film grain | Colour Grading, `scene.create-colour-grading` | `ColourGrading` |
 | [Upscaling](#upscaling) | Upscaling, `scene.create-upscaling` | `Upscaling` |
+| [Depth of field](#depth-of-field) | Camera Effect, `scene.add-depth-of-field` | `DepthOfField`, on a camera |
+| [Motion blur](#motion-blur) | Camera Effect, `scene.add-motion-blur` | `MotionBlur`, on a camera |
 
 [Bloom](volumetric-fog.md#the-glow-of-a-lamp) and `Exposure` work the same way.
 
@@ -139,6 +142,39 @@ long, and above all on a large screen.
 - **A player can choose too.** A packaged world's `settings.cfg` has `render_scale` and `sharpness`, in percent or `auto`, which is what
   the world says. So has the command line: `--render-scale 67 --sharpness 30`. See [shipping](shipping.md).
 
+## Depth of field
+
+What the camera is focused on is sharp, and what is nearer or farther is not.
+
+![The abbey at night, sharp throughout and focused five metres ahead](../design/images/effects-depth-of-field.png)
+
+| Field | Default | What it does |
+|---|---|---|
+| `focus_distance` | 5 | How far from the camera things are sharp, metres, along the way it looks. |
+| `blur` | 1 | How blurred the farthest things are: a radius in percent of the picture's height, 0 to 3. |
+
+- **It is the camera's.** Select a `Camera` and add it from the Create menu, under Camera Effect. With none selected, the world's first
+  camera gets it.
+- **The view you edit in never has it.** Look through the camera in the Game view, or play.
+- A world whose script moves the view has the effects of its camera all the same. A packaged world needs a `Camera` object for them.
+- What is nearer than the focus blurs up to one and a half times `blur`.
+- Water, glass and particles are blurred like what is behind them.
+- Nothing focuses by itself: `focus_distance` is a fixed one.
+
+## Motion blur
+
+What moves while the shutter is open leaves a streak.
+
+| Field | Default | What it does |
+|---|---|---|
+| `amount` | 0.5 | How much of the time between two pictures the shutter is open, 0 to 1. |
+| `camera` | 1 | How much of the camera's own motion counts. 0 blurs only the objects that move. |
+
+- It goes on a camera as depth of field does, and is seen where that is.
+- A still camera and still things are drawn as before.
+- The streak is a share of the time between two pictures, so at 120 pictures a second it is half as long as at 60.
+- For a game seen from above, try `camera` at 0: scrolling the map stays sharp.
+
 ## What they cost
 
 Device time of the whole frame at 1920x1080 on an RTX 5060, the same camera, 300 frames.
@@ -153,6 +189,12 @@ Three decals near the camera cost 0.2 ms, and 256 marks of a metre and a half ar
 development build.
 
 Colour grading costs 0.05 ms, however many of its fields are used.
+
+Depth of field costs 0.5 to 0.7 ms, and motion blur 0.3 ms.
+
+All of them on together, without upscaling, the whole frame takes 10 ms in either world, against 6 without. Global illumination is the
+costly one: alone it makes a frame of 16.6 ms there, and with all the effects 20. Upscaled from 0.67 that is 14.5 ms in the abbey and
+16.3 ms on the RTS map.
 
 Upscaling wins time back. The same worlds with global illumination and fog on:
 

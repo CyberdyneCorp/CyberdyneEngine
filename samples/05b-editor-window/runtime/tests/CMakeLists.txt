@@ -284,6 +284,7 @@ function(cy_editor_window_runtime_declare_tests)
                 "${tests_dir}/test_editor_decals.cpp"
                 "${tests_dir}/test_editor_grade.cpp"
                 "${tests_dir}/test_editor_upscale.cpp"
+                "${tests_dir}/test_editor_lens.cpp"
                 "${tests_dir}/../authored_bloom.cpp"
                 "${tests_dir}/../authored_components.cpp"
                 "${tests_dir}/../authored_exposure.cpp"

@@ -113,6 +113,8 @@ Status WorldView::draw(const Eye& eye, cy::f32 seconds, WorldPresence& presence,
     camera.up = Vec3{0.0F, 1.0F, 0.0F};
     camera.fov_y_radians = eye.fov_y;
     frame_.look_through(eye.camera);
+    // Whatever moves the view of a game, it is the view of the world's camera.
+    frame_.see_as(0);
     if (gi_ != nullptr) {
         // The bodies move their objects in the GI before the frame that shows them moved.
         (void)gi_->follow_play(play);

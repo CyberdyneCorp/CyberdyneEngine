@@ -244,6 +244,12 @@ const WORLD_SETTINGS: &[(&str, &str)] = &[
     ("Volumetric Fog", "scene.create-fog"),
 ];
 
+/// What the Create menu gives the selected camera, or the world's first.
+const CAMERA_SETTINGS: &[(&str, &str)] = &[
+    ("Depth of Field", "scene.add-depth-of-field"),
+    ("Motion Blur", "scene.add-motion-blur"),
+];
+
 fn show_create_menu(panels: &mut Panels<'_>, ui: &mut egui::Ui) {
     ui.menu_button("Create", |ui| {
         for (label, command, key, value) in [
@@ -340,6 +346,20 @@ fn show_create_menu(panels: &mut Panels<'_>, ui: &mut egui::Ui) {
                     .with("rotation", Value::Quat(camera.rotation.to_array())),
             ));
             ui.close();
+        }
+        camera_effects(panels, ui);
+    });
+}
+
+fn camera_effects(panels: &mut Panels<'_>, ui: &mut egui::Ui) {
+    ui.menu_button("Camera Effect", |ui| {
+        for (label, command) in CAMERA_SETTINGS.iter().copied() {
+            if ui.button(label).clicked() {
+                panels
+                    .intents
+                    .push(Intent::Invoke(command.into(), Arguments::new()));
+                ui.close();
+            }
         }
     });
 }
@@ -480,7 +500,7 @@ fn apply_interactions(panels: &mut Panels<'_>, ui: &egui::Ui, interactions: Inte
 
 #[cfg(test)]
 mod tests {
-    use super::{RenameResolution, WORLD_SETTINGS, rename_resolution};
+    use super::{CAMERA_SETTINGS, RenameResolution, WORLD_SETTINGS, rename_resolution};
     use cy_editor_commands::{Arguments, Registry, Scope};
     use cy_editor_services::{Editor, builtin};
 
@@ -509,6 +529,24 @@ mod tests {
                 .collect();
             assert_eq!(names, [label], "{command}");
         }
+    }
+
+    #[test]
+    fn each_camera_effect_of_the_create_menu_is_given_to_the_camera() {
+        let mut commands = Registry::new();
+        builtin::register(&mut commands).unwrap();
+        let mut editor = Editor::default();
+        let id = editor.open_document("worlds/menu.cyworld").unwrap();
+        for command in ["scene.create-camera"]
+            .into_iter()
+            .chain(CAMERA_SETTINGS.iter().map(|(_, command)| *command))
+        {
+            let scope = Scope::unrestricted();
+            editor
+                .invoke(&commands, command, &scope, &Arguments::new())
+                .unwrap();
+        }
+        assert_eq!(editor.documents.get(id).unwrap().content().node_count(), 1);
     }
 
     #[test]

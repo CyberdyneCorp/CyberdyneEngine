@@ -103,3 +103,33 @@ an upscaled frame drops its history where temporal anti-aliasing does
 the outlines compare one texel of the scene's depth
     smoke.editor_effects: red
         an outline is drawn over an upscaled picture at the picture's own size (710 pixels for 964)
+
+every view is the camera's
+    smoke.editor_effects: red
+        a view that is not the camera's is drawn without its lens, byte for byte
+
+the camera's view of the frame before is forgotten
+    smoke.editor_effects: red
+        a moving camera blurs what it passes, and a still one nothing (its share is no longer told from the objects')
+
+the first picture has the motion of no frame before it
+    smoke.editor_effects: red
+        a moving camera blurs what it passes, and a still one nothing (116 levels)
+
+the blur is a diameter
+    unit.editor_effect_settings: red
+        the lens blurs what is infinitely far by the share of the picture it was given
+
+a named camera is any camera
+    unit.editor_effect_settings: red
+        a camera's focus and shutter are read for a view through it
+
+the depth of the one nearest sample
+    integration.rendering_upscale: red
+        the resample takes the depth and motion of what is nearest around each output pixel
+
+the modules from before
+    unit.render_dof, unit.rendering_motion_blur: red
+        the Metal modules read their set at buffer 0 and their constants at buffer 1
+    render.depth_of_field: red
+        a near thing thinner than its blur is not left sharp in the middle of it (covered whole, for 0.21)

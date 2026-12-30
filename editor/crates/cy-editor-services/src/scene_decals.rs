@@ -52,10 +52,7 @@ pub(crate) fn texture_identity(project: &dyn ProjectHost, path: &str) -> Result<
     if field("kind").as_deref() != Some("texture") {
         return refused("it is not a texture", "choose an image file");
     }
-    field("id").map_or_else(
-        || refused("its .meta has no id", "import it again"),
-        |identity| Ok(identity),
-    )
+    field("id").map_or_else(|| refused("its .meta has no id", "import it again"), Ok)
 }
 
 /// The field of a decal that takes an image, and what it holds.

@@ -580,6 +580,10 @@ viewport reads again when it is saved. One that cannot be read is named like a d
 Upscaling: Create menu, or `scene.create-upscaling`. The scene is drawn at `scale` of each side and rebuilt; `runtime/authored_frame.h`
 has both extents (`scene_width` and `scene_height`). The global illumination and the sea are made for the smaller one.
 
+Depth of field and motion blur: `DepthOfField` and `MotionBlur` on the object of a `Camera`, from the Create menu's Camera Effect, or
+`scene.add-depth-of-field` and `scene.add-motion-blur` with an optional `entity`. `AuthoredFrame::see_as` says whose picture it is: the
+Game view's camera has them, the view the world is edited in has not.
+
 `smoke.editor_effects` draws them, and with `CY_EFFECT_SHOTS=<directory>` keeps the pictures.
 
 ## Spot light shadows

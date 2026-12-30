@@ -10,7 +10,7 @@ use cy_editor_reflection::Catalogue;
 use cy_editor_services::{Editor, builtin, worldfile};
 
 /// Each effect's command, and what the inspector then sets.
-const EFFECTS: [(&str, &[(&str, f32)]); 5] = [
+const EFFECTS: [(&str, &[(&str, f32)]); 8] = [
     (
         "scene.create-ambient-occlusion",
         &[("radius", 0.75), ("strength", 1.5)],
@@ -49,6 +49,15 @@ const EFFECTS: [(&str, &[(&str, f32)]); 5] = [
     (
         "scene.create-upscaling",
         &[("scale", 0.625), ("sharpness", 0.75)],
+    ),
+    ("scene.create-camera", &[]),
+    (
+        "scene.add-depth-of-field",
+        &[("focus_distance", 7.5), ("blur", 1.5)],
+    ),
+    (
+        "scene.add-motion-blur",
+        &[("amount", 0.25), ("camera", 0.5)],
     ),
 ];
 
@@ -98,7 +107,8 @@ fn the_inspector_saves_the_effects_the_engine_reads() {
     let saved = worldfile::write_world(editor.documents.get(id).unwrap());
     let mut reopened = Document::new("worlds/effects.cyworld");
     worldfile::load(&saved, &mut reopened, Actor::human("test")).unwrap();
-    assert_eq!(reopened.content().node_count(), EFFECTS.len());
+    // Those of a camera are on its own object.
+    assert_eq!(reopened.content().node_count(), EFFECTS.len() - 2);
     let expected = include_str!(
         "../../../../samples/05b-editor-window/runtime/tests/data/world_effects.cyworld"
     );

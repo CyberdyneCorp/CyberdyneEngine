@@ -229,6 +229,10 @@ public:
     /// Name the camera the next frames look through. A new name is a camera cut: the frame after it
     /// takes nothing from the frames before.
     void look_through(u64 identity) noexcept { view_identity_ = identity; }
+    /// The `Camera` of the world that the next pictures are seen through, 0 for its first: they
+    /// have its depth of field and motion blur. None for a view that is not the world's own, as the
+    /// one it is edited in.
+    void see_as(std::optional<u64> camera) noexcept { effects_.look_through(camera); }
     /// The world is being played, so its objects come, go and change colour as a matter of course.
     /// While it is authored each of those drops the history, so that an edit is seen at once; in a
     /// game that would shake the whole picture each time a soldier is trained.

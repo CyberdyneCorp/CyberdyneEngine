@@ -5,6 +5,7 @@
 
 #include "authored_decals.h"
 #include "authored_grade.h"
+#include "authored_lens.h"
 #include "authored_shade.h"
 #include "authored_upscale.h"
 #include "frame_slots.h"
@@ -12,6 +13,7 @@
 #include <cy/rendering/assembly/frame_assembly.h>
 #include <cy/scene/serialization/worldfile.h>
 
+#include <optional>
 #include <vector>
 
 namespace cy::sample::effects {
@@ -22,7 +24,8 @@ public:
         : upscale_(allocator, device),
           shade_(allocator, device),
           decals_(allocator, device),
-          grade_(allocator) {}
+          grade_(allocator),
+          lens_(allocator, device) {}
 
     /// What the world asks for, and what that needs of the device. `assembly` renders at the extent
     /// the world asks for from here on. `material` samples the materials' textures. Outside a
@@ -33,6 +36,9 @@ public:
                                 const std::string& project) noexcept;
     /// What a player set in place of the world's.
     void prefer(const UpscaleChoice& choice) noexcept { upscale_.prefer(choice); }
+    /// Which `Camera` of the world the next pictures are seen through, 0 for its first, or none:
+    /// what a camera has of its own is drawn for no other.
+    void look_through(std::optional<u64> camera) noexcept { lens_.look_through(camera); }
     /// The decals a game has placed, until it says otherwise.
     void place_decals(Span<const PlacedDecal> placed) { decals_.place(placed); }
     /// What changes the picture when it changes. Nothing for a world that asks for nothing.
@@ -50,6 +56,7 @@ public:
         upscale_.declare(sinks, stops);
         shade_.declare(sinks);
         decals_.declare(sinks);
+        lens_.declare(sinks);
     }
     /// With the assembled frame's data, before it is uploaded.
     [[nodiscard]] Status settle(rendering::pipeline::FrameViewData& data) noexcept {
@@ -61,12 +68,14 @@ public:
     [[nodiscard]] const AuthoredShade& shade() const noexcept { return shade_; }
     [[nodiscard]] const AuthoredDecals& decals() const noexcept { return decals_; }
     [[nodiscard]] const AuthoredGrade& grade() const noexcept { return grade_; }
+    [[nodiscard]] const AuthoredLens& lens() const noexcept { return lens_; }
 
 private:
     AuthoredUpscale upscale_;
     AuthoredShade shade_;
     AuthoredDecals decals_;
     AuthoredGrade grade_;
+    AuthoredLens lens_;
     std::vector<f32> said_;
 };
 
