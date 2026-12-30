@@ -36,6 +36,7 @@ cy_add_module(
         src/irradiance_volume.cpp
         src/mesh_cards.cpp
         src/media.cpp
+        src/media_volume.cpp
         src/proxy_scene.cpp
         src/radiance_cache.cpp
         src/reflections.cpp

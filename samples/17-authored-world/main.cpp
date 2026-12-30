@@ -268,7 +268,7 @@ struct Arguments {
         drawn = view->start(world, arguments.world, arguments.width, arguments.height);
         const Eye eye = arguments.placed ? arguments.eye : view->first_eye();
         for (u32 frame = 0; drawn && frame < kSettle; ++frame) {
-            drawn = view->draw(eye, arguments.seconds, play.presence());
+            drawn = view->draw(eye, arguments.seconds, play.presence(), play.session());
         }
         drawn = drawn ? all_placed(world, *view) : drawn;
         if (drawn) {

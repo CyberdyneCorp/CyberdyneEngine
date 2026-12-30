@@ -57,6 +57,7 @@ cy_add_module(
     LAYER tools
     TYPE EXECUTABLE
     SOURCES
+        authored_bloom.cpp
         authored_components.cpp
         authored_exposure.cpp
         authored_fog.cpp
@@ -66,6 +67,7 @@ cy_add_module(
         graph_surface.cpp
         surface_programs.cpp
         ocean_preview.cpp
+        authored_gi_world.cpp
         gi_runtime.cpp
         graph_runtime.cpp
         layout_file.cpp

@@ -19,6 +19,14 @@ f32 halton(u32 index, u32 base) noexcept {
     return result;
 }
 
+Vec3 volume_jitter(u32 index) noexcept {
+    // The mean of each base's first `kVolumeJitterLength` points falls short of a half, which would
+    // move everything the cells hold by that much of a cell; the shift puts it back.
+    constexpr Vec3 kToMiddle{0.03125F, 0.07407407F, 0.08F};
+    const u32 at = index % kVolumeJitterLength;
+    return Vec3{halton(at, 2), halton(at, 3), halton(at, 5)} + kToMiddle;
+}
+
 void JitterSequence::configure(const JitterConfig& config) noexcept {
     config_ = config;
     config_.length = math::max(config_.length, 1U);

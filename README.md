@@ -158,6 +158,27 @@ and what is not built yet.
 
 ---
 
+## Volumetric fog
+
+Fog that is lit: sunlight and moonlight come through a doorway as shafts, a lamp throws a cone, and
+a mist drifts on the world's wind. A froxel volume is marched on the GPU each frame through the
+shadow maps that shade the ground, so a shaft in the air and the patch of light under it are one
+light. The editor's viewport, Play and a packaged game draw the same fog.
+
+![A ruined abbey in a wood at night: moonlight in shafts through its gable and window, two lanterns in the mist, and a wanderer in the doorway](docs/design/images/volumetric-fog-abbey.png)
+
+*A real-time frame, as the packaged game draws it, unretouched: `worlds/abbey.cyworld` of
+[`samples/17-authored-world`](samples/17-authored-world/README.md), 1920x1080, fog at ultra. On an
+RTX 5060 (Vulkan) the fog takes 1.7 ms of the GPU with the camera still and 3.1 ms while it turns;
+at high, 1.4 and 2.2 ms. The world is made by the editor's commands, and `just photograph-abbey`
+draws the picture again. The moon is far brighter than a real one, and there is no GI in the frame.*
+
+→ [**Volumetric fog guide**](docs/guides/volumetric-fog.md) — adding it in the editor, good starting
+values, lamps and mist, [what each quality costs](docs/guides/volumetric-fog.md#6-quality-and-what-it-costs)
+and its limits.
+
+---
+
 ## Game demos
 
 Three small games written in Swift against the C ABI, each drawn by the engine's own frame with
@@ -273,7 +294,7 @@ Balanced (58 %) and Performance (50 %): the beauty shot with GI takes 16.47 ms o
 | ![Water shading at the shore](docs/design/images/water-shading-shore-on.png) | ![Aerial perspective over distant terrain](docs/design/images/aerial-perspective-on.png) | ![Soft and contact shadows](docs/design/images/soft-shadows-beauty-on.png) |
 | **Water** — shading in the shallows ([`samples/10-world`](samples/10-world/README.md)) | **Aerial perspective** — the atmosphere's own table ([`samples/10-world`](samples/10-world/README.md#aerial-perspective)) | **Soft shadows** with contact shadows ([`contact_shadows/`](src/rendering/contact_shadows/README.md)) |
 | ![A thousand coloured lights at 1080p](docs/design/images/many-lights-1080p.png) | ![Volumetric fog](docs/design/images/volumetric-fog-beauty-on.png) | ![Depth of field focused on the sphere](docs/design/images/depth-of-field-beauty-sphere.png) |
-| **Many lights** — 1,000 lights at 1080p: 0.19 ms to assign on the device, 0.70 ms of shading ([guide](docs/guides/many-lights.md)) | **Volumetric fog** and light shafts ([`fog/`](src/rendering/fog/README.md)) | **Depth of field** — near and far fields ([`depth_of_field/`](src/rendering/depth_of_field/README.md)) |
+| **Many lights** — 1,000 lights at 1080p: 0.19 ms to assign on the device, 0.70 ms of shading ([guide](docs/guides/many-lights.md)) | **Volumetric fog** and light shafts ([guide](docs/guides/volumetric-fog.md)) | **Depth of field** — near and far fields ([`depth_of_field/`](src/rendering/depth_of_field/README.md)) |
 | ![Decals](docs/design/images/decals-beauty-on.png) | ![Motion blur](docs/design/images/motion-blur-beauty-on.png) | ![A room lit by a rect, a disc, a sphere and a tube light](docs/design/images/area-lit-room.png) |
 | **Decals** before the light loop ([`decals/`](src/rendering/decals/README.md)) | **Motion blur** from prepass velocity ([`motion_blur/`](src/rendering/motion_blur/README.md)) | **Area lights** — a rect, a disc, a sphere and a tube, shaded with LTC ([guide](docs/guides/many-lights.md#2-area-lights)) |
 | ![A strategy HUD and the developer console over selected units](docs/design/images/rts-hud-2x.png) | ![The widget gallery: buttons, toggles, radios, a slider, text fields, tabs and a list](docs/design/images/ui-widget-gallery.png) | ![The widget gallery with a modal dialog holding focus](docs/design/images/ui-widget-gallery-dialog.png) |
@@ -309,7 +330,7 @@ every requirement is. The table groups what is in the tree now.
 | **Interface** | CyberUI: an element store, layout and an interface pass for HUDs and the developer console; a widget toolkit with `.cyui` documents, `.cyss` style sheets, hot reload, bindings, animation, keyboard and gamepad focus, opacity groups and an HDR composite | [`src/ui/`](src/ui/README.md) · [UI guide](docs/guides/ui.md) |
 | **Materials** | Node graph → IR → compiled program, bindless, block-compressed textures | [`material/`](src/rendering/material/README.md) · [`material-compiler`](openspec/specs/material-compiler/spec.md) |
 | **Light** | Shadow maps, contact shadows, ambient occlusion, light probes, baked lightmaps; thousands of lights assigned on the device, a stochastic many-light path, and rect, disc, sphere and tube area lights; real-time GI on the GPU (screen probes and a radiance cache, hardware ray queries or a software distance-field tracer), live in the editor and in a Swift game; ray-tracing infrastructure and a shared denoiser | [`gi/`](src/rendering/gi/README.md) · [`gi_gpu/`](src/rendering/gi_gpu/README.md) · [GI guide](docs/guides/global-illumination.md) · [many lights guide](docs/guides/many-lights.md) |
-| **Effects** | Volumetric fog, depth of field, motion blur, decals, selection outlines, GPU particles and trails | [`fog/`](src/rendering/fog/README.md) · [`particles/`](src/rendering/particles/README.md) · [`src/vfx/`](src/vfx/) |
+| **Effects** | Volumetric fog, depth of field, motion blur, decals, selection outlines, GPU particles and trails | [`fog/`](src/rendering/fog/README.md) · [fog guide](docs/guides/volumetric-fog.md) · [`particles/`](src/rendering/particles/README.md) · [`src/vfx/`](src/vfx/) |
 | **Scale** | Virtual geometry clusters, virtual texturing (Complete), virtual shadows, one residency policy (Complete) | [`virtual_geometry/`](src/rendering/virtual_geometry/) · [`virtual-geometry`](openspec/specs/virtual-geometry/spec.md) |
 | **Environment** | Physical sky and atmosphere, terrain, water, foliage, weather and wind over one field substrate; procedural generation | [`src/environment/`](src/environment/README.md) · [`src/pcg/`](src/pcg/README.md) |
 | **Simulation** | Animation with GPU skinning, drawn in the engine's frame and driven from Swift; deterministic fixed-point math and a fixed-point mover for lockstep units; AI, navigation, physics (Jolt), audio (miniaudio; WAV, Ogg Vorbis, FLAC and MP3 import, streamed music and ambience), abilities, cameras, cinematics | [`src/animation/`](src/animation/README.md) · [`src/core/detmath/`](src/core/detmath/README.md) · [`src/movement/`](src/movement/README.md) · [`src/physics/`](src/physics/README.md) |
@@ -701,6 +722,7 @@ self-contained artefact a person can download and play ([shipping guide](docs/gu
 | [Deterministic math guide](docs/guides/deterministic-math.md) | Fixed-point types, their rules and bounds, the float boundary, lockstep movement, the ABI |
 | [Visual scripting guide](docs/guides/visual-scripting.md) | Gameplay graphs: authoring, compiling, running in Play, the debugger and reload while Play runs |
 | [Temporal upscaling guide](docs/guides/temporal-upscaling.md) | Rendering below the output resolution, the modes, dynamic resolution, the vendor seam, the measurements |
+| [Volumetric fog guide](docs/guides/volumetric-fog.md) | Fog, mist and light shafts in a world: the editor's settings, lamps and shadows, bounced light, quality and cost, packaging |
 | [Many lights guide](docs/guides/many-lights.md) | Area lights, device light lists, the stochastic path, lights a game spawns for a moment |
 | [First-person weapon view guide](docs/guides/first-person-weapon-view.md) | The arms and weapon through their own lens, drawn into the world's frame; the first-person camera from C++ and Swift |
 | [Text guide](docs/guides/text.md) | Fonts, shaping and layout, atlases and distance fields, font import, text in the interface |

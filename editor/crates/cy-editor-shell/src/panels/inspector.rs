@@ -408,11 +408,16 @@ fn control(
 /// A single number.
 fn scalar(ui: &mut egui::Ui, row: &InspectorRow, edits: &mut Vec<Edit>) {
     let mut value = as_f64(&row.committed).unwrap_or_default();
-    let response = ui.add(
-        egui::DragValue::new(&mut value)
-            .speed(0.01)
-            .custom_formatter(|value, _| format!("{value:.3}")),
-    );
+    let mut drag = egui::DragValue::new(&mut value)
+        .speed(0.01)
+        .custom_formatter(|value, _| format!("{value:.3}"));
+    if let Some(range) = row.range {
+        // A value a file brought from outside the range stays until it is edited.
+        drag = drag
+            .range(range.minimum..=range.maximum)
+            .clamp_existing_to_range(false);
+    }
+    let response = ui.add(drag);
     if response.changed() {
         edits.push(Edit {
             component: row.component,

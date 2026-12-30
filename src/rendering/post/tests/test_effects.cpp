@@ -6,6 +6,7 @@
 #include <cy/rendering/post/effects.h>
 
 #include <cmath>
+#include <limits>
 
 namespace {
 
@@ -153,6 +154,22 @@ CY_TEST_CASE(
     const cy::f32 background_reaches = motion_blur_weight(4.0F, 20.0F, 0.0F, 8.0F);
     CY_CHECK_GT(foreground_reaches, 0.5F);
     CY_CHECK_NEAR(background_reaches, 0.0F, 1e-6F);
+}
+
+CY_TEST_CASE("bloom takes a light no half can hold as the most one does") {
+    const cy::f32 infinite = std::numeric_limits<cy::f32>::infinity();
+    const cy::f32 none = std::numeric_limits<cy::f32>::quiet_NaN();
+    BloomSettings settings;
+    settings.intensity = 1.0F;
+    const cy::Vec3 most = bloom_prefilter(cy::Vec3{65504.0F, 65504.0F, 65504.0F}, settings);
+    CY_CHECK_GT(most.x, 60000.0F);
+    const cy::f32 lanes[] = {infinite, none, 1.0e9F};
+    for (const cy::f32 lane : lanes) {
+        const cy::Vec3 taken = bloom_prefilter(cy::Vec3{lane, lane, lane}, settings);
+        CY_CHECK_EQ(taken.x, most.x);
+        CY_CHECK_EQ(taken.y, most.y);
+        CY_CHECK_EQ(taken.z, most.z);
+    }
 }
 
 CY_TEST_CASE("bloom has a soft knee, suppresses fireflies, and redistributes rather than adds") {

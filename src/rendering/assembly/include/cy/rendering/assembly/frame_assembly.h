@@ -317,9 +317,15 @@ struct AssemblyView {
     /// (`motion_blur::MotionBlurPass::import_target`). Read only when the post chain enables
     /// motion blur, and then required.
     ResourceId motion_blur = kInvalidResource;
+    /// The glow's history (`pipeline::BloomRenderer::import_history`). Read only when the post
+    /// chain has bloom in it, and not required then.
+    ResourceId bloom_previous = kInvalidResource;
+    ResourceId bloom_current = kInvalidResource;
     /// Signalled to the temporal framework rather than inferred. A cinematic cut and a teleport
     /// both invalidate history and neither is a camera that moved fast.
     bool cut = false;
+    /// Only what is kept of the picture's surfaces is to go (`TemporalInvalidation::Surfaces`).
+    bool cut_surfaces = false;
     /// The virtual texture's page table as the residency system left it this frame, or null when
     /// the assembly has no virtual texture attached. Uploaded once per frame, because the sampling
     /// shader reads the buffer and not this.
@@ -686,6 +692,15 @@ public:
     /// `PostChainConfig::volumetric_fog` set at `initialize`, frame by frame. Off is the frame it
     /// always was, with no pass declared. Nothing `initialize` created depends on it.
     void set_volumetric_fog(bool enabled) noexcept { description_.post.volumetric_fog = enabled; }
+
+    /// Turn the frame's bloom on or off from the next `assemble`, with these settings: what
+    /// `PostChainConfig::bloom` and `AssemblyDescription::bloom` set at `initialize`, frame by
+    /// frame. Off is the frame it always was. Call it before `FrameRecorder::bind`, which hands the
+    /// settings to its `BloomRenderer`. Nothing `initialize` created depends on it.
+    void set_bloom(bool enabled, const BloomSettings& settings) noexcept {
+        description_.post.bloom = enabled;
+        description_.bloom = settings;
+    }
 
     /// Turn the frame's `FogOfWar` stage on or off from the next `assemble`: a game that shows an
     /// observer the whole map, or a replay switched to one team's view. Off is the frame it always

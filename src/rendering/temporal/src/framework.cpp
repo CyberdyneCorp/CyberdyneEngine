@@ -34,6 +34,14 @@ namespace {
     return math::max(static_cast<u32>(std::lround(value)), 1U);
 }
 
+/// The extent a declaration asks for in a view of this size.
+void size_history(HistoryResource& resource, const TemporalView& view) noexcept {
+    const HistoryDeclaration& asked = resource.declaration;
+    const bool fixed = asked.fixed_width != 0U && asked.fixed_height != 0U;
+    resource.width = fixed ? asked.fixed_width : scaled(view.width, asked.resolution_scale);
+    resource.height = fixed ? asked.fixed_height : scaled(view.height, asked.resolution_scale);
+}
+
 }  // namespace
 
 const char* temporal_invalidation_name(TemporalInvalidation cause) noexcept {
@@ -50,6 +58,8 @@ const char* temporal_invalidation_name(TemporalInvalidation cause) noexcept {
             return "ResolutionChange";
         case TemporalInvalidation::SceneLoad:
             return "SceneLoad";
+        case TemporalInvalidation::Surfaces:
+            return "Surfaces";
         case TemporalInvalidation::Explicit:
             return "Explicit";
         case TemporalInvalidation::Count:
@@ -99,8 +109,7 @@ Expected<HistoryId, Error> TemporalFramework::declare_history(
     resource.id = HistoryId{static_cast<u32>(histories_.size())};
     resource.consumer = consumer.value;
     resource.declaration = declaration;
-    resource.width = scaled(view_.width, declaration.resolution_scale);
-    resource.height = scaled(view_.height, declaration.resolution_scale);
+    size_history(resource, view_);
     resource.valid = false;
     if (Status pushed = histories_.push_back(resource); !pushed) {
         return make_unexpected(pushed.error());
@@ -109,10 +118,23 @@ Expected<HistoryId, Error> TemporalFramework::declare_history(
     return histories_.back().id;
 }
 
+void TemporalFramework::release_history(HistoryId id) noexcept {
+    if (history(id) == nullptr) {
+        return;
+    }
+    HistoryResource& resource = histories_.span()[id.value];
+    stats_.history_bytes -= resource.bytes();
+    // The row stays, naming nothing, so that every other handle keeps its meaning.
+    resource = HistoryResource{};
+}
+
 void TemporalFramework::signal_cut(TemporalInvalidation cause) noexcept {
     // Recorded and applied at the next `begin_frame()`, so that a cut signalled halfway through a
     // frame's work reaches every consumer on the same frame boundary rather than some of them.
-    pending_ = cause;
+    // What ends every history is not weakened by what ends some of them.
+    if (cause != TemporalInvalidation::Surfaces || pending_ == TemporalInvalidation::None) {
+        pending_ = cause;
+    }
 }
 
 void TemporalFramework::begin_frame(const TemporalView& view) noexcept {
@@ -131,15 +153,16 @@ void TemporalFramework::begin_frame(const TemporalView& view) noexcept {
         first ? 0.0F : length(view.camera_position - previous_view_.camera_position);
     const bool teleported = !first && travelled > config_.teleport_distance;
 
-    TemporalInvalidation cause = TemporalInvalidation::None;
-    if (pending_ != TemporalInvalidation::None) {
-        cause = pending_;
-    } else if (resized) {
-        cause = TemporalInvalidation::ResolutionChange;
-    } else if (teleported) {
-        cause = TemporalInvalidation::Teleport;
-    } else if (projection_changed) {
-        cause = TemporalInvalidation::ProjectionChange;
+    TemporalInvalidation cause = pending_;
+    // What is seen here ends more than a change of the surfaces does.
+    if (cause == TemporalInvalidation::None || cause == TemporalInvalidation::Surfaces) {
+        if (resized) {
+            cause = TemporalInvalidation::ResolutionChange;
+        } else if (teleported) {
+            cause = TemporalInvalidation::Teleport;
+        } else if (projection_changed) {
+            cause = TemporalInvalidation::ProjectionChange;
+        }
     }
     pending_ = TemporalInvalidation::None;
     projection_key_ = key;
@@ -162,7 +185,9 @@ void TemporalFramework::begin_frame(const TemporalView& view) noexcept {
 
 void TemporalFramework::invalidate_all(TemporalInvalidation cause) noexcept {
     for (HistoryResource& resource : histories_.span()) {
-        resource.valid = false;
+        const bool kept =
+            cause == TemporalInvalidation::Surfaces && resource.declaration.of_the_world;
+        resource.valid = resource.valid && kept;
     }
     invalidated_this_frame_ = true;
     ++stats_.invalidations[static_cast<usize>(cause)];
@@ -173,8 +198,10 @@ void TemporalFramework::invalidate_all(TemporalInvalidation cause) noexcept {
 void TemporalFramework::resize_histories() noexcept {
     stats_.history_bytes = 0;
     for (HistoryResource& resource : histories_.span()) {
-        resource.width = scaled(view_.width, resource.declaration.resolution_scale);
-        resource.height = scaled(view_.height, resource.declaration.resolution_scale);
+        if (!resource.id.valid()) {
+            continue;
+        }
+        size_history(resource, view_);
         stats_.history_bytes += resource.bytes();
     }
 }
@@ -205,14 +232,14 @@ Mat4 TemporalFramework::jittered_view_projection() const noexcept {
 }
 
 const HistoryResource* TemporalFramework::history(HistoryId id) const noexcept {
-    if (!id.valid() || id.value >= histories_.size()) {
+    if (!id.valid() || id.value >= histories_.size() || !histories_.span()[id.value].id.valid()) {
         return nullptr;
     }
     return &histories_.span()[id.value];
 }
 
 void TemporalFramework::mark_history_written(HistoryId id) noexcept {
-    if (!id.valid() || id.value >= histories_.size()) {
+    if (history(id) == nullptr) {
         return;
     }
     HistoryResource& resource = histories_.span()[id.value];

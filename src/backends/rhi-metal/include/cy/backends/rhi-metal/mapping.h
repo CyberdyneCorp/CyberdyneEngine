@@ -170,6 +170,19 @@ enum class MetalRenderStage : u32 {
 [[nodiscard]] MetalEnum metal_load_action(LoadOp op) noexcept;
 [[nodiscard]] MetalEnum metal_store_action(StoreOp op) noexcept;
 
+/// `MTLResourceUsage`, transcribed; `src/device.mm` asserts them.
+inline constexpr MetalEnum kMetalUsageRead = 1;
+inline constexpr MetalEnum kMetalUsageWrite = 2;
+
+/// What an encoder is told a set does with a binding of `kind`, for `useResource:usage:`.
+///
+/// NO MORE THAN IT DOES. Everything was once declared as read and written, and a texture declared
+/// so by the pass that wrote it was all zeros after the queue had idled for about two seconds, on
+/// the hosted Macs' "Apple Paravirtual device". Declared as written it keeps what it holds. A
+/// storage texture is therefore `Write`, which orders a pass that also reads it all the same: a
+/// write is ordered after every access before it and before every one after.
+[[nodiscard]] MetalEnum metal_resource_usage(DescriptorKind kind) noexcept;
+
 /// `MTLDataType` values, transcribed; `src/device.mm` asserts them.
 inline constexpr MetalEnum kMetalDataTypeFloat = 3;
 inline constexpr MetalEnum kMetalDataTypeInt = 29;

@@ -27,6 +27,17 @@ namespace cy::rendering {
 /// tool, or a test asserting the sequence rather than the class around it.
 [[nodiscard]] f32 halton(u32 index, u32 base) noexcept;
 
+/// WHERE A VOLUME'S CELLS ARE SAMPLED THIS FRAME: an offset inside the cell on each axis, in [0,
+/// 1), one of `kVolumeJitterLength` that together cover it evenly. A froxel volume is not
+/// rasterised, so the projection's sub-pixel offset does not move its samples; this is the same
+/// sequence with a third base for depth, kept here so that no volumetric effect brings one of its
+/// own.
+///
+/// `index` counts the frames since the history began, not the engine's frames: every accumulation
+/// that starts from nothing then draws the same samples in the same order, whenever it starts.
+inline constexpr u32 kVolumeJitterLength = 16;
+[[nodiscard]] Vec3 volume_jitter(u32 index) noexcept;
+
 struct JitterConfig {
     /// How many samples before the sequence repeats. 8 is the usual choice for temporal
     /// antialiasing and 16 for a 2x upscale, and it is configurable because the right answer is a

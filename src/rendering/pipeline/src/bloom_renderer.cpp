@@ -20,7 +20,8 @@ inline constexpr u32 kBindingSource = 0;
 inline constexpr u32 kBindingDetail = 1;
 inline constexpr u32 kBindingSampler = 2;
 inline constexpr u32 kBindingLensDirt = 3;
-inline constexpr u32 kBindingCount = 4;
+inline constexpr u32 kBindingDepth = 4;
+inline constexpr u32 kBindingCount = 5;
 
 template <typename T, usize N>
 [[nodiscard]] Span<const u32> words(const T (&module)[N]) noexcept {
@@ -99,6 +100,9 @@ Status BloomRenderer::create_modules(rhi::Device& device) noexcept {
         {"cy bloom composite", rhi::ShaderStage::Fragment, "bloomComposite",
          words(kBloomCompositeSpirv), kBloomCompositeMsl, sizeof(kBloomCompositeMsl) - 1,
          &fragments_[static_cast<u32>(BloomStepKind::Composite)]},
+        {"cy bloom steady", rhi::ShaderStage::Fragment, "bloomSteady", words(kBloomSteadySpirv),
+         kBloomSteadyMsl, sizeof(kBloomSteadyMsl) - 1,
+         &fragments_[static_cast<u32>(BloomStepKind::Steady)]},
     };
     const bool metal = device.capabilities().native_shader_format() == rhi::ShaderFormat::Msl;
     for (const Request& request : requests) {
@@ -129,6 +133,7 @@ Status BloomRenderer::create_layout(rhi::Device& device, const FramePipelines& f
         pass_binding(kBindingDetail, rhi::DescriptorKind::SampledTexture),
         pass_binding(kBindingSampler, rhi::DescriptorKind::Sampler),
         pass_binding(kBindingLensDirt, rhi::DescriptorKind::SampledTexture),
+        pass_binding(kBindingDepth, rhi::DescriptorKind::SampledTexture),
     };
     rhi::DescriptorSetLayoutDescription set;
     set.name = "cy bloom pass";
@@ -213,8 +218,74 @@ Status BloomRenderer::initialize(rhi::Device& device, const FramePipelines& fram
         shutdown();
         return made;
     }
+    format_ = frame.setup().color_format;
     ready_ = true;
     return ok();
+}
+
+Status BloomRenderer::keep_history(u32 width, u32 height) noexcept {
+    if (!ready_ || keeps_history() || width == 0 || height == 0) {
+        return fail(ErrorCode::InvalidArgument,
+                    "bloom: a history is made once, for a ready renderer and an extent");
+    }
+    rhi::TextureDescription image;
+    image.name = "bloom history";
+    image.format = format_;
+    image.extent = rhi::Extent3D{bloom_level_extent(width, 0), bloom_level_extent(height, 0), 1};
+    image.usage = rhi::TextureUsage::Sampled | rhi::TextureUsage::ColorAttachment;
+    for (rhi::TextureHandle& kept : history_) {
+        Expected<rhi::TextureHandle, Error> made = device_->create_texture(image);
+        if (!made.has_value()) {
+            release_history();
+            return make_unexpected(made.error());
+        }
+        kept = *made;
+    }
+    history_width_ = image.extent.width;
+    history_height_ = image.extent.height;
+    return ok();
+}
+
+void BloomRenderer::release_history() noexcept {
+    for (u32 image = 0; image < 2; ++image) {
+        if (!history_[image].is_null()) {
+            device_->destroy_texture(history_[image]);
+            history_[image] = rhi::TextureHandle{};
+        }
+        history_uses_[image] = rhi::ImageUse::Undefined;
+    }
+    history_read_ = 0;
+    history_written_ = false;
+}
+
+BloomHistory BloomRenderer::import_history(RenderGraph& graph) noexcept {
+    BloomHistory history;
+    if (!keeps_history()) {
+        return history;
+    }
+    const u32 write = history_read_ ^ 1U;
+    TextureRequest request;
+    request.format = format_;
+    request.width = history_width_;
+    request.height = history_height_;
+    request.name = "bloom previous";
+    history.previous =
+        graph.import_texture(request, history_[history_read_], history_uses_[history_read_]);
+    request.name = "bloom current";
+    // Every texel is written, so what it held is of no interest.
+    history.current = graph.import_texture(request, history_[write], rhi::ImageUse::Undefined);
+    return history;
+}
+
+void BloomRenderer::history_executed() noexcept {
+    if (!keeps_history()) {
+        return;
+    }
+    // Both were last sampled: one by the steady step, the other by what follows it.
+    history_uses_[0] = rhi::ImageUse::SampledRead;
+    history_uses_[1] = rhi::ImageUse::SampledRead;
+    history_read_ ^= 1U;
+    history_written_ = true;
 }
 
 void BloomRenderer::shutdown() noexcept {
@@ -222,6 +293,7 @@ void BloomRenderer::shutdown() noexcept {
         return;
     }
     rhi::Device& device = *device_;
+    release_history();
     for (rhi::GraphicsPipelineHandle& pipeline : pipelines_) {
         if (!pipeline.is_null()) {
             device.destroy_graphics_pipeline(pipeline);
@@ -295,7 +367,13 @@ void BloomRenderer::record(const PassContext& context) noexcept {
     writes[2].sampler = sampler_;
     writes[3].binding = kBindingLensDirt;
     writes[3].kind = rhi::DescriptorKind::SampledTexture;
-    writes[3].texture_view = lens_dirt_.is_null() ? source : lens_dirt_;
+    // The steady step reads motion vectors where the composite reads the mask.
+    const bool steadies = step->kind == BloomStepKind::Steady;
+    const rhi::TextureViewHandle mask = lens_dirt_.is_null() ? source : lens_dirt_;
+    writes[3].texture_view = steadies ? executor.view(step->velocity) : mask;
+    writes[4].binding = kBindingDepth;
+    writes[4].kind = rhi::DescriptorKind::SampledTexture;
+    writes[4].texture_view = steadies ? executor.view(step->depth) : source;
     if (Status written = device_->update_descriptor_set(*set, {writes, kBindingCount}); !written) {
         ++report_.skipped;
         return;
@@ -322,6 +400,9 @@ void BloomRenderer::record(const PassContext& context) noexcept {
     if (lens_dirt_.is_null()) {
         // No mask bound: the descriptor holds the source, and the shader must not read it as dirt.
         push.blend[3] = 0.0F;
+    }
+    if (steadies) {
+        push.blend[0] = history_valid_ && history_written_ ? kBloomHistoryWeight : 0.0F;
     }
     commands.push_constants(layout_, rhi::ShaderStage::Fragment, 0,
                             Span<const u8>(reinterpret_cast<const u8*>(&push), sizeof(push)));

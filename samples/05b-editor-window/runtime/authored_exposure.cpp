@@ -105,12 +105,22 @@ Status AuthoredExposure::prepare(rhi::Format output) noexcept {
         }
         rendering::grading::GradingRendererDescription description;
         description.output_format = output;
+        // Bloom's threshold is told in the picture's own stops.
+        description.readback = true;
         if (Status ready = made->initialize(*device_, *allocator_, description); !ready) {
             return ready;
         }
         renderer_ = std::move(made);
     }
     return ok();
+}
+
+f32 AuthoredExposure::stops_in_force() const noexcept {
+    rendering::grading::ExposureReadback metered;
+    const bool automatic = metering_ && renderer_ != nullptr;
+    return automatic && renderer_->read_exposure(metered)
+               ? rendering::exposure_stops_for_ev100(metered.current_ev100)
+               : settings_.stops();
 }
 
 void AuthoredExposure::attach(rendering::RenderGraph& graph, bool metered,
@@ -133,11 +143,12 @@ void AuthoredExposure::attach(rendering::RenderGraph& graph, bool metered,
 
 Status AuthoredExposure::meter(rendering::RenderGraph& graph,
                                const rendering::FrameResources& resources, u32 width, u32 height,
-                               const ExposureMoment& moment) noexcept {
+                               const ExposureMoment& moment, f32 dither_steps) noexcept {
     if (!attached_) {
         return ok();
     }
     renderer_->set_delta_seconds(clock_.step(moment));
+    renderer_->set_dither(dither_steps);
     return renderer_->declare_metering(graph, resources, width, height);
 }
 

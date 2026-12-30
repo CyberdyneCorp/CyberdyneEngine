@@ -43,6 +43,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstring>
+#include <limits>
 
 using namespace cy;
 using namespace cy::pipeline_test;
@@ -676,6 +677,37 @@ CY_TEST_CASE("the Karis average stops one very bright texel producing a bloom st
     const f64 smaller = firefly_back[0] > firefly_back[1] ? firefly_back[1] : firefly_back[0];
     CY_CHECK_GT(smaller, 0.9 * larger);
     CY_CHECK_EQ(fixture.validation_errors(), 0U);
+}
+
+CY_TEST_CASE("a light the colour cannot hold glows, and spreads nothing that is no number") {
+    DeviceFixture fixture;
+    if (!fixture.has_gpu()) {
+        fixture.report_skip();
+        return;
+    }
+    Bench bench(fixture.device());
+    CY_REQUIRE(bench.build().has_value());
+    // What a light above 65504 is on a device that rounds up: one texel, and a block of them.
+    for (const u32 size : {1U, kBlockSize}) {
+        Image in(allocator());
+        CY_REQUIRE(in.make(kBackground).has_value());
+        in.fill(kBlockX, kBlockY, size, size, std::numeric_limits<f32>::infinity());
+        Image out(allocator());
+        CY_REQUIRE(bench.run(in, test_settings(), out).has_value());
+        u32 lost = 0;
+        for (u32 y = 0; y < kSize; ++y) {
+            for (u32 x = 0; x < kSize; ++x) {
+                const bool light =
+                    x >= kBlockX && x < kBlockX + size && y >= kBlockY && y < kBlockY + size;
+                // The light itself may stay as bright as it was; all else is a finite brightness,
+                // and no less than what it had.
+                const bool kept = std::isfinite(out.at(x, y)) && out.at(x, y) >= kBackground;
+                lost += light || kept ? 0U : 1U;
+            }
+        }
+        CY_CHECK_EQ(lost, 0U);
+        CY_CHECK_GT(out.at(kBlockX + size + 4U, kBlockY), kBackground);
+    }
 }
 
 CY_TEST_CASE("an anamorphic stretch widens the halo horizontally and leaves it vertically") {

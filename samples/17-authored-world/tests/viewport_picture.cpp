@@ -104,6 +104,13 @@ private:
     drawn =
         drawn ? frame.set_terrain(&world.ground.snapshot, world.ground.region.extent, 1) : drawn;
     drawn = drawn ? frame.set_foliage(&world.foliage.painted, world.foliage.keys.span()) : drawn;
+    cy::sample::editor_window::AuthoredGiWorld gi(cy::system_allocator(cy::MemoryDomain::Renderer),
+                                                  project);
+    gi.bind(&world.world);
+    const bool lit = cy::sample::editor_window::names_global_illumination(world.world);
+    const cy::Vec3 eye{static_cast<cy::f32>(shot.camera.position[0]),
+                       static_cast<cy::f32>(shot.camera.position[1]),
+                       static_cast<cy::f32>(shot.camera.position[2])};
     Play play(world.world);
     if (drawn && shot.play) {
         drawn = play.enter();
@@ -113,8 +120,13 @@ private:
         if (Status ticked = shot.play ? play.tick() : cy::ok(); !ticked) {
             return ticked;
         }
-        drawn = frame.render(world.world, shot.camera, false, nullptr, shot.seconds);
+        drawn = sample::authored::light_by(frame, lit ? &gi : nullptr, eye, false);
+        drawn =
+            !drawn ? drawn : frame.render(world.world, shot.camera, false, nullptr, shot.seconds);
     }
+    // The frame outlives the GI that it was lit by.
+    const Status let_go = frame.set_global_illumination(nullptr);
+    drawn = drawn ? let_go : drawn;
     if (!drawn) {
         return drawn;
     }

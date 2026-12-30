@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MIT
 #include "painted_plants.h"
 
+#include "authored_wind.h"
+
 #include <cy/core/math/scalar.h>
 #include <cy/foliage/wind.h>
 #include <cy/rendering/culling/lod.h>
@@ -30,8 +32,6 @@ constexpr u32 kFirstIdentity = 0x4000U;
 constexpr f32 kReachRadii = 400.0F;
 /// Room for its sway.
 constexpr Vec3 kSway{0.5F, 0.5F, 0.5F};
-/// The wind of the third-person sample's hillside, at rest between gusts.
-constexpr Vec3 kBreeze{2.6F, 0.0F, 1.5F};
 
 /// `vegetation.cyplants`: where the variable says, beside this program, or in the build it came
 /// from.
@@ -454,7 +454,7 @@ Status PaintedPlants::prepare(u32 slot, const FoliageView& view, const Mat4& ter
                               rendering::pipeline::FrameRecorder& recorder) noexcept {
     const f32 seconds = std::fmod(view.seconds, foliage::kWindPeriodSeconds);
     if (loaded()) {
-        surface_.place(slot, {.wind = kBreeze, .seconds = seconds});
+        surface_.place(slot, {.wind = kWorldWind, .seconds = seconds});
     }
     grass_grows_ = false;
     if (painted_ == nullptr || painted_->grass().size() == 0 || grass_refused_) {
@@ -498,10 +498,10 @@ Status PaintedPlants::prepare(u32 slot, const FoliageView& view, const Mat4& ter
         cull.planes[plane][3] = static_cast<f64>(frustum.planes[plane].d - dot(normal, eye));
     }
     grass_input_.field = &painted_->grass();
-    grass_input_.previous_wind = kBreeze;
+    grass_input_.previous_wind = kWorldWind;
     grass_input_.previous_time_seconds =
         seconds >= grass_input_.time_seconds ? grass_input_.time_seconds : seconds;
-    grass_input_.wind = kBreeze;
+    grass_input_.wind = kWorldWind;
     grass_input_.time_seconds = seconds;
     grass_input_.pixel_at_one_metre =
         2.0F * std::tan(view.fov_y_radians * 0.5F) / static_cast<f32>(view.height);

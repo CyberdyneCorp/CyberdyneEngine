@@ -158,7 +158,8 @@ struct BloomSettings {
 };
 
 /// The soft-thresholded contribution of a colour: zero below the knee, ramping to the full excess
-/// above it.
+/// above it. A lane that is infinite, no number or more than a half holds is taken as the most one
+/// holds, 65504.
 [[nodiscard]] Vec3 bloom_prefilter(Vec3 colour, const BloomSettings& settings) noexcept;
 
 /// The Karis average weight for a sample of this luminance: `1 / (1 + luma)`. It is what stops one

@@ -33,6 +33,7 @@ using cy::rhi::metal::metal_load_action;
 using cy::rhi::metal::metal_open_gap_count;
 using cy::rhi::metal::metal_pixel_format;
 using cy::rhi::metal::metal_render_stage;
+using cy::rhi::metal::metal_resource_usage;
 using cy::rhi::metal::metal_seed_status;
 using cy::rhi::metal::metal_storage_mode;
 using cy::rhi::metal::metal_store_action;
@@ -133,6 +134,19 @@ CY_TEST_CASE("metal seed: load and store actions map exactly, which is worth rec
     CY_CHECK_EQ(metal_load_action(LoadOp::DontCare), 0U);
     CY_CHECK_EQ(metal_store_action(StoreOp::Store), 1U);
     CY_CHECK_EQ(metal_store_action(StoreOp::DontCare), 0U);
+}
+
+CY_TEST_CASE("metal seed: a binding is declared to do no more than it does") {
+    using cy::rhi::DescriptorKind;
+    using cy::rhi::metal::kMetalUsageRead;
+    using cy::rhi::metal::kMetalUsageWrite;
+    CY_CHECK_EQ(metal_resource_usage(DescriptorKind::UniformBuffer), kMetalUsageRead);
+    CY_CHECK_EQ(metal_resource_usage(DescriptorKind::SampledTexture), kMetalUsageRead);
+    CY_CHECK_EQ(metal_resource_usage(DescriptorKind::InputAttachment), kMetalUsageRead);
+    // Not read as well: a texture declared both was lost while the queue idled.
+    CY_CHECK_EQ(metal_resource_usage(DescriptorKind::StorageTexture), kMetalUsageWrite);
+    CY_CHECK_EQ(metal_resource_usage(DescriptorKind::StorageBuffer),
+                kMetalUsageRead | kMetalUsageWrite);
 }
 
 CY_TEST_CASE("metal seed: every gap has a record, a remedy and a verdict") {

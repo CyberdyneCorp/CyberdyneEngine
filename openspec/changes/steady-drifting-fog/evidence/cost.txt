@@ -1,0 +1,27 @@
+What a history and drifting mist cost the fog. i9-12900K, GeForce RTX 5060 (580.95.05), Linux, dev profile (-O1, asserts
+on), 2026-12-28. The final shader.
+
+The dusk world of samples/17-authored-world as it is authored, with its mist, cooked, flown by cy_sample_authored-world in a
+window of 1920 x 1080, no vsync, fixed clock, from the scene's camera. Three casting spots, a point light, 88 plants. The
+first frames left out, 320 measured; two runs of each, in turn (load average 2). The march on the device, p50 / p99, ms.
+
+"Alone" is this build's march without a history. "Still" is with one, and "turning" with the camera turning by one degree a
+frame. The switches were made for the measurement and taken out again.
+
+                    alone            still            turning
+  low        run 1  0.136 / 0.165    0.370 / 0.406    0.442 / 0.494
+             run 2  0.136 / 0.140    0.367 / 0.402    0.441 / 0.488
+  medium     run 1  0.314 / 0.357    0.466 / 0.511    0.832 / 1.220
+  (default)  run 2  0.323 / 0.364    0.470 / 0.498    0.843 / 1.242
+  high       run 1  0.786 / 1.171    1.262 / 1.797    1.820 / 2.446
+             run 2  0.808 / 1.193    1.270 / 1.809    1.828 / 2.310
+  ultra      run 1  1.861 / 2.408    1.573 / 2.107    2.587 / 3.940
+             run 2  1.875 / 2.485    1.580 / 2.120    2.590 / 3.914
+
+Medium with a turning camera is over the half millisecond aimed for. Before a turn kept the history, the same day: 0.37 still and
+0.48 turning, where a turn drew the fog as one frame alone does.
+
+Memory: two atlases of 8 bytes a froxel, twice. low 7.6 MiB, medium 28 MiB, high 95 MiB, ultra 119 MiB.
+
+Not measured: a froxel with the 16 lights its cluster may hold, sixteen volumes that all have noise, a release build,
+another device.

@@ -9,8 +9,10 @@
 #include <cy/core/memory/domain.h>
 #include <cy/core/memory/system_allocator.h>
 
+#include <chrono>
 #include <cstdio>
 #include <cstring>
+#include <thread>
 #include <vector>
 
 namespace {
@@ -856,6 +858,142 @@ kernel void read_volume(constant Volume& volume [[buffer(0)]]) {
     device.destroy_descriptor_set_layout(*layout);
     device.destroy_descriptor_set_layout(*flat_layout);
     device.destroy_shader_module(*shader);
+}
+
+namespace {
+
+/// Runs `pipeline` once over `set` and waits for it.
+void dispatch_once(cy::rhi::Device& device, cy::rhi::ComputePipelineHandle pipeline,
+                   cy::rhi::PipelineLayoutHandle layout, cy::rhi::DescriptorSetHandle set,
+                   cy::u32 groups) {
+    const auto command = device.acquire_command_buffer(cy::rhi::QueueKind::Graphics, false);
+    CY_REQUIRE(command);
+    CY_REQUIRE(device.begin_command_buffer(*command));
+    cy::rhi::CommandBuffer* commands = device.command_buffer(*command);
+    CY_REQUIRE(commands != nullptr);
+    commands->bind_compute_pipeline(pipeline);
+    commands->bind_descriptor_sets(layout, 0, {&set, 1});
+    commands->dispatch(groups, groups, 1);
+    CY_REQUIRE(device.end_command_buffer(*command));
+    cy::rhi::SubmitInfo submit;
+    submit.command_buffers = {&*command, 1};
+    const auto signal = device.submit(submit);
+    CY_REQUIRE(signal);
+    CY_REQUIRE(device.wait_timeline(cy::rhi::QueueKind::Graphics, *signal, 5'000'000'000ULL));
+}
+
+}  // namespace
+
+CY_TEST_CASE("Metal keeps what a set wrote into a texture while the queue is idle") {
+    Fixture fixture;
+    CY_REQUIRE(fixture.ok());
+    if (fixture.compatibility_path()) {
+        fixture.report_skip("a storage texture in an argument buffer");
+        return;
+    }
+    cy::rhi::Device& device = fixture.device();
+    // The hosted Macs forgot a texture of 2048 texels a side, but not one of 960.
+    constexpr cy::u32 kSide = 2048;
+    constexpr cy::u32 kGroup = 8;
+    constexpr char source[] = R"msl(
+#include <metal_stdlib>
+using namespace metal;
+struct Written { texture2d<float, access::read_write> image [[id(0)]]; };
+struct Counted { texture2d<float> image [[id(0)]]; device atomic_uint* lost [[id(1)]]; };
+float4 at_texel(uint2 at) { return float4(at.x + 1, at.y + 1, 3, 4); }
+kernel void fill(constant Written& set [[buffer(0)]], uint2 at [[thread_position_in_grid]]) {
+    set.image.write(at_texel(at), at);
+}
+kernel void count_lost(constant Counted& set [[buffer(0)]], uint2 at [[thread_position_in_grid]]) {
+    if (any(set.image.read(at) != at_texel(at))) {
+        atomic_fetch_add_explicit(set.lost, 1, memory_order_relaxed);
+    }
+}
+)msl";
+    cy::rhi::TextureDescription texture_description;
+    texture_description.name = "kept";
+    texture_description.format = cy::rhi::Format::Rgba16Sfloat;
+    texture_description.extent = {kSide, kSide, 1};
+    texture_description.usage = cy::rhi::TextureUsage::Sampled | cy::rhi::TextureUsage::Storage;
+    const auto texture = device.create_texture(texture_description);
+    CY_REQUIRE(texture);
+    cy::rhi::TextureViewDescription view_description;
+    view_description.texture = *texture;
+    const auto view = device.create_texture_view(view_description);
+    CY_REQUIRE(view);
+    cy::rhi::BufferDescription buffer_description;
+    buffer_description.name = "texels lost";
+    buffer_description.size = sizeof(cy::u32);
+    buffer_description.usage = cy::rhi::BufferUsage::Storage;
+    buffer_description.memory = cy::rhi::MemoryUse::HostVisibleDeviceLocal;
+    const auto lost = device.create_buffer(buffer_description);
+    CY_REQUIRE(lost);
+    auto* count = static_cast<cy::u32*>(device.buffer_mapped_pointer(*lost));
+    CY_REQUIRE(count != nullptr);
+    *count = 0;
+
+    const char* const entries[] = {"fill", "count_lost"};
+    for (cy::u32 pass = 0; pass < 2; ++pass) {
+        const bool reads = pass == 1;
+        cy::rhi::ShaderModuleDescription shader_description;
+        shader_description.name = entries[pass];
+        shader_description.stage = cy::rhi::ShaderStage::Compute;
+        shader_description.native = {reinterpret_cast<const cy::u8*>(source), sizeof(source) - 1};
+        shader_description.native_format = cy::rhi::ShaderFormat::Msl;
+        shader_description.entry_point = entries[pass];
+        const auto shader = device.create_shader_module(shader_description);
+        CY_REQUIRE(shader);
+        cy::rhi::DescriptorBinding bindings[2];
+        bindings[0].binding = 0;
+        bindings[0].kind = reads ? cy::rhi::DescriptorKind::SampledTexture
+                                 : cy::rhi::DescriptorKind::StorageTexture;
+        bindings[0].stages = cy::rhi::ShaderStage::Compute;
+        bindings[1].binding = 1;
+        bindings[1].kind = cy::rhi::DescriptorKind::StorageBuffer;
+        bindings[1].stages = cy::rhi::ShaderStage::Compute;
+        cy::rhi::DescriptorSetLayoutDescription layout_description;
+        layout_description.bindings = {bindings, reads ? 2U : 1U};
+        const auto layout = device.create_descriptor_set_layout(layout_description);
+        CY_REQUIRE(layout);
+        cy::rhi::PipelineLayoutDescription pipeline_layout_description;
+        pipeline_layout_description.set_layouts = {&*layout, 1};
+        const auto pipeline_layout = device.create_pipeline_layout(pipeline_layout_description);
+        CY_REQUIRE(pipeline_layout);
+        cy::rhi::ComputePipelineDescription pipeline_description;
+        pipeline_description.name = entries[pass];
+        pipeline_description.layout = *pipeline_layout;
+        pipeline_description.shader = *shader;
+        pipeline_description.workgroup_size[0] = kGroup;
+        pipeline_description.workgroup_size[1] = kGroup;
+        const auto pipeline = device.create_compute_pipeline(pipeline_description);
+        CY_REQUIRE(pipeline);
+        cy::rhi::DescriptorWrite writes[2];
+        writes[0].binding = 0;
+        writes[0].kind = bindings[0].kind;
+        writes[0].texture_view = *view;
+        writes[1].binding = 1;
+        writes[1].kind = cy::rhi::DescriptorKind::StorageBuffer;
+        writes[1].buffer = *lost;
+        const auto set = device.allocate_descriptor_set(*layout, false);
+        CY_REQUIRE(set);
+        CY_REQUIRE(device.update_descriptor_set(*set, {writes, reads ? 2U : 1U}));
+
+        if (reads) {
+            // The hosted Macs' device drops what it drops after between one second and two.
+            std::this_thread::sleep_for(std::chrono::milliseconds(2500));
+        }
+        dispatch_once(device, *pipeline, *pipeline_layout, *set, kSide / kGroup);
+
+        device.destroy_compute_pipeline(*pipeline);
+        device.destroy_pipeline_layout(*pipeline_layout);
+        device.destroy_descriptor_set_layout(*layout);
+        device.destroy_shader_module(*shader);
+    }
+    CY_CHECK_EQ(*count, 0U);
+
+    device.destroy_buffer(*lost);
+    device.destroy_texture_view(*view);
+    device.destroy_texture(*texture);
 }
 
 CY_TEST_CASE("Metal shared events drive timelines, fences, and binary submissions") {

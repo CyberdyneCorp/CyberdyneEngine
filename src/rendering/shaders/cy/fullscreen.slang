@@ -119,6 +119,10 @@ public float4 fullscreenResolve(FullscreenVertex input) : SV_Target
     // not — a readback, a UNORM capture — and is deliberately not called here.
     if (viewSet.frame.rows[13].x < 0.0)
         mapped = -mapped;
+    // Zero unless the frame asks, and then its bytes are what they were.
+    const float dither = viewSet.frame.temporalFeedback.z;
+    if (dither > 0.0)
+        mapped = ditherForSrgb8(mapped, input.position.xy, dither);
     return float4(mapped, 1.0);
 }
 

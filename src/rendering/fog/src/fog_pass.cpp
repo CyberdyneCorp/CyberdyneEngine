@@ -22,7 +22,9 @@ constexpr u32 kGroupSize = 8;
 constexpr u32 kTextureTargets = 3;
 constexpr u32 kTableTargets = 4;
 constexpr u32 kLampBindings = 4;
-constexpr u32 kMaxBindings = kTableTargets + kLampBindings;
+/// And, for the march with a history, last frame's mean and probe and this one's.
+constexpr u32 kHistoryBindings = 4;
+constexpr u32 kMaxBindings = kTableTargets + kLampBindings + kHistoryBindings;
 /// The stand-in for a lamp buffer: a record's length, the longest element of the three.
 constexpr u64 kNoLampBytes = sizeof(GpuLight);
 constexpr u64 kConstantBytes = sizeof(FogConstants);
@@ -39,6 +41,36 @@ constexpr u64 kWordsBytes = kConstantBytes + (static_cast<u64>(kFogIndirectWords
     write.kind = rhi::DescriptorKind::StorageBuffer;
     write.buffer = buffer;
     return write;
+}
+
+[[nodiscard]] rhi::DescriptorWrite texture_write(u32 binding, rhi::DescriptorKind kind,
+                                                 rhi::TextureViewHandle view) noexcept {
+    rhi::DescriptorWrite write;
+    write.binding = binding;
+    write.kind = kind;
+    write.texture_view = view;
+    write.use = kind == rhi::DescriptorKind::StorageTexture ? rhi::ImageUse::Storage
+                                                            : rhi::ImageUse::SampledRead;
+    return write;
+}
+
+constexpr const char* kHistoryNames[] = {"volumetric fog mean", "volumetric fog probe"};
+
+[[nodiscard]] TextureRequest history_request(const FroxelVolume& volume, u32 image) noexcept {
+    TextureRequest request;
+    request.name = kHistoryNames[image];
+    request.format = rhi::Format::Rgba16Sfloat;
+    request.width = volume.width;
+    request.height = volume.height * volume.depth;
+    request.extra_usage = rhi::TextureUsage::Sampled | rhi::TextureUsage::Storage;
+    return request;
+}
+
+/// Whether two views put every froxel in the same place.
+[[nodiscard]] bool same_view(const FogView& a, const FogView& b) noexcept {
+    return a.eye == b.eye && a.forward == b.forward && a.right == b.right && a.up == b.up &&
+           a.tan_half_fov_x == b.tan_half_fov_x && a.tan_half_fov_y == b.tan_half_fov_y &&
+           a.world_offset == b.world_offset;
 }
 
 }  // namespace
@@ -69,6 +101,10 @@ Status FogPass::create(Allocator& allocator, rhi::Device& device,
         !probe.has_value()) {
         return make_unexpected(probe.error());
     }
+    if (desc.temporal != nullptr && desc.target != FogTarget::Texture) {
+        return fail(ErrorCode::InvalidArgument,
+                    "volumetric fog: only the texture target builds on the frames before it");
+    }
     allocator_ = &allocator;
     device_ = &device;
     desc_ = desc;
@@ -80,23 +116,21 @@ Status FogPass::create(Allocator& allocator, rhi::Device& device,
         destroy();
         return created;
     }
+    if (Status created = create_history(); !created) {
+        destroy();
+        return created;
+    }
     timer_.create(device, "volumetric fog timestamps", 2, device.frames_in_flight() - 1U);
     return ok();
 }
 
-Status FogPass::create_pipeline() noexcept {
-    const bool table = desc_.target == FogTarget::AerialTable;
-    const char* name = table ? "volumetric fog table" : "volumetric fog";
+Expected<rhi::ShaderModuleHandle, Error> FogPass::create_shader(const char* name,
+                                                                Span<const u32> spirv,
+                                                                Span<const char> msl) noexcept {
     rhi::ShaderModuleBundle bundle;
-    if (table) {
-        bundle.spirv = {kVolumetricFogTableSpirv, sizeof(kVolumetricFogTableSpirv) / sizeof(u32)};
-        bundle.msl = {reinterpret_cast<const u8*>(kVolumetricFogTableMsl),
-                      sizeof(kVolumetricFogTableMsl) - 1};
-    } else {
-        bundle.spirv = {kVolumetricFogSpirv, sizeof(kVolumetricFogSpirv) / sizeof(u32)};
-        bundle.msl = {reinterpret_cast<const u8*>(kVolumetricFogMsl),
-                      sizeof(kVolumetricFogMsl) - 1};
-    }
+    bundle.spirv = {spirv.data(), spirv.size()};
+    // Without the terminator.
+    bundle.msl = {reinterpret_cast<const u8*>(msl.data()), msl.size() - 1U};
     bundle.msl_entry_point = "cyVolumetricFog";
     bundle.spirv_entry_point = "main";
     rhi::ValidationMessage message;
@@ -105,14 +139,43 @@ Status FogPass::create_pipeline() noexcept {
     if (!module.has_value()) {
         return make_unexpected(module.error());
     }
-    Expected<rhi::ShaderModuleHandle, Error> shader = device_->create_shader_module(*module);
-    if (!shader.has_value()) {
-        return make_unexpected(shader.error());
+    return device_->create_shader_module(*module);
+}
+
+Status FogPass::create_shaders(const char* name) noexcept {
+    struct Compiled {
+        Span<const u32> spirv;
+        Span<const char> msl;
+    };
+    Compiled marches[kMarches] = {{kVolumetricFogSpirv, kVolumetricFogMsl}};
+    u32 count = 1;
+    if (desc_.target == FogTarget::AerialTable) {
+        marches[0] = {kVolumetricFogTableSpirv, kVolumetricFogTableMsl};
+    } else if (desc_.temporal != nullptr) {
+        marches[0] = {kVolumetricFogHistorySpirv, kVolumetricFogHistoryMsl};
+        marches[kMoving] = {kVolumetricFogMovingSpirv, kVolumetricFogMovingMsl};
+        count = kMarches;
     }
-    shader_ = *shader;
+    for (u32 index = 0; index < count; ++index) {
+        auto made = create_shader(name, marches[index].spirv, marches[index].msl);
+        if (!made.has_value()) {
+            return make_unexpected(made.error());
+        }
+        shaders_[index] = *made;
+    }
+    return ok();
+}
+
+Status FogPass::create_pipeline() noexcept {
+    const bool table = desc_.target == FogTarget::AerialTable;
+    const char* name = table ? "volumetric fog table" : "volumetric fog";
+    if (Status made = create_shaders(name); !made) {
+        return made;
+    }
 
     const u32 lamps = table ? kTableTargets : kTextureTargets;
-    const u32 count = lamps + kLampBindings;
+    const u32 history = lamps + kLampBindings;
+    const u32 count = history + (desc_.temporal != nullptr ? kHistoryBindings : 0U);
     rhi::DescriptorBinding bindings[kMaxBindings] = {};
     for (u32 index = 0; index < count; ++index) {
         bindings[index].binding = index;
@@ -120,6 +183,11 @@ Status FogPass::create_pipeline() noexcept {
                                                              : rhi::DescriptorKind::StorageBuffer;
         if (!table && index == 2U) {
             bindings[index].kind = rhi::DescriptorKind::StorageTexture;
+        }
+        if (index >= history) {
+            bindings[index].kind = index < history + kHistoryImages
+                                       ? rhi::DescriptorKind::SampledTexture
+                                       : rhi::DescriptorKind::StorageTexture;
         }
         bindings[index].count = 1;
         bindings[index].stages = rhi::ShaderStage::Compute;
@@ -147,15 +215,17 @@ Status FogPass::create_pipeline() noexcept {
     rhi::ComputePipelineDescription pipeline;
     pipeline.name = name;
     pipeline.layout = pipeline_layout_;
-    pipeline.shader = shader_;
     pipeline.workgroup_size[0] = kGroupSize;
     pipeline.workgroup_size[1] = kGroupSize;
-    Expected<rhi::ComputePipelineHandle, Error> created =
-        device_->create_compute_pipeline(pipeline);
-    if (!created.has_value()) {
-        return make_unexpected(created.error());
+    for (u32 index = 0; index < kMarches && !shaders_[index].is_null(); ++index) {
+        pipeline.shader = shaders_[index];
+        Expected<rhi::ComputePipelineHandle, Error> created =
+            device_->create_compute_pipeline(pipeline);
+        if (!created.has_value()) {
+            return make_unexpected(created.error());
+        }
+        pipelines_[index] = *created;
     }
-    pipeline_ = *created;
     return ok();
 }
 
@@ -263,11 +333,71 @@ Status FogPass::create_resources() noexcept {
     return ok();
 }
 
+Status FogPass::create_history() noexcept {
+    if (desc_.temporal == nullptr) {
+        return ok();
+    }
+    const FroxelVolume& volume = desc_.settings.volume;
+    for (u32 image = 0; image < kHistoryImages; ++image) {
+        const TextureRequest request = history_request(volume, image);
+        HistoryDeclaration declaration;
+        declaration.format = HistoryFormat::Rgba16F;
+        declaration.fixed_width = request.width;
+        declaration.fixed_height = request.height;
+        // Of the medium and its light, whose changes `frame_history` and the march look for.
+        declaration.of_the_world = true;
+        Expected<HistoryId, Error> declared =
+            desc_.temporal->declare_history(desc_.consumer, declaration);
+        if (!declared.has_value()) {
+            return make_unexpected(declared.error());
+        }
+        histories_[image] = *declared;
+        rhi::TextureDescription description;
+        description.name = request.name;
+        description.format = request.format;
+        description.extent = rhi::Extent3D{request.width, request.height, 1};
+        description.usage = request.extra_usage;
+        for (auto& frame : history_images_) {
+            Expected<rhi::TextureHandle, Error> texture = device_->create_texture(description);
+            if (!texture.has_value()) {
+                return make_unexpected(texture.error());
+            }
+            frame[image] = *texture;
+        }
+    }
+    return ok();
+}
+
+void FogPass::destroy_history() noexcept {
+    for (HistoryId& history : histories_) {
+        if (history.valid()) {
+            desc_.temporal->release_history(history);
+        }
+        history = HistoryId{};
+    }
+    for (u32 frame = 0; frame < 2U; ++frame) {
+        for (rhi::TextureHandle& image : history_images_[frame]) {
+            if (!image.is_null()) {
+                device_->destroy_texture(image);
+            }
+            image = {};
+        }
+        history_uses_[frame] = rhi::ImageUse::Undefined;
+    }
+    last_view_ = FogHistoryView{};
+    lamp_memory_.forget();
+    volume_memory_.forget();
+    last_ = 0;
+    averaged_ = 0;
+    history_kept_ = false;
+}
+
 void FogPass::destroy() noexcept {
     if (device_ == nullptr) {
         return;
     }
     timer_.destroy();
+    destroy_history();
     if (!target_view_.is_null()) {
         device_->destroy_texture_view(target_view_);
     }
@@ -289,8 +419,11 @@ void FogPass::destroy() noexcept {
         }
         *buffer = {};
     }
-    if (!pipeline_.is_null()) {
-        device_->destroy_compute_pipeline(pipeline_);
+    for (rhi::ComputePipelineHandle& pipeline : pipelines_) {
+        if (!pipeline.is_null()) {
+            device_->destroy_compute_pipeline(pipeline);
+        }
+        pipeline = {};
     }
     if (!pipeline_layout_.is_null()) {
         device_->destroy_pipeline_layout(pipeline_layout_);
@@ -298,13 +431,14 @@ void FogPass::destroy() noexcept {
     if (!set_layout_.is_null()) {
         device_->destroy_descriptor_set_layout(set_layout_);
     }
-    if (!shader_.is_null()) {
-        device_->destroy_shader_module(shader_);
+    for (rhi::ShaderModuleHandle& shader : shaders_) {
+        if (!shader.is_null()) {
+            device_->destroy_shader_module(shader);
+        }
+        shader = {};
     }
-    pipeline_ = {};
     pipeline_layout_ = {};
     set_layout_ = {};
-    shader_ = {};
     target_view_ = {};
     imported_ = kInvalidResource;
     framed_ = false;
@@ -349,6 +483,12 @@ Status FogPass::set_frame(const FogFrame& frame) noexcept {
         if (Status packed = pack_fog_indirect(grid, indirect_words_.span()); !packed) {
             indirect_words_.clear();
             return packed;
+        }
+    }
+    frame_lamps_.clear();
+    if (desc_.temporal != nullptr && frame.light.lamps != nullptr) {
+        if (Status kept = frame_lamps_.append(frame.light.lamps->lights); !kept) {
+            return kept;
         }
     }
     frame_ = frame;
@@ -423,6 +563,9 @@ PassId FogPass::declare(RenderGraph& graph, const ScreenSpaceStageInputs& inputs
     if (march_.air != kInvalidResource) {
         builder.read(march_.air, Access::ComputeStorageRead);
     }
+    if (desc_.temporal != nullptr) {
+        declare_history(graph, builder);
+    }
     builder.write(inputs.target, Access::ComputeStorageWrite).record(&record_march, &march_);
     const PassId first = builder.id();
     if (desc_.readback) {
@@ -444,9 +587,75 @@ PassId FogPass::declare(RenderGraph& graph, const ScreenSpaceStageInputs& inputs
     return first;
 }
 
+void FogPass::declare_history(RenderGraph& graph, PassBuilder& builder) noexcept {
+    const u32 next = last_ ^ 1U;
+    for (u32 image = 0; image < kHistoryImages; ++image) {
+        const TextureRequest request = history_request(desc_.settings.volume, image);
+        march_.last[image] =
+            graph.import_texture(request, history_images_[last_][image], history_uses_[last_]);
+        // Undefined, and it is the truth: the march writes every froxel of it.
+        march_.next[image] =
+            graph.import_texture(request, history_images_[next][image], rhi::ImageUse::Undefined);
+        builder.read(march_.last[image], Access::ComputeSampledRead);
+        builder.write(march_.next[image], Access::ComputeStorageWrite);
+    }
+}
+
+void FogPass::frame_history() noexcept {
+    if (desc_.temporal == nullptr) {
+        return;
+    }
+    // Asked when the frame records, which is after the framework has seen this frame's view. A
+    // history the last frame did not write is of another moment, and is no history.
+    const TemporalFramework& temporal = *desc_.temporal;
+    const HistoryResource* history = temporal.history(histories_[0]);
+    history_kept_ = history != nullptr && history->valid &&
+                    history->produced_with.frame + 1U == temporal.frame();
+    const FroxelVolume& volume = desc_.settings.volume;
+    FogLampChange changes[kMaxFogLampChanges];
+    const Expected<u32, Error> changed = lamp_memory_.take(
+        frame_lamps_.span(), frame_.view.world_offset, Span<FogLampChange>(changes));
+    // More of them than the block names, or no room to remember them in, is all of the volume.
+    u32 count = changed.has_value() ? *changed : kMaxFogLampChanges + 1U;
+    const u32 named = math::min(count, kMaxFogLampChanges);
+    count += volume_memory_.take(
+        medium_, frame_.view.world_offset,
+        Span<FogLampChange>(changes + named, static_cast<usize>(kMaxFogLampChanges - named)));
+    const FogSurroundings now{frame_.light.to_sun,           frame_.light.sun_illuminance,
+                              frame_.light.ambient_radiance, frame_.shadow.enabled,
+                              !indirect_words_.empty(),      medium_.height};
+    last_view_.frames = fog_surroundings_frames(fog_surroundings_change(surroundings_, now));
+    surroundings_ = now;
+    history_kept_ = history_kept_ && count <= kMaxFogLampChanges && last_view_.frames > 0.0F;
+    last_view_.kept = history_kept_;
+    last_view_.still = history_kept_ && same_view(last_view_.view, frame_.view) &&
+                       last_view_.near_plane == volume.near_plane &&
+                       last_view_.far_plane == volume.far_plane;
+    averaged_ = history_kept_ ? averaged_ + 1U : 0U;
+    pack_fog_history(last_view_, frame_.view, volume_jitter(averaged_),
+                     Span<const FogLampChange>(changes, history_kept_ ? count : 0U), constants_);
+}
+
+void FogPass::history_written() noexcept {
+    if (desc_.temporal == nullptr) {
+        return;
+    }
+    for (const HistoryId history : histories_) {
+        desc_.temporal->mark_history_written(history);
+    }
+    const FroxelVolume& volume = desc_.settings.volume;
+    last_view_.view = frame_.view;
+    last_view_.near_plane = volume.near_plane;
+    last_view_.far_plane = volume.far_plane;
+    last_ ^= 1U;
+    history_uses_[last_] = rhi::ImageUse::Storage;
+}
+
 void FogPass::record_march(const PassContext& context, void* user) noexcept {
     const auto* march = static_cast<const March*>(user);
     FogPass& self = *march->self;
+    // The graph has made last frame's images readable, whether or not the march gets to read them.
+    self.history_uses_[self.last_] = rhi::ImageUse::SampledRead;
     // THE CONSTANTS ARE WRITTEN WHEN THE FRAME RECORDS, into the block of the frame slot being
     // recorded: `begin_frame` has already waited for the frame that last used it.
     const u32 slot = self.device_->frame_slot() % rhi::kMaxFramesInFlight;
@@ -455,6 +664,7 @@ void FogPass::record_march(const PassContext& context, void* user) noexcept {
     if (mapped == nullptr) {
         return;
     }
+    self.frame_history();
     std::memcpy(mapped, self.constants_.words, kConstantBytes);
     if (!self.indirect_words_.empty()) {
         std::memcpy(static_cast<u8*>(mapped) + kConstantBytes, self.indirect_words_.data(),
@@ -468,10 +678,8 @@ void FogPass::record_march(const PassContext& context, void* user) noexcept {
     }
     const bool table = self.desc_.target == FogTarget::AerialTable;
     rhi::DescriptorWrite writes[kMaxBindings] = {};
-    writes[0].binding = 0;
-    writes[0].kind = rhi::DescriptorKind::SampledTexture;
-    writes[0].texture_view = context.executor->view(march->shadow);
-    writes[0].use = rhi::ImageUse::SampledRead;
+    writes[0] = texture_write(0, rhi::DescriptorKind::SampledTexture,
+                              context.executor->view(march->shadow));
     writes[1] = buffer_write(1, words);
     writes[1].buffer_range = kWordsBytes;
     if (table) {
@@ -480,17 +688,13 @@ void FogPass::record_march(const PassContext& context, void* user) noexcept {
             buffer_write(3, march->air != kInvalidResource ? context.executor->buffer(march->air)
                                                            : self.no_air_);
     } else {
-        writes[2].binding = 2;
-        writes[2].kind = rhi::DescriptorKind::StorageTexture;
-        writes[2].texture_view = context.executor->view(march->output);
-        writes[2].use = rhi::ImageUse::Storage;
+        writes[2] = texture_write(2, rhi::DescriptorKind::StorageTexture,
+                                  context.executor->view(march->output));
     }
     const u32 lamps = table ? kTableTargets : kTextureTargets;
-    const u32 count = lamps + kLampBindings;
-    writes[lamps].binding = lamps;
-    writes[lamps].kind = rhi::DescriptorKind::SampledTexture;
-    writes[lamps].texture_view = context.executor->view(march->lamp_shadows);
-    writes[lamps].use = rhi::ImageUse::SampledRead;
+    u32 count = lamps + kLampBindings;
+    writes[lamps] = texture_write(lamps, rhi::DescriptorKind::SampledTexture,
+                                  context.executor->view(march->lamp_shadows));
     const rhi::BufferHandle lamp_buffers[] = {self.frame_.lamp_buffers.lights,
                                               self.frame_.lamp_buffers.cluster_headers,
                                               self.frame_.lamp_buffers.cluster_indices};
@@ -498,6 +702,18 @@ void FogPass::record_march(const PassContext& context, void* user) noexcept {
         const rhi::BufferHandle buffer = lamp_buffers[index];
         writes[lamps + 1U + index] =
             buffer_write(lamps + 1U + index, buffer.is_null() ? self.no_lamps_ : buffer);
+    }
+    if (self.desc_.temporal != nullptr) {
+        for (const ResourceId last : march->last) {
+            writes[count] = texture_write(count, rhi::DescriptorKind::SampledTexture,
+                                          context.executor->view(last));
+            ++count;
+        }
+        for (const ResourceId next : march->next) {
+            writes[count] = texture_write(count, rhi::DescriptorKind::StorageTexture,
+                                          context.executor->view(next));
+            ++count;
+        }
     }
     if (Status written = self.device_->update_descriptor_set(
             *set, Span<const rhi::DescriptorWrite>(writes, count));
@@ -511,10 +727,12 @@ void FogPass::record_march(const PassContext& context, void* user) noexcept {
         self.timer_.reset(*context.commands);
         self.timer_.stamp(*context.commands, 0);
     }
-    context.commands->bind_compute_pipeline(self.pipeline_);
+    context.commands->bind_compute_pipeline(
+        self.pipelines_[self.desc_.temporal != nullptr && !self.last_view_.still ? kMoving : 0U]);
     context.commands->bind_descriptor_sets(self.pipeline_layout_, 0,
                                            Span<const rhi::DescriptorSetHandle>(&*set, 1));
     context.commands->dispatch(groups(volume.width), groups(volume.height), 1);
+    self.history_written();
     if (timed) {
         self.timer_.stamp(*context.commands, 1);
         self.timer_.complete();

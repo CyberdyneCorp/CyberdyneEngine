@@ -48,9 +48,10 @@ use cy_editor_core::problem::{Problem, Result};
 use cy_editor_core::value::{Value, ValueKind};
 use cy_editor_documents::Document;
 use cy_editor_documents::selection::CommonValue;
-use cy_editor_reflection::presentation::{Disclosure, Unit};
-use cy_editor_reflection::{Catalogue, Origin, ReflectedField};
+use cy_editor_reflection::presentation::{Disclosure, Range, Unit};
+use cy_editor_reflection::{Catalogue, Origin, Overrides, PropertyOverride, ReflectedField};
 use cy_editor_services::Editor;
+use cy_editor_services::engine_fields::ENGINE_FIELDS;
 use cy_editor_visual::axis::Axis;
 use cy_editor_visual::colour::{Rgb, Theme};
 
@@ -122,6 +123,25 @@ pub fn lanes(control: &Control, theme: Theme) -> Vec<(&'static str, Option<Rgb>)
         .collect()
 }
 
+/// What the engine says of the fields it reads by name: their ranges, and what they do.
+#[must_use]
+pub fn engine_overrides() -> Overrides {
+    let mut overrides = Overrides::new();
+    for known in &ENGINE_FIELDS {
+        overrides.register_property(
+            known.component,
+            known.field,
+            PropertyOverride::new()
+                .with_range(Range::new(
+                    f64::from(known.minimum),
+                    f64::from(known.maximum),
+                ))
+                .with_tooltip(known.tooltip),
+        );
+    }
+    overrides
+}
+
 /// One editable row.
 #[derive(Clone, PartialEq, Debug)]
 pub struct InspectorRow {
@@ -141,6 +161,8 @@ pub struct InspectorRow {
     pub writable: bool,
     /// The unit shown beside the number, when one is known.
     pub unit: Option<Unit>,
+    /// The numbers it accepts, when something said which. A drag stops at its ends.
+    pub range: Option<Range>,
     /// Whether it opens visible or behind the advanced disclosure.
     pub disclosure: Disclosure,
     /// Whether the value differs from the declared default, so it can be marked and reset in place.
@@ -552,6 +574,7 @@ impl GeneratedInspector {
                         committed,
                         writable: field.presentation.writable,
                         unit: field.presentation.unit,
+                        range: field.presentation.range,
                         disclosure: field.presentation.disclosure,
                         modified,
                         problem,
@@ -612,8 +635,6 @@ impl GeneratedInspector {
 mod tests {
     use cy_editor_core::Actor;
     use cy_editor_documents::selection::Selection;
-    use cy_editor_reflection::presentation::Range;
-    use cy_editor_reflection::{Overrides, PropertyOverride};
 
     use super::*;
 

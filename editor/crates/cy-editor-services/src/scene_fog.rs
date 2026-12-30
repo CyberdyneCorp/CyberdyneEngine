@@ -5,10 +5,14 @@
 //! them, each placed, turned and sized by its own `Transform`.
 
 use cy_editor_commands::{Command, EffectClass, Metadata, ParameterSpec, Registry};
+use cy_editor_core::ids::NodeId;
 use cy_editor_core::problem::{Problem, Result};
 use cy_editor_core::value::{Value, ValueKind};
+use cy_editor_documents::document::Document;
 
-use crate::scene_actors::{active, add_fields, at, place_sized, select_created, the_one_with};
+use crate::scene_actors::{
+    active, add_fields, at, give_fields, place_sized, select_created, the_one_with,
+};
 
 const FOG: &str = "VolumetricFog";
 const FOG_VOLUME: &str = "FogVolume";
@@ -16,6 +20,10 @@ const FOG_VOLUME: &str = "FogVolume";
 /// A new volume's middle and size in metres: it stands on the ground at the origin.
 const VOLUME_AT: [f32; 3] = [0.0, 2.0, 0.0];
 const VOLUME_SIZE: [f32; 3] = [8.0, 4.0, 8.0];
+
+/// How wide the banks of a new fog's and a new volume's mist are, metres.
+const FOG_BANK: f32 = 12.0;
+const VOLUME_BANK: f32 = 3.0;
 
 /// The shapes the engine fills, and what a new one is called.
 const SHAPES: [(&str, &str); 4] = [
@@ -32,14 +40,37 @@ pub fn register(registry: &mut Registry) -> Result<()> {
     Ok(())
 }
 
+/// The mist's fields that a fog of an older world does not have, for its inspector to show.
+fn missing_mist(document: &Document, node: NodeId) -> Vec<(&'static str, Value)> {
+    let Some(component) = document.schema().type_named(FOG) else {
+        return Vec::new();
+    };
+    [
+        ("noise_strength", Value::Float(0.0)),
+        ("noise_scale_metres", Value::Float(FOG_BANK)),
+        ("noise_speed", Value::Float(1.0)),
+    ]
+    .into_iter()
+    .filter(|(name, _)| {
+        component.field_named(name).is_none_or(|field| {
+            document
+                .content()
+                .field(node, component.id, field.id)
+                .is_none()
+        })
+    })
+    .collect()
+}
+
 fn create_fog() -> Command {
     let metadata = Metadata::new(
         "scene.create-fog",
         "Create or Select Volumetric Fog",
         "Scene",
         "Creates the world's volumetric fog or selects the existing one. Visibility, height, \
-         colour, distance and quality are in the Inspector; `enabled` turns off every fog in the \
-         world, local volumes included.",
+         colour, distance and quality are in the Inspector, and `noise_strength` above zero makes \
+         it a mist whose banks drift on the wind (a fog from an older world is given those \
+         fields, off); `enabled` turns off every fog in the world, local volumes included.",
         EffectClass::ReversibleMutation,
     );
     Command::new(metadata, |context, _| {
@@ -49,6 +80,12 @@ fn create_fog() -> Command {
             .document_mut(id)
             .ok_or_else(|| Problem::not_found("the world"))?;
         let node = if let Some(node) = the_one_with(document, FOG) {
+            let missing = missing_mist(document, node);
+            if !missing.is_empty() {
+                document.with_transaction("Give the Fog Its Mist", actor, |document| {
+                    give_fields(document, node, FOG, &missing)
+                })?;
+            }
             node
         } else {
             document.with_transaction("Create Volumetric Fog", actor, |document| {
@@ -67,6 +104,9 @@ fn create_fog() -> Command {
                         ("albedo.g", Value::Float(0.95)),
                         ("albedo.b", Value::Float(0.95)),
                         ("anisotropy", Value::Float(0.2)),
+                        ("noise_strength", Value::Float(0.0)),
+                        ("noise_scale_metres", Value::Float(FOG_BANK)),
+                        ("noise_speed", Value::Float(1.0)),
                         ("max_distance_metres", Value::Float(500.0)),
                         ("quality", Value::Text("medium".into())),
                     ],
@@ -160,6 +200,9 @@ fn create_fog_volume() -> Command {
                     ("emission.g", Value::Float(0.0)),
                     ("emission.b", Value::Float(0.0)),
                     ("anisotropy", Value::Float(0.2)),
+                    ("noise_strength", Value::Float(0.0)),
+                    ("noise_scale_metres", Value::Float(VOLUME_BANK)),
+                    ("noise_speed", Value::Float(1.0)),
                 ],
             )?;
             Ok(node)
@@ -218,6 +261,40 @@ mod tests {
         assert_eq!(world(&editor).content().node_count(), 0);
         run(&mut editor, &registry, "edit.redo", &Arguments::new());
         assert!(the_one_with(world(&editor), FOG).is_some());
+    }
+
+    #[test]
+    fn a_fog_without_the_mists_fields_is_given_them_once() {
+        let (mut editor, registry) = session();
+        let id = editor.workspace.active().unwrap();
+        let document = editor.documents.get_mut(id).unwrap();
+        let node = document
+            .with_transaction("Old", cy_editor_core::Actor::human("test"), |document| {
+                let node = document.create_node(None)?;
+                add_fields(document, node, FOG, &[("enabled", Value::Bool(false))])?;
+                Ok(node)
+            })
+            .unwrap();
+        assert_eq!(missing_mist(world(&editor), node).len(), 3);
+        for _ in 0..2 {
+            run(
+                &mut editor,
+                &registry,
+                "scene.create-fog",
+                &Arguments::new(),
+            );
+            assert_eq!(missing_mist(world(&editor), node), Vec::new());
+            assert_eq!(world(&editor).content().node_count(), 1);
+            let component = world(&editor).schema().type_named(FOG).unwrap();
+            let enabled = component.field_named("enabled").unwrap().id;
+            assert_eq!(
+                world(&editor).content().field(node, component.id, enabled),
+                Some(&Value::Bool(false))
+            );
+        }
+        // One undo: the second time there was nothing to give.
+        run(&mut editor, &registry, "edit.undo", &Arguments::new());
+        assert_eq!(missing_mist(world(&editor), node).len(), 3);
     }
 
     #[test]

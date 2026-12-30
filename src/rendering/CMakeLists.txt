@@ -113,6 +113,10 @@ add_subdirectory(gi)
 # lighting in compute. Straight after gi/ and graph/, the two modules it depends on.
 add_subdirectory(gi_gpu)
 
+# A world of placed meshes as the GI holds it (issue #35): what the editor's viewport and a packaged
+# game both light their frame from.
+add_subdirectory(gi_world)
+
 # The GI's scene content streamed with world cells (issue #35): a `world::CellEventQueue` consumer
 # that ingests and evicts a cell's cards, fields, emitters and volumes a budget a tick. It links
 # cy::world, which src/CMakeLists.txt reads after rendering/; the layer check defers to the end.

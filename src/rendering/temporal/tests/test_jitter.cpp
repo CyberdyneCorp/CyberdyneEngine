@@ -56,6 +56,25 @@ CY_TEST_CASE("the sequence stays inside a pixel, spreads over one, and repeats a
     CY_CHECK_NEAR(sequence.previous().x, first[7].x, 1e-6F);
 }
 
+CY_TEST_CASE("a volume's sixteen places are inside the cell, all different, and centred on it") {
+    using cy::rendering::kVolumeJitterLength;
+    cy::Vec3 mean{0.0F, 0.0F, 0.0F};
+    for (cy::u32 index = 0; index < kVolumeJitterLength; ++index) {
+        const cy::Vec3 at = cy::rendering::volume_jitter(index);
+        for (cy::u32 axis = 0; axis < 3; ++axis) {
+            CY_CHECK(at[axis] >= 0.0F);
+            CY_CHECK(at[axis] < 1.0F);
+        }
+        for (cy::u32 other = 0; other < index; ++other) {
+            CY_CHECK(length(at - cy::rendering::volume_jitter(other)) > 0.05F);
+        }
+        CY_CHECK(at == cy::rendering::volume_jitter(index + kVolumeJitterLength));
+        mean += at / static_cast<cy::f32>(kVolumeJitterLength);
+    }
+    // Off centre, everything a volume holds would stand off by as much.
+    CY_CHECK(length(mean - cy::Vec3{0.5F, 0.5F, 0.5F}) < 1.0e-4F);
+}
+
 CY_TEST_CASE("no consumer, no jitter — and the sequence does not advance while it is off") {
     JitterSequence sequence;
     sequence.configure(JitterConfig{});
