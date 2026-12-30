@@ -701,9 +701,8 @@ CY_TEST_CASE("a light the colour cannot hold glows, and spreads nothing that is 
                     x >= kBlockX && x < kBlockX + size && y >= kBlockY && y < kBlockY + size;
                 // The light itself may stay as bright as it was; all else is a finite brightness,
                 // and no less than what it had.
-                lost += !light && !(std::isfinite(out.at(x, y)) && out.at(x, y) >= kBackground)
-                            ? 1U
-                            : 0U;
+                const bool kept = std::isfinite(out.at(x, y)) && out.at(x, y) >= kBackground;
+                lost += light || kept ? 0U : 1U;
             }
         }
         CY_CHECK_EQ(lost, 0U);

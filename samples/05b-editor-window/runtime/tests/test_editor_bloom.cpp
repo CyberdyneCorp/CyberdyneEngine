@@ -766,6 +766,7 @@ CY_TEST_CASE("a small lamp's glow holds still while the camera moves") {
         const auto turn = [&studio, angle = per_frame](const Scene& scene, u64 camera) {
             studio.frame().look_through(camera);
             std::vector<Picture> pictures;
+            pictures.reserve(kTurn);
             for (u32 frame = 0; frame < kTurn; ++frame) {
                 pictures.push_back(studio.draw(scene, {static_cast<f32>(frame) / 60.0F, nullptr,
                                                        turning(frame, angle).camera}));
@@ -801,7 +802,7 @@ CY_TEST_CASE("a light that appears glows at once") {
         return lamp().mesh("block", "grey", Vec3{0.0F, 0.5F, aside}, Vec3{2.0F, 2.0F, 0.2F});
     };
     struct Arrival {
-        const char* name;
+        const char* name = nullptr;
         Scene before;
         Scene after;
     };
