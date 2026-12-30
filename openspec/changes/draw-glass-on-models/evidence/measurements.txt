@@ -1,0 +1,9 @@
+1920 x 1080, RTX 5060 at 2.5 GHz, Development build. Device time of the transparent pass in ms.
+
+no see-through material in the world         0
+a glasshouse of 48 panes, a ball and six
+  panes of other materials, from outside     0.27
+panes over the whole picture, 1, 4, 8        0.47, 1.68, 3.15
+the abbey and the RTS map, which have none   the pictures they were, byte for byte
+
+With the device at its lower clock, 1.5 GHz, the same were 0.50, and 0.84, 3.11, 5.85.

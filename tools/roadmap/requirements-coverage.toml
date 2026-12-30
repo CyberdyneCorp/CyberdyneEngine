@@ -7035,7 +7035,7 @@ row = "rendering-forward-clustered"
 requirement = "Draw sorting"
 evidence = "test:unit.render_forward"
 case = "sorting groups the draws it promises to group"
-note = "After sorting, draws sharing a pipeline are adjacent and grouped by material within it. 'transparent draws come back to front and opaque ones front to back' covers transparency, and 'the radix sort produces exactly the order the render server's reference does' the radix sort over packed keys. Mutation-proven by change `sweep-rendering-core-rows` (fc02: the radix sort stops before the key's top four bytes): the named case goes red with that deletion (evidence/falsification.txt)."
+note = "After sorting, draws sharing a pipeline are adjacent and grouped by material within it. 'transparent draws come back to front and opaque ones front to back' covers transparency, and 'the radix sort produces exactly the order the render server's reference does' the radix sort over packed keys. The authored frame sorts by `render::make_sort_key`, whose transparent keys had the pipeline and the material above the distance until change `draw-glass-on-models`: 'a transparent draw's depth comes before what it is drawn with' in `unit.render_server`, and 'panes are drawn from the furthest to the nearest, however the world lists them' in `smoke.editor_spot_shadows`. Mutation-proven by change `sweep-rendering-core-rows` (fc02: the radix sort stops before the key's top four bytes): the named case goes red with that deletion (evidence/falsification.txt)."
 
 [[coverage]]
 row = "rendering-forward-clustered"
@@ -7097,7 +7097,7 @@ note = "With metallic 1.0 the diffuse term is zero and f0 equals albedo. 'multi-
 row = "rendering-materials-and-shading"
 requirement = "Shading models"
 evidence = "exempt:m14"
-note = "integration.material_lowering's 'material_lowering: a matched closure set costs what its shading model costs' and 'generality is priced, not hidden' match closure sets to models and price the generic evaluator. Only Lit and Unlit are implemented; cy/material.slang lowers coat, subsurface, transmission and sheen to Lit terms, and there is no specialization constant. Re-enter with clearcoat (base scaled by 1 - Fc), anisotropic and Water cases evaluating each model's own terms."
+note = "integration.material_lowering's 'material_lowering: a matched closure set costs what its shading model costs' and 'generality is priced, not hidden' match closure sets to models and price the generic evaluator. Only Lit and Unlit are implemented; cy/material.slang lowers coat, subsurface, transmission and sheen to Lit terms, and there is no specialization constant. An imported material that transmits light is drawn as thin glass by `src/rendering/model_surface`, tinted and without refraction ('glass tints what is behind it, reflects what is about it and throws no shadow', `render.model_surface`); a compiled material graph is not. Re-enter with clearcoat (base scaled by 1 - Fc), anisotropic and Water cases evaluating each model's own terms."
 
 [[coverage]]
 row = "rendering-materials-and-shading"

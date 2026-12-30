@@ -1,0 +1,16 @@
+Each change below was made, the shaders regenerated where it touches one, the suites built and run, and the source put
+back. All pass without it.
+
+a blended record cooked before is see-through
+  smoke.editor_spot_shadows: "a blended material that was cooked before is drawn solid, as it was"
+a blended surface throws no shadow
+  render.model_surface: "(f) a blended card is as solid as its alpha, and casts where it is half opaque"
+the global illumination keeps glass
+  integration.editor_window_illumination: "bounced light goes by what is see-through, and by that part of a mesh alone"
+the outline's mask draws the opaque layer alone
+  render.selection_outlines: "(f) a see-through unit is marked as a solid one, before and behind the others"
+the transparent sort key has the material above the distance, as before this change
+  unit.render_server: "a transparent draw's depth comes before what it is drawn with"
+  smoke.editor_spot_shadows: "panes are drawn from the furthest to the nearest, however the world lists them"
+all of the fog added before the glass, though it is behind it too
+  smoke.editor_spot_shadows: "a pane with no alpha is not there and one with all of it is solid, in fog as well"
