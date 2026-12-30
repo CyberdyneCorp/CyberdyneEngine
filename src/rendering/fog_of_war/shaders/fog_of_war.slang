@@ -8,7 +8,8 @@
 // never explored — and the colour shaded:
 //
 //   explored = lerp(luma, colour, saturation) * brightness
-//   hidden   = lerp(unexplored colour, explored, explored level)
+//   unknown  = unexplored colour + unexplored tint * luma
+//   hidden   = lerp(unknown, explored, explored level)
 //   result   = lerp(hidden, colour, visible level)
 //
 // A fully visible pixel is written as it was read, the same bits, so a frame whose team sees
@@ -36,6 +37,7 @@ struct CyFogOfWarSet
 /// Words 0 to 3: clip to camera-relative position, by column. Word 4: the eye, world metres.
 /// Word 5: the grid's origin x and z, one over its cell size. Word 6: explored brightness and
 /// saturation. Word 7: the unexplored colour. Word 8: the target's extent, then the grid's.
+/// Word 9: the unexplored tint.
 float4 fogOfWarWord(uint index)
 {
     return cyFogOfWarSet.words[index];
@@ -99,7 +101,8 @@ float3 fogOfWarShade(float3 colour, float2 levels)
     let luma = 0.2126 * colour.x + 0.7152 * colour.y + 0.0722 * colour.z;
     let muted = lerp(float3(luma), colour, style.y);
     let explored = muted * style.x;
-    let hidden = lerp(fogOfWarWord(7).xyz, explored, levels.y);
+    let unknown = fogOfWarWord(7).xyz + fogOfWarWord(9).xyz * luma;
+    let hidden = lerp(unknown, explored, levels.y);
     return lerp(hidden, colour, levels.x);
 }
 

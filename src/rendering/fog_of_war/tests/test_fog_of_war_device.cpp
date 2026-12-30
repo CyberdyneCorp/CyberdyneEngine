@@ -452,6 +452,9 @@ CY_TEST_CASE(
     run.simulation = &simulation;
     run.field = &field;
     run.pass = &pass;
+    // Every word of the style, and not the default's zeroes.
+    run.style.unexplored_colour = Vec3{0.004F, 0.006F, 0.01F};
+    run.style.unexplored_tint = Vec3{0.1F, 0.15F, 0.2F};
     std::vector<u32> pixels;
     CY_REQUIRE(render_field(fixture, run, pixels));
     CY_CHECK_EQ(pass.report().passes, 4U);

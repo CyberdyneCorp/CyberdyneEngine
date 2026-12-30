@@ -273,7 +273,8 @@ side who is hurt, or marked with a highlight, under your own interface. `height:
 `setHealth` gives health back: a building that goes up gains it as it is built, a healer mends.
 
 **Fog of war** covers the terrain of any world that has one, in cells of a metre. Give sight with
-`FogOfWar.setVision` and call `FogOfWar.show(team:)`: the picture is then what that team sees. See
+`FogOfWar.setVision` and call `FogOfWar.show(team:)`: the picture is then what that team sees, and where it has never
+been a dim haze that the shape of the land shows through, without anybody else's units and buildings. See
 [the fog's guide](fog-of-war.md#in-a-game-made-in-the-editor).
 
 **What it does not do.** A building's footprint does not turn. The fog does not limit whom a unit fights: give it at

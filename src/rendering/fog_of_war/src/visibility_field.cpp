@@ -88,12 +88,17 @@ void VisibilityField::advance(f32 seconds) noexcept {
         f32& visible = levels_[cell * 2U];
         f32& explored = levels_[(cell * 2U) + 1U];
         const f32 visible_target = state == kCellVisible ? 1.0F : 0.0F;
+        const f32 explored_target = state == kCellUnexplored ? 0.0F : 1.0F;
+        // Nearly every cell of a large map, in nearly every frame.
+        if (visible == visible_target && explored == explored_target) {
+            continue;
+        }
         visible = approach(visible, visible_target, visible < visible_target ? reveal : hide);
         // Exploration only grows in the simulation; a cell that went back to unexplored is a new
         // session or another team, and snaps.
         explored = state == kCellUnexplored ? 0.0F : approach(explored, 1.0F, reveal);
+        pack(cell);
     }
-    pack();
 }
 
 void VisibilityField::snap() noexcept {
@@ -126,12 +131,16 @@ f32 VisibilityField::explored(u32 x, u32 z) const noexcept {
 
 void VisibilityField::pack() noexcept {
     for (usize cell = 0; cell < states_.size(); ++cell) {
-        u8* texel = texels_.data() + (cell * kTexelBytes);
-        texel[0] = to_unorm(levels_[cell * 2U]);
-        texel[1] = to_unorm(levels_[(cell * 2U) + 1U]);
-        texel[2] = 0;
-        texel[3] = 255;
+        pack(cell);
     }
+}
+
+void VisibilityField::pack(usize cell) noexcept {
+    u8* texel = texels_.data() + (cell * kTexelBytes);
+    texel[0] = to_unorm(levels_[cell * 2U]);
+    texel[1] = to_unorm(levels_[(cell * 2U) + 1U]);
+    texel[2] = 0;
+    texel[3] = 255;
 }
 
 f32 fog_smooth(f32 value) noexcept {
@@ -216,7 +225,10 @@ Vec3 shade_fog(Vec3 colour, const FogSample& sample, const FogOfWarStyle& style)
     const Vec3 muted = mix(grey, colour, style.explored_saturation);
     const Vec3 explored{muted.x * style.explored_brightness, muted.y * style.explored_brightness,
                         muted.z * style.explored_brightness};
-    const Vec3 hidden = mix(style.unexplored_colour, explored, sample.explored);
+    const Vec3 unexplored{style.unexplored_colour.x + (style.unexplored_tint.x * luma),
+                          style.unexplored_colour.y + (style.unexplored_tint.y * luma),
+                          style.unexplored_colour.z + (style.unexplored_tint.z * luma)};
+    const Vec3 hidden = mix(unexplored, explored, sample.explored);
     return mix(hidden, colour, sample.visible);
 }
 

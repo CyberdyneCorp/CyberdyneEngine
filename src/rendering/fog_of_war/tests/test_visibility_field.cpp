@@ -222,6 +222,33 @@ CY_TEST_CASE(
     const Vec3 hidden = shade_fog(red, FogSample{0.0F, 0.0F}, style);
     CY_CHECK_EQ(hidden.x, 0.01F);
     CY_CHECK_EQ(hidden.z, 0.03F);
+    // With a tint how bright it is shows through, and not its colour.
+    style.unexplored_tint = Vec3{0.1F, 0.2F, 0.3F};
+    const Vec3 hazy = shade_fog(red, FogSample{0.0F, 0.0F}, style);
+    CY_CHECK_NEAR(hazy.x, 0.01F + (0.1F * luma), 1.0e-6F);
+    CY_CHECK_NEAR(hazy.y, 0.02F + (0.2F * luma), 1.0e-6F);
+    CY_CHECK_NEAR(hazy.z, 0.03F + (0.3F * luma), 1.0e-6F);
+    CY_CHECK_EQ(shade_fog(red, FogSample{0.0F, 1.0F}, style).x, explored.x);
+}
+
+CY_TEST_CASE("fog of war: a cell at rest keeps its texel, and one that comes back is packed") {
+    // What `advance` leaves alone must be what it would have written.
+    VisibilityField field(allocator());
+    CY_REQUIRE(settled_field(field, 3, 1, {kCellVisible, kCellExplored, kCellUnexplored}));
+    const auto texel = [&](usize cell) {
+        return std::pair{field.texels()[cell * 4U], field.texels()[(cell * 4U) + 1U]};
+    };
+    field.advance(0.1F);
+    CY_CHECK((texel(0) == std::pair{u8{255}, u8{255}}));
+    CY_CHECK((texel(1) == std::pair{u8{0}, u8{255}}));
+    CY_CHECK((texel(2) == std::pair{u8{0}, u8{0}}));
+    const std::vector<u8> next{kCellUnexplored, kCellVisible, kCellVisible};
+    CY_REQUIRE(field.set_states({next.data(), next.size()}).has_value());
+    field.advance(100.0F);
+    CY_CHECK((texel(0) == std::pair{u8{0}, u8{0}}));
+    CY_CHECK((texel(1) == std::pair{u8{255}, u8{255}}));
+    CY_CHECK((texel(2) == std::pair{u8{255}, u8{255}}));
+    CY_CHECK(field.settled());
 }
 
 CY_TEST_CASE("fog of war: the minimap overlay is the field the frame samples, north row first") {
@@ -314,6 +341,10 @@ CY_TEST_CASE("fog of war: the constants reconstruct a surface's world position f
     CY_CHECK_FALSE(pack_fog_of_war_constants(view, FogGridPlacement{0, 0, 0.0F}, FogOfWarStyle{},
                                              480, 270, 32, 32)
                        .has_value());
+    FogOfWarStyle glowing;
+    glowing.unexplored_tint.y = 1.5F;
+    CY_CHECK_FALSE(
+        pack_fog_of_war_constants(view, placement, glowing, 480, 270, 32, 32).has_value());
     FogOfWarStyle bright;
     bright.explored_brightness = 1.5F;
     CY_CHECK_FALSE(

@@ -6,7 +6,7 @@
 
 namespace cy::rendering::fog_of_war {
 
-/// cyFogOfWar.metal, 6874 bytes.
+/// cyFogOfWar.metal, 6998 bytes.
 inline constexpr char kFogOfWarMsl[] =
     R"cy_msl(#include <metal_stdlib>
 #include <metal_math>
@@ -31,25 +31,25 @@ struct KernelContext_0
 };
 
 
-#line 39 "src/rendering/fog_of_war/shaders/fog_of_war.slang"
+#line 41 "src/rendering/fog_of_war/shaders/fog_of_war.slang"
 float4 fogOfWarWord_0(uint index_0, KernelContext_0 thread* kernelContext_0)
 {
     return kernelContext_0->cyFogOfWarSet_0->words_0[index_0];
 }
 
 
-#line 39
+#line 41
 float4 fogOfWarWord_1(uint index_1, KernelContext_0 thread* kernelContext_1)
 {
     return kernelContext_1->cyFogOfWarSet_0->words_0[index_1];
 }
 
 
-#line 51
+#line 53
 float2 fogOfWarBilinear_0(float2 position_0, KernelContext_0 thread* kernelContext_2)
 {
 
-#line 51
+#line 53
     float4 _S1 = fogOfWarWord_0(8U, kernelContext_2);
 
 
@@ -58,18 +58,18 @@ float2 fogOfWarBilinear_0(float2 position_0, KernelContext_0 thread* kernelConte
     float2 _S4 = _S1.zw - float2(1.0) ;
     float _S5 = _S2.x;
 
-#line 57
+#line 59
     float _S6 = _S4.x;
 
-#line 57
+#line 59
     int _S7 = int(clamp(_S5, 0.0, _S6));
     int _S8 = int(clamp(_S5 + 1.0, 0.0, _S6));
     float _S9 = _S2.y;
 
-#line 59
+#line 61
     float _S10 = _S4.y;
 
-#line 59
+#line 61
     int _S11 = int(clamp(_S9, 0.0, _S10));
     int _S12 = int(clamp(_S9 + 1.0, 0.0, _S10));
     int3 _S13 = int3(_S7, _S11, int(0));
@@ -82,7 +82,7 @@ float2 fogOfWarBilinear_0(float2 position_0, KernelContext_0 thread* kernelConte
 }
 
 
-#line 44
+#line 46
 float fogOfWarSmooth_0(float value_0)
 {
     float _S18 = clamp(value_0, 0.0, 1.0);
@@ -90,14 +90,14 @@ float fogOfWarSmooth_0(float value_0)
 }
 
 
-#line 73
+#line 75
 float2 fogOfWarSample_0(float2 world_0, KernelContext_0 thread* kernelContext_3)
 {
 
-#line 73
+#line 75
     float4 _S19 = fogOfWarWord_1(5U, kernelContext_3);
 
-#line 73
+#line 75
     float4 _S20 = fogOfWarWord_1(8U, kernelContext_3);
 
 
@@ -107,64 +107,64 @@ float2 fogOfWarSample_0(float2 world_0, KernelContext_0 thread* kernelContext_3)
 
     float _S22 = _S21.x;
 
-#line 80
+#line 82
     bool _S23;
 
-#line 80
+#line 82
     if(_S22 < -0.0625)
     {
 
-#line 80
+#line 82
         _S23 = true;
 
-#line 80
+#line 82
     }
     else
     {
 
-#line 80
+#line 82
         _S23 = (_S21.y) < -0.0625;
 
-#line 80
+#line 82
     }
 
-#line 80
+#line 82
     if(_S23)
     {
 
-#line 80
+#line 82
         _S23 = true;
 
-#line 80
+#line 82
     }
     else
     {
 
-#line 80
+#line 82
         _S23 = _S22 > (_S20.z + 0.0625);
 
-#line 80
+#line 82
     }
 
-#line 80
+#line 82
     if(_S23)
     {
 
-#line 80
+#line 82
         _S23 = true;
 
-#line 80
+#line 82
     }
     else
     {
 
-#line 80
+#line 82
         _S23 = (_S21.y) > (_S20.w + 0.0625);
 
-#line 80
+#line 82
     }
 
-#line 80
+#line 82
     if(_S23)
     {
         return float2(0.0) ;
@@ -172,80 +172,80 @@ float2 fogOfWarSample_0(float2 world_0, KernelContext_0 thread* kernelContext_3)
     float2 _S24 = _S21 - float2(0.5) ;
     float2 _S25 = float2(0.0) ;
 
-#line 85
+#line 87
     uint tap_0 = 0U;
 
-#line 85
+#line 87
     float2 level_0 = _S25;
     for(;;)
     {
 
-#line 86
+#line 88
         if(tap_0 < 4U)
         {
         }
         else
         {
 
-#line 86
+#line 88
             break;
         }
 
-#line 86
+#line 88
         float _S26;
 
         if((tap_0 & 1U) != 0U)
         {
 
-#line 88
+#line 90
             _S26 = 0.5;
 
-#line 88
+#line 90
         }
         else
         {
 
-#line 88
+#line 90
             _S26 = -0.5;
 
-#line 88
+#line 90
         }
 
-#line 88
+#line 90
         float _S27;
 
-#line 88
+#line 90
         if((tap_0 & 2U) != 0U)
         {
 
-#line 88
+#line 90
             _S27 = 0.5;
 
-#line 88
+#line 90
         }
         else
         {
 
-#line 88
+#line 90
             _S27 = -0.5;
 
-#line 88
+#line 90
         }
 
-#line 88
+#line 90
         float2 _S28 = fogOfWarBilinear_0(_S24 + float2(_S26, _S27), kernelContext_3);
         float2 level_1 = level_0 + _S28;
 
-#line 86
+#line 88
         tap_0 = tap_0 + 1U;
 
-#line 86
+#line 88
         level_0 = level_1;
 
-#line 86
+#line 88
     }
 
-#line 91
+#line 93
     float2 level_2 = level_0 * float2(0.25) ;
     return float2(fogOfWarSmooth_0(level_2.x), fogOfWarSmooth_0(level_2.y));
 }
@@ -254,16 +254,22 @@ float2 fogOfWarSample_0(float2 world_0, KernelContext_0 thread* kernelContext_3)
 float3 fogOfWarShade_0(float3 colour_0, float2 levels_0, KernelContext_0 thread* kernelContext_4)
 {
 
-#line 96
+#line 98
     float4 _S29 = fogOfWarWord_1(6U, kernelContext_4);
 
-#line 101
-    float3 _S30 = mix(float3((0.2125999927520752 * colour_0.x + 0.71520000696182251 * colour_0.y + 0.07220000028610229 * colour_0.z)) , colour_0, float3(_S29.y) ) * float3(_S29.x) ;
 
-#line 101
-    float4 _S31 = fogOfWarWord_1(7U, kernelContext_4);
 
-    return mix(mix(_S31.xyz, _S30, float3(levels_0.y) ), colour_0, float3(levels_0.x) );
+    float3 _S30 = float3((0.2125999927520752 * colour_0.x + 0.71520000696182251 * colour_0.y + 0.07220000028610229 * colour_0.z)) ;
+    float3 _S31 = mix(_S30, colour_0, float3(_S29.y) ) * float3(_S29.x) ;
+
+#line 103
+    float4 _S32 = fogOfWarWord_1(7U, kernelContext_4);
+    float3 _S33 = _S32.xyz;
+
+#line 104
+    float4 _S34 = fogOfWarWord_1(9U, kernelContext_4);
+
+    return mix(mix(_S33 + _S34.xyz * _S30, _S31, float3(levels_0.y) ), colour_0, float3(levels_0.x) );
 }
 
 
@@ -271,103 +277,103 @@ float3 fogOfWarShade_0(float3 colour_0, float2 levels_0, KernelContext_0 thread*
 [[kernel]] void cyFogOfWar(uint3 thread_0 [[thread_position_in_grid]], CyFogOfWarSet_default_0 constant* cyFogOfWarSet_1 [[buffer(0)]])
 {
 
-#line 108
+#line 111
     thread KernelContext_0 kernelContext_5;
 
-#line 108
+#line 111
     (&kernelContext_5)->cyFogOfWarSet_0 = cyFogOfWarSet_1;
 
-#line 108
-    float4 _S32 = fogOfWarWord_0(8U, &kernelContext_5);
+#line 111
+    float4 _S35 = fogOfWarWord_0(8U, &kernelContext_5);
 
-#line 108
-    bool _S33;
+#line 111
+    bool _S36;
 
 
-    if(float(thread_0.x) >= (_S32.x))
+    if(float(thread_0.x) >= (_S35.x))
     {
 
-#line 111
-        _S33 = true;
+#line 114
+        _S36 = true;
 
-#line 111
+#line 114
     }
     else
     {
 
-#line 111
-        _S33 = float(thread_0.y) >= (_S32.y);
+#line 114
+        _S36 = float(thread_0.y) >= (_S35.y);
 
-#line 111
+#line 114
     }
 
-#line 111
-    if(_S33)
+#line 114
+    if(_S36)
     {
         return;
     }
-    uint2 _S34 = thread_0.xy;
-
-#line 115
-    int2 _S35 = int2(_S34);
-    int3 _S36 = int3(_S35, int(0));
+    uint2 _S37 = thread_0.xy;
 
 )cy_msl"
-    R"cy_msl(#line 116
-    float4 _S37 = (((&kernelContext_5)->cyFogOfWarSet_0->source_0).read(vec<uint,2>(((_S36)).xy), uint(((_S36)).z)));
-    float _S38 = (((&kernelContext_5)->cyFogOfWarSet_0->depth_0).read(vec<uint,2>(((_S36)).xy), uint(((_S36)).z)));
-    if(_S38 <= 0.0)
+    R"cy_msl(#line 118
+    int2 _S38 = int2(_S37);
+    int3 _S39 = int3(_S38, int(0));
+
+#line 119
+    float4 _S40 = (((&kernelContext_5)->cyFogOfWarSet_0->source_0).read(vec<uint,2>(((_S39)).xy), uint(((_S39)).z)));
+    float _S41 = (((&kernelContext_5)->cyFogOfWarSet_0->depth_0).read(vec<uint,2>(((_S39)).xy), uint(((_S39)).z)));
+    if(_S41 <= 0.0)
     {
-        (&kernelContext_5)->cyFogOfWarSet_0->target_0.write(_S37,_S34);
+        (&kernelContext_5)->cyFogOfWarSet_0->target_0.write(_S40,_S37);
         return;
     }
 
-    float2 _S39 = (float2(_S35) + float2(0.5) ) / _S32.xy;
-    float _S40 = _S39.x * 2.0 - 1.0;
-
-#line 125
-    float _S41 = 1.0 - _S39.y * 2.0;
-
-#line 125
-    float4 _S42 = fogOfWarWord_0(0U, &kernelContext_5);
-    float4 _S43 = _S42 * float4(_S40) ;
-
-#line 126
-    float4 _S44 = fogOfWarWord_0(1U, &kernelContext_5);
-
-#line 126
-    float4 _S45 = _S43 + _S44 * float4(_S41) ;
-
-#line 126
-    float4 _S46 = fogOfWarWord_0(2U, &kernelContext_5);
-
-#line 126
-    float4 _S47 = _S45 + _S46 * float4(_S38) ;
-
-#line 126
-    float4 _S48 = fogOfWarWord_0(3U, &kernelContext_5);
-
-#line 126
-    float4 _S49 = _S47 + _S48;
-
-    float3 _S50 = _S49.xyz / float3(_S49.w) ;
+    float2 _S42 = (float2(_S38) + float2(0.5) ) / _S35.xy;
+    float _S43 = _S42.x * 2.0 - 1.0;
 
 #line 128
-    float4 _S51 = fogOfWarWord_0(4U, &kernelContext_5);
+    float _S44 = 1.0 - _S42.y * 2.0;
 
 #line 128
-    float2 _S52 = fogOfWarSample_0((_S50 + _S51.xyz).xz, &kernelContext_5);
+    float4 _S45 = fogOfWarWord_0(0U, &kernelContext_5);
+    float4 _S46 = _S45 * float4(_S43) ;
 
-    if((_S52.x) >= 1.0)
+#line 129
+    float4 _S47 = fogOfWarWord_0(1U, &kernelContext_5);
+
+#line 129
+    float4 _S48 = _S46 + _S47 * float4(_S44) ;
+
+#line 129
+    float4 _S49 = fogOfWarWord_0(2U, &kernelContext_5);
+
+#line 129
+    float4 _S50 = _S48 + _S49 * float4(_S41) ;
+
+#line 129
+    float4 _S51 = fogOfWarWord_0(3U, &kernelContext_5);
+
+#line 129
+    float4 _S52 = _S50 + _S51;
+
+    float3 _S53 = _S52.xyz / float3(_S52.w) ;
+
+#line 131
+    float4 _S54 = fogOfWarWord_0(4U, &kernelContext_5);
+
+#line 131
+    float2 _S55 = fogOfWarSample_0((_S53 + _S54.xyz).xz, &kernelContext_5);
+
+    if((_S55.x) >= 1.0)
     {
-        (&kernelContext_5)->cyFogOfWarSet_0->target_0.write(_S37,_S34);
+        (&kernelContext_5)->cyFogOfWarSet_0->target_0.write(_S40,_S37);
         return;
     }
 
-#line 133
-    float3 _S53 = fogOfWarShade_0(_S37.xyz, _S52, &kernelContext_5);
+#line 136
+    float3 _S56 = fogOfWarShade_0(_S40.xyz, _S55, &kernelContext_5);
 
-    (&kernelContext_5)->cyFogOfWarSet_0->target_0.write(float4(_S53, _S37.w),_S34);
+    (&kernelContext_5)->cyFogOfWarSet_0->target_0.write(float4(_S56, _S40.w),_S37);
     return;
 }
 
