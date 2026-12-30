@@ -17,6 +17,8 @@ and the towers are boxes with a blue or a red lid.
   check what is committed.
 - `smoke.rts_looks` holds what is seen to what the rules did.
 
+- **A match can be saved in any step.** One that was saved in the step in which somebody fell, or for some seconds after gold or
+  timber was spent, was refused as damaged and lost. This was so before this change too; `smoke.rts_saves_any_step` holds it.
 - **The middle of the map is open.** An invisible wall stood there, before this change too.
 
 **No rule changes**: health, damage, times, prices, speeds, footprints and obstacles are what they were.
@@ -24,5 +26,5 @@ and the towers are boxes with a blue or a red lid.
 ## Impact
 
 - `samples/12-rts` (characters, models, the map's scripts, worlds and navigation, `Motion.swift`, `Fallen.swift`, `Gait.swift`, `Soldier.swift`,
-  `Worker.swift`), `tools/content`, `tools/ship`, `THIRD_PARTY.md`, the README and its pictures. No engine source.
+  `Worker.swift`, and `Session.swift`, `Realm.swift`, `Source.swift`, `Sightings.swift`, `Commander.swift` for the saves), `tools/content`, `tools/ship`, `THIRD_PARTY.md`, the README and its pictures. No engine source.
 - Saves made before are refused, as what a unit keeps has changed.

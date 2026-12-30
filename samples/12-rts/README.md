@@ -245,7 +245,7 @@ where the keep stood, and C holds it.
 `smoke.rts_looks` (`tools/ship/test_rts_looks.py`): three swordsmen against three, three archers against three, and a side
 at its work, looked at in every step. As many are seen to strike or to shoot as do, in the step after; who moves runs; who
 works digs, chops or hammers, and has a load when a stroke ends; and who falls leaves a body of their kind and side,
-which is gone five seconds later. Every model that is shown is packaged, and every unit and building has its own side's colour.
+which is gone five seconds later, workers too. Every model that is shown is packaged, and every unit and building has its own side's colour.
 
 `smoke.rts_match` (`tools/ship/test_rts_match.py`): the match is what the map's script makes; the opponent beats a player
 who does nothing, and everything it has was dug and paid for; the defeat is on the screen, Play again gives the same
@@ -271,8 +271,11 @@ match of a game without one, against the opponent that was picked; Escape lets g
 pressed in the pause changes nothing; a volume is kept; in Play the menu works and Quit ends nothing; and on a map
 without a menu Play again begins the match again.
 `smoke.rts_saves`: a match that was saved is, 600 ticks on, the one that was never left; the autosave changes nothing,
-closing the window saves too, and Continue finds it; eleven files that are no save of this game are refused in words; and a game killed while it saves
-leaves the old save. The other smokes of the match begin with `CY_RTS_START=match`.
+closing the window saves too, and Continue finds it; and a game killed while it saves
+leaves the old save.
+`smoke.rts_saves_any_step`: a match that is saved in the very step in which somebody falls or a source is spent, or while the last
+of a source is carried, is the one that was never left. `smoke.rts_save_files`: twelve files that are no save of this game, or do not
+know everybody who is there, are refused in words. The other smokes of the match begin with `CY_RTS_START=match`.
 
 ## What you will notice
 

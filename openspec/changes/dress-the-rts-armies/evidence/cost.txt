@@ -41,7 +41,38 @@ match, p99            8.9  11.3  11.7  17.3  12.7  13.2         16.1   9.0  13.6
 match, worst         10.8  13.3  14.6  24.0  15.7  20.5         18.7  12.7  16.1  24.0  27.5  20.7
 
 The ridge is cheaper. The match is not: over the six its mean is 7.8 before and 8.3 after, and its p99 12.5 and 15.2. The runs of one game
-differ by more than that, so whether it costs some tenths of a millisecond is open until it is measured on a machine at rest.
+differ by more than that, so it was measured once more.
+
+
+THE MATCH WITH LESS BESIDE IT
+
+A load of 4 to 7 on 24 threads, 1920x1080, each pair in turn, the same binaries for both.
+
+                     before                      after
+match, mean           6.7   6.8   7.3   6.9       6.6   6.6   7.0   7.0
+match, median         6.4   6.6   7.1   6.7       6.3   6.3   6.7   6.7
+match, p99           10.9  10.1   9.7  10.1      12.4  12.1  10.5  11.0
+match, worst         14.9  13.6  10.9  14.5      19.1  16.1  14.0  12.4
+
+The mean is 6.9 before and 6.8 after: the match does not cost more. Its slowest frames may: the mean p99 is 10.2 and 11.5, and one
+frame of 4,960 is over 16.7 after, none before.
+
+
+THE GRAPHICS CARD, PASS BY PASS
+
+Milliseconds, means of two runs of 1,270 frames each. The game does not print this: it was read with a patch that is not in this change,
+which also waits for the card after each frame, and so says nothing about frame times.
+
+                      ridge             match
+                      before  after     before  after
+all passes            3.14    3.26      2.49    2.53
+  opaque              1.38    1.42      1.30    1.34
+  the sun's shadows   0.70    0.75      0.32    0.32
+  depth               0.30    0.32      0.18    0.18
+  skinning            0.10    0.12      0.02    0.02
+p99 of all passes     3.61    3.71      2.81    2.85
+
+Every other pass, fog, clouds, grass, sky, temporal and the rest, is within 0.02 of what it was.
 
 THE BATTLE
 
@@ -69,8 +100,14 @@ THE TESTS
 Processor time to make one of a test's worlds, in the dev profile: 2.0 s before and 9.3 s with the larger models, which
 each world imported from nothing. smoke.rts_duel makes fourteen, and went over its 300 s with other work beside it. The worlds of one test
 share the importer's cache now: the first takes 9.6 s and each other one 0.4 s, and all 303 files of each are the same.
-In the debug profile smoke.rts_duel takes 160 s, and smoke.rts_looks 104 s.
+In the debug profile, in seconds, with other work beside them, of the 300 that a test has:
+                             as first written   now
+smoke.rts_looks              104 to 174         44 to 100
+smoke.rts_saves              191 to 345         123
+smoke.rts_save_files         in rts_saves       141
+smoke.rts_saves_any_step                        79
+smoke.rts_duel               160 to 235         183
 
 NOT MEASURED
 
-Any other graphics card. The graphics card's time for each pass but the sun's: the game does not print it.
+Any other graphics card.

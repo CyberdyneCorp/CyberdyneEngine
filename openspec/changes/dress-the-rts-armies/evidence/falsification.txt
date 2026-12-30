@@ -31,6 +31,9 @@ it stays
 the module does not know its behaviour (a fault this change had: whoever felled somebody was disabled by the engine)
   "27 live and 28 are in the fight in the next step"
 
+a worker leaves the body of an archer
+  "Red Worker 3 fell in step 48, and there are 0 bodies in their place"
+
 WHAT IS SHOWN
 a red worker has the blue material
   "match: Red Worker is {'blue'}"
@@ -42,6 +45,14 @@ a model that no world shows
 THE GROUND
 the plans of the buildings wait in the middle of the map and not under it (a fault of the map before this change)
   "nobody can walk at 75 of 289 places in the middle of the map, as at [[44.0, 44.5]]"      on the mesh before this change
+
+A SAVE OF ANY STEP (smoke.rts_saves_any_step and smoke.rts_save_files)
+Session, Realm, Source, Worker, Sightings and Commander as they were
+  "a match saved when somebody falls, at tick 116, is refused"
+whoever the save does not know may stay
+  "when the game's part does not know everybody, nothing says that it is damaged"
+The match of the commit that this branch starts from was refused as well: saved at ticks 1027, 1204, 1206 and 1350, in which somebody
+fell, and at ticks 262, 265, 306, 307, 310, 474, 477, 688 and 691, after a source was spent.
 
 TESTS THAT WERE CHANGED
 

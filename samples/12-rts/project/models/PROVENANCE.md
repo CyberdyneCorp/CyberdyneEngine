@@ -38,6 +38,10 @@ Each unit is one mesh with one material, and has a material for each side: `blue
 painted over the originals' cloth by hue and place. The motions are the originals', cut, blended and timed to
 the game's blows, strokes and speeds, on a skeleton without fingers and toes.
 
+The gatehouse, the houses and the characters come with colour pictures alone. So a building has one roughness for each
+material, chosen here, and a unit has a map of its roughness and metal made here from its parts. The kite shield and the longbow
+have normal maps, which are left out: from the game's camera a shield is a few dozen pixels, and a bow fewer.
+
 ## How to check it
 
 `originals.json` holds the SHA-256 of the seven archives. Download them from the pages above under those names;

@@ -25,6 +25,20 @@ of units do not change. What lies there is a copy of a pattern of the map (`Fall
 and no agent, no arms and no sight. It is under the fog like the living, goes down in 0.9 s, lies until 4 s, sinks into the
 ground and is gone after 5. It is in a save, and comes back lying.
 
+## A save of any step
+
+The engine goes back to a saved step by making the world anew, doing again what was made and unmade before the last step, telling
+everybody that they are ready, and only then doing the last step's own. The game reminds everybody in between. So whoever fell in the last
+step is there still, and the save knows nothing of them. `Session` used to refuse that as damage. Now those whom the save does
+not know are set aside: they are in none of the lists, are reminded of nothing, and have to be gone in the step after, or the save is
+refused as it was before.
+
+A source with nothing left is off the map, but workers who carry the last of it, and what an opponent knows, still name it. They look again
+when they need to. A save has these sources by place and kind, so that they can be named after a load as well.
+
+Letting the names go as a source is spent would be simpler. It would also change where the opponent puts a storehouse, and so its
+matches.
+
 ## One mesh each, a material for each side
 
 A unit is one skinned mesh with one material, and its colour is the material. A crowd of two hundred is then three
