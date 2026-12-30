@@ -74,6 +74,10 @@ public:
         }
     }
 
+    /// Pop every context that a module pushed and did not pop: a host that stops a game keeps its
+    /// input server, on which the next game would find them.
+    void pop_pushed() noexcept;
+
     /// Whether the user's pointer has said where it is: a held mouse only says how far it moved.
     [[nodiscard]] bool pointer_placed(u32 user) const noexcept {
         return user < kMaxPointerUsers && tracks_[user].placed;
@@ -161,6 +165,8 @@ private:
     cy::input::InputServer* server_;
     PointerTrack tracks_[kMaxPointerUsers];
     Rebind rebinds_[kMaxPointerUsers];
+    /// What modules pushed for each user and is on its stack still; 0 is a free place.
+    u64 pushed_[kMaxPointerUsers][cy::input::InputUser::kMaxContexts] = {};
     /// The last `profile_save`'s text.
     char profile_text_[8192] = {};
     /// How much of the server's current window has been observed, and which window that is

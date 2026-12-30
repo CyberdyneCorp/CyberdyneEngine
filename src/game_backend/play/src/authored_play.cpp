@@ -607,6 +607,7 @@ void AuthoredPlay::stop() noexcept {
             interface_->clear();
         }
     }
+    input_adapter_.pop_pushed();
 }
 
 // --- Running -------------------------------------------------------------------------------------

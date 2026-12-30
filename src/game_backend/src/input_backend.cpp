@@ -9,7 +9,9 @@
 #include <cy/abi/errors.h>
 #include <cy/game_backend/input_backend.h>
 
+#include <algorithm>
 #include <cstdio>
+#include <iterator>
 #include <string_view>
 
 namespace cy::game_backend {
@@ -329,6 +331,11 @@ CyResult InputAdapter::push_context(u32 user, CyInputContext context, i32 priori
     if (auto pushed = server_->user(user).push_context(handle, priority); !pushed) {
         return cy::abi::report(pushed.error());
     }
+    // The stack has no more places than this, so there is a free one.
+    if (u64* const place = std::ranges::find(pushed_[user], u64{0});
+        place != std::end(pushed_[user])) {
+        *place = context;
+    }
     return CY_RESULT_OK;
 }
 
@@ -340,7 +347,19 @@ CyResult InputAdapter::pop_context(u32 user, CyInputContext context) noexcept {
         return cy::abi::report(CY_RESULT_NOT_FOUND,
                                "input: that mapping context is not on the user's stack");
     }
+    std::ranges::replace(pushed_[user], context, u64{0});
     return CY_RESULT_OK;
+}
+
+void InputAdapter::pop_pushed() noexcept {
+    for (u32 user = 0; user < kMaxPointerUsers; ++user) {
+        for (u64& context : pushed_[user]) {
+            if (context != 0) {
+                (void)server_->user(user).pop_context(cy::input::ContextHandle::from_bits(context));
+                context = 0;
+            }
+        }
+    }
 }
 
 void bind(cy::abi::Host& host, InputAdapter* adapter) noexcept {
