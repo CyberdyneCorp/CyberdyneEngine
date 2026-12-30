@@ -756,8 +756,6 @@ fn single_selection(panels: &Panels<'_>) -> Option<NodeId> {
     nodes.next().is_none().then_some(node)
 }
 
-/// A resolution field that commits once, when the drag or the typing ends. Between gestures it
-/// shows the document's value, so an undo is seen at once.
 /// How wide a light itself is, which its shadow is thrown by.
 fn size_row(panels: &mut Panels<'_>, ui: &mut egui::Ui, node: NodeId, light: LightSize) {
     let staged = &mut panels.inputs.lighting.light_size;
@@ -775,7 +773,8 @@ fn size_row(panels: &mut Panels<'_>, ui: &mut egui::Ui, node: NodeId, light: Lig
                     .suffix(light.unit),
             )
             .on_hover_text(
-                "How wide the light itself is. A point light without a size casts no shadow.",
+                "How wide the light itself is: the wider, the softer its shadows are far from what \
+                 throws them. A point light without a size casts none.",
             )
         })
         .inner;
@@ -791,6 +790,8 @@ fn size_row(panels: &mut Panels<'_>, ui: &mut egui::Ui, node: NodeId, light: Lig
     }
 }
 
+/// A resolution field that commits once, when the drag or the typing ends. Between gestures it
+/// shows the document's value, so an undo is seen at once.
 fn resolution_row(panels: &mut Panels<'_>, ui: &mut egui::Ui, node: NodeId, authored: f32) {
     let staged = &mut panels.inputs.lighting.resolution;
     let mut value = match staged {

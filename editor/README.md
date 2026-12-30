@@ -329,8 +329,9 @@ probe views.
   `lighting.light.set-mobility` sets `LightBakeMobility` (static, stationary, movable) on a light;
   `lighting.object.set-resolution` sets `LightmapObject` (resolution scale, receives) on a placed
   object. Each is one transaction. The Inspector shows the Mobility row for a selected light and the
-  Lightmap resolution row for a selected object, invoking the same commands, and a point or spot light's
-  Light size (`scene.set-light-size`): a point light casts shadows when it has one. The three components
+  Lightmap resolution row for a selected object, invoking the same commands, and the Light size
+  of a sun, a point or a spot light (`scene.set-light-size`): how soft its shadows are away from what throws
+  them. A point light casts shadows when it has one. The three components
   are authoring-only; the runtime world never receives them.
 - **The description is written from the world on every bake.** `lighting.bake-lightmaps` with no
   `description` first writes the world's `.cylightmap` beside it (`worlds/x.cyworld` →

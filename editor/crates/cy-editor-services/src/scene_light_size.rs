@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
-//! How wide a point or a spot light itself is: what its shadow is thrown by.
+//! How wide a sun, a point or a spot light itself is: what its shadow is thrown by, and how soft
+//! the edge of that shadow is.
 //!
 //! The engine throws no shadow from a point light that has no size. Every point light made before
 //! there were such shadows has none, so this gives one, in the field the Inspector then shows.
@@ -19,6 +20,9 @@ const ACTION: &str = "set a light's size";
 
 /// The size a new lamp has, metres across: a lantern's flame, or a large bulb.
 pub const NEW_LAMP: f32 = 0.1;
+
+/// The size a new sun has, degrees across the sky: the real one's.
+pub const NEW_SUN: f32 = 0.5;
 
 /// The size of one light that throws its shadow by it.
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -44,6 +48,7 @@ pub fn size_of(document: &Document, node: NodeId) -> Option<LightSize> {
         document.content().field(node, light.id, field.id)
     };
     let (maximum, unit) = match value("kind")?.as_int()? {
+        0 => (20.0, "\u{b0}"),
         1 | 2 => (10.0, " m"),
         _ => return None,
     };
@@ -64,9 +69,11 @@ fn set_size() -> Command {
         "scene.set-light-size",
         "Set Light Size",
         "Scene",
-        "Sets how wide a point or a spot light itself is, in metres across. A point light with a \
-         size and `casts_shadow` throws shadows all round it; one without a size, as every light \
-         made before that had, shines through everything. One undoable transaction.",
+        "Sets how wide a light itself is: a sun in degrees across the sky, a point or a spot light \
+         in metres. The edge of its shadow is sharp where the shadow begins and softer farther off, \
+         the more so the wider the light. A point light with a size and `casts_shadow` throws \
+         shadows all round it; one without a size shines through everything. A sun or a spot \
+         without one has the same narrow edge everywhere. One undoable transaction.",
         EffectClass::ReversibleMutation,
     )
     .with(ParameterSpec::required(
@@ -77,7 +84,8 @@ fn set_size() -> Command {
     .with(ParameterSpec::required(
         "size",
         ValueKind::Float,
-        "Metres across, from 0 to 10. 0.1 is a lantern.",
+        "Metres across, from 0 to 10: 0.1 is a lantern. For a sun, degrees from 0 to 20: 0.5 is \
+         the real one.",
     ));
     Command::new(metadata, |context, arguments| {
         let node = parse_node(arguments.text("entity").unwrap_or_default())?
@@ -92,7 +100,7 @@ fn set_size() -> Command {
             .document_mut(id)
             .ok_or_else(|| Problem::not_found("the world"))?;
         let known = size_of(document, node).ok_or_else(|| {
-            Problem::new(ACTION, "it is not a point or a spot light").with_remedy(
+            Problem::new(ACTION, "it is not a sun, a point or a spot light").with_remedy(
                 "name one of those; an area light's size is its source_width and source_height",
             )
         })?;
@@ -139,6 +147,32 @@ mod tests {
         Arguments::new()
             .with("entity", Value::Text(node.into()))
             .with("size", Value::Float(size))
+    }
+
+    #[test]
+    fn a_suns_size_is_an_angle_and_an_area_lights_is_its_shape() {
+        let mut editor = Editor::default();
+        let mut registry = Registry::new();
+        crate::builtin::register(&mut registry).unwrap();
+        let id = editor.open_document("worlds/sun.cyworld").unwrap();
+        let mut create = |kind: &str| {
+            editor
+                .invoke(
+                    &registry,
+                    "scene.create-light",
+                    &Scope::unrestricted(),
+                    &Arguments::new().with("kind", Value::Text(kind.into())),
+                )
+                .unwrap();
+            let node = editor.selection.get().nodes().next().unwrap();
+            size_of(editor.documents.get(id).unwrap(), node)
+        };
+        let sun = create("directional").unwrap();
+        assert_eq!(Value::Float(sun.size), Value::Float(NEW_SUN));
+        assert_eq!(sun.unit, "\u{b0}");
+        let lamp = create("point").unwrap();
+        assert!(sun.maximum > lamp.maximum);
+        assert_eq!(create("rect"), None);
     }
 
     #[test]

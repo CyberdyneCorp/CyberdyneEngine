@@ -167,8 +167,8 @@ pub(crate) fn give_fields(
 }
 
 /// What `scene.create-light` makes of a kind keyword: the engine's `render::LightKind` number, the
-/// node's name, its intensity (lux, candela, or nits for an area light) and range, and an area
-/// light's size in metres.
+/// node's name, its intensity (lux, candela, or nits for an area light) and range, and its size:
+/// metres, or a sun's degrees across the sky.
 struct LightPreset {
     kind: i64,
     label: &'static str,
@@ -187,7 +187,7 @@ const LIGHT_PRESETS: [(&str, LightPreset); 7] = [
             label: "Directional Light",
             intensity: 100_000.0,
             range: 0.0,
-            size: None,
+            size: Some([crate::scene_light_size::NEW_SUN, 0.0]),
         },
     ),
     (
