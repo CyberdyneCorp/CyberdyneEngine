@@ -34,6 +34,7 @@ import subprocess
 import sys
 import tempfile
 from dataclasses import dataclass
+from functools import partial
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -375,11 +376,11 @@ JUDGED, BUILDINGS = 60, 3
 
 def act_counts(matches: Matches, report: Report) -> None:
     """Which buildings keep a side in the match."""
-    for index, (what, (setup, winner)) in enumerate(COUNTS.items()):
-        world = matches.world(f"counts-{index}", setup)
-        if matches.module is None:
-            matches.compile(world)
-        now = matches.play(f"counts-{index}-played", world, JUDGED)[-1]
+    worlds = [matches.world(f"counts-{index}", setup) for index, (setup, _) in enumerate(COUNTS.values())]
+    matches.compile(worlds[0])
+    judged = together(*(partial(matches.play, f"counts-{index}-played", world, JUDGED)
+                        for index, world in enumerate(worlds)))
+    for (what, (_, winner)), (*_, now) in zip(COUNTS.items(), judged):
         shown = {BLUE: VICTORY, RED: DEFEAT, 0: 0}[winner]
         expect((now.one("Match.winner"), now.one("Match.shown")) == (winner, shown),
                f"with {what} for a keep the match says {now.result()}, and not that {winner} has won")
