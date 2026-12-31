@@ -1128,8 +1128,8 @@ Status AuthoredFrame::initialize(u32 width, u32 height, const char* project, boo
 usize AuthoredFrame::bind_shadow_blocks(Span<MaterialTextureSlot> resident, usize bound) noexcept {
     const auto bind = [&](rhi::TextureViewHandle view) {
         for (u32 slot = kMaterialTextureSlots; slot-- > 0U;) {
-            if (std::none_of(
-                    resident.begin(), resident.begin() + bound,
+            if (std::ranges::none_of(
+                    resident.subspan(0, bound),
                     [slot](const MaterialTextureSlot& taken) { return taken.slot == slot; })) {
                 resident[bound++] = MaterialTextureSlot{slot, view};
                 return rhi::BindlessIndex{slot};
