@@ -42,9 +42,12 @@ SpotShadow spot_shadow_of(const render::LightDescription& light, u32 index, Vec3
     const Vec3 at = light.transform.translation;
     // From the camera, not through the world: far from the origin the difference is what is exact.
     const Vec3 relative = at - eye;
-    return SpotShadow{index, projection * look_at(relative, relative + forward, up),
+    return SpotShadow{index,
+                      projection * look_at(relative, relative + forward, up),
                       projection * look_at(at, at + forward, up),
-                      math::max(light.source_width, 0.0F)};
+                      math::max(light.source_width, 0.0F),
+                      at,
+                      2.0F * std::sin(angle * 0.5F) / static_cast<f32>(kSpotShadowTile)};
 }
 
 u32 choose_spot_shadows(Span<const render::LightDescription> lights, Vec3 eye, const Frustum& view,
@@ -131,6 +134,8 @@ ShadowCullView spot_shadow_casters(const SpotShadow& shadow) noexcept {
     ShadowCullView view;
     view.shadow_frustum = Frustum::from_view_projection(shadow.world_to_clip);
     view.tight = false;
+    view.eye = shadow.position;
+    view.least_angle = shadow.texel_angle;
     return view;
 }
 
@@ -144,33 +149,23 @@ Status SpotShadowAtlas::create(rhi::Device& device) noexcept {
     }
     rhi::TextureDescription texture;
     texture.name = "spot shadow atlas";
-    texture.format = rhi::Format::R32Sfloat;
-    texture.extent = rhi::Extent3D{kSpotShadowAtlasWidth, kSpotShadowAtlasHeight, 1};
-    texture.usage = rhi::TextureUsage::ColorAttachment | rhi::TextureUsage::Sampled |
-                    rhi::TextureUsage::TransferSource;
-    Expected<rhi::TextureHandle, Error> color = device.create_texture(texture);
-    if (!color.has_value()) {
-        return make_unexpected(color.error());
-    }
-    texture.name = "spot shadow atlas depth";
     texture.format = rhi::Format::D32Sfloat;
-    texture.usage = rhi::TextureUsage::DepthStencilAttachment;
+    texture.extent = rhi::Extent3D{kSpotShadowAtlasWidth, kSpotShadowAtlasHeight, 1};
+    texture.usage = rhi::TextureUsage::DepthStencilAttachment | rhi::TextureUsage::Sampled |
+                    rhi::TextureUsage::TransferSource;
     Expected<rhi::TextureHandle, Error> depth = device.create_texture(texture);
     if (!depth.has_value()) {
-        device.destroy_texture(*color);
         return make_unexpected(depth.error());
     }
     rhi::TextureViewDescription sampled;
     sampled.name = "spot shadow atlas sampled";
-    sampled.texture = *color;
+    sampled.texture = *depth;
     Expected<rhi::TextureViewHandle, Error> view = device.create_texture_view(sampled);
     if (!view.has_value()) {
-        device.destroy_texture(*color);
         device.destroy_texture(*depth);
         return make_unexpected(view.error());
     }
     device_ = &device;
-    color_ = *color;
     depth_ = *depth;
     view_ = *view;
     timer_.create(device, "spot shadow timestamps", 2, device.frames_in_flight() - 1U);
@@ -183,9 +178,7 @@ void SpotShadowAtlas::destroy() noexcept {
     }
     timer_.destroy();
     device_->destroy_texture_view(view_);
-    device_->destroy_texture(color_);
     device_->destroy_texture(depth_);
-    color_ = {};
     depth_ = {};
     view_ = {};
     device_ = nullptr;
@@ -200,23 +193,17 @@ ResourceId SpotShadowAtlas::declare(RenderGraph& graph, FrameRecorder& recorder,
     count_ = math::min(count, kMaxSpotShadows);
     TextureRequest request;
     request.name = "spot shadow atlas";
-    request.format = rhi::Format::R32Sfloat;
+    request.format = rhi::Format::D32Sfloat;
     request.width = kSpotShadowAtlasWidth;
     request.height = kSpotShadowAtlasHeight;
     request.extra_usage = rhi::TextureUsage::TransferSource;
-    color_target_ = graph.import_texture(request, color_, rhi::ImageUse::Undefined);
-    request.name = "spot shadow atlas depth";
-    request.format = rhi::Format::D32Sfloat;
-    request.extra_usage = {};
-    depth_target_ = graph.import_texture(request, depth_, rhi::ImageUse::Undefined);
+    target_ = graph.import_texture(request, depth_, rhi::ImageUse::Undefined);
     PassBuilder pass = graph.add_pass("spot shadows", rhi::QueueKind::Graphics);
     for (const ResourceId vertices : vertex_reads) {
         pass.read(vertices, rhi::Access::VertexAttributeRead);
     }
-    pass.write(color_target_, rhi::Access::ColorAttachmentWrite)
-        .write(depth_target_, rhi::Access::DepthStencilAttachmentWrite)
-        .record(&record, this);
-    return color_target_;
+    pass.write(target_, rhi::Access::DepthStencilAttachmentWrite).record(&record, this);
+    return target_;
 }
 
 void SpotShadowAtlas::record(const PassContext& context, void* user) noexcept {
@@ -240,22 +227,14 @@ f64 SpotShadowAtlas::device_ms() const noexcept {
 }
 
 void SpotShadowAtlas::draw(const PassContext& context) const noexcept {
-    rhi::RenderAttachment color;
-    color.view = context.executor->view(color_target_);
-    color.load = rhi::LoadOp::Clear;
-    color.store = rhi::StoreOp::Store;
-    // Reversed Z: nothing in the way is the far plane, zero.
-    for (f32& channel : color.clear.color) {
-        channel = 0.0F;
-    }
     rhi::RenderAttachment depth;
-    depth.view = context.executor->view(depth_target_);
+    depth.view = context.executor->view(target_);
     depth.load = rhi::LoadOp::Clear;
-    depth.store = rhi::StoreOp::DontCare;
+    depth.store = rhi::StoreOp::Store;
+    // Reversed Z: nothing in the way is the far plane, zero.
     depth.clear = rhi::reversed_z_depth_clear();
     rhi::RenderingInfo info;
     info.render_area = rhi::Rect2D{0, 0, kSpotShadowAtlasWidth, kSpotShadowAtlasHeight};
-    info.color_attachments = Span<const rhi::RenderAttachment>(&color, 1);
     info.depth_attachment = depth;
     context.commands->begin_rendering(info);
     for (u32 index = 0; index < count_; ++index) {

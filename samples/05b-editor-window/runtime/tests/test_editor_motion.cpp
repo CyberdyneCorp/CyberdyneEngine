@@ -148,6 +148,7 @@ public:
         studio_.frame().set_hidden_nodes({hidden.data(), hidden.size()});
         studio_.frame().set_animated_nodes({animated.data(), animated.size()});
         std::vector<FlownNode> flown;
+        flown.reserve(moment.flown.size());
         for (const auto& [key, panel] : moment.flown) {
             flown.push_back({key, world.nodes()[0].identity,
                              Mat4::from_translation(panel.middle) * panel.turned()});

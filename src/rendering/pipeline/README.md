@@ -173,7 +173,8 @@ SPIR-V, and with an empty volume bound to the frame with none.
 `choose_spot_shadows` takes the eight casting spots in the picture that matter most, and `SpotShadowAtlas` draws one tile
 of 512 texels for each, every frame, with the pipelines that draw the sun's map: `FrameUpload::spot_shadows` gives each
 tile a view block of its own, whose shadow rows are that spot's. `AssemblyView::spot_shadow_casters` culls the scene once
-for each, and draws that no other pass has follow the sun's extra casters in the draw list.
+for each, and draws that no other pass has follow the sun's extra casters in the draw list. A view leaves out what is smaller
+than a texel from where the light is. The camera has no say in it: a lamp's tile is kept while the camera moves.
 
 **The forward pass reads them**, and volumetric fog. `write_spot_shadows` gives the view block the atlas' texture slot, the
 number of maps and each one's four rows, appended after `viewmodel_control` (the block is 1360 bytes) and defaulted to
@@ -192,6 +193,20 @@ spots a frame had no map for.
   foot.
 - **The stochastic path over many lights** has a visibility of its own and does not read them.
 
+## Maps of depth alone — `PipelineSetup::shadow_depth_only`
+
+With it the shadow pipelines have no colour attachment, and no fragment stage but where a material cuts holes. The map is the
+sampled depth texture itself; there is no depth bias in the rasteriser, so it holds the numbers that the colour held. The atlases here
+need it. Without it, the default, a frame has the two targets it had: `FrameResources::shadow_color` is the same resource as
+`shadow_depth` in the one case and another in the other.
+
+## Fewer triangles for small shadows — `coarse_casters.h`
+
+`CoarseMesh::build` makes up to five coarser index lists over a mesh's own vertices, by putting them into grids, and measures how far
+each is off. A `FrameGeometrySource` asks the recorder which map is being drawn (`draws_sun_world`, `drawn_sun_cascade`,
+`drawn_lamp_view`) and gives the coarsest list that `coarse_level` allows. `RecorderReport::shadow_triangles` counts them. These
+are for shadows: a list is off by whole cells and has no normals of its own.
+
 ## The sun's shadow maps — `sun_shadows.h`
 
 A frame that draws an authored world has one map of the whole of it, 2048 texels wide, and up to four finer ones about the camera,
@@ -208,7 +223,10 @@ shadow pass draw the world's tile and then each cascade's from the draws `FrameA
   is what a block that says nothing of cascades has.
 - **The maps hold the faces turned from the sun**, unlike a spot's: a sheet thinner than the filter reaches across its depth
   shades itself where the sun grazes it.
-- **Memory**: 32 MiB for the world's map alone, 126 with cascades. The larger texture is made when a world first needs one,
+- **What is in a map**: `leave_out_unseen` tells the casters' views who reads each map. A caster whose shadow falls only where
+  another map is read is left out, which no picture shows, and so is one under a texel or a pixel. Without it a view takes
+  everything.
+- **Memory**: 16 MiB for the world's map alone, 63 with cascades: depth and nothing else. The larger texture is made when a world first needs one,
   and kept. Replacing it needs a device that waits, so `make_room` is called before the texture is bound.
 - `SunShadowAtlas::timed` takes the pass' time on the device.
 

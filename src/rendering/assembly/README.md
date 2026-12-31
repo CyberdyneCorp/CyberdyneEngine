@@ -74,7 +74,8 @@ The shadow pass draws the frame's own draw list, which holds what the camera see
 sets `AssemblyView::shadow_casters` to the view its shadow map is drawn from also gets the casters
 the camera does not see: `cull_shadow_casters` finds them, `unseen_casters()` is their range behind
 the sorted layers, and no other pass draws it. The editor's viewport sets it. A frame that does not
-is what it was.
+is what it was. When that view says who reads the map (`ShadowCullView::read_beyond`, `least_size`,
+`least_angle`), `sun_world_casts` names the draws that are in it, the camera's own among them.
 
 ## What a light's shadow mode ended up being — M11.c task 3.5
 

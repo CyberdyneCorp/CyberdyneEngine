@@ -10877,17 +10877,17 @@ struct KernelContext_0
 };
 
 
-#line 142 "src/rendering/shaders/cy/fullscreen.slang"
+#line 134 "src/rendering/shaders/cy/fullscreen.slang"
 [[fragment]] pixelOutput_0 temporalResolve(pixelInput_0 _S1 [[stage_in]], float4 position_0 [[position]], FullscreenViewSet_default_0 constant* viewSet_1 [[buffer(1)]], FullscreenPassSet_default_0 constant* passSet_1 [[buffer(2)]])
 {
 
-#line 142
+#line 134
     thread KernelContext_0 kernelContext_0;
 
-#line 142
+#line 134
     (&kernelContext_0)->viewSet_0 = viewSet_1;
 
-#line 142
+#line 134
     (&kernelContext_0)->passSet_0 = passSet_1;
 
     float2 _S2 = viewSet_1->frame_0->rows_0[int(13)].zw;
@@ -10896,43 +10896,43 @@ struct KernelContext_0
 
     float3 _S5 = _S4.xyz;
 
-#line 148
+#line 140
     float3 minimum_0 = _S5;
 
-#line 148
+#line 140
     float3 maximum_0 = _S5;
 
-#line 148
+#line 140
     int y_0 = int(-1);
 
     for(;;)
     {
 
-#line 150
+#line 142
         if(y_0 <= int(1))
         {
         }
         else
         {
 
-#line 150
+#line 142
             break;
         }
 
-#line 150
+#line 142
         int x_0 = int(-1);
 
         for(;;)
         {
 
-#line 152
+#line 144
             if(x_0 <= int(1))
             {
             }
             else
             {
 
-#line 152
+#line 144
                 break;
             }
 
@@ -10940,56 +10940,56 @@ struct KernelContext_0
             float3 _S7 = min(minimum_0, _S6);
             float3 _S8 = max(maximum_0, _S6);
 
-#line 152
+#line 144
             int x_1 = x_0 + int(1);
 
-#line 152
+#line 144
             minimum_0 = _S7;
 
-#line 152
+#line 144
             maximum_0 = _S8;
 
-#line 152
+#line 144
             x_0 = x_1;
 
-#line 152
+#line 144
         }
 
-#line 150
+#line 142
         y_0 = y_0 + int(1);
 
-#line 150
+#line 142
     }
 
-#line 171
+#line 163
     float _S9 = (((&kernelContext_0)->passSet_0->depth_0).sample((passSet_1->linearClamp_0), (_S1.uv_0), level((0.0))).x);
     float2 _S10 = _S1.uv_0 + (((&kernelContext_0)->passSet_0->velocity_0).sample((passSet_1->linearClamp_0), (_S1.uv_0), level((0.0))).xy);
 
-#line 172
+#line 164
     bool _S11;
     if(all(_S10 >= (float2(0.0) )))
     {
 
-#line 173
+#line 165
         _S11 = all(_S10 <= (float2(1.0) ));
 
-#line 173
+#line 165
     }
     else
     {
 
-#line 173
+#line 165
         _S11 = false;
 
-#line 173
+#line 165
     }
 
     float3 _S12 = clamp((((&kernelContext_0)->passSet_0->historyColor_0).sample((passSet_1->linearClamp_0), (_S10), level((0.0)))).xyz, minimum_0, maximum_0);
 
-#line 181
+#line 173
     float _S13 = _S4.w;
 
-#line 181
+#line 173
     float _S14 = saturate(_S13 - 1.0);
 
     if((_S3.x) > 0.5)
@@ -10998,86 +10998,54 @@ struct KernelContext_0
     else
     {
 
-#line 183
+#line 175
         _S11 = false;
 
-#line 183
+#line 175
     }
 
-#line 183
+#line 175
     if(_S11)
     {
 
-#line 183
+#line 175
         _S11 = _S9 > 0.0;
 
-#line 183
+#line 175
     }
     else
     {
 
-#line 183
+#line 175
         _S11 = false;
 
-#line 183
+#line 175
     }
 
-#line 183
+#line 175
     float _S15;
 
-#line 183
+#line 175
     if(_S11)
     {
 
-#line 183
+#line 175
         _S15 = _S3.y;
 
-#line 183
+#line 175
     }
     else
     {
 
-#line 183
+#line 175
         _S15 = 0.0;
 
-#line 183
+#line 175
     }
 
-#line 183
+#line 175
     pixelOutput_0 _S16 = { float4(mix(_S5, _S12, float3((_S15 * (1.0 - _S14))) ), _S13) };
     return _S16;
-}
-
-)cy_msl";
-
-/// ShadowTileClear.metal, 470 bytes.
-inline constexpr char kFrameShadowTileClearMsl[] = R"cy_msl(#include <metal_stdlib>
-#include <metal_math>
-#include <metal_texture>
-using namespace metal;
-
-#line 90 "core"
-struct pixelOutput_0
-{
-    float output_0 [[color(0)]];
-};
-
-
-#line 49 "src/rendering/shaders/cy/fullscreen.slang"
-struct pixelInput_0
-{
-    float2 uv_0 [[user(TEXCOORD)]];
-};
-
-
-#line 132
-[[fragment]] pixelOutput_0 shadowTileClear(pixelInput_0 _S1 [[stage_in]], float4 position_0 [[position]])
-{
-
-#line 132
-    pixelOutput_0 _S2 = { 0.0 };
-
-    return _S2;
 }
 
 )cy_msl";

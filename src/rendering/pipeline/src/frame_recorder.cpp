@@ -430,6 +430,15 @@ void record_rigid_call(FrameRecorder& recorder, rhi::CommandBuffer& commands,
                                                  : (flags & render::kInstanceShadowOnly) == 0U;
 }
 
+/// Add `run` draws of a pass to the triangles of the frame's shadow maps, if it is one of those.
+void count_shadow_triangles(FrameRecorder& recorder, FramePipelineKind pipeline,
+                            const DrawGeometry& draw, u32 run) noexcept {
+    if (pipeline == FramePipelineKind::Shadow) {
+        const u32 corners = draw.indices.is_null() ? draw.vertex_count : draw.index_count;
+        recorder.mutable_report().shadow_triangles += u64{corners / 3U} * run;
+    }
+}
+
 /// One geometry pass: bind the state, walk the draws, draw what has geometry.
 void draw_items(FrameRecorder& recorder, const PassContext& context, FramePipelineKind pipeline,
                 Span<const render::DrawItem> items, u32& counter) noexcept {
@@ -503,6 +512,7 @@ void draw_items(FrameRecorder& recorder, const PassContext& context, FramePipeli
                                     bound_indices)) {
                 ++counter;
                 ++recorder.mutable_report().skinned_draws;
+                count_shadow_triangles(recorder, pipeline, draw, 1U);
             } else {
                 ++recorder.mutable_report().skipped_draws;
             }
@@ -544,6 +554,7 @@ void draw_items(FrameRecorder& recorder, const PassContext& context, FramePipeli
             bind_draw_pipeline(recorder, commands, repeat_of(selected, repeat), bound);
             record_rigid_call(recorder, commands, selected.layout, index, run, draw, bound_indices);
         }
+        count_shadow_triangles(recorder, pipeline, draw, run);
         counter += run;
         offset += run - 1U;
     }
@@ -646,15 +657,20 @@ void record_shadow(const PassContext& context, void* user) noexcept {
                            ? rhi::Rect2D{0, 0, kSunAtlasWidth, kSunAtlasHeight}
                            : rhi::Rect2D{0, 0, recorder.shadow_extent(), recorder.shadow_extent()};
     info.color_attachments = Span<const rhi::RenderAttachment>(&color, 1);
+    if (recorder.shadow_color() == recorder.shadow_depth()) {
+        info.color_attachments = {};
+    }
     info.depth_attachment = depth_attachment(*context.executor, recorder.shadow_depth(), true);
     context.commands->begin_rendering(info);
     set_tile(*context.commands, atlas ? sun_world_tile(true) : info.render_area);
     bind_frame_sets(*context.commands, *recorder.pipelines(), *recorder.bindings(),
                     FramePipelineKind::Shadow);
     u32& draws = recorder.mutable_report().sun_shadow_draws;
+    recorder.draw_sun_world(true);
     draw_layer(recorder, context, FramePipelineKind::Shadow, render::SortLayer::Opaque, draws);
     draw_items(recorder, context, FramePipelineKind::Shadow, recorder.assembly()->unseen_casters(),
                draws);
+    recorder.draw_sun_world(false);
     for (u32 cascade = 0; cascade < recorder.sun_cascades(); ++cascade) {
         set_tile(*context.commands, sun_cascade_tile(cascade));
         recorder.draw_sun_cascade(context, cascade);

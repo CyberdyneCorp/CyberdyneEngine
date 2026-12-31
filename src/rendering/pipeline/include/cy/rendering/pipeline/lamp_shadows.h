@@ -251,7 +251,8 @@ private:
         /// What it depends on besides what casts.
         u64 content = 0;
         Mat4 relative_to_clip;
-        Frustum frustum;
+        /// What the tile takes.
+        ShadowCullView casters;
         /// Whether anything it sees may be in the picture.
         bool wanted = false;
     };
@@ -312,7 +313,7 @@ public:
     [[nodiscard]] Expected<bool, Error> make_room(rhi::Device& device, u32 cells) noexcept;
     [[nodiscard]] rhi::TextureViewHandle view() const noexcept { return view_; }
     [[nodiscard]] u32 height() const noexcept { return height_; }
-    /// Device memory of the two targets, bytes.
+    /// Device memory of the texture, bytes.
     [[nodiscard]] u64 bytes() const noexcept;
 
     /// Declare the pass that draws the planned tiles, if there are any, and give the atlas to read.
@@ -332,11 +333,10 @@ private:
     void draw(const PassContext& context) const noexcept;
 
     rhi::Device* device_ = nullptr;
-    rhi::TextureHandle color_;
     rhi::TextureHandle depth_;
     rhi::TextureViewHandle view_;
     /// What empties a tile.
-    rhi::ShaderModuleHandle clear_modules_[2];
+    rhi::ShaderModuleHandle clear_vertex_;
     rhi::PipelineLayoutHandle clear_layout_;
     rhi::GraphicsPipelineHandle clear_;
     u32 height_ = 0;
@@ -347,8 +347,7 @@ private:
     FrameTimestamps timer_;
     FrameRecorder* recorder_ = nullptr;
     const LampShadowMaps* maps_ = nullptr;
-    ResourceId color_target_ = kInvalidResource;
-    ResourceId depth_target_ = kInvalidResource;
+    ResourceId target_ = kInvalidResource;
 };
 
 }  // namespace cy::rendering::pipeline

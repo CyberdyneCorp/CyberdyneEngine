@@ -32,6 +32,7 @@ cy_add_module(
     TYPE STATIC
     SOURCES
         src/bloom_renderer.cpp
+        src/coarse_casters.cpp
         src/frame_pipelines.cpp
         src/frame_bindings.cpp
         src/frame_recorder.cpp

@@ -48,12 +48,12 @@ struct Crowd {
         }
         tick();
     }
-    void ask(ecs::Entity entity, LocomotionState state) {
+    void ask(ecs::Entity entity, LocomotionState state) const {
         CY_REQUIRE(request_state(state, [&](Name name, f32 value) noexcept {
                        return system->set_parameter(entity, name, value);
                    }).has_value());
     }
-    void tick(jobs::JobSystem* jobs = nullptr) {
+    void tick(jobs::JobSystem* jobs = nullptr) const {
         CY_REQUIRE(system->run(1, kTick, jobs).has_value());
     }
     [[nodiscard]] Span<const Mat4> exact(ecs::Entity entity) const {
@@ -78,6 +78,7 @@ struct Pair {
 
     void look(f32 pixels, jobs::JobSystem* jobs = nullptr) {
         std::vector<DistantPoses::Drawn> there;
+        there.reserve(drawn.entities.size());
         for (const ecs::Entity entity : drawn.entities) {
             there.push_back({entity, kTall, Vec3{}});
         }
@@ -249,6 +250,7 @@ CY_TEST_CASE("one that a lens brings near in one tick is brought to its exact po
         PoseViewer viewer = seeing(6.0F);
         viewer.pixels_per_radian *= 40.0F;
         std::vector<DistantPoses::Drawn> there;
+        there.reserve(pair.drawn.entities.size());
         for (const ecs::Entity entity : pair.drawn.entities) {
             there.push_back({entity, kTall, Vec3{}});
         }

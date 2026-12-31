@@ -537,8 +537,11 @@ the same in the viewport, Play and a packaged game, for terrain, objects, charac
 - The finest map begins 8 metres from the camera where the camera is no higher than the world's highest object. From above
   that it begins farther off, so what is far away is sharper too. Below it, and past 64 metres, a shadow is as sharp as one map
   of the world gives.
-- A world of up to some ten metres has one map, and 32 MiB for it. Larger ones take 126 MiB.
-- A packaged game says on leaving how it was: `world sun  cascades=3 texel=0.0074 world_texel=0.0462 bytes=132120576 device_ms=0.128`.
+- A world of up to some ten metres has one map, and 16 MiB for it. Larger ones take 63 MiB.
+- **A map holds what is seen of it**: a caster is left out where all its shadow falls on places that read another map, or is under
+  a texel or a pixel, and a mesh of many triangles is drawn with fewer where a texel hides the difference. A test draws
+  everything in every map with `AuthoredFrame::cast_everything`, to have the same picture.
+- A packaged game says on leaving how it was: `world sun  cascades=3 texel=0.0074 world_texel=0.0462 bytes=66060288 device_ms=0.128`.
 
 `smoke.editor_sun_shadows` measures them, and with `CY_SUN_SHADOW_SHOTS=<directory>` keeps the pictures.
 

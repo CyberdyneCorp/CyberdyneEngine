@@ -24,6 +24,7 @@
 #include <cy/rendering/gi/debug_views.h>
 #include <cy/rendering/gi_gpu/gpu_frame.h>
 #include <cy/rendering/material/standard.h>
+#include <cy/rendering/pipeline/coarse_casters.h>
 #include <cy/rendering/pipeline/texture_reload.h>
 #include <cy/rendering/skinning/frame_skinning.h>
 #include <cy/rendering/skinning/skinned_scene.h>
@@ -303,9 +304,20 @@ InstanceTransform relative_transform(const Mat4& matrix, Vec3 eye) noexcept {
     return transform;
 }
 
+/// By how much a matrix makes things larger, at most.
+[[nodiscard]] f32 longest_axis(const Mat4& matrix) noexcept {
+    f32 longest = 0.0F;
+    for (u32 column = 0; column < 3; ++column) {
+        longest = std::max(longest, length(Vec3{matrix.at(0, column), matrix.at(1, column),
+                                                matrix.at(2, column)}));
+    }
+    return longest;
+}
+
 }  // namespace
 
 struct AuthoredFrame::Mesh {
+    explicit Mesh(Allocator& allocator) noexcept : coarse(allocator) {}
     std::string reference;
     import::MeshData data;
     Aabb bounds = Aabb::empty();
@@ -320,6 +332,9 @@ struct AuthoredFrame::Mesh {
     /// Which of all the meshes that were loaded it is: one imported again is another, in the row
     /// and with the reference of the one before.
     u64 revision = 0;
+    /// What it throws a small shadow with, behind its own indices.
+    CoarseMesh coarse;
+    bool coarse_made = false;
 };
 
 struct AuthoredFrame::Instance {
@@ -328,6 +343,8 @@ struct AuthoredFrame::Instance {
     Aabb bounds = Aabb::empty();
     bool casts_shadow = true;
     bool receives_shadow = true;
+    /// The metres of the world that one of its mesh's is.
+    f32 scale = 1.0F;
     /// Its number in `characters_`, for a node drawn as it is posed.
     std::optional<u32> character;
     std::vector<u32> materials;
@@ -1018,6 +1035,7 @@ Status AuthoredFrame::initialize(u32 width, u32 height, const char* project, boo
     setup.output_format = kOutputFormat;
     setup.prepass_normal = true;
     setup.prepass_velocity = temporal;
+    setup.shadow_depth_only = true;
     // THE SKINNED VARIANTS, where they have run: issue #76 drew skinned meshes through the frame on
     // Vulkan only, and the Metal and D3D12 pipelines are compiled but have not run on a device. A
     // frame without them is byte-identical to one with them and no skinned draw.
@@ -1690,7 +1708,7 @@ Expected<rhi::BindlessIndex, Error> AuthoredFrame::texture_slot(AssetId identity
 }
 
 Status AuthoredFrame::load_mesh(const std::string& reference) noexcept {
-    auto mesh = std::make_unique<Mesh>();
+    auto mesh = std::make_unique<Mesh>(*allocator_);
     mesh->reference = reference;
     if (reference.ends_with(".cyprim")) {
         Array<u8> source(*allocator_);
@@ -1807,7 +1825,7 @@ Status AuthoredFrame::set_terrain(const terrain::RegionSnapshot* snapshot, f32 m
         generation > terrain_generation_) {
         return patch_terrain(**found, *snapshot, metres, generation);
     }
-    auto mesh = std::make_unique<Mesh>();
+    auto mesh = std::make_unique<Mesh>(*allocator_);
     mesh->reference = std::string(kTerrainMesh);
     mesh->terrain_vertices = snapshot->positions.size();
     if (Status built = terrain_detail_.build(*snapshot, mesh->data); !built) {
@@ -2112,7 +2130,7 @@ Status AuthoredFrame::replace_skinned_mesh(const SkinnedPreview& preview) noexce
     skinned_ = std::make_unique<Skinned>(*allocator_);
     // THE BIND POSE IN THE RIGID STREAMS, where a skinned draw reads its UVs (the mesh has none:
     // zeros) and nothing else.
-    auto mesh = std::make_unique<Mesh>();
+    auto mesh = std::make_unique<Mesh>(*allocator_);
     mesh->reference = std::string(kSkinnedMesh);
     if (Status copied = mesh->data.positions.append(preview.positions); !copied) {
         return copied;
@@ -2376,6 +2394,74 @@ void AuthoredFrame::release_geometry() noexcept {
     }
 }
 
+Status AuthoredFrame::append_coarse(Mesh& mesh, Array<u32>& indices) noexcept {
+    // A mesh that changes where it stands keeps to its own triangles.
+    if (mesh.index_room != 0U || mesh.reference == kTerrainMesh) {
+        return ok();
+    }
+    if (!mesh.coarse_made) {
+        std::vector<u32> parts;
+        parts.reserve(mesh.data.skin.size());
+        for (const auto& skin : mesh.data.skin) {
+            const auto* const heaviest = std::ranges::max_element(skin.weights);
+            parts.push_back(skin.joints[heaviest - std::begin(skin.weights)]);
+        }
+        std::vector<IndexRun> runs;
+        for (const import::MeshSection& section : mesh.data.sections) {
+            runs.push_back({section.first_index, section.index_count});
+        }
+        if (runs.empty()) {
+            runs.push_back({0, static_cast<u32>(mesh.data.indices.size())});
+        }
+        if (Status made =
+                mesh.coarse.build(mesh.data.positions.span(), {parts.data(), parts.size()},
+                                  mesh.data.indices.span(), {runs.data(), runs.size()});
+            !made) {
+            return made;
+        }
+        mesh.coarse_made = true;
+    }
+    return indices.append(mesh.coarse.indices());
+}
+
+f32 AuthoredFrame::drawn_shadow_texel(const Instance& caster) const noexcept {
+    if (cast_everything_) {
+        return 0.0F;
+    }
+    if (recorder_.draws_sun_world()) {
+        return sun_fit_.texel_world_size;
+    }
+    if (const u32 cascade = recorder_.drawn_sun_cascade(); cascade < sun_fit_.cascade_count) {
+        return sun_fit_.cascades[cascade].texel_world_size;
+    }
+    const u32 lamp = recorder_.drawn_lamp_view();
+    if (lamp >= lamp_views_.size()) {
+        return 0.0F;
+    }
+    // A lamp's maps have the sides it lights, whose own shadow is nearer to them than the sun's far
+    // sides are: half a texel there.
+    const Vec3 middle = (caster.bounds.min + caster.bounds.max) * 0.5F;
+    const f32 reach = length(caster.bounds.max - middle);
+    const f32 away = length(middle - lamp_views_[lamp].eye) - reach;
+    return 0.5F * lamp_views_[lamp].least_angle * std::max(away, 0.0F);
+}
+
+void AuthoredFrame::coarsen(const Instance& caster, u32 surface, u32 material, u32& first,
+                            u32& count) const noexcept {
+    const f32 texel = drawn_shadow_texel(caster);
+    if (texel <= 0.0F || model_surface_.cuts(material)) {
+        return;
+    }
+    const Mesh& mesh = *meshes_[caster.mesh];
+    const CoarseLevel* const level =
+        coarse_level(mesh.coarse.levels(mesh.data.sections.empty() ? 0U : surface),
+                     texel / std::max(caster.scale, 1.0e-6F));
+    if (level != nullptr) {
+        first = mesh.first_index + mesh.index_count + level->first_index;
+        count = level->index_count;
+    }
+}
+
 Status AuthoredFrame::upload_geometry() noexcept {
     Array<f32> positions(*allocator_);
     Array<u16> normals(*allocator_);
@@ -2413,6 +2499,9 @@ Status AuthoredFrame::upload_geometry() noexcept {
             if (Status status = indices.push_back(index); !status) {
                 return status;
             }
+        }
+        if (Status status = append_coarse(*mesh, indices); !status) {
+            return status;
         }
         if (mesh->index_room > mesh->data.indices.size()) {
             const usize room = indices.size() + mesh->index_room - mesh->data.indices.size();
@@ -2715,6 +2804,7 @@ Status AuthoredFrame::append_instance(const ser::World& world, const ser::WorldN
     instance.identity = identity;
     instance.mesh = static_cast<u32>(found - meshes_.begin());
     instance.bounds = transformed_bounds((*found)->bounds, matrix);
+    instance.scale = longest_axis(matrix);
     pose_instance(animated, matrix, world, node, instance);
     instance.casts_shadow = mesh_shadow_flag(world, node, "casts_shadow");
     instance.receives_shadow = mesh_shadow_flag(world, node, "receives_shadow");
@@ -2945,7 +3035,7 @@ Span<const DrawSurface> AuthoredFrame::surfaces(const VisibleInstance& instance,
 }
 
 bool AuthoredFrame::character_geometry(const render::DrawItem& item, const Instance& placed,
-                                       DrawGeometry& out) const noexcept {
+                                       u32 material, DrawGeometry& out) const noexcept {
     const Mesh& mesh = *meshes_[placed.mesh];
     skinning::SkinnedDrawMesh draw;
     draw.indices = indices_;
@@ -2960,6 +3050,7 @@ bool AuthoredFrame::character_geometry(const render::DrawItem& item, const Insta
         draw.first_index += mesh.data.sections[item.surface].first_index;
         draw.index_count = mesh.data.sections[item.surface].index_count;
     }
+    coarsen(placed, item.surface, material, draw.first_index, draw.index_count);
     return placed.character && characters_->geometry(*placed.character, draw, out);
 }
 
@@ -2975,7 +3066,7 @@ bool AuthoredFrame::geometry(const render::DrawItem& item, const GpuDrawInstance
     const Instance& placed = frame.instances_[instance.instance_slot];
     const Mesh& mesh = *frame.meshes_[placed.mesh];
     if (placed.character) {
-        return frame.character_geometry(item, placed, out);
+        return frame.character_geometry(item, placed, instance.material, out);
     }
     if (placed.identity == kSkinnedIdentity && frame.skinned_ != nullptr) {
         // The skinning pass's output, with the mesh's indices and its UVs in the rigid streams.
@@ -3008,6 +3099,7 @@ bool AuthoredFrame::geometry(const render::DrawItem& item, const GpuDrawInstance
         out.first_index += section.first_index;
         out.index_count = section.index_count;
     }
+    frame.coarsen(placed, item.surface, instance.material, out.first_index, out.index_count);
     return true;
 }
 
@@ -3714,6 +3806,7 @@ Status AuthoredFrame::capture(u32 slot, const ser::World& world, const first_lig
         lamp_shadows_.active()
             ? attach_lamp_shadows(world, view, time_seconds.value_or(previous_frame_time_))
             : attach_spot_shadows(world, view, spot_casters);
+    lamp_views_ = view.spot_shadow_casters;
     // The shadow maps, the GI's view and the grass's two buffers.
     FrameResourceRead opaque_reads[7];
     usize opaque_read_count = 0;
@@ -3834,8 +3927,13 @@ Status AuthoredFrame::capture(u32 slot, const ser::World& world, const first_lig
     if (sun_shadows_) {
         casters = sun_world_casters(sun_fit_, view.cull.frustum);
         view.shadow_casters = &casters;
+        const SunShadowReader reader = sun_reader(eye, fov);
         for (u32 index = 0; index < sun_fit_.cascade_count; ++index) {
             cascade_casters[index] = sun_cascade_casters(sun_fit_, index, view.cull.frustum);
+        }
+        for (u32 index = 0; index <= sun_fit_.cascade_count && !cast_everything_; ++index) {
+            const bool world_map = index == sun_fit_.cascade_count;
+            leave_out_unseen(world_map ? casters : cascade_casters[index], sun_fit_, index, reader);
         }
         view.sun_cascade_casters = {cascade_casters, sun_fit_.cascade_count};
     }
@@ -3926,12 +4024,25 @@ void AuthoredFrame::fit_sun(const first_light::Camera& camera) noexcept {
     // The tops of the trees are not what a camera over them looks at: with them in the box it would
     // spend a rung on the air between them.
     scene.bounds = merge(scene.body, plants_->bounds());
+    sun_floor_ = scene.bounds.min.y;
     const Quat turned = lights_[sun_light_].transform.rotation;
     sun_fit_ = fit_sun_shadows(sun_cascade_settings(sun_softness_ > 0.0F), seen,
                                turned * Vec3{0.0F, 0.0F, -1.0F}, scene);
     for (u32 index = 0; index < sun_fit_.cascade_count; ++index) {
         sun_clips_[index] = sun_cascade_clip(sun_fit_.cascades[index], sun_fit_.relative_to_clip);
     }
+}
+
+rendering::pipeline::SunShadowReader AuthoredFrame::sun_reader(Vec3 eye, f32 fov) const noexcept {
+    SunShadowReader reader;
+    reader.eye = eye;
+    // Of the finished picture, whatever it is drawn at.
+    reader.pixels_per_radian = static_cast<f32>(height_) * 0.5F / std::tan(fov * 0.5F);
+    reader.blend = sun_cascade_settings().blend;
+    reader.soft = sun_softness_ > 0.0F;
+    // An ocean may lie below everything there is.
+    reader.floor = ocean_enabled_ ? -std::numeric_limits<f32>::infinity() : sun_floor_;
+    return reader;
 }
 
 void AuthoredFrame::note_effects_without_file(const ser::World& world) {

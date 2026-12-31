@@ -729,10 +729,12 @@ Expected<rhi::GraphicsPipelineHandle, Error> FramePipelines::make_shadow_pipelin
     description.name = "directional shadow depth";
     description.layout = layout;
     description.vertex_shader = vertex;
-    description.fragment_shader = fragment.is_null() ? shadow_fragment_ : fragment;
+    description.fragment_shader =
+        fragment.is_null() && !setup_.shadow_depth_only ? shadow_fragment_ : fragment;
     description.vertex_bindings = Span<const rhi::VertexBinding>(bindings, stream_count);
     description.vertex_attributes = Span<const rhi::VertexAttribute>(attributes, stream_count);
-    description.color_attachments = Span<const rhi::ColorAttachmentState>(&color, 1);
+    description.color_attachments =
+        Span<const rhi::ColorAttachmentState>(&color, setup_.shadow_depth_only ? 0U : 1U);
     description.depth_stencil.format = rhi::Format::D32Sfloat;
     description.depth_stencil.depth_test_enable = true;
     description.depth_stencil.depth_write_enable = true;

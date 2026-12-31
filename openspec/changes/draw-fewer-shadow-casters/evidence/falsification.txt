@@ -1,0 +1,20 @@
+Each change below was made, the suites built and run, and the source put back. All pass without it.
+
+a shadow taken to be 0.3 of its length
+  integration.render_pipeline: "no place that reads a map is in the shadow of a caster that was left out of it"
+the last map's give-way to nothing ignored
+  integration.render_pipeline: the same
+the band in which a map gives way to the next ignored
+  integration.render_pipeline: the same; smoke.editor_sun_shadows: "a caster is drawn only into the maps its shadow is
+  read from, and the picture is the same"
+a shadow called tiny at six times the size
+  integration.render_pipeline: "what is smaller than a texel or a pixel throws no shadow, and what is larger does";
+  smoke.editor_sun_shadows: as above
+the world map's mask put into the first cascade's
+  integration.render_assembly: "the sun's map of the world leaves out what only a cascade's reader sees"
+a lamp's map that leaves nothing out, and a spot's
+  integration.render_pipeline: "a lamp draws nothing smaller than a texel of its map, wherever the camera is"
+vertices of different joints put together
+  integration.render_pipeline: "what two joints move is not sewn together, however near it is at rest"
+a coarser list allowed to be off by three texels
+  smoke.editor_sun_shadows: "a mesh of many triangles throws the same shadow with a few of them far away"

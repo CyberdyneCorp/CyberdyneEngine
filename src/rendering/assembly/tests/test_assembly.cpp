@@ -628,6 +628,57 @@ CY_TEST_CASE("a cascade of the sun draws what casts into it, out of the frame's 
     }
 }
 
+CY_TEST_CASE("the sun's map of the world leaves out what only a cascade's reader sees") {
+    FrameAssembly assembly(allocator());
+    CY_REQUIRE(assembly.initialize(make_description()).has_value());
+    SpatialIndex index(allocator());
+    // In the picture and near, near and behind the camera, and far behind it.
+    const f32 depth[3] = {-6.0F, 6.0F, 38.0F};
+    for (u32 which = 0; which < 3; ++which) {
+        SpatialEntry entry;
+        entry.bounds =
+            cy::Aabb::from_center_extents(Vec3{0.0F, 0.0F, depth[which]}, Vec3{0.5F, 0.5F, 0.5F});
+        entry.stable_id = 100U + which;
+        entry.gpu_slot = which;
+        entry.radius = 0.9F;
+        entry.layer_mask = 1U;
+        CY_REQUIRE(index.insert(entry).has_value());
+    }
+    cy::rendering::ShadowCullView world;
+    world.shadow_frustum = cy::Frustum::from_view_projection(
+        cy::orthographic_reversed_z(-40.0F, 40.0F, -40.0F, 40.0F, -40.0F, 40.0F));
+    world.light_direction = Vec3{0.0F, -1.0F, 0.0F};
+    world.tight = false;
+    const cy::rendering::ShadowCullView cascade = world;
+    const cy::render::LightDescription lights[] = {sun(1)};
+    AssemblyView view = make_view({lights, 1});
+    view.shadow_casters = &world;
+    view.sun_cascade_casters = {&cascade, 1};
+    RenderGraph graph(allocator());
+    AssemblyReport report;
+    CY_REQUIRE(assembly.assemble(index, view, FrameSinks{}, graph, report).has_value());
+    const u32 seen = report.draws;
+    CY_CHECK_EQ(report.unseen_caster_draws, 2U);
+    for (u32 slot = 0; slot < 3U; ++slot) {
+        CY_CHECK(assembly.sun_world_casts(slot));
+    }
+
+    // Now nobody nearer than twenty metres reads the world's map.
+    world.read_beyond = 20.0F;
+    world.floor = -1.0F;
+    graph.reset();
+    CY_REQUIRE(assembly.assemble(index, view, FrameSinks{}, graph, report).has_value());
+    CY_CHECK_EQ(report.draws, seen);
+    // The near one behind the camera is still a draw, once, and the cascade's alone.
+    CY_CHECK_EQ(report.unseen_caster_draws, 2U);
+    CY_CHECK_EQ(assembly.unseen_casters().size(), 2U);
+    const bool far[3] = {false, false, true};
+    for (u32 slot = 0; slot < 3U; ++slot) {
+        CY_CHECK_EQ(assembly.sun_world_casts(slot), far[slot]);
+        CY_CHECK(assembly.cascade_casts(slot, 0));
+    }
+}
+
 CY_TEST_CASE("a frame may have a hundred shadow views, and each has its own casters") {
     // One caster a view, side by side behind the camera: a lamp has six views, and a frame 32
     // lamps.

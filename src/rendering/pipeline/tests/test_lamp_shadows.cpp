@@ -10,6 +10,7 @@
 
 #include <cmath>
 #include <cstring>
+#include <numbers>
 #include <vector>
 
 using namespace cy;
@@ -424,9 +425,58 @@ CY_TEST_CASE("what changed is where a thing was and where it is, and nothing for
     CY_CHECK_EQ(frame({}), 3U);
 }
 
+CY_TEST_CASE("a lamp draws nothing smaller than a texel of its map, wherever the camera is") {
+    SpatialIndex index(allocator());
+    // Six metres from the lamp, where a texel of its face is a centimetre and more: a post, and a
+    // pebble a millimetre across. And the same pebble right by the lamp.
+    const struct {
+        Vec3 at;
+        f32 half = 0.0F;
+    } things[] = {{Vec3{0.0F, -6.0F, 0.0F}, 0.25F},
+                  {Vec3{0.5F, -6.0F, 0.0F}, 0.0005F},
+                  {Vec3{0.0F, -0.1F, 0.0F}, 0.0005F}};
+    for (u32 which = 0; which < 3U; ++which) {
+        SpatialEntry entry;
+        entry.bounds = box_at(things[which].at, things[which].half);
+        entry.stable_id = which + 1U;
+        entry.radius = things[which].half * std::numbers::sqrt3_v<f32>;
+        CY_REQUIRE(index.insert(entry).has_value());
+    }
+    const auto cast = [&](const ShadowCullView& view) {
+        Array<VisibleInstance> casters(allocator());
+        ShadowCullStatistics statistics;
+        CY_REQUIRE(cull_shadow_casters(index, view, casters, statistics).has_value());
+        u32 mask = 0;
+        for (const VisibleInstance& caster : casters) {
+            mask |= 1U << caster.stable_id;
+        }
+        return mask;
+    };
+    const render::LightDescription lights[] = {lamp_at(Vec3{}, 1)};
+    for (const f32 away : {50.0F, 9.0F}) {
+        LampShadowMaps maps(allocator());
+        maps.set_cells(1);
+        ShadowMoment now = moment();
+        now.eye.z = away;
+        CY_REQUIRE_NE(drawn(maps, {lights, 1}, {}, {}, now), 0U);
+        u32 all = 0;
+        for (const ShadowCullView& view : maps.casters()) {
+            all |= cast(view);
+        }
+        CY_CHECK_EQ(all, (1U << 1U) | (1U << 3U));
+    }
+    // A spot leaves out the same.
+    render::LightDescription spot = lights[0];
+    spot.kind = render::LightKind::Spot;
+    spot.transform.rotation = Quat{-0.70710678F, 0.0F, 0.0F, 0.70710678F};
+    spot.outer_cone_radians = 0.6F;
+    CY_CHECK_EQ(cast(spot_shadow_casters(spot_shadow_of(spot, 0, Vec3{}))),
+                (1U << 1U) | (1U << 3U));
+}
+
 CY_TEST_CASE("clearing a tile binds nothing, on Metal either") {
-    // The pipeline is made with no sets and no push constants.
-    CY_CHECK(std::strstr(kFrameShadowTileClearMsl, "[[fragment]]") != nullptr);
-    CY_CHECK(std::strstr(kFrameShadowTileClearMsl, "[[buffer(") == nullptr);
-    CY_CHECK(std::strstr(kFrameShadowTileClearMsl, "[[texture(") == nullptr);
+    // The pipeline is made with no sets and no push constants, and has no fragment stage.
+    CY_CHECK(std::strstr(kFrameResolveVertexMsl, "[[vertex]]") != nullptr);
+    CY_CHECK(std::strstr(kFrameResolveVertexMsl, "[[buffer(") == nullptr);
+    CY_CHECK(std::strstr(kFrameResolveVertexMsl, "[[texture(") == nullptr);
 }

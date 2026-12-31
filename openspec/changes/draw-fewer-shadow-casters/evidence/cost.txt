@@ -1,0 +1,18 @@
+The ridge RTS map, profile build, 1920x1080, `--play --draw-unseen --fast-cores`, 1600 frames of standing, marching,
+panning, zooming and fighting. Milliseconds of the device, median / 99th percentile.
+
+Two runs of each, one after the other, with other builds on the processor (load 13 to 41); the card had its full clock and the two
+runs agree to 0.02 ms.
+
+units   sun's maps before   after         casters drawn   whole device before   after
+40      0.32 / 0.39         0.28 / 0.34   2711 -> 2316    2.76 / 3.17           2.72 / 3.08
+240     0.64 / 0.73         0.40 / 0.46   3563 -> 2699    3.40 / 3.82           3.16 / 3.53
+600     1.18 / 1.30         0.61 / 0.70   5266 -> 3431    4.51 / 4.97           3.99 / 4.62
+
+At 240 units, of the 0.24 ms, fewer casters and depth alone are 0.17 and fewer triangles 0.07.
+
+Device memory of the sun's maps: 126 MiB -> 63 MiB.
+
+smoke.editor_sun_shadows, coarser triangles against all of them, 640x360: 2801332 shadow triangles for 3979584 with no
+pixel changed, and 1698596 for 3501312 with 11 pixels changed, by 4.4 levels of 255 at most.
+Casters left out: the pictures are equal byte for byte with 250 draws for 412, 181 for 522 and 149 for 225.

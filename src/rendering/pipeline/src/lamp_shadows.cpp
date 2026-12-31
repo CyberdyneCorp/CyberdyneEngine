@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <bit>
+#include <numbers>
 
 namespace cy::rendering::pipeline {
 namespace {
@@ -26,6 +27,9 @@ struct FaceAxes {
     Vec3 up;
     Vec3 along;
 };
+
+/// How deep in a cube's face its corner is, for one metre from the middle of the cube.
+constexpr f32 kCornerDepth = std::numbers::inv_sqrt3_v<f32>;
 
 [[nodiscard]] FaceAxes face_axes(u32 face) noexcept {
     const f32 sign = (face & 1U) == 0U ? 1.0F : -1.0F;
@@ -346,7 +350,7 @@ Status LampShadowMaps::list_views(Span<const render::LightDescription> lights,
         view.rect = spot_shadow_tile(index);
         view.content = content_of(spots[index].world_to_clip.data(), sizeof(Mat4));
         view.relative_to_clip = spots[index].relative_to_clip;
-        view.frustum = Frustum::from_view_projection(spots[index].world_to_clip);
+        view.casters = spot_shadow_casters(spots[index]);
         // They are chosen by whether they reach the picture.
         view.wanted = true;
         if (Status kept = views_.push_back(view); !kept) {
@@ -364,8 +368,13 @@ Status LampShadowMaps::list_views(Span<const render::LightDescription> lights,
             view.rect = lamp_tile(cell, face);
             view.content = content;
             view.relative_to_clip = lamp_face_clip(lamp.position - moment.eye, lamp.range, face);
-            view.frustum =
+            view.casters.shadow_frustum =
                 Frustum::from_view_projection(lamp_face_clip(lamp.position, lamp.range, face));
+            view.casters.tight = false;
+            // What is smaller than a texel, which covers the least angle in the tile's corners. The
+            // camera has no say in it: a tile is kept while the camera moves.
+            view.casters.eye = lamp.position;
+            view.casters.least_angle = 2.0F * kCornerDepth / static_cast<f32>(view.rect.width);
             // The pyramid's box: the lamp, and the square its sides reach at the range.
             const FaceAxes axes = face_axes(face);
             const Vec3 far_corner = (axes.along + axes.right + axes.up) * lamp.range;
@@ -391,18 +400,15 @@ void LampShadowMaps::find_stale(const View& view, Span<const Aabb> changed,
         tile.content = view.content;
         tile.stale = true;
     }
-    tile.stale = tile.stale || meets(changed, view.frustum);
+    tile.stale = tile.stale || meets(changed, view.casters.shadow_frustum);
     if (tile.stale) {
         // Whatever moves by itself came with a change, or was there when the tile was first drawn.
-        tile.restless = meets(restless, view.frustum);
+        tile.restless = meets(restless, view.casters.shadow_frustum);
     }
 }
 
 Status LampShadowMaps::draw(const View& view) noexcept {
-    ShadowCullView casters;
-    casters.shadow_frustum = view.frustum;
-    casters.tight = false;
-    if (Status kept = casters_.push_back(casters); !kept) {
+    if (Status kept = casters_.push_back(view.casters); !kept) {
         return kept;
     }
     if (Status kept = clips_.push_back(view.relative_to_clip); !kept) {

@@ -261,7 +261,6 @@ void check_against_before(const std::vector<u32>& pixels) {
 struct FogCase {
     FrameScene* scene = nullptr;
     FogPass* pass = nullptr;
-    rhi::TextureHandle shadow_color;
     rhi::TextureHandle shadow_depth;
     rhi::TextureViewHandle shadow_view;
     /// The fog stage declared and its volume written.
@@ -494,15 +493,12 @@ Status before_assemble(rendering::RenderGraph& graph, rendering::assembly::Assem
     auto* frame = static_cast<FogCase*>(user);
     rendering::TextureRequest request;
     request.name = "fog test shadow map";
-    request.format = rhi::Format::R32Sfloat;
+    request.format = rhi::Format::D32Sfloat;
     request.width = kShadowExtent;
     request.height = kShadowExtent;
-    view.shadow_color =
-        graph.import_texture(request, frame->shadow_color, rhi::ImageUse::Undefined);
-    request.name = "fog test shadow depth";
-    request.format = rhi::Format::D32Sfloat;
     view.shadow_depth =
         graph.import_texture(request, frame->shadow_depth, rhi::ImageUse::Undefined);
+    view.shadow_color = view.shadow_depth;
     rendering::pipeline::FrameRecorder& recorder = frame->scene->recorder();
     recorder.set_shadow_targets(view.shadow_color, view.shadow_depth, kShadowExtent);
     const auto shadow = static_cast<usize>(rendering::FramePassKind::Shadow);
@@ -654,6 +650,10 @@ public:
         hooks.place_box = &place_box;
         hooks.lights = &place_lamps;
         hooks.after_assemble = &after_upload;
+        // The lamps' atlases are depth alone, and one scene has one kind of shadow pipeline.
+        hooks.pipelines = [](rendering::pipeline::PipelineSetup& setup, void* /*user*/) noexcept {
+            setup.shadow_depth_only = true;
+        };
         scene_.set_hooks(hooks);
         const Status built = scene_.build(fixture.device());
         if (!built) {
@@ -672,10 +672,8 @@ public:
         if (!frame_.shadow_view.is_null()) {
             device_->destroy_texture_view(frame_.shadow_view);
         }
-        for (rhi::TextureHandle* texture : {&frame_.shadow_color, &frame_.shadow_depth}) {
-            if (!texture->is_null()) {
-                device_->destroy_texture(*texture);
-            }
+        if (!frame_.shadow_depth.is_null()) {
+            device_->destroy_texture(frame_.shadow_depth);
         }
     }
     FrameRun(const FrameRun&) = delete;
@@ -709,17 +707,9 @@ private:
     [[nodiscard]] bool create_shadow_map() {
         rhi::TextureDescription texture;
         texture.name = "fog test shadow map";
-        texture.format = rhi::Format::R32Sfloat;
         texture.extent = rhi::Extent3D{kShadowExtent, kShadowExtent, 1};
-        texture.usage = rhi::TextureUsage::ColorAttachment | rhi::TextureUsage::Sampled;
-        auto color = device_->create_texture(texture);
-        if (!color.has_value()) {
-            return false;
-        }
-        frame_.shadow_color = *color;
-        texture.name = "fog test shadow depth";
         texture.format = rhi::Format::D32Sfloat;
-        texture.usage = rhi::TextureUsage::DepthStencilAttachment;
+        texture.usage = rhi::TextureUsage::DepthStencilAttachment | rhi::TextureUsage::Sampled;
         auto depth = device_->create_texture(texture);
         if (!depth.has_value()) {
             return false;
@@ -727,7 +717,7 @@ private:
         frame_.shadow_depth = *depth;
         rhi::TextureViewDescription view;
         view.name = "fog test shadow map";
-        view.texture = frame_.shadow_color;
+        view.texture = frame_.shadow_depth;
         auto made = device_->create_texture_view(view);
         if (!made.has_value()) {
             return false;

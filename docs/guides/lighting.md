@@ -30,12 +30,34 @@ What it costs, at 1920 x 1080 on an RTX 5060, in a room of columns and crates:
 | Shadowed lamps, all in the picture | 0 | 1 | 4 | 8 | 32 |
 |---|---|---|---|---|---|
 | Opaque pass, ms, soft edges included | 0.63 | 0.86 | 0.90 | 0.97 | 1.84 |
-| Memory, MB | 0 | 67 | 67 | 134 | 201 |
+| Memory, MB | 0 | 34 | 34 | 67 | 101 |
 
 A lamp in a room where nothing moves draws no map. A lamp that moves draws its six again each frame: 0.012 ms with a few
 objects round it. Finding out what moved and which maps to draw takes 0.03 ms of processor time for 2000 objects, and
 0.13 ms while eight of them move. So lamps that stand still are cheap; keep the range of a lamp that moves, or that stands
 in a wood, small.
+
+## What a crowd's shadows cost
+
+Nothing has to be set for this. In a world made in the editor each shadow map is drawn with what somebody sees the shadow of, and
+no more:
+
+- What is near the camera is drawn into the fine maps about it and not into the map of the whole world.
+- What is smaller than a texel of a map, or than a pixel from the camera, throws no shadow into it.
+- A mesh of 256 triangles or more is drawn into a coarse map with fewer of them. They are chosen when the mesh is loaded, from
+  its own vertices, so there is nothing to make or to bake. Where the edge of a shadow may be off by a texel of its map, it is.
+- An opaque caster has no fragment stage. One whose material cuts holes has.
+
+The sun's maps, 1920 x 1080, on an RTX card, the RTS map with a battle on it:
+
+| Units | 40 | 240 | 600 |
+|---|---|---|---|
+| Casters drawn before | 2711 | 3563 | 5266 |
+| Casters drawn | 2316 | 2699 | 3431 |
+| ms before | 0.32 | 0.64 | 1.18 |
+| ms | 0.28 | 0.40 | 0.61 |
+
+A mesh whose material cuts holes keeps all its triangles, so leave the cut-out off what an army wears.
 
 ## Soft shadow edges
 
