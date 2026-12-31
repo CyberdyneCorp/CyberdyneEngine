@@ -10,3 +10,13 @@ the fog's points are not answered anew there
   linger: 12.4 levels are left in the first picture, and 14.1 in the 24th
 the frame does not tell the effects what is hidden
   light: "picture 0 differs by 31", a decal
+
+"A mark" is the case "a mark made in the fog shows once its place has been seen, and then stays" of integration.play_navigation, and
+"owner" the case "nothing is published of an effect whose owner is left out" of integration.vfx.
+
+a mark is shown whatever the side has seen
+  a mark: the marks shown are not the one in sight
+a mark forgets which side saw it
+  a mark: one seen before goes with the fog
+the owner is not looked at when sprites are published
+  owner: CHECK_EQ( 504, 252 )
