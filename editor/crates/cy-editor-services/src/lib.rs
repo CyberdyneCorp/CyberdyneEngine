@@ -85,6 +85,7 @@ pub mod scene_decals;
 pub mod scene_effects;
 pub mod scene_exposure;
 pub mod scene_fog;
+pub mod scene_light_size;
 pub mod script_commands;
 pub mod script_debug;
 pub mod script_debug_commands;

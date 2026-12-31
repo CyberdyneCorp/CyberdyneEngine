@@ -142,8 +142,20 @@ void NullCommandBuffer::set_scissor(const Rect2D& scissor) noexcept {
 // --- Binding ------------------------------------------------------------------------------------
 
 void NullCommandBuffer::bind_graphics_pipeline(GraphicsPipelineHandle pipeline) noexcept {
+    append_graphics_pipeline(pipeline, 0);
+}
+
+void NullCommandBuffer::bind_graphics_pipeline_alternative(
+    GraphicsPipelineHandle pipeline) noexcept {
+    append_graphics_pipeline(pipeline, 1);
+}
+
+/// a: 1 for the pipeline's alternative program.
+void NullCommandBuffer::append_graphics_pipeline(GraphicsPipelineHandle pipeline,
+                                                 u32 program) noexcept {
     RecordedCommand command;
     command.kind = CommandKind::BindGraphicsPipeline;
+    command.a = program;
     command.handle_bits = pipeline.bits();
     append(command);
     (void)device_->journal()->note_pipeline(pass_, device_->journal_pipeline(pipeline));

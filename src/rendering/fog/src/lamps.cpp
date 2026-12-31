@@ -51,7 +51,78 @@ f32 mean_inverse_square(Vec3 towards, const FogStretch& stretch) noexcept {
     return std::atan2(h * s, (h * h) + (a * b)) / (h * s);
 }
 
+namespace {
+
+/// Four comparisons about a place of a tile, blended. `x`, `y` in texels from the middle of its
+/// first.
+[[nodiscard]] f32 lit_in_tile(const FogLamps& lamps, u32 left, u32 top_row, f32 size, f32 x, f32 y,
+                              f32 reference) noexcept {
+    const f32 fx = std::floor(x);
+    const f32 fy = std::floor(y);
+    const auto lit = [&](f32 at_x, f32 at_y) {
+        const u32 column = left + static_cast<u32>(math::clamp(at_x, 0.0F, size - 1.0F));
+        const u32 row = top_row + static_cast<u32>(math::clamp(at_y, 0.0F, size - 1.0F));
+        const usize texel = (static_cast<usize>(row) * lamps.atlas_width) + column;
+        return texel >= lamps.atlas.size() || reference >= lamps.atlas[texel] ? 1.0F : 0.0F;
+    };
+    const f32 top = math::lerp(lit(fx, fy), lit(fx + 1.0F, fy), x - fx);
+    const f32 bottom = math::lerp(lit(fx, fy + 1.0F), lit(fx + 1.0F, fy + 1.0F), x - fx);
+    return math::lerp(top, bottom, y - fy);
+}
+
+/// Where a direction from a point lamp is on the face it points at: `cyLampFace` in cy/frame.slang.
+struct PointFace {
+    f32 x = 0.0F;
+    f32 y = 0.0F;
+    f32 along = 0.0F;
+    u32 index = 0;
+};
+[[nodiscard]] PointFace point_face(Vec3 from) noexcept {
+    const Vec3 size{std::fabs(from.x), std::fabs(from.y), std::fabs(from.z)};
+    if (size.x >= size.y && size.x >= size.z) {
+        return {from.x >= 0.0F ? -from.z : from.z, from.y, size.x, from.x >= 0.0F ? 0U : 1U};
+    }
+    if (size.y >= size.z) {
+        return {from.y >= 0.0F ? -from.x : from.x, from.z, size.y, from.y >= 0.0F ? 2U : 3U};
+    }
+    return {from.z >= 0.0F ? from.x : -from.x, from.y, size.z, from.z >= 0.0F ? 4U : 5U};
+}
+
+/// `fogPointVisibility` in fog_march.slang.
+[[nodiscard]] f32 point_visibility(const FogLamps& lamps, const GpuLight& lamp,
+                                   Vec3 relative) noexcept {
+    if (lamp.shadow_slot >= math::min(lamps.point_count, kMaxFogPointShadows) ||
+        lamps.atlas.empty()) {
+        return 1.0F;
+    }
+    const FogPointShadow& shadow = lamps.points[lamp.shadow_slot];
+    if (shadow.size == 0U) {
+        return 1.0F;
+    }
+    const Vec3 from = relative - vec3_of(lamp.position_relative_to_camera);
+    const f32 distance = math::max(length(from), 1e-4F);
+    const PointFace face = point_face(from * (1.0F - (FogLampShadow{}.bias / distance)));
+    if (distance <= FogLampShadow{}.bias || face.along <= kFogPointNear) {
+        return 1.0F;
+    }
+    const f32 size = static_cast<f32>(shadow.size);
+    const f32 focal = 1.0F - (2.0F * kFogPointGuard);
+    const f32 reference =
+        (kFogPointNear / (lamp.range - kFogPointNear)) * ((lamp.range / face.along) - 1.0F);
+    const f32 x = (((face.x * focal / face.along) * 0.5F) + 0.5F) * size;
+    const f32 y = (0.5F - ((face.y * focal / face.along) * 0.5F)) * size;
+    const f32 seen = lit_in_tile(lamps, shadow.x + ((face.index % 3U) * shadow.size),
+                                 shadow.y + ((face.index / 3U) * shadow.size), size, x - 0.5F,
+                                 y - 0.5F, reference);
+    return math::lerp(1.0F, seen, shadow.strength);
+}
+
+}  // namespace
+
 f32 fog_lamp_visibility(const FogLamps& lamps, const GpuLight& lamp, Vec3 relative) noexcept {
+    if (lamp.kind == kGpuLightPoint) {
+        return point_visibility(lamps, lamp, relative);
+    }
     if (lamp.shadow_slot >= math::min(lamps.shadow_count, kMaxFogLampShadows) ||
         lamps.atlas.empty()) {
         return 1.0F;
@@ -71,19 +142,8 @@ f32 fog_lamp_visibility(const FogLamps& lamps, const GpuLight& lamp, Vec3 relati
     }
     const f32 reference = q.z / q.w;
     const f32 size = static_cast<f32>(shadow.size);
-    const f32 tx = (u * size) - 0.5F;
-    const f32 ty = (v * size) - 0.5F;
-    const f32 fx = std::floor(tx);
-    const f32 fy = std::floor(ty);
-    const auto lit = [&](f32 x, f32 y) {
-        const u32 column = shadow.x + static_cast<u32>(math::clamp(x, 0.0F, size - 1.0F));
-        const u32 row = shadow.y + static_cast<u32>(math::clamp(y, 0.0F, size - 1.0F));
-        const usize texel = (static_cast<usize>(row) * lamps.atlas_width) + column;
-        return texel >= lamps.atlas.size() || reference >= lamps.atlas[texel] ? 1.0F : 0.0F;
-    };
-    const f32 top = math::lerp(lit(fx, fy), lit(fx + 1.0F, fy), tx - fx);
-    const f32 bottom = math::lerp(lit(fx, fy + 1.0F), lit(fx + 1.0F, fy + 1.0F), tx - fx);
-    return math::lerp(top, bottom, ty - fy);
+    return lit_in_tile(lamps, shadow.x, shadow.y, size, (u * size) - 0.5F, (v * size) - 0.5F,
+                       reference);
 }
 
 Vec3 fog_lamp_light(const FogLamps& lamps, const MediumSample& medium,
@@ -114,6 +174,7 @@ void pack_fog_lamps(const FogLamps& lamps, Span<Vec4> words) noexcept {
         return;
     }
     const u32 shadows = math::min(lamps.shadow_count, kMaxFogLampShadows);
+    const u32 points = math::min(lamps.point_count, kMaxFogPointShadows);
     const u32 walked = math::min(lamps.grid.max_elements_per_cluster, kMaxFogLampsPerFroxel);
     words[0] = Vec4{static_cast<f32>(lamps.lights.size()), static_cast<f32>(shadows),
                     static_cast<f32>(walked), static_cast<f32>(kClusterElementTypeCount)};
@@ -122,8 +183,8 @@ void pack_fog_lamps(const FogLamps& lamps, Span<Vec4> words) noexcept {
              static_cast<f32>(lamps.grid.dimensions[2]), 0.0F};
     words[2] = Vec4{lamps.grid.near_plane, lamps.grid.far_plane, lamps.grid.slice_scale,
                     lamps.grid.slice_bias};
-    words[3] =
-        Vec4{static_cast<f32>(lamps.header_count), static_cast<f32>(lamps.index_count), 0.0F, 0.0F};
+    words[3] = Vec4{static_cast<f32>(lamps.header_count), static_cast<f32>(lamps.index_count),
+                    static_cast<f32>(points), 0.0F};
     for (u32 index = 0; index < shadows; ++index) {
         const FogLampShadow& shadow = lamps.shadows[index];
         const usize at = kFogLampHeaderWords + (static_cast<usize>(index) * kFogLampShadowWords);
@@ -132,6 +193,12 @@ void pack_fog_lamps(const FogLamps& lamps, Span<Vec4> words) noexcept {
         }
         words[at + 4U] = Vec4{static_cast<f32>(shadow.x), static_cast<f32>(shadow.y),
                               static_cast<f32>(shadow.size), shadow.bias};
+    }
+    for (u32 index = 0; index < points; ++index) {
+        const FogPointShadow& shadow = lamps.points[index];
+        words[kFogLampHeaderWords + (kFogLampShadowWords * kMaxFogLampShadows) + index] =
+            Vec4{static_cast<f32>(shadow.x), static_cast<f32>(shadow.y),
+                 static_cast<f32>(shadow.size), shadow.strength};
     }
 }
 

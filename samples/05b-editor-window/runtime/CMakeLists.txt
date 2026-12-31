@@ -63,6 +63,7 @@ cy_add_module(
         authored_fog.cpp
         war_fog.cpp
         authored_frame.cpp
+        authored_lamp_shadows.cpp
         skinned_characters.cpp
         graph_surface.cpp
         surface_programs.cpp
@@ -74,6 +75,7 @@ cy_add_module(
         main.cpp
         actor_marks.cpp
         material_runtime.cpp
+        authored_glass.cpp
         model_materials.cpp
         scene_program.cpp
         nav_overlay.cpp

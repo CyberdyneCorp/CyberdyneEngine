@@ -126,6 +126,14 @@ public float4 fullscreenResolve(FullscreenVertex input) : SV_Target
     return float4(mapped, 1.0);
 }
 
+/// A tile of a shadow atlas with nothing in it: reversed Z's far plane. The rest of the atlas is kept,
+/// so its attachment is loaded and not cleared (`pipeline::LampShadowAtlas`).
+[shader("fragment")]
+public float shadowTileClear(FullscreenVertex input) : SV_Target
+{
+    return 0.0;
+}
+
 /// Temporal resolve in scene-linear space. History is clamped to the current 3x3 neighbourhood
 /// before blending, which bounds stale highlights and turns disocclusion into a local current-frame
 /// reconstruction instead of a trail. `rows[10]` and `rows[11]` are the two temporal float4s at

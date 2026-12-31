@@ -127,7 +127,7 @@ private:
 // --- The standard material record ---------------------------------------------------------------
 
 /// The cooked material payload's format version. Moved when the layout changes.
-inline constexpr u32 kCookedMaterialVersion = 3;
+inline constexpr u32 kCookedMaterialVersion = 4;
 
 /// The standard material's parameters, as every model importer writes them.
 ///
@@ -177,6 +177,13 @@ struct StandardMaterial {
     u32 alpha_mode = 0;
     f32 alpha_cutoff = 0.5f;
     bool double_sided = false;
+    /// How much of the light that a thin sheet of it does not reflect goes through, tinted by the
+    /// base colour: 0 none, 1 clear glass. Unless `alpha_mode` is 2, the base colour texture's
+    /// alpha is how much of this each place has.
+    f32 transmission = 0.0f;
+    /// Set by `read_cooked_material` for a record that asks for see-through. A blended material
+    /// cooked before there was such a thing was drawn solid, and is until it is imported again.
+    bool see_through = false;
     StandardMapLink maps[kStandardMapCount];
 
     [[nodiscard]] StandardMapLink& map(StandardMap which) noexcept {

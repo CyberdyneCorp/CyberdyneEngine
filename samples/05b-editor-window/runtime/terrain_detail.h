@@ -25,6 +25,8 @@ struct TerrainPatch {
     u32 first_index = 0;
     u32 index_count = 0;
     u32 vertex_offset = 0;
+    /// Another one each time the tile's surface is written, and no other tile's.
+    u64 revision = 0;
 };
 
 class TerrainDetail {
@@ -54,6 +56,9 @@ private:
     terrain::DetailPolicy policy_;
     /// One a placement: each remembers its own last camera.
     std::vector<std::unique_ptr<terrain::DetailSelection>> selections_;
+    /// `TerrainPatch::revision` of each node, and the last one given.
+    std::vector<u64> revisions_;
+    u64 revision_ = 0;
     Array<terrain::DetailPick> picks_;
     Array<u32> touched_;
 };

@@ -131,6 +131,48 @@ CY_TEST_CASE("a spot's shadow is read from its own tile, and no slot is no shado
     CY_CHECK_EQ(lit(1, below), 1.0F);  // a slot the frame does not have
 }
 
+CY_TEST_CASE("a point lamp's shadow is read from the face the place is on") {
+    // Six tiles of sixteen texels. Two metres from the lamp, towards +x and towards -z, a screen.
+    constexpr u32 kSide = 16;
+    std::vector<f32> atlas(usize{6} * kSide * kSide, 0.0F);
+    GpuLight lamp{};
+    lamp.kind = kGpuLightPoint;
+    lamp.position_relative_to_camera[1] = 4.0F;
+    lamp.range = 10.0F;
+    lamp.shadow_slot = 1;
+    const f32 screen = (kFogPointNear / (10.0F - kFogPointNear)) * ((10.0F / 2.0F) - 1.0F);
+    for (const u32 face : {0U, 5U}) {
+        for (u32 texel = 0; texel < kSide * kSide; ++texel) {
+            const u32 column = ((face % 3U) * kSide) + (texel % kSide);
+            const u32 row = ((face / 3U) * kSide) + (texel / kSide);
+            atlas[(usize{row} * 3U * kSide) + column] = screen;
+        }
+    }
+    FogLamps lamps;
+    lamps.atlas = atlas;
+    lamps.atlas_width = 3U * kSide;
+    lamps.points[1] = FogPointShadow{0, 0, kSide, 1.0F};
+    lamps.point_count = 2;
+    const auto lit = [&](Vec3 from) {
+        return fog_lamp_visibility(lamps, lamp, Vec3{0.0F, 4.0F, 0.0F} + from);
+    };
+    CY_CHECK_EQ(lit(Vec3{3.0F, 1.0F, -1.0F}), 0.0F);
+    CY_CHECK_EQ(lit(Vec3{1.0F, -1.0F, -3.0F}), 0.0F);
+    CY_CHECK_EQ(lit(Vec3{1.5F, 0.2F, 0.0F}), 1.0F);  // before the screen
+    for (const Vec3 clear : {Vec3{-3.0F, 1.0F, 1.0F}, Vec3{0.0F, 3.0F, 1.0F},
+                             Vec3{1.0F, -3.0F, 1.0F}, Vec3{1.0F, 1.0F, 3.0F}}) {
+        CY_CHECK_EQ(lit(clear), 1.0F);
+    }
+    // As much of it as the lamp has of its shadow, and none for a cell that nobody has.
+    lamps.points[1].strength = 0.25F;
+    CY_CHECK_NEAR(lit(Vec3{3.0F, 1.0F, -1.0F}), 0.75F, 1e-6F);
+    lamps.points[1].size = 0;
+    CY_CHECK_EQ(lit(Vec3{3.0F, 1.0F, -1.0F}), 1.0F);
+    lamps.points[1].size = kSide;
+    lamps.point_count = 1;
+    CY_CHECK_EQ(lit(Vec3{3.0F, 1.0F, -1.0F}), 1.0F);
+}
+
 CY_TEST_CASE("the packed lamps never let a froxel walk past the most it takes") {
     FogLamps lamps;
     lamps.grid.max_elements_per_cluster = 1000;
@@ -146,4 +188,13 @@ CY_TEST_CASE("the packed lamps never let a froxel walk past the most it takes") 
     lamps.grid.max_elements_per_cluster = 16;
     pack_fog_lamps(lamps, {words.data(), words.size()});
     CY_CHECK_EQ(words[0].z, 16.0F);
+    // The point lamps' cells follow the spots', whether or not there are any spots.
+    lamps.point_count = 90;
+    lamps.points[31] = FogPointShadow{768, 512, 256, 0.5F};
+    pack_fog_lamps(lamps, {words.data(), words.size()});
+    CY_CHECK_EQ(words[3].z, static_cast<f32>(kMaxFogPointShadows));
+    CY_CHECK_EQ(words.back().x, 768.0F);
+    CY_CHECK_EQ(words.back().y, 512.0F);
+    CY_CHECK_EQ(words.back().z, 256.0F);
+    CY_CHECK_EQ(words.back().w, 0.5F);
 }

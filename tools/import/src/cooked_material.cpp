@@ -14,11 +14,18 @@ namespace {
 /// metallic, roughness, three emissive lanes, the alpha mode, the cutoff and the two-sided flag.
 /// Version 2 adds the base colour's texture: its id, and its name with the length before it.
 /// Version 3 has that for every map, and before them a word with two bits a map and axis of wrap.
+/// Version 4 is a see-through material: version 3 with how much light it lets through before those.
 constexpr usize kFactorBytes = usize{13} * 4;
 constexpr usize kLinkBytes = 16 + 4;
 constexpr u32 kVersionOneTexture = 2;
+constexpr u32 kVersionEveryMap = 3;
+constexpr u32 kBlended = 2;
 constexpr u32 kWrapBits = 2;
 constexpr u32 kWrapMask = (1U << kWrapBits) - 1U;
+
+[[nodiscard]] bool lets_light_through(const StandardMaterial& material) noexcept {
+    return material.alpha_mode == kBlended || material.transmission > 0.0f;
+}
 
 /// Whether the record needs version 3. What does not is written as version 2 always wrote it, so
 /// a model with colours alone cooks to the bytes it had before there were other maps.
@@ -28,6 +35,14 @@ constexpr u32 kWrapMask = (1U << kWrapBits) - 1U;
                        [](const StandardMapLink& map) {
                            return !map.texture.is_nil() || !map.name.empty();
                        });
+}
+
+/// The lowest version that holds all that the material says.
+[[nodiscard]] u32 version_of(const StandardMaterial& material) noexcept {
+    if (lets_light_through(material)) {
+        return kCookedMaterialVersion;
+    }
+    return needs_every_map(material) ? kVersionEveryMap : kVersionOneTexture;
 }
 
 [[nodiscard]] Status put_link(Array<u8>& out, const StandardMapLink& map) noexcept {
@@ -83,16 +98,16 @@ constexpr u32 kWrapMask = (1U << kWrapBits) - 1U;
 }  // namespace
 
 Status write_cooked_material(const StandardMaterial& material, Array<u8>& out) noexcept {
-    const bool every_map = needs_every_map(material);
-    const usize links = every_map ? kStandardMapCount : 1;
-    usize bytes = kFactorBytes + 4;
+    const u32 version = version_of(material);
+    const usize links = version >= kVersionEveryMap ? kStandardMapCount : 1;
+    usize bytes = kFactorBytes + 8;
     for (usize index = 0; index < links; ++index) {
         bytes += kLinkBytes + material.maps[index].name.size();
     }
     if (Status reserved = out.reserve(out.size() + bytes); !reserved) {
         return reserved;
     }
-    put_u32(out, every_map ? kCookedMaterialVersion : kVersionOneTexture);
+    put_u32(out, version);
     for (const f32 lane : material.base_colour) {
         put_f32(out, lane);
     }
@@ -104,7 +119,10 @@ Status write_cooked_material(const StandardMaterial& material, Array<u8>& out) n
     put_u32(out, material.alpha_mode);
     put_f32(out, material.alpha_cutoff);
     put_u32(out, material.double_sided ? 1U : 0U);
-    if (every_map) {
+    if (version == kCookedMaterialVersion) {
+        put_f32(out, material.transmission);
+    }
+    if (version >= kVersionEveryMap) {
         put_u32(out, wraps_of(material));
     }
     for (usize index = 0; index < links; ++index) {
@@ -147,18 +165,27 @@ Status read_cooked_material(Span<const u8> payload, StandardMaterial& out) noexc
     for (StandardMapLink& map : out.maps) {
         map = StandardMapLink{};
     }
+    out.see_through = version == kCookedMaterialVersion;
+    out.transmission = 0.0f;
     Span<const u8> rest(payload.data() + kFactorBytes, payload.size() - kFactorBytes);
     if (version == 1) {
         return ok();
     }
-    if (version == kCookedMaterialVersion) {
+    if (out.see_through) {
+        if (rest.size() < 4) {
+            return fail(ErrorCode::InvalidArgument, "a cooked see-through material is truncated");
+        }
+        out.transmission = get_f32(rest.data());
+        rest = Span<const u8>(rest.data() + 4, rest.size() - 4);
+    }
+    if (version >= kVersionEveryMap) {
         if (rest.size() < 4 || !read_wraps(get_u32(rest.data()), out)) {
             return fail(ErrorCode::InvalidArgument,
                         "a cooked material's texture wrap is not one this build knows");
         }
         rest = Span<const u8>(rest.data() + 4, rest.size() - 4);
     }
-    const usize links = version == kCookedMaterialVersion ? kStandardMapCount : 1;
+    const usize links = version >= kVersionEveryMap ? kStandardMapCount : 1;
     for (usize index = 0; index < links; ++index) {
         if (!take_link(rest, out.maps[index])) {
             return fail(ErrorCode::InvalidArgument, "a cooked material texture link is truncated");

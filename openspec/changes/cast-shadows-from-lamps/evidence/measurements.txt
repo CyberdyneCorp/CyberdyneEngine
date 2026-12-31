@@ -1,0 +1,25 @@
+1920 x 1080, RTX 5060, Development build, a still camera. Device time in ms.
+
+shadowed lamps in the picture        0      1      4      8      32
+opaque pass, nothing moves           0.63   0.86   0.90   0.97   1.84    their soft edges included
+drawing maps, nothing moves          0      0      0      0      0
+memory, MB                           0      67     67     134    201
+
+one lamp of 32 moves                 6 maps a frame    0.012
+a box moves among 32 lamps           10 maps a frame   0.021
+a lamp moves behind bars             6 maps a frame    0.033
+an abbey among trees in the wind,
+  2 lamps                            8 maps a frame    0.084
+a village, 30 lamps, opaque pass     0.65 without their shadows, 2.17 with them
+the abbey and the ridge map, which
+  have no lamp with a size           the pictures they were, byte for byte; opaque 0.33 and 1.27, as before
+
+A lamp that changes from a map of 512 to one of 256, over the whole picture: 0.16 levels of 255 on average, 1827 pixels of
+921600 by more than 4 and 16 by more than 16, along the edges of the shadows.
+
+Processor time a frame, watching what casts and choosing the maps, in microseconds:
+lamps  objects   nothing moves   8 objects move
+1      100       2               6
+4      2000      17              104
+32     100       18              32
+32     2000      32              134

@@ -628,6 +628,43 @@ CY_TEST_CASE("a cascade of the sun draws what casts into it, out of the frame's 
     }
 }
 
+CY_TEST_CASE("a frame may have a hundred shadow views, and each has its own casters") {
+    // One caster a view, side by side behind the camera: a lamp has six views, and a frame 32
+    // lamps.
+    constexpr u32 kViews = 100;
+    FrameAssembly assembly(allocator());
+    CY_REQUIRE(assembly.initialize(make_description()).has_value());
+    SpatialIndex index(allocator());
+    cy::rendering::ShadowCullView views[kViews];
+    for (u32 which = 0; which < kViews; ++which) {
+        const f32 across = static_cast<f32>(which) * 2.0F;
+        SpatialEntry entry;
+        entry.bounds =
+            cy::Aabb::from_center_extents(Vec3{across, 0.0F, -6.0F}, Vec3{0.5F, 0.5F, 0.5F});
+        entry.stable_id = 100U + which;
+        entry.gpu_slot = which;
+        entry.radius = 0.9F;
+        entry.layer_mask = 1U;
+        CY_REQUIRE(index.insert(entry).has_value());
+        views[which].shadow_frustum = cy::Frustum::from_view_projection(
+            cy::orthographic_reversed_z(across - 0.4F, across + 0.4F, -4.0F, 4.0F, 0.1F, 40.0F));
+        views[which].tight = false;
+    }
+    AssemblyView view = make_view({});
+    view.spot_shadow_casters = {views, kViews};
+    RenderGraph graph(allocator());
+    AssemblyReport report;
+    CY_REQUIRE(assembly.assemble(index, view, FrameSinks{}, graph, report).has_value());
+    u32 wrong = 0;
+    for (u32 slot = 0; slot < kViews; ++slot) {
+        for (u32 which = 0; which < kViews; ++which) {
+            wrong += assembly.spot_casts(slot, which) == (slot == which) ? 0U : 1U;
+        }
+    }
+    CY_CHECK_EQ(wrong, 0U);
+    CY_CHECK_FALSE(assembly.spot_casts(0, kViews));
+}
+
 CY_TEST_CASE("the assembled frame compiles and executes on a device") {
     // The null backend, so this runs on a machine with no GPU. `src/rendering/assembly/tests/
     // test_assembly_device.cpp` runs the same frame on Vulkan with validation on; this one is what

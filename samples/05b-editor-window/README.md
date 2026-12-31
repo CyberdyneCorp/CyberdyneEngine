@@ -281,7 +281,7 @@ compile holds the frame.
 
 **A material that cannot be drawn costs its own object.** The object is drawn in magenta, the rest of the
 world as authored, and the runtime's log names the object, the material and the reason. That is what a
-broken graph, a missing image, and a cut-out, see-through or light-transmitting graph get. A build
+broken graph, a missing image, and a cut-out, see-through or light-transmitting graph get. (An imported material can be all three.) A build
 without Slang (`CY_SHADER_SLANG=OFF`) draws a graph of one constant colour and reports every other.
 `smoke.editor_surface_materials` compares each kind of graph with the imported material that says the
 same; `CY_SURFACE_SHOTS=<directory>` keeps its pictures.
@@ -491,7 +491,7 @@ Create > Volumetric Fog and Create > Fog Volume, or `scene.create-fog` and `scen
 - **One picture.** The viewport, Play and a packaged game read the components from the world on every frame. A world
   without them is the frame it was.
 - **Point and spot lights glow in it.** The eight spots that matter most have shadows in the fog, as they have on
-  surfaces; other spots and all point lights shine through walls there. A lamp as bright as a real one shows only in a
+  surfaces, and so have the point lights that [cast shadows](#point-light-shadows); the others shine through walls there. A lamp as bright as a real one shows only in a
   world whose [exposure](#exposure) is set for it.
 - **It takes the light that surfaces throw back**, in a world whose "Global Illumination" node lights its surfaces: red
   before a red wall, dark in a room without a lamp. A wall keeps light in to about the spacing of the grid that it is
@@ -597,11 +597,62 @@ game.
   for 8 spot lights`.
 - **A map covers the whole cone**, so a narrow cone or a near lamp gives the finer shadow: the edge is about three texels
   wide, 3 cm under a lamp 5 m up with a half angle of 0.5.
-- **Point lights cast none**, and nothing is kept from one frame to the next.
+- **Nothing is kept from one frame to the next**, except in a world that has shadowed point lights.
 - A world with no casting spot draws no map and is the picture it was. With one, a world's materials have 122 texture
   slots; one that needs more is refused with `spot shadow slot conflicts with a material`.
 
 `smoke.editor_spot_shadows` measures them, and with `CY_SPOT_SHADOW_SHOTS=<directory>` keeps the pictures.
+
+## Point light shadows
+
+A point light with `casts_shadow` and a size, `source_width` in metres, throws shadows all round it, from and on what a
+spot's are, and in the fog.
+
+- **A light added from the menus has a size**, 0.1 m, and casts; `scene.create-light` takes a `size`. One from before has none and shines through everything, as it did,
+  until it is given one: "Light size" in the Inspector, or `scene.set-light-size`. An older world is the picture it was.
+- **Thirty-two at once.** Each has six maps, 512 texels wide for the eight lamps that matter most and 256 for the others. With
+  more, those that matter most have them, a lamp keeps its own until another matters 1.3 times as much, and the change
+  fades over half a second. A lamp left without is named on the error output once.
+- **Maps are kept.** A map is drawn again only when its lamp, or something in it, has changed. Plants in the wind have
+  theirs drawn in turns, eight a frame. Terrain that is sculpted and files that are imported again count as changed. In a
+  world with such lamps the spots' maps are kept too.
+- **What is nearer the lamp than 10 cm casts nothing**: a lantern's own glass.
+- Within 5 cm of a corner between two walls a lamp may be up to 0.4 darker than it is: half a texel of its map.
+
+`smoke.editor_spot_shadows` measures them too (`test_editor_lamp_shadows.cpp`).
+
+## Soft shadow edges
+
+A light with a size, `source_width`, throws shadows that are sharp where they begin and softer the farther they fall
+(`pipeline/soft_shadows.h`): a sun's size is in degrees across the sky, a spot's and a point light's in metres.
+
+- **A sun or a spot without a size is drawn as it was.** The menus give a new sun 0.5 degrees, the real one's.
+- **There is no noise in them** and nothing for a temporal filter to settle; an edge stands still under a moving camera.
+- **How wide.** Up to 22 texels of the map each way: about half a metre in all for a sun, a sixteenth of a lamp's tile.
+- **How it is found.** `ShadowBlocks` keeps the texel nearest the light of every 16 by 16, a pass after the maps; the
+  filter asks it what is in the way, and reads the map only where something is.
+- **A world without a light that has a size draws with programs that are without all of this**, at the cost it had. Each
+  lighting pipeline has the two (`pipeline::kUnsizedLights`), so the first start with a new driver takes about a second longer.
+- `ShadowBlocks` takes texture slots that nothing else has in the frame. In a world that leaves none, lamps throw no shadow,
+  the sun's edges stay hard and the error output says so.
+- The fog's beams have the edges they had.
+
+`smoke.editor_spot_shadows` holds the edges against rays traced to every part of the light
+(`test_editor_soft_shadows.cpp`).
+
+## See-through models
+
+An imported material that is blended or transmits light is drawn after everything solid, the farthest object first
+(`runtime/authored_glass.cpp`; the pipelines are `src/rendering/model_surface`). What the importer carries is in
+[importing models](../../docs/guides/importing-models.md#windows-bottles-and-leaves).
+
+- **It is lit as the rest**: sun, lamps and their shadows, bounced light, fog, exposure and bloom, and it reflects the sky.
+- **It can be picked and has its outline.** The bounced light goes through it, unless it is more than half opaque.
+- **Nothing of it runs in a world without one.** `AuthoredFrame::glass_device_ms` is its pass's time.
+- Vulkan only. Elsewhere such a material is solid.
+
+`smoke.editor_spot_shadows` measures it (`test_editor_glass.cpp`), and `smoke.gltf_textures` compares the packaged game with
+the viewport.
 
 ## Global illumination views and volumes
 

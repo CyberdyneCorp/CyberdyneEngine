@@ -197,6 +197,14 @@ template <class Enum, class Namer>
     return true;
 }
 
+/// Whether the bounced light goes on as if the material were not there: glass, and what is blended
+/// thinner than half.
+[[nodiscard]] bool light_goes_by(const import::StandardMaterial& material) noexcept {
+    constexpr f32 kHalf = 0.5F;
+    return material.see_through && (material.transmission > kHalf ||
+                                    (material.alpha_mode == 2U && material.base_colour[3] < kHalf));
+}
+
 }  // namespace
 
 bool names_global_illumination(const ser::World& world) noexcept {
@@ -220,7 +228,7 @@ void AuthoredGiWorld::bind(const ser::World* world) noexcept {
     stale_ = true;
 }
 
-const AuthoredGiWorld::LoadedMesh* AuthoredGiWorld::mesh(const std::string& reference) noexcept {
+AuthoredGiWorld::LoadedMesh* AuthoredGiWorld::mesh(const std::string& reference) noexcept {
     const auto found = meshes_.find(reference);
     if (found != meshes_.end()) {
         return found->second.get();
@@ -234,6 +242,29 @@ const AuthoredGiWorld::LoadedMesh* AuthoredGiWorld::mesh(const std::string& refe
     return meshes_.emplace(reference, std::move(loaded)).first->second.get();
 }
 
+const import::StandardMaterial* AuthoredGiWorld::cooked(const std::string& reference) noexcept {
+    const auto [entry, added] = cooked_.try_emplace(reference);
+    std::optional<import::StandardMaterial>& kept = entry->second;
+    if (added && !reference.empty() && !reference.ends_with(".cygraph")) {
+        Array<u8> bytes(*allocator_);
+        const std::string path = project_ + "/.cy/cooked/" + reference + ".cyasset";
+        import::StandardMaterial material;
+        if (assets::fs::read_whole(path.c_str(), bytes)) {
+            const Expected<Span<const u8>, Error> payload =
+                assets::read_cooked_payload(bytes.data(), bytes.size(), true);
+            if (payload && import::read_cooked_material(*payload, material)) {
+                kept = std::move(material);
+            }
+        }
+    }
+    return kept ? &*kept : nullptr;
+}
+
+bool AuthoredGiWorld::lets_light_by(const std::string& reference) noexcept {
+    const import::StandardMaterial* const material = cooked(reference);
+    return material != nullptr && light_goes_by(*material);
+}
+
 u32 AuthoredGiWorld::material(const std::string& reference) noexcept {
     const std::string name = reference.empty() ? std::string(kDefaultMaterial) : reference;
     const auto found = material_index_.find(name);
@@ -243,23 +274,14 @@ u32 AuthoredGiWorld::material(const std::string& reference) noexcept {
     gi_world::IlluminationMaterial entry;
     entry.name = name;
     entry.albedo = kDefaultAlbedo;
-    if (!reference.empty() && !reference.ends_with(".cygraph")) {
-        // A cooked standard material: its base colour and its emission, as the frame draws them.
-        Array<u8> cooked(*allocator_);
-        const std::string path = project_ + "/.cy/cooked/" + reference + ".cyasset";
-        import::StandardMaterial standard;
-        if (assets::fs::read_whole(path.c_str(), cooked)) {
-            Expected<Span<const u8>, Error> payload =
-                assets::read_cooked_payload(cooked.data(), cooked.size(), true);
-            if (payload && import::read_cooked_material(*payload, standard)) {
-                entry.albedo = Vec3{standard.base_colour[0], standard.base_colour[1],
-                                    standard.base_colour[2]} *
-                               (1.0F - std::clamp(standard.metallic, 0.0F, 1.0F));
-                entry.emission =
-                    Vec3{standard.emissive[0], standard.emissive[1], standard.emissive[2]};
-                entry.roughness = standard.roughness;
-            }
-        }
+    // A cooked standard material: its base colour and its emission, as the frame draws them.
+    if (const import::StandardMaterial* const read = cooked(reference)) {
+        const import::StandardMaterial& standard = *read;
+        entry.albedo =
+            Vec3{standard.base_colour[0], standard.base_colour[1], standard.base_colour[2]} *
+            (1.0F - std::clamp(standard.metallic, 0.0F, 1.0F));
+        entry.emission = Vec3{standard.emissive[0], standard.emissive[1], standard.emissive[2]};
+        entry.roughness = standard.roughness;
     }
     const auto index = static_cast<u32>(scene_materials_.size());
     scene_materials_.push_back(std::move(entry));
@@ -267,9 +289,63 @@ u32 AuthoredGiWorld::material(const std::string& reference) noexcept {
     return index;
 }
 
+std::optional<AuthoredGiWorld::Solid> AuthoredGiWorld::solid_part(
+    const ser::WorldNode& node, const std::string& reference, const std::string& primary) noexcept {
+    LoadedMesh* const loaded = reference.empty() ? nullptr : mesh(reference);
+    if (loaded == nullptr) {
+        return std::nullopt;
+    }
+    const ComponentReader slots(*world_, node, kSlotsType);
+    const auto material_of = [&](u32 slot) {
+        const std::string named = slots.text("slot_" + std::to_string(slot));
+        return named.empty() ? primary : named;
+    };
+    // One material an object, the first that is not see-through.
+    std::string worn = material_of(0);
+    bool found = !lets_light_by(worn);
+    const auto& sections = loaded->data.sections;
+    u64 through = 0;
+    for (usize section = 0; section < sections.size() && section < 64U; ++section) {
+        const std::string named = material_of(sections[section].material);
+        if (lets_light_by(named)) {
+            through |= u64{1} << section;
+        } else if (!found) {
+            worn = named;
+            found = true;
+        }
+    }
+    if (!found) {
+        return std::nullopt;
+    }
+    const std::string name =
+        through == 0 ? reference : reference + "/solid" + std::to_string(through);
+    const auto [entry, added] = mesh_index_.emplace(name, static_cast<u32>(scene_meshes_.size()));
+    const Solid solid{entry->second, material(worn)};
+    if (!added) {
+        return solid;
+    }
+    Span<const u32> indices = loaded->data.indices.span();
+    if (through != 0) {
+        const auto [kept, unread] = loaded->solid.try_emplace(through);
+        for (usize section = 0; unread && section < sections.size(); ++section) {
+            if (section < 64U && ((through >> section) & 1U) != 0U) {
+                continue;
+            }
+            const Span<const u32> part =
+                indices.subspan(sections[section].first_index, sections[section].index_count);
+            kept->second.insert(kept->second.end(), part.begin(), part.end());
+        }
+        indices = {kept->second.data(), kept->second.size()};
+    }
+    scene_meshes_.push_back(
+        gi_world::IlluminationMesh{name, loaded->data.positions.span(), indices});
+    return solid;
+}
+
 Status AuthoredGiWorld::gather() noexcept {
     scene_meshes_.clear();
     scene_materials_.clear();
+    cooked_.clear();
     scene_objects_.clear();
     scene_lights_.clear();
     scene_volumes_.clear();
@@ -315,21 +391,14 @@ Status AuthoredGiWorld::gather() noexcept {
         }
         const ComponentReader renderer(*world_, node, kMeshType);
         const std::string reference = renderer.text("mesh");
-        const LoadedMesh* loaded = reference.empty() ? nullptr : mesh(reference);
-        if (loaded == nullptr) {
+        const std::optional<Solid> solid = solid_part(node, reference, renderer.text("material"));
+        if (!solid) {
             continue;
         }
-        const auto [entry, added] =
-            mesh_index_.emplace(reference, static_cast<u32>(scene_meshes_.size()));
-        if (added) {
-            scene_meshes_.push_back(gi_world::IlluminationMesh{
-                reference, loaded->data.positions.span(), loaded->data.indices.span()});
-        }
-        const std::string slot = ComponentReader(*world_, node, kSlotsType).text("slot_0");
         gi_world::IlluminationObject object;
         object.node = node.identity;
-        object.mesh = entry->second;
-        object.material = material(slot.empty() ? renderer.text("material") : slot);
+        object.mesh = solid->mesh;
+        object.material = solid->material;
         object.transform = matrix;
         object.movable = movable(*world_, node);
         if (const ComponentReader klass(*world_, node, kObjectType); klass.present()) {

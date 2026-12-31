@@ -1765,14 +1765,13 @@ void report_material_problems(Host& host) {
     }
 }
 
-/// Name each spot light that goes without a shadow map, the first time it does.
+/// Name each light that goes without a shadow map, the first time it does.
 void report_unshadowed_spots(Host& host) {
     const Span<const UnshadowedSpot> spots = host.authored_frame->unshadowed_spots();
     for (; host.unshadowed_spots_named < spots.size(); ++host.unshadowed_spots_named) {
-        std::fprintf(
-            stderr, "%s: light: '%s' casts no shadow: a frame has shadow maps for %u spot lights\n",
-            kTag, spots[host.unshadowed_spots_named].object.c_str(),
-            rendering::pipeline::kMaxSpotShadows);
+        std::fprintf(stderr, "%s: light: '%s' casts no shadow: %s\n", kTag,
+                     spots[host.unshadowed_spots_named].object.c_str(),
+                     unshadowed_reason(spots[host.unshadowed_spots_named]));
     }
 }
 

@@ -6,7 +6,7 @@
 
 namespace cy::rendering::fog {
 
-/// volumetric_fog.metal, 32533 bytes.
+/// volumetric_fog.metal, 36202 bytes.
 inline constexpr char kVolumetricFogMsl[] =
     R"cy_msl(#include <metal_stdlib>
 #include <metal_math>
@@ -329,7 +329,7 @@ FogMediumSample_0 fogSampleMedium_0(float3 world_1, float cosToSun_2, KernelCont
 
 float fogMapVisibility_0(uint index_2, uint count_0, float3 place_0, KernelContext_0 thread* kernelContext_5)
 {
-    float4 _S39 = fogWord_1(213U, kernelContext_5);
+    float4 _S39 = fogWord_1(245U, kernelContext_5);
     float2 _S40 = _S39.xy;
     float4 _S41 = fogWord_1(14U, kernelContext_5);
     float size_1 = _S41.y;
@@ -343,12 +343,12 @@ float fogMapVisibility_0(uint index_2, uint count_0, float3 place_0, KernelConte
     if(index_2 < count_0)
     {
         uint _S43 = 2U * index_2;
-        float4 _S44 = fogWord_1(214U + _S43, kernelContext_5);
-        float4 _S45 = fogWord_1(212U, kernelContext_5);
+        float4 _S44 = fogWord_1(246U + _S43, kernelContext_5);
+        float4 _S45 = fogWord_1(244U, kernelContext_5);
         float side_0 = _S45.w;
         float _S46 = _S44.x;
         float bias_2 = bias_0 * (size_1 / (side_0 * _S46));
-        float4 _S47 = fogWord_1(215U + _S43, kernelContext_5);
+        float4 _S47 = fogWord_1(247U + _S43, kernelContext_5);
         float2 _S48 = _S47.xy;
         uv_1 = uv_0 * float2(_S46)  + _S44.yz;
         size_2 = side_0;
@@ -430,7 +430,7 @@ float fogShadowVisibility_0(float3 relative_0, KernelContext_0 thread* kernelCon
         return 1.0;
     }
     float3 _S68 = float3(_S61, _S63, _S65) / float3(_S67) ;
-    float4 _S69 = fogWord_1(212U, kernelContext_6);
+    float4 _S69 = fogWord_1(244U, kernelContext_6);
     uint _S70 = min(uint(_S69.x), 4U);
     float away_0 = length(relative_0);
     uint index_3 = 0U;
@@ -441,7 +441,7 @@ float fogShadowVisibility_0(float3 relative_0, KernelContext_0 thread* kernelCon
         bool _S72;
         if(_S71)
         {
-            float4 _S73 = fogWord_1(214U + 2U * index_3, kernelContext_6);
+            float4 _S73 = fogWord_1(246U + 2U * index_3, kernelContext_6);
             _S72 = away_0 >= (_S73.w);
         }
         else
@@ -460,7 +460,7 @@ float fogShadowVisibility_0(float3 relative_0, KernelContext_0 thread* kernelCon
     float own_0;
     if(_S58)
     {
-        float4 _S74 = fogWord_1(214U + 2U * index_3, kernelContext_6);
+        float4 _S74 = fogWord_1(246U + 2U * index_3, kernelContext_6);
         float reach_0 = _S74.w;
         float _S75 = max(reach_0 * _S69.y, 0.00100000004749745);
         float own_1 = 1.0 - saturate((away_0 - (reach_0 - _S75)) / _S75);
@@ -510,14 +510,14 @@ float fogShadowVisibility_0(float3 relative_0, KernelContext_0 thread* kernelCon
 
 float3 fogIndirectPoint_0(uint3 cell_2, float4 dims_0, KernelContext_0 thread* kernelContext_7)
 {
-    float4 _S77 = fogWord_1(224U + ((cell_2.z * uint(dims_0.y) + cell_2.y) * uint(dims_0.x) + cell_2.x), kernelContext_7);
+    float4 _S77 = fogWord_1(256U + ((cell_2.z * uint(dims_0.y) + cell_2.y) * uint(dims_0.x) + cell_2.x), kernelContext_7);
     return _S77.xyz;
 }
 
 float3 fogIndirectAt_0(float3 world_2, KernelContext_0 thread* kernelContext_8)
 {
-    float4 _S78 = fogWord_1(222U, kernelContext_8);
-    float4 _S79 = fogWord_1(223U, kernelContext_8);
+    float4 _S78 = fogWord_1(254U, kernelContext_8);
+    float4 _S79 = fogWord_1(255U, kernelContext_8);
     float3 _S80 = _S79.xyz;
     float3 coordinate_0 = clamp((world_2 - _S78.xyz) / float3(max(_S78.w, 9.99999997475242708e-07)) , float3(0.0) , _S80 - float3(1.0) );
     float3 lowF_0 = floor(coordinate_0);
@@ -677,115 +677,241 @@ float fogLampLit_0(float reference_2, float2 texel_1, float4 tile_1, KernelConte
     return _S119;
 }
 
-float fogLampVisibility_0(uint slot_0, float3 relative_1, float3 toLamp_0, float distance_0, KernelContext_0 thread* kernelContext_12)
+float fogLampLit_1(float reference_3, float2 texel_2, float4 tile_2, KernelContext_0 thread* kernelContext_12)
 {
-    float4 _S120 = fogWord_1(130U, kernelContext_12);
-    if(slot_0 >= (min(uint(_S120.y), 8U)))
+    int3 _S120 = int3(int2(tile_2.xy + clamp(texel_2, float2(0.0) , float2((tile_2.z - 1.0)) )), int(0));
+    float _S121;
+    if(reference_3 >= ((kernelContext_12->cyFogSet_0->lampShadows_0).read(vec<uint,2>(((_S120)).xy), uint(((_S120)).z)).x))
+    {
+        _S121 = 1.0;
+    }
+    else
+    {
+        _S121 = 0.0;
+    }
+    return _S121;
+}
+
+float fogLampVisibility_0(uint slot_0, float3 relative_1, float3 toLamp_0, float distance_0, KernelContext_0 thread* kernelContext_13)
+{
+    float4 _S122 = fogWord_1(130U, kernelContext_13);
+    if(slot_0 >= (min(uint(_S122.y), 8U)))
     {
         return 1.0;
     }
     uint base_1 = 134U + slot_0 * 5U;
-    float4 _S121 = fogWord_1(base_1 + 4U, kernelContext_12);
-    float4 p_1 = float4(relative_1 + toLamp_0 * float3((_S121.w / max(distance_0, 0.00009999999747379))) , 1.0);
-    float4 _S122 = fogWord_1(base_1, kernelContext_12);
-    float _S123 = dot(_S122, p_1);
-    float4 _S124 = fogWord_1(base_1 + 1U, kernelContext_12);
+    float4 _S123 = fogWord_1(base_1 + 4U, kernelContext_13);
+    float4 p_1 = float4(relative_1 + toLamp_0 * float3((_S123.w / max(distance_0, 0.00009999999747379))) , 1.0);
+    float4 _S124 = fogWord_1(base_1, kernelContext_13);
     float _S125 = dot(_S124, p_1);
-    float4 _S126 = fogWord_1(base_1 + 2U, kernelContext_12);
+    float4 _S126 = fogWord_1(base_1 + 1U, kernelContext_13);
     float _S127 = dot(_S126, p_1);
-    float4 _S128 = fogWord_1(base_1 + 3U, kernelContext_12);
+    float4 _S128 = fogWord_1(base_1 + 2U, kernelContext_13);
     float _S129 = dot(_S128, p_1);
-    if(_S129 <= 0.0)
+    float4 _S130 = fogWord_1(base_1 + 3U, kernelContext_13);
+    float _S131 = dot(_S130, p_1);
+    if(_S131 <= 0.0)
     {
         return 1.0;
     }
-    float2 uv_2 = float2(_S123, _S125) / float2(_S129) ;
-    float _S130 = uv_2.x;
-    bool _S131;
-    if(_S130 < 0.0)
+    float2 uv_2 = float2(_S125, _S127) / float2(_S131) ;
+    float _S132 = uv_2.x;
+    bool _S133;
+    if(_S132 < 0.0)
     {
-        _S131 = true;
+        _S133 = true;
     }
     else
     {
-        _S131 = _S130 > 1.0;
+        _S133 = _S132 > 1.0;
     }
-    if(_S131)
+    if(_S133)
     {
-        _S131 = true;
+        _S133 = true;
     }
     else
     {
-        _S131 = (uv_2.y) < 0.0;
+        _S133 = (uv_2.y) < 0.0;
     }
-    if(_S131)
+    if(_S133)
     {
-        _S131 = true;
+        _S133 = true;
     }
     else
     {
-        _S131 = (uv_2.y) > 1.0;
+        _S133 = (uv_2.y) > 1.0;
     }
-    if(_S131)
+    if(_S133)
     {
         return 1.0;
     }
-    float reference_3 = _S127 / _S129;
-    float2 t_4 = uv_2 * float2(_S121.z)  - float2(0.5) ;
+    float reference_4 = _S129 / _S131;
+    float2 t_4 = uv_2 * float2(_S123.z)  - float2(0.5) ;
     float2 f_1 = floor(t_4);
     float2 a_1 = t_4 - f_1;
-    float _S132 = fogLampLit_0(reference_3, f_1, _S121, kernelContext_12);
-    float _S133 = fogLampLit_0(reference_3, f_1 + float2(1.0, 0.0), _S121, kernelContext_12);
-    float _S134 = a_1.x;
-    float top_1 = mix(_S132, _S133, _S134);
-    float _S135 = fogLampLit_0(reference_3, f_1 + float2(0.0, 1.0), _S121, kernelContext_12);
-    float _S136 = fogLampLit_0(reference_3, f_1 + float2(1.0, 1.0), _S121, kernelContext_12);
-    return mix(top_1, mix(_S135, _S136, _S134), a_1.y);
+    float _S134 = fogLampLit_1(reference_4, f_1, _S123, kernelContext_13);
+    float _S135 = fogLampLit_1(reference_4, f_1 + float2(1.0, 0.0), _S123, kernelContext_13);
+    float _S136 = a_1.x;
+    float top_1 = mix(_S134, _S135, _S136);
+    float _S137 = fogLampLit_1(reference_4, f_1 + float2(0.0, 1.0), _S123, kernelContext_13);
+    float _S138 = fogLampLit_1(reference_4, f_1 + float2(1.0, 1.0), _S123, kernelContext_13);
+    return mix(top_1, mix(_S137, _S138, _S136), a_1.y);
 }
 
-float3 fogLampAt_0(const Light_0 thread* lamp_1, float3 middle_0, float3 direction_3, float length_1, float radius_1, float g_2, float across_0, KernelContext_0 thread* kernelContext_13)
+float4 fogPointFace_0(float3 from_0)
 {
-    uint _S137 = lamp_1->kind_0;
-    bool _S138 = (lamp_1->kind_0) == 2U;
+    float3 size_3 = abs(from_0);
+    float _S139 = size_3.x;
+    float _S140 = size_3.y;
+    bool _S141;
+    if(_S139 >= _S140)
+    {
+        _S141 = _S139 >= (size_3.z);
+    }
+    else
+    {
+        _S141 = false;
+    }
+    float4 _S142;
+    if(_S141)
+    {
+        if((from_0.x) >= 0.0)
+        {
+            _S142 = float4(- from_0.z, from_0.y, _S139, 0.0);
+        }
+        else
+        {
+            _S142 = float4(from_0.z, from_0.y, _S139, 1.0);
+        }
+        return _S142;
+    }
+    float _S143 = size_3.z;
+    if(_S140 >= _S143)
+    {
+        if((from_0.y) >= 0.0)
+        {
+            _S142 = float4(- from_0.x, from_0.z, _S140, 2.0);
+        }
+        else
+        {
+            _S142 = float4(from_0.x, from_0.z, _S140, 3.0);
+        }
+        return _S142;
+    }
+    if((from_0.z) >= 0.0)
+    {
+        _S142 = float4(from_0.x, from_0.y, _S143, 4.0);
+    }
+    else
+    {
+        _S142 = float4(- from_0.x, from_0.y, _S143, 5.0);
+    }
+    return _S142;
+}
+
+float fogPointVisibility_0(const Light_0 thread* lamp_1, float3 toLamp_1, float distance_1, KernelContext_0 thread* kernelContext_14)
+{
+    uint _S144 = lamp_1->shapeWord_0;
+    float4 _S145 = fogWord_0(133U, kernelContext_14);
+    if(_S144 >= (min(uint(_S145.z), 32U)))
+    {
+        return 1.0;
+    }
+    float4 _S146 = fogWord_0(174U + _S144, kernelContext_14);
+    float4 face_0 = fogPointFace_0(- toLamp_1 * float3((1.0 - 0.05000000074505806 / max(distance_1, 0.00009999999747379))) );
+    float _S147 = _S146.z;
+    bool _S148;
+    if(_S147 == 0.0)
+    {
+        _S148 = true;
+    }
+    else
+    {
+        _S148 = distance_1 <= 0.05000000074505806;
+    }
+    if(_S148)
+    {
+        _S148 = true;
+    }
+    else
+    {
+        _S148 = (face_0.z) <= 0.10000000149011612;
+    }
+    if(_S148)
+    {
+        return 1.0;
+    }
+    float _S149 = face_0.z;
+    float reference_5 = 0.10000000149011612 / (lamp_1->range_0 - 0.10000000149011612) * (lamp_1->range_0 / _S149 - 1.0);
+    float2 place_1 = face_0.xy * float2((0.921875 / _S149)) ;
+    float2 _S150 = float2(0.5) ;
+    float2 _S151 = float2(_S147) ;
+    float2 t_5 = (float2(place_1.x, - place_1.y) * _S150 + _S150) * _S151 - _S150;
+    float2 f_2 = floor(t_5);
+    float2 a_2 = t_5 - f_2;
+    float index_4 = face_0.w;
+    float row_0;
+    if(index_4 >= 3.0)
+    {
+        row_0 = 1.0;
+    }
+    else
+    {
+        row_0 = 0.0;
+    }
+    float4 tile_3 = float4(_S146.xy + float2(index_4 - 3.0 * row_0, row_0) * _S151, _S147, 0.0);
+    float _S152 = fogLampLit_0(reference_5, f_2, tile_3, kernelContext_14);
+    float _S153 = fogLampLit_0(reference_5, f_2 + float2(1.0, 0.0), tile_3, kernelContext_14);
+    float _S154 = a_2.x;
+    float top_2 = mix(_S152, _S153, _S154);
+    float _S155 = fogLampLit_0(reference_5, f_2 + float2(0.0, 1.0), tile_3, kernelContext_14);
+    float _S156 = fogLampLit_0(reference_5, f_2 + float2(1.0, 1.0), tile_3, kernelContext_14);
+    return mix(1.0, mix(top_2, mix(_S155, _S156, _S154), a_2.y), _S146.w);
+}
+
+float3 fogLampAt_0(const Light_0 thread* lamp_2, float3 middle_0, float3 direction_3, float length_1, float radius_1, float g_2, float across_0, KernelContext_0 thread* kernelContext_15)
+{
+    uint _S157 = lamp_2->kind_0;
+    bool _S158 = (lamp_2->kind_0) == 2U;
     bool cone_0;
-    if(_S138)
+    if(_S158)
     {
         cone_0 = true;
     }
     else
     {
-        cone_0 = _S137 == 3U;
+        cone_0 = _S157 == 3U;
     }
-    bool _S139;
+    bool _S159;
     if(!cone_0)
     {
-        _S139 = _S137 != 1U;
+        _S159 = _S157 != 1U;
     }
     else
     {
-        _S139 = false;
+        _S159 = false;
     }
-    if(_S139)
+    if(_S159)
     {
         return float3(0.0) ;
     }
-    float3 towards_1 = lamp_1->positionRelativeToCamera_0 - middle_0;
+    float3 towards_1 = lamp_2->positionRelativeToCamera_0 - middle_0;
     float squared_1 = dot(towards_1, towards_1);
-    float3 toLamp_1 = towards_1 * float3(rsqrt(max(squared_1, 9.99999993922529029e-09))) ;
-    float factor_0 = squared_1 / max(lamp_1->range_0 * lamp_1->range_0, 9.99999997475242708e-07);
+    float3 toLamp_2 = towards_1 * float3(rsqrt(max(squared_1, 9.99999993922529029e-09))) ;
+    float factor_0 = squared_1 / max(lamp_2->range_0 * lamp_2->range_0, 9.99999997475242708e-07);
     float window_0 = saturate(1.0 - factor_0 * factor_0);
     float shape_3 = window_0 * window_0;
     float shape_4;
     if(cone_0)
     {
-        float _S140 = fogConeEdge_0(lamp_1, - dot(toLamp_1, lamp_1->direction_0), across_0 * rsqrt(max(squared_1 + across_0 * across_0, 9.99999993922529029e-09)));
-        if(_S138)
+        float _S160 = fogConeEdge_0(lamp_2, - dot(toLamp_2, lamp_2->direction_0), across_0 * rsqrt(max(squared_1 + across_0 * across_0, 9.99999993922529029e-09)));
+        if(_S158)
         {
-            shape_4 = _S140 * _S140;
+            shape_4 = _S160 * _S160;
         }
         else
         {
-            shape_4 = _S140;
+            shape_4 = _S160;
         }
         shape_4 = shape_3 * shape_4;
     }
@@ -797,38 +923,47 @@ float3 fogLampAt_0(const Light_0 thread* lamp_1, float3 middle_0, float3 directi
     {
         return float3(0.0) ;
     }
-    float _S141 = lamp_1->intensity_0 * shape_4 * fogMeanInverseSquare_0(towards_1, direction_3, length_1, radius_1) * fogPhase_0(g_2, dot(direction_3, toLamp_1));
-    float _S142 = fogLampVisibility_0(lamp_1->shapeWord_0, middle_0, towards_1, sqrt(squared_1), kernelContext_13);
-    return lamp_1->color_0 * float3((_S141 * _S142)) ;
-}
-
-float3 fogLampLight_0(const FogMediumSample_0 thread* medium_1, float2 ndc_2, float viewDepth_2, float3 middle_1, float3 direction_4, float length_2, float radius_2, float across_1, bool thread* close_0, KernelContext_0 thread* kernelContext_14)
-{
-    thread uint first_1 = 0U;
-    thread uint count_2 = 0U;
-    float _S143 = medium_1->scattered_0;
-    bool _S144;
-    if((medium_1->scattered_0) <= 0.0)
+    float _S161 = lamp_2->intensity_0 * shape_4 * fogMeanInverseSquare_0(towards_1, direction_3, length_1, radius_1) * fogPhase_0(g_2, dot(direction_3, toLamp_2));
+    if(cone_0)
     {
-        _S144 = true;
+        float _S162 = fogLampVisibility_0(lamp_2->shapeWord_0, middle_0, towards_1, sqrt(squared_1), kernelContext_15);
+        shape_4 = _S162;
     }
     else
     {
-        bool _S145 = fogLampList_0(ndc_2, viewDepth_2, &first_1, &count_2, kernelContext_14);
-        _S144 = !_S145;
+        float _S163 = fogPointVisibility_0(lamp_2, towards_1, sqrt(squared_1), kernelContext_15);
+        shape_4 = _S163;
     }
-    if(_S144)
+    return lamp_2->color_0 * float3((_S161 * shape_4)) ;
+}
+
+float3 fogLampLight_0(const FogMediumSample_0 thread* medium_1, float2 ndc_2, float viewDepth_2, float3 middle_1, float3 direction_4, float length_2, float radius_2, float across_1, bool thread* close_0, KernelContext_0 thread* kernelContext_16)
+{
+    thread uint first_1 = 0U;
+    thread uint count_2 = 0U;
+    float _S164 = medium_1->scattered_0;
+    bool _S165;
+    if((medium_1->scattered_0) <= 0.0)
+    {
+        _S165 = true;
+    }
+    else
+    {
+        bool _S166 = fogLampList_0(ndc_2, viewDepth_2, &first_1, &count_2, kernelContext_16);
+        _S165 = !_S166;
+    }
+    if(_S165)
     {
         return float3(0.0) ;
     }
-    float _S146 = medium_1->scatteredAnisotropy_0 / max(_S143, 9.99999971718068537e-10);
-    float4 _S147 = fogWord_0(130U, kernelContext_14);
-    uint _S148 = uint(_S147.x);
-    float4 _S149 = fogWord_0(133U, kernelContext_14);
-    uint _S150 = uint(_S149.y);
-    float3 _S151 = float3(0.0) ;
+    float _S167 = medium_1->scatteredAnisotropy_0 / max(_S164, 9.99999971718068537e-10);
+    float4 _S168 = fogWord_0(130U, kernelContext_16);
+    uint _S169 = uint(_S168.x);
+    float4 _S170 = fogWord_0(133U, kernelContext_16);
+    uint _S171 = uint(_S170.y);
+    float3 _S172 = float3(0.0) ;
     uint entry_1 = 0U;
-    float3 arriving_0 = _S151;
+    float3 arriving_0 = _S172;
     for(;;)
     {
         if(entry_1 < 64U)
@@ -840,41 +975,41 @@ float3 fogLampLight_0(const FogMediumSample_0 thread* medium_1, float2 ndc_2, fl
         }
         if(entry_1 >= count_2)
         {
-            _S144 = true;
+            _S165 = true;
         }
         else
         {
-            _S144 = (first_1 + entry_1) >= _S150;
+            _S165 = (first_1 + entry_1) >= _S171;
         }
-        if(_S144)
+        if(_S165)
         {
             break;
         }
-        uint index_4 = kernelContext_14->cyFogSet_0->clusterIndices_0[first_1 + entry_1];
-        if(index_4 < _S148)
+        uint index_5 = kernelContext_16->cyFogSet_0->clusterIndices_0[first_1 + entry_1];
+        if(index_5 < _S169)
         {
-            Light_0 lamp_2 = kernelContext_14->cyFogSet_0->lights_0[index_4];
-            thread Light_0 _S152 = lamp_2;
-            float3 _S153 = fogLampAt_0(&_S152, middle_1, direction_4, length_2, radius_2, _S146, across_1, kernelContext_14);
-            float3 arriving_1 = arriving_0 + _S153;
+            Light_0 lamp_3 = kernelContext_16->cyFogSet_0->lights_0[index_5];
+            thread Light_0 _S173 = lamp_3;
+            float3 _S174 = fogLampAt_0(&_S173, middle_1, direction_4, length_2, radius_2, _S167, across_1, kernelContext_16);
+            float3 arriving_1 = arriving_0 + _S174;
             float reach_1 = length_2 + 16.0 * radius_2;
-            bool _S154;
+            bool _S175;
             if(*close_0)
             {
-                _S154 = true;
+                _S175 = true;
             }
             else
             {
-                if((lamp_2.kind_0) != 1U)
+                if((lamp_3.kind_0) != 1U)
                 {
-                    _S154 = (distance(lamp_2.positionRelativeToCamera_0, middle_1)) < reach_1;
+                    _S175 = (distance(lamp_3.positionRelativeToCamera_0, middle_1)) < reach_1;
                 }
                 else
                 {
-                    _S154 = false;
+                    _S175 = false;
                 }
             }
-            *close_0 = _S154;
+            *close_0 = _S175;
             arriving_0 = arriving_1;
         }
         entry_1 = entry_1 + 1U;
@@ -882,14 +1017,15 @@ float3 fogLampLight_0(const FogMediumSample_0 thread* medium_1, float2 ndc_2, fl
     return medium_1->scattering_0 * arriving_0;
 }
 
-struct FogLitSample_0
+)cy_msl"
+    R"cy_msl(struct FogLitSample_0
 {
     float extinction_2;
     float3 source_0;
     bool close_1;
 };
 
-FogLitSample_0 fogLitBy_0(const FogFrameLight_0 thread* frame_1, const FogColumn_0 thread* column_2, float along_2, float step_2, float across_2, const FogMediumSample_0 thread* medium_2, float3 unlit_1, KernelContext_0 thread* kernelContext_15)
+FogLitSample_0 fogLitBy_0(const FogFrameLight_0 thread* frame_1, const FogColumn_0 thread* column_2, float along_2, float step_2, float across_2, const FogMediumSample_0 thread* medium_2, float3 unlit_1, KernelContext_0 thread* kernelContext_17)
 {
     thread FogLitSample_0 sample_2;
     (&sample_2)->extinction_2 = medium_2->extinction_0;
@@ -897,45 +1033,45 @@ FogLitSample_0 fogLitBy_0(const FogFrameLight_0 thread* frame_1, const FogColumn
     (&sample_2)->close_1 = false;
     if(frame_1->lamps_0)
     {
-        float3 _S155 = fogLampLight_0(medium_2, column_2->ndc_0, along_2 * column_2->forwardCosine_0, frame_1->eye_0 + column_2->direction_1 * float3(along_2) , column_2->direction_1, step_2, max(along_2 * frame_1->froxelHalfWidth_0, 0.05000000074505806), across_2, &(&sample_2)->close_1, kernelContext_15);
-        (&sample_2)->source_0 = (&sample_2)->source_0 + _S155;
+        float3 _S176 = fogLampLight_0(medium_2, column_2->ndc_0, along_2 * column_2->forwardCosine_0, frame_1->eye_0 + column_2->direction_1 * float3(along_2) , column_2->direction_1, step_2, max(along_2 * frame_1->froxelHalfWidth_0, 0.05000000074505806), across_2, &(&sample_2)->close_1, kernelContext_17);
+        (&sample_2)->source_0 = (&sample_2)->source_0 + _S176;
     }
     return sample_2;
 }
 
-FogLitSample_0 fogLitAt_0(const FogFrameLight_0 thread* frame_2, const FogColumn_0 thread* column_3, float along_3, float step_3, float across_3, KernelContext_0 thread* kernelContext_16)
+FogLitSample_0 fogLitAt_0(const FogFrameLight_0 thread* frame_2, const FogColumn_0 thread* column_3, float along_3, float step_3, float across_3, KernelContext_0 thread* kernelContext_18)
 {
     thread float3 unlit_2;
-    FogMediumSample_0 _S156 = fogMediumAt_0(frame_2, column_3, along_3, &unlit_2, kernelContext_16);
-    thread FogMediumSample_0 _S157 = _S156;
-    FogLitSample_0 _S158 = fogLitBy_0(frame_2, column_3, along_3, step_3, across_3, &_S157, unlit_2, kernelContext_16);
-    return _S158;
+    FogMediumSample_0 _S177 = fogMediumAt_0(frame_2, column_3, along_3, &unlit_2, kernelContext_18);
+    thread FogMediumSample_0 _S178 = _S177;
+    FogLitSample_0 _S179 = fogLitBy_0(frame_2, column_3, along_3, step_3, across_3, &_S178, unlit_2, kernelContext_18);
+    return _S179;
 }
 
 [[kernel]] void cyVolumetricFog(uint3 id_0 [[thread_position_in_grid]], CyFogSet_default_0 constant* cyFogSet_1 [[buffer(0)]])
 {
-    thread KernelContext_0 kernelContext_17;
-    (&kernelContext_17)->cyFogSet_0 = cyFogSet_1;
-    float4 _S159 = fogWord_0(0U, &kernelContext_17);
-    float4 _S160 = fogWord_0(1U, &kernelContext_17);
-    float4 _S161 = fogWord_0(2U, &kernelContext_17);
-    float4 _S162 = fogWord_0(3U, &kernelContext_17);
-    float4 _S163 = fogWord_0(4U, &kernelContext_17);
-    uint width_0 = uint(_S162.x);
-    uint height_0 = uint(_S162.y);
-    uint _S164 = uint(_S162.z);
-    uint _S165 = id_0.x;
-    bool _S166;
-    if(_S165 == 0U)
+    thread KernelContext_0 kernelContext_19;
+    (&kernelContext_19)->cyFogSet_0 = cyFogSet_1;
+    float4 _S180 = fogWord_0(0U, &kernelContext_19);
+    float4 _S181 = fogWord_0(1U, &kernelContext_19);
+    float4 _S182 = fogWord_0(2U, &kernelContext_19);
+    float4 _S183 = fogWord_0(3U, &kernelContext_19);
+    float4 _S184 = fogWord_0(4U, &kernelContext_19);
+    uint width_0 = uint(_S183.x);
+    uint height_0 = uint(_S183.y);
+    uint _S185 = uint(_S183.z);
+    uint _S186 = id_0.x;
+    bool _S187;
+    if(_S186 == 0U)
     {
-        _S166 = (id_0.y) == 0U;
+        _S187 = (id_0.y) == 0U;
     }
     else
     {
-        _S166 = false;
+        _S187 = false;
     }
     uint slice_1;
-    if(_S166)
+    if(_S187)
     {
         slice_1 = 0U;
         for(;;)
@@ -947,92 +1083,92 @@ FogLitSample_0 fogLitAt_0(const FogFrameLight_0 thread* frame_2, const FogColumn
             {
                 break;
             }
-            uint2 _S167 = uint2(slice_1, 0U);
-            float4 _S168 = fogWord_0(slice_1, &kernelContext_17);
-            (&kernelContext_17)->cyFogSet_0->output_0.write(_S168,_S167);
+            uint2 _S188 = uint2(slice_1, 0U);
+            float4 _S189 = fogWord_0(slice_1, &kernelContext_19);
+            (&kernelContext_19)->cyFogSet_0->output_0.write(_S189,_S188);
             slice_1 = slice_1 + 1U;
         }
     }
-    if(_S165 >= width_0)
+    if(_S186 >= width_0)
     {
-        _S166 = true;
+        _S187 = true;
     }
     else
     {
-        _S166 = (id_0.y) >= height_0;
+        _S187 = (id_0.y) >= height_0;
     }
-    if(_S166)
+    if(_S187)
     {
         return;
     }
-    FogColumn_0 _S169 = fogColumn_0(float2(id_0.xy) + float2(0.5) , _S159, _S160, _S161, _S162, &kernelContext_17);
+    FogColumn_0 _S190 = fogColumn_0(float2(id_0.xy) + float2(0.5) , _S180, _S181, _S182, _S183, &kernelContext_19);
     thread FogFrameLight_0 frame_3;
-    float4 _S170 = fogWord_0(5U, &kernelContext_17);
-    (&frame_3)->eye_0 = _S170.xyz;
-    float4 _S171 = fogWord_0(6U, &kernelContext_17);
-    (&frame_3)->worldOffset_0 = _S171.xyz;
-    float4 _S172 = fogWord_0(8U, &kernelContext_17);
-    (&frame_3)->sunIlluminance_0 = _S172.xyz;
-    float4 _S173 = fogWord_0(9U, &kernelContext_17);
-    (&frame_3)->ambient_0 = _S173.xyz;
-    float4 _S174 = fogWord_0(9U, &kernelContext_17);
-    (&frame_3)->indirect_0 = (_S174.w) > 0.5;
-    float4 _S175 = fogWord_0(8U, &kernelContext_17);
-    (&frame_3)->lamps_0 = (_S175.w) > 0.5;
-    (&frame_3)->froxelHalfWidth_0 = _S160.w / float(width_0);
-    uint _S176 = max(uint(_S163.z), 1U);
-    float3 _S177 = float3(0.0) ;
+    float4 _S191 = fogWord_0(5U, &kernelContext_19);
+    (&frame_3)->eye_0 = _S191.xyz;
+    float4 _S192 = fogWord_0(6U, &kernelContext_19);
+    (&frame_3)->worldOffset_0 = _S192.xyz;
+    float4 _S193 = fogWord_0(8U, &kernelContext_19);
+    (&frame_3)->sunIlluminance_0 = _S193.xyz;
+    float4 _S194 = fogWord_0(9U, &kernelContext_19);
+    (&frame_3)->ambient_0 = _S194.xyz;
+    float4 _S195 = fogWord_0(9U, &kernelContext_19);
+    (&frame_3)->indirect_0 = (_S195.w) > 0.5;
+    float4 _S196 = fogWord_0(8U, &kernelContext_19);
+    (&frame_3)->lamps_0 = (_S196.w) > 0.5;
+    (&frame_3)->froxelHalfWidth_0 = _S181.w / float(width_0);
+    uint _S197 = max(uint(_S184.z), 1U);
+    float3 _S198 = float3(0.0) ;
     float previous_0 = 0.0;
     slice_1 = 0U;
     float carried_0 = 1.0;
-    float3 scattered_2 = _S177;
+    float3 scattered_2 = _S198;
     for(;;)
     {
-        if(slice_1 < _S164)
+        if(slice_1 < _S185)
         {
         }
         else
         {
             break;
         }
-        float distance_1 = fogSliceDepth_0(_S162, _S163, slice_1) / _S169.forwardCosine_0;
-        float _S178 = max(distance_1 - previous_0, 0.0) / float(_S176);
+        float distance_2 = fogSliceDepth_0(_S183, _S184, slice_1) / _S190.forwardCosine_0;
+        float _S199 = max(distance_2 - previous_0, 0.0) / float(_S197);
         uint sub_0 = 0U;
         for(;;)
         {
-            if(sub_0 < _S176)
+            if(sub_0 < _S197)
             {
             }
             else
             {
                 break;
             }
-            float along_4 = previous_0 + (float(sub_0) + 0.5) * _S178;
-            thread FogFrameLight_0 _S179 = frame_3;
-            thread FogColumn_0 _S180 = _S169;
-            FogLitSample_0 _S181 = fogLitAt_0(&_S179, &_S180, along_4, _S178, 0.0, &kernelContext_17);
-            float extinction_3 = max(_S181.extinction_2, 0.0) * _S178;
+            float along_4 = previous_0 + (float(sub_0) + 0.5) * _S199;
+            thread FogFrameLight_0 _S200 = frame_3;
+            thread FogColumn_0 _S201 = _S190;
+            FogLitSample_0 _S202 = fogLitAt_0(&_S200, &_S201, along_4, _S199, 0.0, &kernelContext_19);
+            float extinction_3 = max(_S202.extinction_2, 0.0) * _S199;
             float sliceTransmittance_0 = exp(- extinction_3);
             float integrated_0;
             if(extinction_3 > 9.99999997475242708e-07)
             {
-                integrated_0 = (1.0 - sliceTransmittance_0) / max(_S181.extinction_2, 9.99999997475242708e-07);
+                integrated_0 = (1.0 - sliceTransmittance_0) / max(_S202.extinction_2, 9.99999997475242708e-07);
             }
             else
             {
-                integrated_0 = _S178;
+                integrated_0 = _S199;
             }
-            float3 scattered_3 = scattered_2 + _S181.source_0 * float3(integrated_0)  * float3(carried_0) ;
+            float3 scattered_3 = scattered_2 + _S202.source_0 * float3(integrated_0)  * float3(carried_0) ;
             float carried_1 = carried_0 * sliceTransmittance_0;
             sub_0 = sub_0 + 1U;
             carried_0 = carried_1;
             scattered_2 = scattered_3;
         }
-        uint row_0 = 1U + slice_1 * height_0 + id_0.y;
-        (&kernelContext_17)->cyFogSet_0->output_0.write(float4(carried_0, carried_0, carried_0, 1.0),uint2(_S165, row_0));
-        (&kernelContext_17)->cyFogSet_0->output_0.write(float4(scattered_2, 1.0),uint2(width_0 + _S165, row_0));
+        uint row_1 = 1U + slice_1 * height_0 + id_0.y;
+        (&kernelContext_19)->cyFogSet_0->output_0.write(float4(carried_0, carried_0, carried_0, 1.0),uint2(_S186, row_1));
+        (&kernelContext_19)->cyFogSet_0->output_0.write(float4(scattered_2, 1.0),uint2(width_0 + _S186, row_1));
         uint slice_2 = slice_1 + 1U;
-        previous_0 = distance_1;
+        previous_0 = distance_2;
         slice_1 = slice_2;
     }
     return;
@@ -1040,7 +1176,7 @@ FogLitSample_0 fogLitAt_0(const FogFrameLight_0 thread* frame_2, const FogColumn
 
 )cy_msl";
 
-/// volumetric_fog_table.metal, 39205 bytes.
+/// volumetric_fog_table.metal, 42874 bytes.
 inline constexpr char kVolumetricFogTableMsl[] =
     R"cy_msl(#include <metal_stdlib>
 #include <metal_math>
@@ -1514,7 +1650,7 @@ float fogLit_0(float reference_0, int2 corner_1, int2 texel_2, int extent_0, Ker
 
 float fogMapVisibility_0(uint index_2, uint count_0, float3 place_0, KernelContext_0 thread* kernelContext_6)
 {
-    float4 _S71 = fogWord_1(213U, kernelContext_6);
+    float4 _S71 = fogWord_1(245U, kernelContext_6);
     float2 _S72 = _S71.xy;
     float4 _S73 = fogWord_1(14U, kernelContext_6);
     float size_1 = _S73.y;
@@ -1528,12 +1664,12 @@ float fogMapVisibility_0(uint index_2, uint count_0, float3 place_0, KernelConte
     if(index_2 < count_0)
     {
         uint _S75 = 2U * index_2;
-        float4 _S76 = fogWord_1(214U + _S75, kernelContext_6);
-        float4 _S77 = fogWord_1(212U, kernelContext_6);
+        float4 _S76 = fogWord_1(246U + _S75, kernelContext_6);
+        float4 _S77 = fogWord_1(244U, kernelContext_6);
         float side_0 = _S77.w;
         float _S78 = _S76.x;
         float bias_2 = bias_0 * (size_1 / (side_0 * _S78));
-        float4 _S79 = fogWord_1(215U + _S75, kernelContext_6);
+        float4 _S79 = fogWord_1(247U + _S75, kernelContext_6);
         float2 _S80 = _S79.xy;
         uv_1 = uv_0 * float2(_S78)  + _S76.yz;
         size_2 = side_0;
@@ -1615,7 +1751,7 @@ float fogShadowVisibility_0(float3 relative_0, KernelContext_0 thread* kernelCon
         return 1.0;
     }
     float3 _S100 = float3(_S93, _S95, _S97) / float3(_S99) ;
-    float4 _S101 = fogWord_1(212U, kernelContext_7);
+    float4 _S101 = fogWord_1(244U, kernelContext_7);
     uint _S102 = min(uint(_S101.x), 4U);
     float away_0 = length(relative_0);
     uint index_3 = 0U;
@@ -1626,7 +1762,7 @@ float fogShadowVisibility_0(float3 relative_0, KernelContext_0 thread* kernelCon
         bool _S104;
         if(_S103)
         {
-            float4 _S105 = fogWord_1(214U + 2U * index_3, kernelContext_7);
+            float4 _S105 = fogWord_1(246U + 2U * index_3, kernelContext_7);
             _S104 = away_0 >= (_S105.w);
         }
         else
@@ -1645,7 +1781,7 @@ float fogShadowVisibility_0(float3 relative_0, KernelContext_0 thread* kernelCon
     float own_0;
     if(_S90)
     {
-        float4 _S106 = fogWord_1(214U + 2U * index_3, kernelContext_7);
+        float4 _S106 = fogWord_1(246U + 2U * index_3, kernelContext_7);
         float reach_0 = _S106.w;
         float _S107 = max(reach_0 * _S101.y, 0.00100000004749745);
         float own_1 = 1.0 - saturate((away_0 - (reach_0 - _S107)) / _S107);
@@ -1696,14 +1832,14 @@ float fogShadowVisibility_0(float3 relative_0, KernelContext_0 thread* kernelCon
 )cy_msl"
     R"cy_msl(float3 fogIndirectPoint_0(uint3 cell_2, float4 dims_0, KernelContext_0 thread* kernelContext_8)
 {
-    float4 _S109 = fogWord_1(224U + ((cell_2.z * uint(dims_0.y) + cell_2.y) * uint(dims_0.x) + cell_2.x), kernelContext_8);
+    float4 _S109 = fogWord_1(256U + ((cell_2.z * uint(dims_0.y) + cell_2.y) * uint(dims_0.x) + cell_2.x), kernelContext_8);
     return _S109.xyz;
 }
 
 float3 fogIndirectAt_0(float3 world_2, KernelContext_0 thread* kernelContext_9)
 {
-    float4 _S110 = fogWord_1(222U, kernelContext_9);
-    float4 _S111 = fogWord_1(223U, kernelContext_9);
+    float4 _S110 = fogWord_1(254U, kernelContext_9);
+    float4 _S111 = fogWord_1(255U, kernelContext_9);
     float3 _S112 = _S111.xyz;
     float3 coordinate_0 = clamp((world_2 - _S110.xyz) / float3(max(_S110.w, 9.99999997475242708e-07)) , float3(0.0) , _S112 - float3(1.0) );
     float3 lowF_0 = floor(coordinate_0);
@@ -1862,115 +1998,242 @@ float fogLampLit_0(float reference_2, float2 texel_3, float4 tile_1, KernelConte
     return _S151;
 }
 
-float fogLampVisibility_0(uint slot_0, float3 relative_1, float3 toLamp_0, float distance_0, KernelContext_0 thread* kernelContext_13)
+float fogLampLit_1(float reference_3, float2 texel_4, float4 tile_2, KernelContext_0 thread* kernelContext_13)
 {
-    float4 _S152 = fogWord_1(130U, kernelContext_13);
-    if(slot_0 >= (min(uint(_S152.y), 8U)))
+    int3 _S152 = int3(int2(tile_2.xy + clamp(texel_4, float2(0.0) , float2((tile_2.z - 1.0)) )), int(0));
+    float _S153;
+    if(reference_3 >= ((kernelContext_13->cyFogSet_0->lampShadows_0).read(vec<uint,2>(((_S152)).xy), uint(((_S152)).z)).x))
+    {
+        _S153 = 1.0;
+    }
+    else
+    {
+        _S153 = 0.0;
+    }
+    return _S153;
+}
+
+float fogLampVisibility_0(uint slot_0, float3 relative_1, float3 toLamp_0, float distance_0, KernelContext_0 thread* kernelContext_14)
+{
+    float4 _S154 = fogWord_1(130U, kernelContext_14);
+    if(slot_0 >= (min(uint(_S154.y), 8U)))
     {
         return 1.0;
     }
     uint base_1 = 134U + slot_0 * 5U;
-    float4 _S153 = fogWord_1(base_1 + 4U, kernelContext_13);
-    float4 p_1 = float4(relative_1 + toLamp_0 * float3((_S153.w / max(distance_0, 0.00009999999747379))) , 1.0);
-    float4 _S154 = fogWord_1(base_1, kernelContext_13);
-    float _S155 = dot(_S154, p_1);
-    float4 _S156 = fogWord_1(base_1 + 1U, kernelContext_13);
+    float4 _S155 = fogWord_1(base_1 + 4U, kernelContext_14);
+    float4 p_1 = float4(relative_1 + toLamp_0 * float3((_S155.w / max(distance_0, 0.00009999999747379))) , 1.0);
+    float4 _S156 = fogWord_1(base_1, kernelContext_14);
     float _S157 = dot(_S156, p_1);
-    float4 _S158 = fogWord_1(base_1 + 2U, kernelContext_13);
+    float4 _S158 = fogWord_1(base_1 + 1U, kernelContext_14);
     float _S159 = dot(_S158, p_1);
-    float4 _S160 = fogWord_1(base_1 + 3U, kernelContext_13);
+    float4 _S160 = fogWord_1(base_1 + 2U, kernelContext_14);
     float _S161 = dot(_S160, p_1);
-    if(_S161 <= 0.0)
+    float4 _S162 = fogWord_1(base_1 + 3U, kernelContext_14);
+    float _S163 = dot(_S162, p_1);
+    if(_S163 <= 0.0)
     {
         return 1.0;
     }
-    float2 uv_2 = float2(_S155, _S157) / float2(_S161) ;
-    float _S162 = uv_2.x;
-    bool _S163;
-    if(_S162 < 0.0)
+    float2 uv_2 = float2(_S157, _S159) / float2(_S163) ;
+    float _S164 = uv_2.x;
+    bool _S165;
+    if(_S164 < 0.0)
     {
-        _S163 = true;
+        _S165 = true;
     }
     else
     {
-        _S163 = _S162 > 1.0;
+        _S165 = _S164 > 1.0;
     }
-    if(_S163)
+    if(_S165)
     {
-        _S163 = true;
+        _S165 = true;
     }
     else
     {
-        _S163 = (uv_2.y) < 0.0;
+        _S165 = (uv_2.y) < 0.0;
     }
-    if(_S163)
+    if(_S165)
     {
-        _S163 = true;
+        _S165 = true;
     }
     else
     {
-        _S163 = (uv_2.y) > 1.0;
+        _S165 = (uv_2.y) > 1.0;
     }
-    if(_S163)
+    if(_S165)
     {
         return 1.0;
     }
-    float reference_3 = _S159 / _S161;
-    float2 t_4 = uv_2 * float2(_S153.z)  - float2(0.5) ;
+    float reference_4 = _S161 / _S163;
+    float2 t_4 = uv_2 * float2(_S155.z)  - float2(0.5) ;
     float2 f_1 = floor(t_4);
     float2 a_1 = t_4 - f_1;
-    float _S164 = fogLampLit_0(reference_3, f_1, _S153, kernelContext_13);
-    float _S165 = fogLampLit_0(reference_3, f_1 + float2(1.0, 0.0), _S153, kernelContext_13);
-    float _S166 = a_1.x;
-    float top_1 = mix(_S164, _S165, _S166);
-    float _S167 = fogLampLit_0(reference_3, f_1 + float2(0.0, 1.0), _S153, kernelContext_13);
-    float _S168 = fogLampLit_0(reference_3, f_1 + float2(1.0, 1.0), _S153, kernelContext_13);
-    return mix(top_1, mix(_S167, _S168, _S166), a_1.y);
+    float _S166 = fogLampLit_1(reference_4, f_1, _S155, kernelContext_14);
+    float _S167 = fogLampLit_1(reference_4, f_1 + float2(1.0, 0.0), _S155, kernelContext_14);
+    float _S168 = a_1.x;
+    float top_1 = mix(_S166, _S167, _S168);
+    float _S169 = fogLampLit_1(reference_4, f_1 + float2(0.0, 1.0), _S155, kernelContext_14);
+    float _S170 = fogLampLit_1(reference_4, f_1 + float2(1.0, 1.0), _S155, kernelContext_14);
+    return mix(top_1, mix(_S169, _S170, _S168), a_1.y);
 }
 
-float3 fogLampAt_0(const Light_0 thread* lamp_1, float3 middle_0, float3 direction_4, float length_1, float radius_1, float g_2, float across_0, KernelContext_0 thread* kernelContext_14)
+float4 fogPointFace_0(float3 from_0)
 {
-    uint _S169 = lamp_1->kind_0;
-    bool _S170 = (lamp_1->kind_0) == 2U;
+    float3 size_3 = abs(from_0);
+    float _S171 = size_3.x;
+    float _S172 = size_3.y;
+    bool _S173;
+    if(_S171 >= _S172)
+    {
+        _S173 = _S171 >= (size_3.z);
+    }
+    else
+    {
+        _S173 = false;
+    }
+    float4 _S174;
+    if(_S173)
+    {
+        if((from_0.x) >= 0.0)
+        {
+            _S174 = float4(- from_0.z, from_0.y, _S171, 0.0);
+        }
+        else
+        {
+            _S174 = float4(from_0.z, from_0.y, _S171, 1.0);
+        }
+        return _S174;
+    }
+    float _S175 = size_3.z;
+    if(_S172 >= _S175)
+    {
+        if((from_0.y) >= 0.0)
+        {
+            _S174 = float4(- from_0.x, from_0.z, _S172, 2.0);
+        }
+        else
+        {
+            _S174 = float4(from_0.x, from_0.z, _S172, 3.0);
+        }
+        return _S174;
+    }
+    if((from_0.z) >= 0.0)
+    {
+        _S174 = float4(from_0.x, from_0.y, _S175, 4.0);
+    }
+    else
+    {
+        _S174 = float4(- from_0.x, from_0.y, _S175, 5.0);
+    }
+    return _S174;
+}
+
+float fogPointVisibility_0(const Light_0 thread* lamp_1, float3 toLamp_1, float distance_1, KernelContext_0 thread* kernelContext_15)
+{
+    uint _S176 = lamp_1->shapeWord_0;
+    float4 _S177 = fogWord_0(133U, kernelContext_15);
+    if(_S176 >= (min(uint(_S177.z), 32U)))
+    {
+        return 1.0;
+    }
+    float4 _S178 = fogWord_0(174U + _S176, kernelContext_15);
+    float4 face_0 = fogPointFace_0(- toLamp_1 * float3((1.0 - 0.05000000074505806 / max(distance_1, 0.00009999999747379))) );
+    float _S179 = _S178.z;
+    bool _S180;
+    if(_S179 == 0.0)
+    {
+        _S180 = true;
+    }
+    else
+    {
+        _S180 = distance_1 <= 0.05000000074505806;
+    }
+    if(_S180)
+    {
+        _S180 = true;
+    }
+    else
+    {
+        _S180 = (face_0.z) <= 0.10000000149011612;
+    }
+    if(_S180)
+    {
+        return 1.0;
+    }
+    float _S181 = face_0.z;
+    float reference_5 = 0.10000000149011612 / (lamp_1->range_0 - 0.10000000149011612) * (lamp_1->range_0 / _S181 - 1.0);
+    float2 place_1 = face_0.xy * float2((0.921875 / _S181)) ;
+    float2 _S182 = float2(0.5) ;
+    float2 _S183 = float2(_S179) ;
+    float2 t_5 = (float2(place_1.x, - place_1.y) * _S182 + _S182) * _S183 - _S182;
+    float2 f_2 = floor(t_5);
+    float2 a_2 = t_5 - f_2;
+    float index_4 = face_0.w;
+    float row_0;
+    if(index_4 >= 3.0)
+    {
+        row_0 = 1.0;
+    }
+    else
+    {
+        row_0 = 0.0;
+    }
+    float4 tile_3 = float4(_S178.xy + float2(index_4 - 3.0 * row_0, row_0) * _S183, _S179, 0.0);
+    float _S184 = fogLampLit_0(reference_5, f_2, tile_3, kernelContext_15);
+    float _S185 = fogLampLit_0(reference_5, f_2 + float2(1.0, 0.0), tile_3, kernelContext_15);
+    float _S186 = a_2.x;
+    float top_2 = mix(_S184, _S185, _S186);
+    float _S187 = fogLampLit_0(reference_5, f_2 + float2(0.0, 1.0), tile_3, kernelContext_15);
+    float _S188 = fogLampLit_0(reference_5, f_2 + float2(1.0, 1.0), tile_3, kernelContext_15);
+    return mix(1.0, mix(top_2, mix(_S187, _S188, _S186), a_2.y), _S178.w);
+}
+
+)cy_msl"
+    R"cy_msl(float3 fogLampAt_0(const Light_0 thread* lamp_2, float3 middle_0, float3 direction_4, float length_1, float radius_1, float g_2, float across_0, KernelContext_0 thread* kernelContext_16)
+{
+    uint _S189 = lamp_2->kind_0;
+    bool _S190 = (lamp_2->kind_0) == 2U;
     bool cone_0;
-    if(_S170)
+    if(_S190)
     {
         cone_0 = true;
     }
     else
     {
-        cone_0 = _S169 == 3U;
+        cone_0 = _S189 == 3U;
     }
-    bool _S171;
+    bool _S191;
     if(!cone_0)
     {
-        _S171 = _S169 != 1U;
+        _S191 = _S189 != 1U;
     }
     else
     {
-        _S171 = false;
+        _S191 = false;
     }
-    if(_S171)
+    if(_S191)
     {
         return float3(0.0) ;
     }
-    float3 towards_1 = lamp_1->positionRelativeToCamera_0 - middle_0;
+    float3 towards_1 = lamp_2->positionRelativeToCamera_0 - middle_0;
     float squared_1 = dot(towards_1, towards_1);
-    float3 toLamp_1 = towards_1 * float3(rsqrt(max(squared_1, 9.99999993922529029e-09))) ;
-    float factor_0 = squared_1 / max(lamp_1->range_0 * lamp_1->range_0, 9.99999997475242708e-07);
+    float3 toLamp_2 = towards_1 * float3(rsqrt(max(squared_1, 9.99999993922529029e-09))) ;
+    float factor_0 = squared_1 / max(lamp_2->range_0 * lamp_2->range_0, 9.99999997475242708e-07);
     float window_0 = saturate(1.0 - factor_0 * factor_0);
     float shape_7 = window_0 * window_0;
     float shape_8;
     if(cone_0)
     {
-        float _S172 = fogConeEdge_0(lamp_1, - dot(toLamp_1, lamp_1->direction_0), across_0 * rsqrt(max(squared_1 + across_0 * across_0, 9.99999993922529029e-09)));
-        if(_S170)
+        float _S192 = fogConeEdge_0(lamp_2, - dot(toLamp_2, lamp_2->direction_0), across_0 * rsqrt(max(squared_1 + across_0 * across_0, 9.99999993922529029e-09)));
+        if(_S190)
         {
-            shape_8 = _S172 * _S172;
+            shape_8 = _S192 * _S192;
         }
         else
         {
-            shape_8 = _S172;
+            shape_8 = _S192;
         }
         shape_8 = shape_7 * shape_8;
     }
@@ -1982,38 +2245,47 @@ float3 fogLampAt_0(const Light_0 thread* lamp_1, float3 middle_0, float3 directi
     {
         return float3(0.0) ;
     }
-    float _S173 = lamp_1->intensity_0 * shape_8 * fogMeanInverseSquare_0(towards_1, direction_4, length_1, radius_1) * fogPhase_0(g_2, dot(direction_4, toLamp_1));
-    float _S174 = fogLampVisibility_0(lamp_1->shapeWord_0, middle_0, towards_1, sqrt(squared_1), kernelContext_14);
-    return lamp_1->color_0 * float3((_S173 * _S174)) ;
-}
-
-float3 fogLampLight_0(const FogMediumSample_0 thread* medium_1, float2 ndc_2, float viewDepth_2, float3 middle_1, float3 direction_5, float length_2, float radius_2, float across_1, bool thread* close_0, KernelContext_0 thread* kernelContext_15)
-{
-    thread uint first_2 = 0U;
-    thread uint count_2 = 0U;
-    float _S175 = medium_1->scattered_0;
-    bool _S176;
-    if((medium_1->scattered_0) <= 0.0)
+    float _S193 = lamp_2->intensity_0 * shape_8 * fogMeanInverseSquare_0(towards_1, direction_4, length_1, radius_1) * fogPhase_0(g_2, dot(direction_4, toLamp_2));
+    if(cone_0)
     {
-        _S176 = true;
+        float _S194 = fogLampVisibility_0(lamp_2->shapeWord_0, middle_0, towards_1, sqrt(squared_1), kernelContext_16);
+        shape_8 = _S194;
     }
     else
     {
-        bool _S177 = fogLampList_0(ndc_2, viewDepth_2, &first_2, &count_2, kernelContext_15);
-        _S176 = !_S177;
+        float _S195 = fogPointVisibility_0(lamp_2, towards_1, sqrt(squared_1), kernelContext_16);
+        shape_8 = _S195;
     }
-    if(_S176)
+    return lamp_2->color_0 * float3((_S193 * shape_8)) ;
+}
+
+float3 fogLampLight_0(const FogMediumSample_0 thread* medium_1, float2 ndc_2, float viewDepth_2, float3 middle_1, float3 direction_5, float length_2, float radius_2, float across_1, bool thread* close_0, KernelContext_0 thread* kernelContext_17)
+{
+    thread uint first_2 = 0U;
+    thread uint count_2 = 0U;
+    float _S196 = medium_1->scattered_0;
+    bool _S197;
+    if((medium_1->scattered_0) <= 0.0)
+    {
+        _S197 = true;
+    }
+    else
+    {
+        bool _S198 = fogLampList_0(ndc_2, viewDepth_2, &first_2, &count_2, kernelContext_17);
+        _S197 = !_S198;
+    }
+    if(_S197)
     {
         return float3(0.0) ;
     }
-    float _S178 = medium_1->scatteredAnisotropy_0 / max(_S175, 9.99999971718068537e-10);
-    float4 _S179 = fogWord_0(130U, kernelContext_15);
-    uint _S180 = uint(_S179.x);
-    float4 _S181 = fogWord_0(133U, kernelContext_15);
-    uint _S182 = uint(_S181.y);
-    float3 _S183 = float3(0.0) ;
+    float _S199 = medium_1->scatteredAnisotropy_0 / max(_S196, 9.99999971718068537e-10);
+    float4 _S200 = fogWord_0(130U, kernelContext_17);
+    uint _S201 = uint(_S200.x);
+    float4 _S202 = fogWord_0(133U, kernelContext_17);
+    uint _S203 = uint(_S202.y);
+    float3 _S204 = float3(0.0) ;
     uint entry_1 = 0U;
-    float3 arriving_0 = _S183;
+    float3 arriving_0 = _S204;
     for(;;)
     {
         if(entry_1 < 64U)
@@ -2025,41 +2297,41 @@ float3 fogLampLight_0(const FogMediumSample_0 thread* medium_1, float2 ndc_2, fl
         }
         if(entry_1 >= count_2)
         {
-            _S176 = true;
+            _S197 = true;
         }
         else
         {
-            _S176 = (first_2 + entry_1) >= _S182;
+            _S197 = (first_2 + entry_1) >= _S203;
         }
-        if(_S176)
+        if(_S197)
         {
             break;
         }
-        uint index_4 = kernelContext_15->cyFogSet_0->clusterIndices_0[first_2 + entry_1];
-        if(index_4 < _S180)
+        uint index_5 = kernelContext_17->cyFogSet_0->clusterIndices_0[first_2 + entry_1];
+        if(index_5 < _S201)
         {
-            Light_0 lamp_2 = kernelContext_15->cyFogSet_0->lights_0[index_4];
-            thread Light_0 _S184 = lamp_2;
-            float3 _S185 = fogLampAt_0(&_S184, middle_1, direction_5, length_2, radius_2, _S178, across_1, kernelContext_15);
-            float3 arriving_1 = arriving_0 + _S185;
+            Light_0 lamp_3 = kernelContext_17->cyFogSet_0->lights_0[index_5];
+            thread Light_0 _S205 = lamp_3;
+            float3 _S206 = fogLampAt_0(&_S205, middle_1, direction_5, length_2, radius_2, _S199, across_1, kernelContext_17);
+            float3 arriving_1 = arriving_0 + _S206;
             float reach_1 = length_2 + 16.0 * radius_2;
-            bool _S186;
+            bool _S207;
             if(*close_0)
             {
-                _S186 = true;
+                _S207 = true;
             }
             else
             {
-                if((lamp_2.kind_0) != 1U)
+                if((lamp_3.kind_0) != 1U)
                 {
-                    _S186 = (distance(lamp_2.positionRelativeToCamera_0, middle_1)) < reach_1;
+                    _S207 = (distance(lamp_3.positionRelativeToCamera_0, middle_1)) < reach_1;
                 }
                 else
                 {
-                    _S186 = false;
+                    _S207 = false;
                 }
             }
-            *close_0 = _S186;
+            *close_0 = _S207;
             arriving_0 = arriving_1;
         }
         entry_1 = entry_1 + 1U;
@@ -2067,15 +2339,14 @@ float3 fogLampLight_0(const FogMediumSample_0 thread* medium_1, float2 ndc_2, fl
     return medium_1->scattering_0 * arriving_0;
 }
 
-)cy_msl"
-    R"cy_msl(struct FogLitSample_0
+struct FogLitSample_0
 {
     float extinction_3;
     float3 source_1;
     bool close_1;
 };
 
-FogLitSample_0 fogLitBy_0(const FogFrameLight_0 thread* frame_1, const FogColumn_0 thread* column_2, float along_2, float step_2, float across_2, const FogMediumSample_0 thread* medium_2, float3 unlit_1, KernelContext_0 thread* kernelContext_16)
+FogLitSample_0 fogLitBy_0(const FogFrameLight_0 thread* frame_1, const FogColumn_0 thread* column_2, float along_2, float step_2, float across_2, const FogMediumSample_0 thread* medium_2, float3 unlit_1, KernelContext_0 thread* kernelContext_18)
 {
     thread FogLitSample_0 sample_2;
     (&sample_2)->extinction_3 = medium_2->extinction_1;
@@ -2083,45 +2354,45 @@ FogLitSample_0 fogLitBy_0(const FogFrameLight_0 thread* frame_1, const FogColumn
     (&sample_2)->close_1 = false;
     if(frame_1->lamps_0)
     {
-        float3 _S187 = fogLampLight_0(medium_2, column_2->ndc_0, along_2 * column_2->forwardCosine_0, frame_1->eye_0 + column_2->direction_1 * float3(along_2) , column_2->direction_1, step_2, max(along_2 * frame_1->froxelHalfWidth_0, 0.05000000074505806), across_2, &(&sample_2)->close_1, kernelContext_16);
-        (&sample_2)->source_1 = (&sample_2)->source_1 + _S187;
+        float3 _S208 = fogLampLight_0(medium_2, column_2->ndc_0, along_2 * column_2->forwardCosine_0, frame_1->eye_0 + column_2->direction_1 * float3(along_2) , column_2->direction_1, step_2, max(along_2 * frame_1->froxelHalfWidth_0, 0.05000000074505806), across_2, &(&sample_2)->close_1, kernelContext_18);
+        (&sample_2)->source_1 = (&sample_2)->source_1 + _S208;
     }
     return sample_2;
 }
 
-FogLitSample_0 fogLitAt_0(const FogFrameLight_0 thread* frame_2, const FogColumn_0 thread* column_3, float along_3, float step_3, float across_3, KernelContext_0 thread* kernelContext_17)
+FogLitSample_0 fogLitAt_0(const FogFrameLight_0 thread* frame_2, const FogColumn_0 thread* column_3, float along_3, float step_3, float across_3, KernelContext_0 thread* kernelContext_19)
 {
     thread float3 unlit_2;
-    FogMediumSample_0 _S188 = fogMediumAt_0(frame_2, column_3, along_3, &unlit_2, kernelContext_17);
-    thread FogMediumSample_0 _S189 = _S188;
-    FogLitSample_0 _S190 = fogLitBy_0(frame_2, column_3, along_3, step_3, across_3, &_S189, unlit_2, kernelContext_17);
-    return _S190;
+    FogMediumSample_0 _S209 = fogMediumAt_0(frame_2, column_3, along_3, &unlit_2, kernelContext_19);
+    thread FogMediumSample_0 _S210 = _S209;
+    FogLitSample_0 _S211 = fogLitBy_0(frame_2, column_3, along_3, step_3, across_3, &_S210, unlit_2, kernelContext_19);
+    return _S211;
 }
 
 [[kernel]] void cyVolumetricFog(uint3 id_0 [[thread_position_in_grid]], CyFogSet_default_0 constant* cyFogSet_1 [[buffer(0)]])
 {
-    thread KernelContext_0 kernelContext_18;
-    (&kernelContext_18)->cyFogSet_0 = cyFogSet_1;
-    float4 _S191 = fogWord_0(0U, &kernelContext_18);
-    float4 _S192 = fogWord_0(1U, &kernelContext_18);
-    float4 _S193 = fogWord_0(2U, &kernelContext_18);
-    float4 _S194 = fogWord_0(3U, &kernelContext_18);
-    float4 _S195 = fogWord_0(4U, &kernelContext_18);
-    uint width_1 = uint(_S194.x);
-    uint height_0 = uint(_S194.y);
-    uint _S196 = uint(_S194.z);
-    uint _S197 = id_0.x;
-    bool _S198;
-    if(_S197 == 0U)
+    thread KernelContext_0 kernelContext_20;
+    (&kernelContext_20)->cyFogSet_0 = cyFogSet_1;
+    float4 _S212 = fogWord_0(0U, &kernelContext_20);
+    float4 _S213 = fogWord_0(1U, &kernelContext_20);
+    float4 _S214 = fogWord_0(2U, &kernelContext_20);
+    float4 _S215 = fogWord_0(3U, &kernelContext_20);
+    float4 _S216 = fogWord_0(4U, &kernelContext_20);
+    uint width_1 = uint(_S215.x);
+    uint height_0 = uint(_S215.y);
+    uint _S217 = uint(_S215.z);
+    uint _S218 = id_0.x;
+    bool _S219;
+    if(_S218 == 0U)
     {
-        _S198 = (id_0.y) == 0U;
+        _S219 = (id_0.y) == 0U;
     }
     else
     {
-        _S198 = false;
+        _S219 = false;
     }
     uint slice_4;
-    if(_S198)
+    if(_S219)
     {
         slice_4 = 0U;
         for(;;)
@@ -2133,120 +2404,120 @@ FogLitSample_0 fogLitAt_0(const FogFrameLight_0 thread* frame_2, const FogColumn
             {
                 break;
             }
-            float4 device* _S199 = (&kernelContext_18)->cyFogSet_0->table_0+slice_4;
-            float4 _S200 = fogWord_0(slice_4, &kernelContext_18);
-            *_S199 = _S200;
+            float4 device* _S220 = (&kernelContext_20)->cyFogSet_0->table_0+slice_4;
+            float4 _S221 = fogWord_0(slice_4, &kernelContext_20);
+            *_S220 = _S221;
             slice_4 = slice_4 + 1U;
         }
-        *((&kernelContext_18)->cyFogSet_0->table_0+4U) = float4(_S195.x, _S195.y, 1.0, 0.0);
+        *((&kernelContext_20)->cyFogSet_0->table_0+4U) = float4(_S216.x, _S216.y, 1.0, 0.0);
     }
-    if(_S197 >= width_1)
+    if(_S218 >= width_1)
     {
-        _S198 = true;
+        _S219 = true;
     }
     else
     {
-        _S198 = (id_0.y) >= height_0;
+        _S219 = (id_0.y) >= height_0;
     }
-    if(_S198)
+    if(_S219)
     {
         return;
     }
-    FogColumn_0 _S201 = fogColumn_0(float2(id_0.xy) + float2(0.5) , _S191, _S192, _S193, _S194, &kernelContext_18);
+    FogColumn_0 _S222 = fogColumn_0(float2(id_0.xy) + float2(0.5) , _S212, _S213, _S214, _S215, &kernelContext_20);
     thread FogFrameLight_0 frame_3;
-    float4 _S202 = fogWord_0(5U, &kernelContext_18);
-    (&frame_3)->eye_0 = _S202.xyz;
-    float4 _S203 = fogWord_0(6U, &kernelContext_18);
-    (&frame_3)->worldOffset_0 = _S203.xyz;
-    float4 _S204 = fogWord_0(8U, &kernelContext_18);
-    (&frame_3)->sunIlluminance_0 = _S204.xyz;
-    float4 _S205 = fogWord_0(9U, &kernelContext_18);
-    (&frame_3)->ambient_0 = _S205.xyz;
-    float4 _S206 = fogWord_0(9U, &kernelContext_18);
-    (&frame_3)->indirect_0 = (_S206.w) > 0.5;
-    float4 _S207 = fogWord_0(8U, &kernelContext_18);
-    (&frame_3)->lamps_0 = (_S207.w) > 0.5;
-    (&frame_3)->froxelHalfWidth_0 = _S192.w / float(width_1);
-    uint _S208 = max(uint(_S195.z), 1U);
-    bool _S209 = (_S195.w) > 0.5;
-    float3 _S210 = float3(1.0) ;
-    float3 _S211 = float3(0.0) ;
+    float4 _S223 = fogWord_0(5U, &kernelContext_20);
+    (&frame_3)->eye_0 = _S223.xyz;
+    float4 _S224 = fogWord_0(6U, &kernelContext_20);
+    (&frame_3)->worldOffset_0 = _S224.xyz;
+    float4 _S225 = fogWord_0(8U, &kernelContext_20);
+    (&frame_3)->sunIlluminance_0 = _S225.xyz;
+    float4 _S226 = fogWord_0(9U, &kernelContext_20);
+    (&frame_3)->ambient_0 = _S226.xyz;
+    float4 _S227 = fogWord_0(9U, &kernelContext_20);
+    (&frame_3)->indirect_0 = (_S227.w) > 0.5;
+    float4 _S228 = fogWord_0(8U, &kernelContext_20);
+    (&frame_3)->lamps_0 = (_S228.w) > 0.5;
+    (&frame_3)->froxelHalfWidth_0 = _S213.w / float(width_1);
+    uint _S229 = max(uint(_S216.z), 1U);
+    bool _S230 = (_S216.w) > 0.5;
+    float3 _S231 = float3(1.0) ;
+    float3 _S232 = float3(0.0) ;
     float previous_0 = 0.0;
     slice_4 = 0U;
-    float3 carried_0 = _S210;
-    float3 scattered_2 = _S211;
+    float3 carried_0 = _S231;
+    float3 scattered_2 = _S232;
     for(;;)
     {
-        if(slice_4 < _S196)
+        if(slice_4 < _S217)
         {
         }
         else
         {
             break;
         }
-        float distance_1 = fogSliceDepth_0(_S194, _S195, slice_4) / _S201.forwardCosine_0;
-        float _S212 = max(distance_1 - previous_0, 0.0) / float(_S208);
-        thread float3 airExtinction_0 = _S211;
-        thread float3 airSource_0 = _S211;
-        if(_S209)
+        float distance_2 = fogSliceDepth_0(_S215, _S216, slice_4) / _S222.forwardCosine_0;
+        float _S233 = max(distance_2 - previous_0, 0.0) / float(_S229);
+        thread float3 airExtinction_0 = _S232;
+        thread float3 airSource_0 = _S232;
+        if(_S230)
         {
-            fogAirStretch_0(_S201.direction_1, previous_0, distance_1, &airExtinction_0, &airSource_0, &kernelContext_18);
+            fogAirStretch_0(_S222.direction_1, previous_0, distance_2, &airExtinction_0, &airSource_0, &kernelContext_20);
         }
         uint sub_0 = 0U;
         for(;;)
         {
-            if(sub_0 < _S208)
+            if(sub_0 < _S229)
             {
             }
             else
             {
                 break;
             }
-            float along_4 = previous_0 + (float(sub_0) + 0.5) * _S212;
-            thread FogFrameLight_0 _S213 = frame_3;
-            thread FogColumn_0 _S214 = _S201;
-            FogLitSample_0 _S215 = fogLitAt_0(&_S213, &_S214, along_4, _S212, 0.0, &kernelContext_18);
-            float3 extinction3_0 = (float3(max(_S215.extinction_3, 0.0))  + airExtinction_0) * float3(_S212) ;
+            float along_4 = previous_0 + (float(sub_0) + 0.5) * _S233;
+            thread FogFrameLight_0 _S234 = frame_3;
+            thread FogColumn_0 _S235 = _S222;
+            FogLitSample_0 _S236 = fogLitAt_0(&_S234, &_S235, along_4, _S233, 0.0, &kernelContext_20);
+            float3 extinction3_0 = (float3(max(_S236.extinction_3, 0.0))  + airExtinction_0) * float3(_S233) ;
             float3 transmitted_0 = exp(- extinction3_0);
-            float3 sigma_0 = max(float3(_S215.extinction_3)  + airExtinction_0, float3(9.99999997475242708e-07) );
-            float _S216;
+            float3 sigma_0 = max(float3(_S236.extinction_3)  + airExtinction_0, float3(9.99999997475242708e-07) );
+            float _S237;
             if((extinction3_0.x) > 9.99999997475242708e-07)
             {
-                _S216 = (1.0 - transmitted_0.x) / sigma_0.x;
+                _S237 = (1.0 - transmitted_0.x) / sigma_0.x;
             }
             else
             {
-                _S216 = _S212;
+                _S237 = _S233;
             }
-            float _S217;
+            float _S238;
             if((extinction3_0.y) > 9.99999997475242708e-07)
             {
-                _S217 = (1.0 - transmitted_0.y) / sigma_0.y;
+                _S238 = (1.0 - transmitted_0.y) / sigma_0.y;
             }
             else
             {
-                _S217 = _S212;
+                _S238 = _S233;
             }
-            float _S218;
+            float _S239;
             if((extinction3_0.z) > 9.99999997475242708e-07)
             {
-                _S218 = (1.0 - transmitted_0.z) / sigma_0.z;
+                _S239 = (1.0 - transmitted_0.z) / sigma_0.z;
             }
             else
             {
-                _S218 = _S212;
+                _S239 = _S233;
             }
-            float3 scattered_3 = scattered_2 + (_S215.source_1 + airSource_0) * float3(_S216, _S217, _S218) * carried_0;
+            float3 scattered_3 = scattered_2 + (_S236.source_1 + airSource_0) * float3(_S237, _S238, _S239) * carried_0;
             float3 carried_1 = carried_0 * transmitted_0;
             sub_0 = sub_0 + 1U;
             carried_0 = carried_1;
             scattered_2 = scattered_3;
         }
-        uint _S219 = 5U + (slice_4 * height_0 * width_1 + id_0.y * width_1 + _S197) * 2U;
-        *((&kernelContext_18)->cyFogSet_0->table_0+_S219) = float4(carried_0, 0.0);
-        *((&kernelContext_18)->cyFogSet_0->table_0+(_S219 + 1U)) = float4(scattered_2, 0.0);
+        uint _S240 = 5U + (slice_4 * height_0 * width_1 + id_0.y * width_1 + _S218) * 2U;
+        *((&kernelContext_20)->cyFogSet_0->table_0+_S240) = float4(carried_0, 0.0);
+        *((&kernelContext_20)->cyFogSet_0->table_0+(_S240 + 1U)) = float4(scattered_2, 0.0);
         uint slice_5 = slice_4 + 1U;
-        previous_0 = distance_1;
+        previous_0 = distance_2;
         slice_4 = slice_5;
     }
     return;
@@ -2254,7 +2525,7 @@ FogLitSample_0 fogLitAt_0(const FogFrameLight_0 thread* frame_2, const FogColumn
 
 )cy_msl";
 
-/// volumetric_fog_history.metal, 43557 bytes.
+/// volumetric_fog_history.metal, 47226 bytes.
 inline constexpr char kVolumetricFogHistoryMsl[] =
     R"cy_msl(#include <metal_stdlib>
 #include <metal_math>
@@ -2328,13 +2599,13 @@ FogColumn_0 fogColumn_0(float2 cell_0, float4 forward_0, float4 right_0, float4 
 
 float4 fogHistoryWord_0(uint index_2, KernelContext_0 thread* kernelContext_3)
 {
-    float4 _S4 = fogWord_1(174U + index_2, kernelContext_3);
+    float4 _S4 = fogWord_1(206U + index_2, kernelContext_3);
     return _S4;
 }
 
 float4 fogHistoryWord_1(uint index_3, KernelContext_0 thread* kernelContext_4)
 {
-    float4 _S5 = fogWord_1(174U + index_3, kernelContext_4);
+    float4 _S5 = fogWord_1(206U + index_3, kernelContext_4);
     return _S5;
 }
 
@@ -2665,7 +2936,7 @@ FogMediumSample_0 fogSampleMedium_0(float3 world_1, float cosToSun_2, KernelCont
 
 float fogMapVisibility_0(uint index_5, uint count_1, float3 place_0, KernelContext_0 thread* kernelContext_11)
 {
-    float4 _S54 = fogWord_1(213U, kernelContext_11);
+    float4 _S54 = fogWord_1(245U, kernelContext_11);
     float2 _S55 = _S54.xy;
     float4 _S56 = fogWord_1(14U, kernelContext_11);
     float size_1 = _S56.y;
@@ -2679,12 +2950,12 @@ float fogMapVisibility_0(uint index_5, uint count_1, float3 place_0, KernelConte
     if(index_5 < count_1)
     {
         uint _S58 = 2U * index_5;
-        float4 _S59 = fogWord_1(214U + _S58, kernelContext_11);
-        float4 _S60 = fogWord_1(212U, kernelContext_11);
+        float4 _S59 = fogWord_1(246U + _S58, kernelContext_11);
+        float4 _S60 = fogWord_1(244U, kernelContext_11);
         float side_0 = _S60.w;
         float _S61 = _S59.x;
         float bias_2 = bias_0 * (size_1 / (side_0 * _S61));
-        float4 _S62 = fogWord_1(215U + _S58, kernelContext_11);
+        float4 _S62 = fogWord_1(247U + _S58, kernelContext_11);
         float2 _S63 = _S62.xy;
         uv_1 = uv_0 * float2(_S61)  + _S59.yz;
         size_2 = side_0;
@@ -2766,7 +3037,7 @@ float fogShadowVisibility_0(float3 relative_2, KernelContext_0 thread* kernelCon
         return 1.0;
     }
     float3 _S83 = float3(_S76, _S78, _S80) / float3(_S82) ;
-    float4 _S84 = fogWord_1(212U, kernelContext_12);
+    float4 _S84 = fogWord_1(244U, kernelContext_12);
     uint _S85 = min(uint(_S84.x), 4U);
     float away_1 = length(relative_2);
     uint index_6 = 0U;
@@ -2777,7 +3048,7 @@ float fogShadowVisibility_0(float3 relative_2, KernelContext_0 thread* kernelCon
         bool _S87;
         if(_S86)
         {
-            float4 _S88 = fogWord_1(214U + 2U * index_6, kernelContext_12);
+            float4 _S88 = fogWord_1(246U + 2U * index_6, kernelContext_12);
             _S87 = away_1 >= (_S88.w);
         }
         else
@@ -2796,7 +3067,7 @@ float fogShadowVisibility_0(float3 relative_2, KernelContext_0 thread* kernelCon
     float own_0;
     if(_S73)
     {
-        float4 _S89 = fogWord_1(214U + 2U * index_6, kernelContext_12);
+        float4 _S89 = fogWord_1(246U + 2U * index_6, kernelContext_12);
         float reach_0 = _S89.w;
         float _S90 = max(reach_0 * _S84.y, 0.00100000004749745);
         float own_1 = 1.0 - saturate((away_1 - (reach_0 - _S90)) / _S90);
@@ -2846,14 +3117,14 @@ float fogShadowVisibility_0(float3 relative_2, KernelContext_0 thread* kernelCon
 
 float3 fogIndirectPoint_0(uint3 cell_2, float4 dims_0, KernelContext_0 thread* kernelContext_13)
 {
-    float4 _S92 = fogWord_1(224U + ((cell_2.z * uint(dims_0.y) + cell_2.y) * uint(dims_0.x) + cell_2.x), kernelContext_13);
+    float4 _S92 = fogWord_1(256U + ((cell_2.z * uint(dims_0.y) + cell_2.y) * uint(dims_0.x) + cell_2.x), kernelContext_13);
     return _S92.xyz;
 }
 
 float3 fogIndirectAt_0(float3 world_2, KernelContext_0 thread* kernelContext_14)
 {
-    float4 _S93 = fogWord_1(222U, kernelContext_14);
-    float4 _S94 = fogWord_1(223U, kernelContext_14);
+    float4 _S93 = fogWord_1(254U, kernelContext_14);
+    float4 _S94 = fogWord_1(255U, kernelContext_14);
     float3 _S95 = _S94.xyz;
     float3 coordinate_0 = clamp((world_2 - _S93.xyz) / float3(max(_S93.w, 9.99999997475242708e-07)) , float3(0.0) , _S95 - float3(1.0) );
     float3 lowF_0 = floor(coordinate_0);
@@ -3013,115 +3284,241 @@ float fogLampLit_0(float reference_2, float2 texel_1, float4 tile_1, KernelConte
     return _S134;
 }
 
-float fogLampVisibility_0(uint slot_0, float3 relative_3, float3 toLamp_0, float distance_1, KernelContext_0 thread* kernelContext_18)
+float fogLampLit_1(float reference_3, float2 texel_2, float4 tile_2, KernelContext_0 thread* kernelContext_18)
 {
-    float4 _S135 = fogWord_1(130U, kernelContext_18);
-    if(slot_0 >= (min(uint(_S135.y), 8U)))
+    int3 _S135 = int3(int2(tile_2.xy + clamp(texel_2, float2(0.0) , float2((tile_2.z - 1.0)) )), int(0));
+    float _S136;
+    if(reference_3 >= ((kernelContext_18->cyFogSet_0->lampShadows_0).read(vec<uint,2>(((_S135)).xy), uint(((_S135)).z)).x))
+    {
+        _S136 = 1.0;
+    }
+    else
+    {
+        _S136 = 0.0;
+    }
+    return _S136;
+}
+
+float fogLampVisibility_0(uint slot_0, float3 relative_3, float3 toLamp_0, float distance_1, KernelContext_0 thread* kernelContext_19)
+{
+    float4 _S137 = fogWord_1(130U, kernelContext_19);
+    if(slot_0 >= (min(uint(_S137.y), 8U)))
     {
         return 1.0;
     }
     uint base_1 = 134U + slot_0 * 5U;
-    float4 _S136 = fogWord_1(base_1 + 4U, kernelContext_18);
-    float4 p_1 = float4(relative_3 + toLamp_0 * float3((_S136.w / max(distance_1, 0.00009999999747379))) , 1.0);
-    float4 _S137 = fogWord_1(base_1, kernelContext_18);
-    float _S138 = dot(_S137, p_1);
-    float4 _S139 = fogWord_1(base_1 + 1U, kernelContext_18);
+    float4 _S138 = fogWord_1(base_1 + 4U, kernelContext_19);
+    float4 p_1 = float4(relative_3 + toLamp_0 * float3((_S138.w / max(distance_1, 0.00009999999747379))) , 1.0);
+    float4 _S139 = fogWord_1(base_1, kernelContext_19);
     float _S140 = dot(_S139, p_1);
-    float4 _S141 = fogWord_1(base_1 + 2U, kernelContext_18);
+    float4 _S141 = fogWord_1(base_1 + 1U, kernelContext_19);
     float _S142 = dot(_S141, p_1);
-    float4 _S143 = fogWord_1(base_1 + 3U, kernelContext_18);
+    float4 _S143 = fogWord_1(base_1 + 2U, kernelContext_19);
     float _S144 = dot(_S143, p_1);
-    if(_S144 <= 0.0)
+    float4 _S145 = fogWord_1(base_1 + 3U, kernelContext_19);
+    float _S146 = dot(_S145, p_1);
+    if(_S146 <= 0.0)
     {
         return 1.0;
     }
-    float2 uv_2 = float2(_S138, _S140) / float2(_S144) ;
-    float _S145 = uv_2.x;
-    bool _S146;
-    if(_S145 < 0.0)
+    float2 uv_2 = float2(_S140, _S142) / float2(_S146) ;
+    float _S147 = uv_2.x;
+    bool _S148;
+    if(_S147 < 0.0)
     {
-        _S146 = true;
+        _S148 = true;
     }
     else
     {
-        _S146 = _S145 > 1.0;
+        _S148 = _S147 > 1.0;
     }
-    if(_S146)
+    if(_S148)
     {
-        _S146 = true;
+        _S148 = true;
     }
     else
     {
-        _S146 = (uv_2.y) < 0.0;
+        _S148 = (uv_2.y) < 0.0;
     }
-    if(_S146)
+    if(_S148)
     {
-        _S146 = true;
+        _S148 = true;
     }
     else
     {
-        _S146 = (uv_2.y) > 1.0;
+        _S148 = (uv_2.y) > 1.0;
     }
-    if(_S146)
+    if(_S148)
     {
         return 1.0;
     }
-    float reference_3 = _S142 / _S144;
-    float2 t_4 = uv_2 * float2(_S136.z)  - float2(0.5) ;
+    float reference_4 = _S144 / _S146;
+    float2 t_4 = uv_2 * float2(_S138.z)  - float2(0.5) ;
     float2 f_1 = floor(t_4);
     float2 a_1 = t_4 - f_1;
-    float _S147 = fogLampLit_0(reference_3, f_1, _S136, kernelContext_18);
-    float _S148 = fogLampLit_0(reference_3, f_1 + float2(1.0, 0.0), _S136, kernelContext_18);
-    float _S149 = a_1.x;
-    float top_1 = mix(_S147, _S148, _S149);
-    float _S150 = fogLampLit_0(reference_3, f_1 + float2(0.0, 1.0), _S136, kernelContext_18);
-    float _S151 = fogLampLit_0(reference_3, f_1 + float2(1.0, 1.0), _S136, kernelContext_18);
-    return mix(top_1, mix(_S150, _S151, _S149), a_1.y);
+    float _S149 = fogLampLit_1(reference_4, f_1, _S138, kernelContext_19);
+    float _S150 = fogLampLit_1(reference_4, f_1 + float2(1.0, 0.0), _S138, kernelContext_19);
+    float _S151 = a_1.x;
+    float top_1 = mix(_S149, _S150, _S151);
+    float _S152 = fogLampLit_1(reference_4, f_1 + float2(0.0, 1.0), _S138, kernelContext_19);
+    float _S153 = fogLampLit_1(reference_4, f_1 + float2(1.0, 1.0), _S138, kernelContext_19);
+    return mix(top_1, mix(_S152, _S153, _S151), a_1.y);
 }
 
-float3 fogLampAt_0(const Light_0 thread* lamp_1, float3 middle_0, float3 direction_3, float length_1, float radius_1, float g_2, float across_1, KernelContext_0 thread* kernelContext_19)
+float4 fogPointFace_0(float3 from_0)
 {
-    uint _S152 = lamp_1->kind_0;
-    bool _S153 = (lamp_1->kind_0) == 2U;
+    float3 size_3 = abs(from_0);
+    float _S154 = size_3.x;
+    float _S155 = size_3.y;
+    bool _S156;
+    if(_S154 >= _S155)
+    {
+        _S156 = _S154 >= (size_3.z);
+    }
+    else
+    {
+        _S156 = false;
+    }
+    float4 _S157;
+    if(_S156)
+    {
+        if((from_0.x) >= 0.0)
+        {
+            _S157 = float4(- from_0.z, from_0.y, _S154, 0.0);
+        }
+        else
+        {
+            _S157 = float4(from_0.z, from_0.y, _S154, 1.0);
+        }
+        return _S157;
+    }
+    float _S158 = size_3.z;
+    if(_S155 >= _S158)
+    {
+        if((from_0.y) >= 0.0)
+        {
+            _S157 = float4(- from_0.x, from_0.z, _S155, 2.0);
+        }
+        else
+        {
+            _S157 = float4(from_0.x, from_0.z, _S155, 3.0);
+        }
+        return _S157;
+    }
+    if((from_0.z) >= 0.0)
+    {
+        _S157 = float4(from_0.x, from_0.y, _S158, 4.0);
+    }
+    else
+    {
+        _S157 = float4(- from_0.x, from_0.y, _S158, 5.0);
+    }
+    return _S157;
+}
+
+float fogPointVisibility_0(const Light_0 thread* lamp_1, float3 toLamp_1, float distance_2, KernelContext_0 thread* kernelContext_20)
+{
+    uint _S159 = lamp_1->shapeWord_0;
+    float4 _S160 = fogWord_0(133U, kernelContext_20);
+    if(_S159 >= (min(uint(_S160.z), 32U)))
+    {
+        return 1.0;
+    }
+    float4 _S161 = fogWord_0(174U + _S159, kernelContext_20);
+    float4 face_0 = fogPointFace_0(- toLamp_1 * float3((1.0 - 0.05000000074505806 / max(distance_2, 0.00009999999747379))) );
+    float _S162 = _S161.z;
+    bool _S163;
+    if(_S162 == 0.0)
+    {
+        _S163 = true;
+    }
+    else
+    {
+        _S163 = distance_2 <= 0.05000000074505806;
+    }
+    if(_S163)
+    {
+        _S163 = true;
+    }
+    else
+    {
+        _S163 = (face_0.z) <= 0.10000000149011612;
+    }
+    if(_S163)
+    {
+        return 1.0;
+    }
+    float _S164 = face_0.z;
+    float reference_5 = 0.10000000149011612 / (lamp_1->range_0 - 0.10000000149011612) * (lamp_1->range_0 / _S164 - 1.0);
+    float2 place_1 = face_0.xy * float2((0.921875 / _S164)) ;
+    float2 _S165 = float2(0.5) ;
+    float2 _S166 = float2(_S162) ;
+    float2 t_5 = (float2(place_1.x, - place_1.y) * _S165 + _S165) * _S166 - _S165;
+    float2 f_2 = floor(t_5);
+    float2 a_2 = t_5 - f_2;
+    float index_7 = face_0.w;
+    float row_0;
+    if(index_7 >= 3.0)
+    {
+        row_0 = 1.0;
+    }
+    else
+    {
+        row_0 = 0.0;
+    }
+    float4 tile_3 = float4(_S161.xy + float2(index_7 - 3.0 * row_0, row_0) * _S166, _S162, 0.0);
+    float _S167 = fogLampLit_0(reference_5, f_2, tile_3, kernelContext_20);
+    float _S168 = fogLampLit_0(reference_5, f_2 + float2(1.0, 0.0), tile_3, kernelContext_20);
+    float _S169 = a_2.x;
+    float top_2 = mix(_S167, _S168, _S169);
+    float _S170 = fogLampLit_0(reference_5, f_2 + float2(0.0, 1.0), tile_3, kernelContext_20);
+    float _S171 = fogLampLit_0(reference_5, f_2 + float2(1.0, 1.0), tile_3, kernelContext_20);
+    return mix(1.0, mix(top_2, mix(_S170, _S171, _S169), a_2.y), _S161.w);
+}
+
+float3 fogLampAt_0(const Light_0 thread* lamp_2, float3 middle_0, float3 direction_3, float length_1, float radius_1, float g_2, float across_1, KernelContext_0 thread* kernelContext_21)
+{
+    uint _S172 = lamp_2->kind_0;
+    bool _S173 = (lamp_2->kind_0) == 2U;
     bool cone_0;
-    if(_S153)
+    if(_S173)
     {
         cone_0 = true;
     }
     else
     {
-        cone_0 = _S152 == 3U;
+        cone_0 = _S172 == 3U;
     }
-    bool _S154;
+    bool _S174;
     if(!cone_0)
     {
-        _S154 = _S152 != 1U;
+        _S174 = _S172 != 1U;
     }
     else
     {
-        _S154 = false;
+        _S174 = false;
     }
-    if(_S154)
+    if(_S174)
     {
         return float3(0.0) ;
     }
-    float3 towards_1 = lamp_1->positionRelativeToCamera_0 - middle_0;
+    float3 towards_1 = lamp_2->positionRelativeToCamera_0 - middle_0;
     float squared_1 = dot(towards_1, towards_1);
-    float3 toLamp_1 = towards_1 * float3(rsqrt(max(squared_1, 9.99999993922529029e-09))) ;
-    float factor_0 = squared_1 / max(lamp_1->range_0 * lamp_1->range_0, 9.99999997475242708e-07);
+    float3 toLamp_2 = towards_1 * float3(rsqrt(max(squared_1, 9.99999993922529029e-09))) ;
+    float factor_0 = squared_1 / max(lamp_2->range_0 * lamp_2->range_0, 9.99999997475242708e-07);
     float window_0 = saturate(1.0 - factor_0 * factor_0);
     float shape_4 = window_0 * window_0;
     float shape_5;
     if(cone_0)
     {
-        float _S155 = fogConeEdge_0(lamp_1, - dot(toLamp_1, lamp_1->direction_0), across_1 * rsqrt(max(squared_1 + across_1 * across_1, 9.99999993922529029e-09)));
-        if(_S153)
+        float _S175 = fogConeEdge_0(lamp_2, - dot(toLamp_2, lamp_2->direction_0), across_1 * rsqrt(max(squared_1 + across_1 * across_1, 9.99999993922529029e-09)));
+        if(_S173)
         {
-            shape_5 = _S155 * _S155;
+            shape_5 = _S175 * _S175;
         }
         else
         {
-            shape_5 = _S155;
+            shape_5 = _S175;
         }
         shape_5 = shape_4 * shape_5;
     }
@@ -3133,38 +3530,47 @@ float3 fogLampAt_0(const Light_0 thread* lamp_1, float3 middle_0, float3 directi
     {
         return float3(0.0) ;
     }
-    float _S156 = lamp_1->intensity_0 * shape_5 * fogMeanInverseSquare_0(towards_1, direction_3, length_1, radius_1) * fogPhase_0(g_2, dot(direction_3, toLamp_1));
-    float _S157 = fogLampVisibility_0(lamp_1->shapeWord_0, middle_0, towards_1, sqrt(squared_1), kernelContext_19);
-    return lamp_1->color_0 * float3((_S156 * _S157)) ;
-}
-
-float3 fogLampLight_0(const FogMediumSample_0 thread* medium_1, float2 ndc_2, float viewDepth_2, float3 middle_1, float3 direction_4, float length_2, float radius_2, float across_2, bool thread* close_0, KernelContext_0 thread* kernelContext_20)
-{
-    thread uint first_1 = 0U;
-    thread uint count_3 = 0U;
-    float _S158 = medium_1->scattered_0;
-    bool _S159;
-    if((medium_1->scattered_0) <= 0.0)
+    float _S176 = lamp_2->intensity_0 * shape_5 * fogMeanInverseSquare_0(towards_1, direction_3, length_1, radius_1) * fogPhase_0(g_2, dot(direction_3, toLamp_2));
+    if(cone_0)
     {
-        _S159 = true;
+        float _S177 = fogLampVisibility_0(lamp_2->shapeWord_0, middle_0, towards_1, sqrt(squared_1), kernelContext_21);
+        shape_5 = _S177;
     }
     else
     {
-        bool _S160 = fogLampList_0(ndc_2, viewDepth_2, &first_1, &count_3, kernelContext_20);
-        _S159 = !_S160;
+        float _S178 = fogPointVisibility_0(lamp_2, towards_1, sqrt(squared_1), kernelContext_21);
+        shape_5 = _S178;
     }
-    if(_S159)
+    return lamp_2->color_0 * float3((_S176 * shape_5)) ;
+}
+
+float3 fogLampLight_0(const FogMediumSample_0 thread* medium_1, float2 ndc_2, float viewDepth_2, float3 middle_1, float3 direction_4, float length_2, float radius_2, float across_2, bool thread* close_0, KernelContext_0 thread* kernelContext_22)
+{
+    thread uint first_1 = 0U;
+    thread uint count_3 = 0U;
+    float _S179 = medium_1->scattered_0;
+    bool _S180;
+    if((medium_1->scattered_0) <= 0.0)
+    {
+        _S180 = true;
+    }
+    else
+    {
+        bool _S181 = fogLampList_0(ndc_2, viewDepth_2, &first_1, &count_3, kernelContext_22);
+        _S180 = !_S181;
+    }
+    if(_S180)
     {
         return float3(0.0) ;
     }
-    float _S161 = medium_1->scatteredAnisotropy_0 / max(_S158, 9.99999971718068537e-10);
-    float4 _S162 = fogWord_0(130U, kernelContext_20);
-    uint _S163 = uint(_S162.x);
-    float4 _S164 = fogWord_0(133U, kernelContext_20);
-    uint _S165 = uint(_S164.y);
-    float3 _S166 = float3(0.0) ;
+    float _S182 = medium_1->scatteredAnisotropy_0 / max(_S179, 9.99999971718068537e-10);
+    float4 _S183 = fogWord_0(130U, kernelContext_22);
+    uint _S184 = uint(_S183.x);
+    float4 _S185 = fogWord_0(133U, kernelContext_22);
+    uint _S186 = uint(_S185.y);
+    float3 _S187 = float3(0.0) ;
     uint entry_1 = 0U;
-    float3 arriving_0 = _S166;
+    float3 arriving_0 = _S187;
     for(;;)
     {
         if(entry_1 < 64U)
@@ -3176,41 +3582,41 @@ float3 fogLampLight_0(const FogMediumSample_0 thread* medium_1, float2 ndc_2, fl
         }
         if(entry_1 >= count_3)
         {
-            _S159 = true;
+            _S180 = true;
         }
         else
         {
-            _S159 = (first_1 + entry_1) >= _S165;
+            _S180 = (first_1 + entry_1) >= _S186;
         }
-        if(_S159)
+        if(_S180)
         {
             break;
         }
-        uint index_7 = kernelContext_20->cyFogSet_0->clusterIndices_0[first_1 + entry_1];
-        if(index_7 < _S163)
+        uint index_8 = kernelContext_22->cyFogSet_0->clusterIndices_0[first_1 + entry_1];
+        if(index_8 < _S184)
         {
-            Light_0 lamp_2 = kernelContext_20->cyFogSet_0->lights_0[index_7];
-            thread Light_0 _S167 = lamp_2;
-            float3 _S168 = fogLampAt_0(&_S167, middle_1, direction_4, length_2, radius_2, _S161, across_2, kernelContext_20);
-            float3 arriving_1 = arriving_0 + _S168;
+            Light_0 lamp_3 = kernelContext_22->cyFogSet_0->lights_0[index_8];
+            thread Light_0 _S188 = lamp_3;
+            float3 _S189 = fogLampAt_0(&_S188, middle_1, direction_4, length_2, radius_2, _S182, across_2, kernelContext_22);
+            float3 arriving_1 = arriving_0 + _S189;
             float reach_1 = length_2 + 16.0 * radius_2;
-            bool _S169;
+            bool _S190;
             if(*close_0)
             {
-                _S169 = true;
+                _S190 = true;
             }
             else
             {
-                if((lamp_2.kind_0) != 1U)
+                if((lamp_3.kind_0) != 1U)
                 {
-                    _S169 = (distance(lamp_2.positionRelativeToCamera_0, middle_1)) < reach_1;
+                    _S190 = (distance(lamp_3.positionRelativeToCamera_0, middle_1)) < reach_1;
                 }
                 else
                 {
-                    _S169 = false;
+                    _S190 = false;
                 }
             }
-            *close_0 = _S169;
+            *close_0 = _S190;
             arriving_0 = arriving_1;
         }
         entry_1 = entry_1 + 1U;
@@ -3218,14 +3624,15 @@ float3 fogLampLight_0(const FogMediumSample_0 thread* medium_1, float2 ndc_2, fl
     return medium_1->scattering_0 * arriving_0;
 }
 
-struct FogLitSample_0
+)cy_msl"
+    R"cy_msl(struct FogLitSample_0
 {
     float extinction_2;
     float3 source_0;
     bool close_1;
 };
 
-FogLitSample_0 fogLitBy_0(const FogFrameLight_0 thread* frame_1, const FogColumn_0 thread* column_2, float along_2, float step_2, float across_3, const FogMediumSample_0 thread* medium_2, float3 unlit_1, KernelContext_0 thread* kernelContext_21)
+FogLitSample_0 fogLitBy_0(const FogFrameLight_0 thread* frame_1, const FogColumn_0 thread* column_2, float along_2, float step_2, float across_3, const FogMediumSample_0 thread* medium_2, float3 unlit_1, KernelContext_0 thread* kernelContext_23)
 {
     thread FogLitSample_0 sample_2;
     (&sample_2)->extinction_2 = medium_2->extinction_0;
@@ -3233,16 +3640,16 @@ FogLitSample_0 fogLitBy_0(const FogFrameLight_0 thread* frame_1, const FogColumn
     (&sample_2)->close_1 = false;
     if(frame_1->lamps_0)
     {
-        float3 _S170 = fogLampLight_0(medium_2, column_2->ndc_0, along_2 * column_2->forwardCosine_0, frame_1->eye_0 + column_2->direction_1 * float3(along_2) , column_2->direction_1, step_2, max(along_2 * frame_1->froxelHalfWidth_0, 0.05000000074505806), across_3, &(&sample_2)->close_1, kernelContext_21);
-        (&sample_2)->source_0 = (&sample_2)->source_0 + _S170;
+        float3 _S191 = fogLampLight_0(medium_2, column_2->ndc_0, along_2 * column_2->forwardCosine_0, frame_1->eye_0 + column_2->direction_1 * float3(along_2) , column_2->direction_1, step_2, max(along_2 * frame_1->froxelHalfWidth_0, 0.05000000074505806), across_3, &(&sample_2)->close_1, kernelContext_23);
+        (&sample_2)->source_0 = (&sample_2)->source_0 + _S191;
     }
     return sample_2;
 }
 
 float3 fogProbeOf_0(const FogLitSample_0 thread* sample_3)
 {
-    float _S171 = 0.5 * sample_3->source_0.y;
-    return float3(sample_3->source_0.x + _S171, sample_3->source_0.z + _S171, sample_3->extinction_2);
+    float _S192 = 0.5 * sample_3->source_0.y;
+    return float3(sample_3->source_0.x + _S192, sample_3->source_0.z + _S192, sample_3->extinction_2);
 }
 
 float fogHistoryThicker_0(float now_0, float before_0)
@@ -3252,25 +3659,25 @@ float fogHistoryThicker_0(float now_0, float before_0)
         return 1.0;
     }
     float ratio_0 = now_0 / max(before_0, 9.999999960041972e-13);
-    bool _S172;
+    bool _S193;
     if(ratio_0 >= 0.25)
     {
-        _S172 = ratio_0 <= 4.0;
+        _S193 = ratio_0 <= 4.0;
     }
     else
     {
-        _S172 = false;
+        _S193 = false;
     }
-    float _S173;
-    if(_S172)
+    float _S194;
+    if(_S193)
     {
-        _S173 = ratio_0;
+        _S194 = ratio_0;
     }
     else
     {
-        _S173 = 0.0;
+        _S194 = 0.0;
     }
-    return _S173;
+    return _S194;
 }
 
 float fogHistoryChange_0(float2 now_1, float2 before_1)
@@ -3279,52 +3686,51 @@ float fogHistoryChange_0(float2 now_1, float2 before_1)
     return max(change_0.x, change_0.y);
 }
 
-)cy_msl"
-    R"cy_msl(float fogHistoryFrames_0(float change_1, bool still_0)
+float fogHistoryFrames_0(float change_1, bool still_0)
 {
     if(change_1 <= 0.00150000001303852)
     {
-        float _S174;
+        float _S195;
         if(still_0)
         {
-            _S174 = 256.0;
+            _S195 = 256.0;
         }
         else
         {
-            _S174 = 10.0;
+            _S195 = 10.0;
         }
-        return _S174;
+        return _S195;
     }
     return clamp(0.05999999865889549 / change_1, 1.0, 10.0);
 }
 
-FogLitSample_0 fogResolve_0(uint3 froxel_3, const FogFrameLight_0 thread* frame_2, const FogColumn_0 thread* column_3, const FogColumn_0 thread* moved_1, float nearDepth_0, float farDepth_0, float middleDepth_0, float4 shape_6, uint steps_0, float thread* nearer_0, KernelContext_0 thread* kernelContext_22)
+FogLitSample_0 fogResolve_0(uint3 froxel_3, const FogFrameLight_0 thread* frame_2, const FogColumn_0 thread* column_3, const FogColumn_0 thread* moved_1, float nearDepth_0, float farDepth_0, float middleDepth_0, float4 shape_6, uint steps_0, float thread* nearer_0, KernelContext_0 thread* kernelContext_24)
 {
     float at_1;
     float over_0;
-    float _S175 = max(farDepth_0 - nearDepth_0, 0.0);
-    float length_3 = _S175 / column_3->forwardCosine_0;
+    float _S196 = max(farDepth_0 - nearDepth_0, 0.0);
+    float length_3 = _S196 / column_3->forwardCosine_0;
     float start_0 = nearDepth_0 / column_3->forwardCosine_0;
-    float _S176 = 0.5 * length_3;
-    float middle_2 = start_0 + _S176;
+    float _S197 = 0.5 * length_3;
+    float middle_2 = start_0 + _S197;
     float width_0 = middle_2 * frame_2->froxelHalfWidth_0;
-    float3 _S177 = frame_2->eye_0;
-    float3 _S178 = column_3->direction_1;
-    FogKept_0 _S179 = fogKept_0(froxel_3, frame_2->eye_0 + column_3->direction_1 * float3((middleDepth_0 / column_3->forwardCosine_0)) , shape_6, kernelContext_22);
-    thread FogKept_0 kept_1 = _S179;
-    bool _S180 = fogLampChanged_0(_S177 + _S178 * float3(middle_2) , width_0 + _S176, kernelContext_22);
+    float3 _S198 = frame_2->eye_0;
+    float3 _S199 = column_3->direction_1;
+    FogKept_0 _S200 = fogKept_0(froxel_3, frame_2->eye_0 + column_3->direction_1 * float3((middleDepth_0 / column_3->forwardCosine_0)) , shape_6, kernelContext_24);
+    thread FogKept_0 kept_1 = _S200;
+    bool _S201 = fogLampChanged_0(_S198 + _S199 * float3(middle_2) , width_0 + _S197, kernelContext_24);
     bool some_0;
     if(((&kept_1)->count_0) > 0.0)
     {
-        some_0 = !_S180;
+        some_0 = !_S201;
     }
     else
     {
         some_0 = false;
     }
-    float4 _S181 = fogHistoryWord_0(4U, kernelContext_22);
-    float3 _S182 = _S181.xyz;
-    float4 _S183 = float4(0.0) ;
+    float4 _S202 = fogHistoryWord_0(4U, kernelContext_24);
+    float3 _S203 = _S202.xyz;
+    float4 _S204 = float4(0.0) ;
     uint samples_0;
     if(some_0)
     {
@@ -3334,62 +3740,62 @@ FogLitSample_0 fogResolve_0(uint3 froxel_3, const FogFrameLight_0 thread* frame_
     {
         samples_0 = steps_0;
     }
-    float3 _S184 = float3(0.0) ;
-    thread float3 unlit_2 = _S184;
+    float3 _S205 = float3(0.0) ;
+    thread float3 unlit_2 = _S205;
     FogMediumSample_0 medium_3;
     FogLitSample_0 probe_1;
     uint last_0 = samples_0;
     bool close_2 = false;
-    uint index_8 = 0U;
-    float4 mean_1 = _S183;
+    uint index_9 = 0U;
+    float4 mean_1 = _S204;
     for(;;)
     {
-        if(index_8 <= last_0)
+        if(index_9 <= last_0)
         {
         }
         else
         {
             break;
         }
-        float _S185 = max(width_0, _S176);
+        float _S206 = max(width_0, _S197);
         float across_4;
         FogColumn_0 along_3;
-        if(index_8 > 0U)
+        if(index_9 > 0U)
         {
-            float order_0 = float(index_8 - 1U);
-            float _S186 = float(samples_0);
-            float over_1 = length_3 / _S186;
-            float _S187 = start_0 + (order_0 + 0.5) * over_1;
+            float order_0 = float(index_9 - 1U);
+            float _S207 = float(samples_0);
+            float over_1 = length_3 / _S207;
+            float _S208 = start_0 + (order_0 + 0.5) * over_1;
             if(close_2)
             {
-                float3 place_1 = fract(_S182 + float3(order_0)  * float3(0.81917250156402588, 0.67104357481002808, 0.54970049858093262));
-                float2 _S188 = float2(froxel_3.xy) + place_1.xy;
-                float4 _S189 = fogWord_0(0U, kernelContext_22);
-                float4 _S190 = fogWord_0(1U, kernelContext_22);
-                float4 _S191 = fogWord_0(2U, kernelContext_22);
-                FogColumn_0 _S192 = fogColumn_0(_S188, _S189, _S190, _S191, shape_6, kernelContext_22);
-                float whole_0 = _S175 / _S192.forwardCosine_0;
-                float _S193 = nearDepth_0 / _S192.forwardCosine_0 + place_1.z * whole_0;
-                float _S194 = whole_0 / _S186;
-                along_3 = _S192;
-                at_1 = _S193;
-                over_0 = _S194;
+                float3 place_2 = fract(_S203 + float3(order_0)  * float3(0.81917250156402588, 0.67104357481002808, 0.54970049858093262));
+                float2 _S209 = float2(froxel_3.xy) + place_2.xy;
+                float4 _S210 = fogWord_0(0U, kernelContext_24);
+                float4 _S211 = fogWord_0(1U, kernelContext_24);
+                float4 _S212 = fogWord_0(2U, kernelContext_24);
+                FogColumn_0 _S213 = fogColumn_0(_S209, _S210, _S211, _S212, shape_6, kernelContext_24);
+                float whole_0 = _S196 / _S213.forwardCosine_0;
+                float _S214 = nearDepth_0 / _S213.forwardCosine_0 + place_2.z * whole_0;
+                float _S215 = whole_0 / _S207;
+                along_3 = _S213;
+                at_1 = _S214;
+                over_0 = _S215;
             }
             else
             {
                 if(some_0)
                 {
-                    float whole_1 = _S175 / moved_1->forwardCosine_0;
-                    float _S195 = nearDepth_0 / moved_1->forwardCosine_0 + (order_0 + _S182.z) * whole_1 / _S186;
-                    float _S196 = whole_1 / float(steps_0);
+                    float whole_1 = _S196 / moved_1->forwardCosine_0;
+                    float _S216 = nearDepth_0 / moved_1->forwardCosine_0 + (order_0 + _S203.z) * whole_1 / _S207;
+                    float _S217 = whole_1 / float(steps_0);
                     along_3 = *moved_1;
-                    at_1 = _S195;
-                    over_0 = _S196;
+                    at_1 = _S216;
+                    over_0 = _S217;
                 }
                 else
                 {
                     along_3 = *column_3;
-                    at_1 = _S187;
+                    at_1 = _S208;
                     over_0 = over_1;
                 }
             }
@@ -3400,30 +3806,30 @@ FogLitSample_0 fogResolve_0(uint3 froxel_3, const FogFrameLight_0 thread* frame_
             along_3 = *column_3;
             at_1 = middle_2;
             over_0 = length_3;
-            across_4 = _S185;
+            across_4 = _S206;
         }
-        bool _S197;
+        bool _S218;
         if(!close_2)
         {
-            _S197 = true;
+            _S218 = true;
         }
         else
         {
-            _S197 = index_8 > samples_0;
+            _S218 = index_9 > samples_0;
         }
-        if(_S197)
+        if(_S218)
         {
-            thread FogColumn_0 _S198 = along_3;
-            FogMediumSample_0 _S199 = fogMediumAt_0(frame_2, &_S198, at_1, &unlit_2, kernelContext_22);
-            medium_3 = _S199;
+            thread FogColumn_0 _S219 = along_3;
+            FogMediumSample_0 _S220 = fogMediumAt_0(frame_2, &_S219, at_1, &unlit_2, kernelContext_24);
+            medium_3 = _S220;
         }
-        thread FogColumn_0 _S200 = along_3;
-        thread FogMediumSample_0 _S201 = medium_3;
-        FogLitSample_0 _S202 = fogLitBy_0(frame_2, &_S200, at_1, over_0, across_4, &_S201, unlit_2, kernelContext_22);
-        if(index_8 == 0U)
+        thread FogColumn_0 _S221 = along_3;
+        thread FogMediumSample_0 _S222 = medium_3;
+        FogLitSample_0 _S223 = fogLitBy_0(frame_2, &_S221, at_1, over_0, across_4, &_S222, unlit_2, kernelContext_24);
+        if(index_9 == 0U)
         {
             uint samples_1;
-            if(_S202.close_1)
+            if(_S223.close_1)
             {
                 samples_1 = 18U;
             }
@@ -3433,18 +3839,18 @@ FogLitSample_0 fogResolve_0(uint3 froxel_3, const FogFrameLight_0 thread* frame_
             }
             last_0 = samples_1;
             samples_0 = samples_1;
-            close_2 = _S202.close_1;
-            probe_1 = _S202;
+            close_2 = _S223.close_1;
+            probe_1 = _S223;
         }
         else
         {
-            mean_1 = mean_1 + float4(_S202.source_0, _S202.extinction_2) / float4(float(samples_0)) ;
+            mean_1 = mean_1 + float4(_S223.source_0, _S223.extinction_2) / float4(float(samples_0)) ;
         }
-        index_8 = index_8 + 1U;
+        index_9 = index_9 + 1U;
     }
-    thread FogLitSample_0 _S203 = probe_1;
-    float3 _S204 = fogProbeOf_0(&_S203);
-    if(_S180)
+    thread FogLitSample_0 _S224 = probe_1;
+    float3 _S225 = fogProbeOf_0(&_S224);
+    if(_S201)
     {
         at_1 = 1.0;
     }
@@ -3456,25 +3862,25 @@ FogLitSample_0 fogResolve_0(uint3 froxel_3, const FogFrameLight_0 thread* frame_
     if(some_0)
     {
         float3 before_2 = (&kept_1)->probe_0;
-        float _S205 = fogHistoryThicker_0(_S204.z, (&kept_1)->probe_0.z);
-        (&kept_1)->mean_0 = (&kept_1)->mean_0 * float4(_S205) ;
-        if(_S205 <= 0.0)
+        float _S226 = fogHistoryThicker_0(_S225.z, (&kept_1)->probe_0.z);
+        (&kept_1)->mean_0 = (&kept_1)->mean_0 * float4(_S226) ;
+        if(_S226 <= 0.0)
         {
             at_1 = 1.0;
         }
         else
         {
-            at_1 = fogHistoryChange_0(_S204.xy, before_2.xy * float2(_S205) );
+            at_1 = fogHistoryChange_0(_S225.xy, before_2.xy * float2(_S226) );
         }
-        float _S206 = max(at_1, *nearer_0);
-        float gone_0 = saturate((_S206 - 0.02999999932944775) / 0.11999999731779099);
-        float _S207 = fogHistoryFrames_0(_S206, true);
-        float4 _S208 = fogHistoryWord_0(5U, kernelContext_22);
-        float _S209 = min((&kept_1)->count_0, min(_S207, _S208.z) - 1.0) * (1.0 - gone_0) + 1.0;
-        float4 _S210 = mix(mix((&kept_1)->mean_0, mean_1, float4((1.0 / _S209)) ), float4(probe_1.source_0, probe_1.extinction_2), float4(gone_0) );
-        if(_S205 == 1.0)
+        float _S227 = max(at_1, *nearer_0);
+        float gone_0 = saturate((_S227 - 0.02999999932944775) / 0.11999999731779099);
+        float _S228 = fogHistoryFrames_0(_S227, true);
+        float4 _S229 = fogHistoryWord_0(5U, kernelContext_24);
+        float _S230 = min((&kept_1)->count_0, min(_S228, _S229.z) - 1.0) * (1.0 - gone_0) + 1.0;
+        float4 _S231 = mix(mix((&kept_1)->mean_0, mean_1, float4((1.0 / _S230)) ), float4(probe_1.source_0, probe_1.extinction_2), float4(gone_0) );
+        if(_S226 == 1.0)
         {
-            some_0 = _S206 <= 0.00150000001303852;
+            some_0 = _S227 <= 0.00150000001303852;
         }
         else
         {
@@ -3486,20 +3892,20 @@ FogLitSample_0 fogResolve_0(uint3 froxel_3, const FogFrameLight_0 thread* frame_
         }
         else
         {
-            probed_0 = _S204;
+            probed_0 = _S225;
         }
-        over_0 = _S209;
-        mean_1 = _S210;
+        over_0 = _S230;
+        mean_1 = _S231;
     }
     else
     {
-        probed_0 = _S204;
+        probed_0 = _S225;
         over_0 = 1.0;
     }
     *nearer_0 = at_1;
-    uint2 texel_2 = uint2(froxel_3.x, froxel_3.z * uint(shape_6.y) + froxel_3.y);
-    kernelContext_22->cyFogSet_0->nextMean_0.write(sqrt(max(mean_1, _S183)),texel_2);
-    kernelContext_22->cyFogSet_0->nextProbe_0.write(float4(sqrt(max(probed_0, _S184)), over_0),texel_2);
+    uint2 texel_3 = uint2(froxel_3.x, froxel_3.z * uint(shape_6.y) + froxel_3.y);
+    kernelContext_24->cyFogSet_0->nextMean_0.write(sqrt(max(mean_1, _S204)),texel_3);
+    kernelContext_24->cyFogSet_0->nextProbe_0.write(float4(sqrt(max(probed_0, _S205)), over_0),texel_3);
     thread FogLitSample_0 resolved_0;
     (&resolved_0)->source_0 = mean_1.xyz;
     (&resolved_0)->extinction_2 = mean_1.w;
@@ -3509,29 +3915,29 @@ FogLitSample_0 fogResolve_0(uint3 froxel_3, const FogFrameLight_0 thread* frame_
 
 [[kernel]] void cyVolumetricFog(uint3 id_0 [[thread_position_in_grid]], CyFogSet_default_0 constant* cyFogSet_1 [[buffer(0)]])
 {
-    thread KernelContext_0 kernelContext_23;
-    (&kernelContext_23)->cyFogSet_0 = cyFogSet_1;
-    float4 _S211 = fogWord_0(0U, &kernelContext_23);
-    float4 _S212 = fogWord_0(1U, &kernelContext_23);
-    float4 _S213 = fogWord_0(2U, &kernelContext_23);
-    float4 _S214 = fogWord_0(3U, &kernelContext_23);
-    float4 _S215 = fogWord_0(4U, &kernelContext_23);
-    uint width_1 = uint(_S214.x);
-    uint height_2 = uint(_S214.y);
-    float _S216 = _S214.z;
-    uint _S217 = uint(_S216);
-    uint _S218 = id_0.x;
-    bool _S219;
-    if(_S218 == 0U)
+    thread KernelContext_0 kernelContext_25;
+    (&kernelContext_25)->cyFogSet_0 = cyFogSet_1;
+    float4 _S232 = fogWord_0(0U, &kernelContext_25);
+    float4 _S233 = fogWord_0(1U, &kernelContext_25);
+    float4 _S234 = fogWord_0(2U, &kernelContext_25);
+    float4 _S235 = fogWord_0(3U, &kernelContext_25);
+    float4 _S236 = fogWord_0(4U, &kernelContext_25);
+    uint width_1 = uint(_S235.x);
+    uint height_2 = uint(_S235.y);
+    float _S237 = _S235.z;
+    uint _S238 = uint(_S237);
+    uint _S239 = id_0.x;
+    bool _S240;
+    if(_S239 == 0U)
     {
-        _S219 = (id_0.y) == 0U;
+        _S240 = (id_0.y) == 0U;
     }
     else
     {
-        _S219 = false;
+        _S240 = false;
     }
     uint slice_1;
-    if(_S219)
+    if(_S240)
     {
         slice_1 = 0U;
         for(;;)
@@ -3543,63 +3949,63 @@ FogLitSample_0 fogResolve_0(uint3 froxel_3, const FogFrameLight_0 thread* frame_
             {
                 break;
             }
-            uint2 _S220 = uint2(slice_1, 0U);
-            float4 _S221 = fogWord_0(slice_1, &kernelContext_23);
-            (&kernelContext_23)->cyFogSet_0->output_0.write(_S221,_S220);
+            uint2 _S241 = uint2(slice_1, 0U);
+            float4 _S242 = fogWord_0(slice_1, &kernelContext_25);
+            (&kernelContext_25)->cyFogSet_0->output_0.write(_S242,_S241);
             slice_1 = slice_1 + 1U;
         }
     }
-    if(_S218 >= width_1)
+    if(_S239 >= width_1)
     {
-        _S219 = true;
+        _S240 = true;
     }
     else
     {
-        _S219 = (id_0.y) >= height_2;
+        _S240 = (id_0.y) >= height_2;
     }
-    if(_S219)
+    if(_S240)
     {
         return;
     }
-    uint2 _S222 = id_0.xy;
-    float2 _S223 = float2(_S222);
-    FogColumn_0 _S224 = fogColumn_0(_S223 + float2(0.5) , _S211, _S212, _S213, _S214, &kernelContext_23);
+    uint2 _S243 = id_0.xy;
+    float2 _S244 = float2(_S243);
+    FogColumn_0 _S245 = fogColumn_0(_S244 + float2(0.5) , _S232, _S233, _S234, _S235, &kernelContext_25);
     thread FogFrameLight_0 frame_3;
-    float4 _S225 = fogWord_0(5U, &kernelContext_23);
-    (&frame_3)->eye_0 = _S225.xyz;
-    float4 _S226 = fogWord_0(6U, &kernelContext_23);
-    (&frame_3)->worldOffset_0 = _S226.xyz;
-    float4 _S227 = fogWord_0(8U, &kernelContext_23);
-    (&frame_3)->sunIlluminance_0 = _S227.xyz;
-    float4 _S228 = fogWord_0(9U, &kernelContext_23);
-    (&frame_3)->ambient_0 = _S228.xyz;
-    float4 _S229 = fogWord_0(9U, &kernelContext_23);
-    (&frame_3)->indirect_0 = (_S229.w) > 0.5;
-    float4 _S230 = fogWord_0(8U, &kernelContext_23);
-    (&frame_3)->lamps_0 = (_S230.w) > 0.5;
-    (&frame_3)->froxelHalfWidth_0 = _S212.w / float(width_1);
-    uint _S231 = max(uint(_S215.z), 1U);
-    float4 _S232 = fogHistoryWord_0(4U, &kernelContext_23);
-    FogColumn_0 _S233 = fogColumn_0(_S223 + _S232.xy, _S211, _S212, _S213, _S214, &kernelContext_23);
+    float4 _S246 = fogWord_0(5U, &kernelContext_25);
+    (&frame_3)->eye_0 = _S246.xyz;
+    float4 _S247 = fogWord_0(6U, &kernelContext_25);
+    (&frame_3)->worldOffset_0 = _S247.xyz;
+    float4 _S248 = fogWord_0(8U, &kernelContext_25);
+    (&frame_3)->sunIlluminance_0 = _S248.xyz;
+    float4 _S249 = fogWord_0(9U, &kernelContext_25);
+    (&frame_3)->ambient_0 = _S249.xyz;
+    float4 _S250 = fogWord_0(9U, &kernelContext_25);
+    (&frame_3)->indirect_0 = (_S250.w) > 0.5;
+    float4 _S251 = fogWord_0(8U, &kernelContext_25);
+    (&frame_3)->lamps_0 = (_S251.w) > 0.5;
+    (&frame_3)->froxelHalfWidth_0 = _S233.w / float(width_1);
+    uint _S252 = max(uint(_S236.z), 1U);
+    float4 _S253 = fogHistoryWord_0(4U, &kernelContext_25);
+    FogColumn_0 _S254 = fogColumn_0(_S244 + _S253.xy, _S232, _S233, _S234, _S235, &kernelContext_25);
     thread float nearer_1 = 0.0;
-    float3 _S234 = float3(0.0) ;
+    float3 _S255 = float3(0.0) ;
     float previous_0 = 0.0;
     float nearDepth_1 = 0.0;
     slice_1 = 0U;
     float carried_0 = 1.0;
-    float3 scattered_2 = _S234;
+    float3 scattered_2 = _S255;
     for(;;)
     {
-        if(slice_1 < _S217)
+        if(slice_1 < _S238)
         {
         }
         else
         {
             break;
         }
-        float _S235 = fogSliceDepth_0(_S214, _S215, slice_1);
-        float distance_2 = _S235 / _S224.forwardCosine_0;
-        float _S236 = max(distance_2 - previous_0, 0.0);
+        float _S256 = fogSliceDepth_0(_S235, _S236, slice_1);
+        float distance_3 = _S256 / _S245.forwardCosine_0;
+        float _S257 = max(distance_3 - previous_0, 0.0);
         uint sub_0 = 0U;
         for(;;)
         {
@@ -3610,36 +4016,36 @@ FogLitSample_0 fogResolve_0(uint3 froxel_3, const FogFrameLight_0 thread* frame_
             {
                 break;
             }
-            float middleDepth_1 = mix(_S215.x, _S215.y, pow((float(slice_1) + 0.5) / _S216, max(_S214.w, 1.0)));
-            uint3 _S237 = uint3(_S222, slice_1);
-            thread FogFrameLight_0 _S238 = frame_3;
-            thread FogColumn_0 _S239 = _S224;
-            thread FogColumn_0 _S240 = _S233;
-            FogLitSample_0 _S241 = fogResolve_0(_S237, &_S238, &_S239, &_S240, nearDepth_1, _S235, middleDepth_1, _S214, _S231, &nearer_1, &kernelContext_23);
-            float extinction_3 = max(_S241.extinction_2, 0.0) * _S236;
+            float middleDepth_1 = mix(_S236.x, _S236.y, pow((float(slice_1) + 0.5) / _S237, max(_S235.w, 1.0)));
+            uint3 _S258 = uint3(_S243, slice_1);
+            thread FogFrameLight_0 _S259 = frame_3;
+            thread FogColumn_0 _S260 = _S245;
+            thread FogColumn_0 _S261 = _S254;
+            FogLitSample_0 _S262 = fogResolve_0(_S258, &_S259, &_S260, &_S261, nearDepth_1, _S256, middleDepth_1, _S235, _S252, &nearer_1, &kernelContext_25);
+            float extinction_3 = max(_S262.extinction_2, 0.0) * _S257;
             float sliceTransmittance_0 = exp(- extinction_3);
             float integrated_0;
             if(extinction_3 > 9.99999997475242708e-07)
             {
-                integrated_0 = (1.0 - sliceTransmittance_0) / max(_S241.extinction_2, 9.99999997475242708e-07);
+                integrated_0 = (1.0 - sliceTransmittance_0) / max(_S262.extinction_2, 9.99999997475242708e-07);
             }
             else
             {
-                integrated_0 = _S236;
+                integrated_0 = _S257;
             }
-            float3 scattered_3 = scattered_2 + _S241.source_0 * float3(integrated_0)  * float3(carried_0) ;
+            float3 scattered_3 = scattered_2 + _S262.source_0 * float3(integrated_0)  * float3(carried_0) ;
             float carried_1 = carried_0 * sliceTransmittance_0;
             uint sub_1 = sub_0 + 1U;
-            nearDepth_1 = _S235;
+            nearDepth_1 = _S256;
             sub_0 = sub_1;
             carried_0 = carried_1;
             scattered_2 = scattered_3;
         }
-        uint row_0 = 1U + slice_1 * height_2 + id_0.y;
-        (&kernelContext_23)->cyFogSet_0->output_0.write(float4(carried_0, carried_0, carried_0, 1.0),uint2(_S218, row_0));
-        (&kernelContext_23)->cyFogSet_0->output_0.write(float4(scattered_2, 1.0),uint2(width_1 + _S218, row_0));
+        uint row_1 = 1U + slice_1 * height_2 + id_0.y;
+        (&kernelContext_25)->cyFogSet_0->output_0.write(float4(carried_0, carried_0, carried_0, 1.0),uint2(_S239, row_1));
+        (&kernelContext_25)->cyFogSet_0->output_0.write(float4(scattered_2, 1.0),uint2(width_1 + _S239, row_1));
         uint slice_2 = slice_1 + 1U;
-        previous_0 = distance_2;
+        previous_0 = distance_3;
         slice_1 = slice_2;
     }
     return;
@@ -3647,7 +4053,7 @@ FogLitSample_0 fogResolve_0(uint3 froxel_3, const FogFrameLight_0 thread* frame_
 
 )cy_msl";
 
-/// volumetric_fog_moving.metal, 56420 bytes.
+/// volumetric_fog_moving.metal, 60089 bytes.
 inline constexpr char kVolumetricFogMovingMsl[] =
     R"cy_msl(#include <metal_stdlib>
 #include <metal_math>
@@ -3721,13 +4127,13 @@ FogColumn_0 fogColumn_0(float2 cell_0, float4 forward_0, float4 right_0, float4 
 
 float4 fogHistoryWord_0(uint index_2, KernelContext_0 thread* kernelContext_3)
 {
-    float4 _S4 = fogWord_1(174U + index_2, kernelContext_3);
+    float4 _S4 = fogWord_1(206U + index_2, kernelContext_3);
     return _S4;
 }
 
 float4 fogHistoryWord_1(uint index_3, KernelContext_0 thread* kernelContext_4)
 {
-    float4 _S5 = fogWord_1(174U + index_3, kernelContext_4);
+    float4 _S5 = fogWord_1(206U + index_3, kernelContext_4);
     return _S5;
 }
 
@@ -4248,7 +4654,7 @@ float fogLit_0(float reference_0, int2 corner_4, int2 texel_0, int extent_0, Ker
 
 float fogMapVisibility_0(uint index_5, uint count_1, float3 place_3, KernelContext_0 thread* kernelContext_13)
 {
-    float4 _S85 = fogWord_1(213U, kernelContext_13);
+    float4 _S85 = fogWord_1(245U, kernelContext_13);
     float2 _S86 = _S85.xy;
     float4 _S87 = fogWord_1(14U, kernelContext_13);
     float size_2 = _S87.y;
@@ -4262,12 +4668,12 @@ float fogMapVisibility_0(uint index_5, uint count_1, float3 place_3, KernelConte
     if(index_5 < count_1)
     {
         uint _S89 = 2U * index_5;
-        float4 _S90 = fogWord_1(214U + _S89, kernelContext_13);
-        float4 _S91 = fogWord_1(212U, kernelContext_13);
+        float4 _S90 = fogWord_1(246U + _S89, kernelContext_13);
+        float4 _S91 = fogWord_1(244U, kernelContext_13);
         float side_1 = _S91.w;
         float _S92 = _S90.x;
         float bias_2 = bias_0 * (size_2 / (side_1 * _S92));
-        float4 _S93 = fogWord_1(215U + _S89, kernelContext_13);
+        float4 _S93 = fogWord_1(247U + _S89, kernelContext_13);
         float2 _S94 = _S93.xy;
         uv_2 = uv_1 * float2(_S92)  + _S90.yz;
         size_3 = side_1;
@@ -4350,7 +4756,7 @@ float fogMapVisibility_0(uint index_5, uint count_1, float3 place_3, KernelConte
         return 1.0;
     }
     float3 _S114 = float3(_S107, _S109, _S111) / float3(_S113) ;
-    float4 _S115 = fogWord_1(212U, kernelContext_14);
+    float4 _S115 = fogWord_1(244U, kernelContext_14);
     uint _S116 = min(uint(_S115.x), 4U);
     float away_1 = length(relative_3);
     uint index_6 = 0U;
@@ -4361,7 +4767,7 @@ float fogMapVisibility_0(uint index_5, uint count_1, float3 place_3, KernelConte
         bool _S118;
         if(_S117)
         {
-            float4 _S119 = fogWord_1(214U + 2U * index_6, kernelContext_14);
+            float4 _S119 = fogWord_1(246U + 2U * index_6, kernelContext_14);
             _S118 = away_1 >= (_S119.w);
         }
         else
@@ -4380,7 +4786,7 @@ float fogMapVisibility_0(uint index_5, uint count_1, float3 place_3, KernelConte
     float own_0;
     if(_S104)
     {
-        float4 _S120 = fogWord_1(214U + 2U * index_6, kernelContext_14);
+        float4 _S120 = fogWord_1(246U + 2U * index_6, kernelContext_14);
         float reach_0 = _S120.w;
         float _S121 = max(reach_0 * _S115.y, 0.00100000004749745);
         float own_1 = 1.0 - saturate((away_1 - (reach_0 - _S121)) / _S121);
@@ -4430,14 +4836,14 @@ float fogMapVisibility_0(uint index_5, uint count_1, float3 place_3, KernelConte
 
 float3 fogIndirectPoint_0(uint3 cell_2, float4 dims_0, KernelContext_0 thread* kernelContext_15)
 {
-    float4 _S123 = fogWord_1(224U + ((cell_2.z * uint(dims_0.y) + cell_2.y) * uint(dims_0.x) + cell_2.x), kernelContext_15);
+    float4 _S123 = fogWord_1(256U + ((cell_2.z * uint(dims_0.y) + cell_2.y) * uint(dims_0.x) + cell_2.x), kernelContext_15);
     return _S123.xyz;
 }
 
 float3 fogIndirectAt_0(float3 world_2, KernelContext_0 thread* kernelContext_16)
 {
-    float4 _S124 = fogWord_1(222U, kernelContext_16);
-    float4 _S125 = fogWord_1(223U, kernelContext_16);
+    float4 _S124 = fogWord_1(254U, kernelContext_16);
+    float4 _S125 = fogWord_1(255U, kernelContext_16);
     float3 _S126 = _S125.xyz;
     float3 coordinate_2 = clamp((world_2 - _S124.xyz) / float3(max(_S124.w, 9.99999997475242708e-07)) , float3(0.0) , _S126 - float3(1.0) );
     float3 lowF_0 = floor(coordinate_2);
@@ -4596,116 +5002,242 @@ float fogLampLit_0(float reference_2, float2 texel_1, float4 tile_1, KernelConte
     return _S165;
 }
 
-float fogLampVisibility_0(uint slot_0, float3 relative_4, float3 toLamp_0, float distance_1, KernelContext_0 thread* kernelContext_20)
+float fogLampLit_1(float reference_3, float2 texel_2, float4 tile_2, KernelContext_0 thread* kernelContext_20)
 {
-    float4 _S166 = fogWord_1(130U, kernelContext_20);
-    if(slot_0 >= (min(uint(_S166.y), 8U)))
+    int3 _S166 = int3(int2(tile_2.xy + clamp(texel_2, float2(0.0) , float2((tile_2.z - 1.0)) )), int(0));
+    float _S167;
+    if(reference_3 >= ((kernelContext_20->cyFogSet_0->lampShadows_0).read(vec<uint,2>(((_S166)).xy), uint(((_S166)).z)).x))
+    {
+        _S167 = 1.0;
+    }
+    else
+    {
+        _S167 = 0.0;
+    }
+    return _S167;
+}
+
+float fogLampVisibility_0(uint slot_0, float3 relative_4, float3 toLamp_0, float distance_1, KernelContext_0 thread* kernelContext_21)
+{
+    float4 _S168 = fogWord_1(130U, kernelContext_21);
+    if(slot_0 >= (min(uint(_S168.y), 8U)))
     {
         return 1.0;
     }
     uint base_1 = 134U + slot_0 * 5U;
-    float4 _S167 = fogWord_1(base_1 + 4U, kernelContext_20);
-    float4 p_1 = float4(relative_4 + toLamp_0 * float3((_S167.w / max(distance_1, 0.00009999999747379))) , 1.0);
-    float4 _S168 = fogWord_1(base_1, kernelContext_20);
-    float _S169 = dot(_S168, p_1);
-    float4 _S170 = fogWord_1(base_1 + 1U, kernelContext_20);
+    float4 _S169 = fogWord_1(base_1 + 4U, kernelContext_21);
+    float4 p_1 = float4(relative_4 + toLamp_0 * float3((_S169.w / max(distance_1, 0.00009999999747379))) , 1.0);
+    float4 _S170 = fogWord_1(base_1, kernelContext_21);
     float _S171 = dot(_S170, p_1);
-    float4 _S172 = fogWord_1(base_1 + 2U, kernelContext_20);
+    float4 _S172 = fogWord_1(base_1 + 1U, kernelContext_21);
     float _S173 = dot(_S172, p_1);
-    float4 _S174 = fogWord_1(base_1 + 3U, kernelContext_20);
+    float4 _S174 = fogWord_1(base_1 + 2U, kernelContext_21);
     float _S175 = dot(_S174, p_1);
-    if(_S175 <= 0.0)
+    float4 _S176 = fogWord_1(base_1 + 3U, kernelContext_21);
+    float _S177 = dot(_S176, p_1);
+    if(_S177 <= 0.0)
     {
         return 1.0;
     }
-    float2 uv_3 = float2(_S169, _S171) / float2(_S175) ;
-    float _S176 = uv_3.x;
-    bool _S177;
-    if(_S176 < 0.0)
+    float2 uv_3 = float2(_S171, _S173) / float2(_S177) ;
+    float _S178 = uv_3.x;
+    bool _S179;
+    if(_S178 < 0.0)
     {
-        _S177 = true;
+        _S179 = true;
     }
     else
     {
-        _S177 = _S176 > 1.0;
+        _S179 = _S178 > 1.0;
     }
-    if(_S177)
+    if(_S179)
     {
-        _S177 = true;
+        _S179 = true;
     }
     else
     {
-        _S177 = (uv_3.y) < 0.0;
+        _S179 = (uv_3.y) < 0.0;
     }
-    if(_S177)
+    if(_S179)
     {
-        _S177 = true;
+        _S179 = true;
     }
     else
     {
-        _S177 = (uv_3.y) > 1.0;
+        _S179 = (uv_3.y) > 1.0;
     }
-    if(_S177)
+    if(_S179)
     {
         return 1.0;
     }
-    float reference_3 = _S173 / _S175;
-    float2 t_6 = uv_3 * float2(_S167.z)  - float2(0.5) ;
+    float reference_4 = _S175 / _S177;
+    float2 t_6 = uv_3 * float2(_S169.z)  - float2(0.5) ;
     float2 f_1 = floor(t_6);
     float2 a_1 = t_6 - f_1;
-    float _S178 = fogLampLit_0(reference_3, f_1, _S167, kernelContext_20);
-    float _S179 = fogLampLit_0(reference_3, f_1 + float2(1.0, 0.0), _S167, kernelContext_20);
-    float _S180 = a_1.x;
-    float top_1 = mix(_S178, _S179, _S180);
-    float _S181 = fogLampLit_0(reference_3, f_1 + float2(0.0, 1.0), _S167, kernelContext_20);
-    float _S182 = fogLampLit_0(reference_3, f_1 + float2(1.0, 1.0), _S167, kernelContext_20);
-    return mix(top_1, mix(_S181, _S182, _S180), a_1.y);
+    float _S180 = fogLampLit_1(reference_4, f_1, _S169, kernelContext_21);
+    float _S181 = fogLampLit_1(reference_4, f_1 + float2(1.0, 0.0), _S169, kernelContext_21);
+    float _S182 = a_1.x;
+    float top_1 = mix(_S180, _S181, _S182);
+    float _S183 = fogLampLit_1(reference_4, f_1 + float2(0.0, 1.0), _S169, kernelContext_21);
+    float _S184 = fogLampLit_1(reference_4, f_1 + float2(1.0, 1.0), _S169, kernelContext_21);
+    return mix(top_1, mix(_S183, _S184, _S182), a_1.y);
 }
 
 )cy_msl"
-    R"cy_msl(float3 fogLampAt_0(const Light_0 thread* lamp_1, float3 middle_0, float3 direction_3, float length_1, float radius_1, float g_2, float across_1, KernelContext_0 thread* kernelContext_21)
+    R"cy_msl(float4 fogPointFace_0(float3 from_0)
 {
-    uint _S183 = lamp_1->kind_0;
-    bool _S184 = (lamp_1->kind_0) == 2U;
+    float3 size_4 = abs(from_0);
+    float _S185 = size_4.x;
+    float _S186 = size_4.y;
+    bool _S187;
+    if(_S185 >= _S186)
+    {
+        _S187 = _S185 >= (size_4.z);
+    }
+    else
+    {
+        _S187 = false;
+    }
+    float4 _S188;
+    if(_S187)
+    {
+        if((from_0.x) >= 0.0)
+        {
+            _S188 = float4(- from_0.z, from_0.y, _S185, 0.0);
+        }
+        else
+        {
+            _S188 = float4(from_0.z, from_0.y, _S185, 1.0);
+        }
+        return _S188;
+    }
+    float _S189 = size_4.z;
+    if(_S186 >= _S189)
+    {
+        if((from_0.y) >= 0.0)
+        {
+            _S188 = float4(- from_0.x, from_0.z, _S186, 2.0);
+        }
+        else
+        {
+            _S188 = float4(from_0.x, from_0.z, _S186, 3.0);
+        }
+        return _S188;
+    }
+    if((from_0.z) >= 0.0)
+    {
+        _S188 = float4(from_0.x, from_0.y, _S189, 4.0);
+    }
+    else
+    {
+        _S188 = float4(- from_0.x, from_0.y, _S189, 5.0);
+    }
+    return _S188;
+}
+
+float fogPointVisibility_0(const Light_0 thread* lamp_1, float3 toLamp_1, float distance_2, KernelContext_0 thread* kernelContext_22)
+{
+    uint _S190 = lamp_1->shapeWord_0;
+    float4 _S191 = fogWord_0(133U, kernelContext_22);
+    if(_S190 >= (min(uint(_S191.z), 32U)))
+    {
+        return 1.0;
+    }
+    float4 _S192 = fogWord_0(174U + _S190, kernelContext_22);
+    float4 face_0 = fogPointFace_0(- toLamp_1 * float3((1.0 - 0.05000000074505806 / max(distance_2, 0.00009999999747379))) );
+    float _S193 = _S192.z;
+    bool _S194;
+    if(_S193 == 0.0)
+    {
+        _S194 = true;
+    }
+    else
+    {
+        _S194 = distance_2 <= 0.05000000074505806;
+    }
+    if(_S194)
+    {
+        _S194 = true;
+    }
+    else
+    {
+        _S194 = (face_0.z) <= 0.10000000149011612;
+    }
+    if(_S194)
+    {
+        return 1.0;
+    }
+    float _S195 = face_0.z;
+    float reference_5 = 0.10000000149011612 / (lamp_1->range_0 - 0.10000000149011612) * (lamp_1->range_0 / _S195 - 1.0);
+    float2 place_4 = face_0.xy * float2((0.921875 / _S195)) ;
+    float2 _S196 = float2(0.5) ;
+    float2 _S197 = float2(_S193) ;
+    float2 t_7 = (float2(place_4.x, - place_4.y) * _S196 + _S196) * _S197 - _S196;
+    float2 f_2 = floor(t_7);
+    float2 a_2 = t_7 - f_2;
+    float index_7 = face_0.w;
+    float row_0;
+    if(index_7 >= 3.0)
+    {
+        row_0 = 1.0;
+    }
+    else
+    {
+        row_0 = 0.0;
+    }
+    float4 tile_3 = float4(_S192.xy + float2(index_7 - 3.0 * row_0, row_0) * _S197, _S193, 0.0);
+    float _S198 = fogLampLit_0(reference_5, f_2, tile_3, kernelContext_22);
+    float _S199 = fogLampLit_0(reference_5, f_2 + float2(1.0, 0.0), tile_3, kernelContext_22);
+    float _S200 = a_2.x;
+    float top_2 = mix(_S198, _S199, _S200);
+    float _S201 = fogLampLit_0(reference_5, f_2 + float2(0.0, 1.0), tile_3, kernelContext_22);
+    float _S202 = fogLampLit_0(reference_5, f_2 + float2(1.0, 1.0), tile_3, kernelContext_22);
+    return mix(1.0, mix(top_2, mix(_S201, _S202, _S200), a_2.y), _S192.w);
+}
+
+float3 fogLampAt_0(const Light_0 thread* lamp_2, float3 middle_0, float3 direction_3, float length_1, float radius_1, float g_2, float across_1, KernelContext_0 thread* kernelContext_23)
+{
+    uint _S203 = lamp_2->kind_0;
+    bool _S204 = (lamp_2->kind_0) == 2U;
     bool cone_0;
-    if(_S184)
+    if(_S204)
     {
         cone_0 = true;
     }
     else
     {
-        cone_0 = _S183 == 3U;
+        cone_0 = _S203 == 3U;
     }
-    bool _S185;
+    bool _S205;
     if(!cone_0)
     {
-        _S185 = _S183 != 1U;
+        _S205 = _S203 != 1U;
     }
     else
     {
-        _S185 = false;
+        _S205 = false;
     }
-    if(_S185)
+    if(_S205)
     {
         return float3(0.0) ;
     }
-    float3 towards_1 = lamp_1->positionRelativeToCamera_0 - middle_0;
+    float3 towards_1 = lamp_2->positionRelativeToCamera_0 - middle_0;
     float squared_1 = dot(towards_1, towards_1);
-    float3 toLamp_1 = towards_1 * float3(rsqrt(max(squared_1, 9.99999993922529029e-09))) ;
-    float factor_0 = squared_1 / max(lamp_1->range_0 * lamp_1->range_0, 9.99999997475242708e-07);
+    float3 toLamp_2 = towards_1 * float3(rsqrt(max(squared_1, 9.99999993922529029e-09))) ;
+    float factor_0 = squared_1 / max(lamp_2->range_0 * lamp_2->range_0, 9.99999997475242708e-07);
     float window_0 = saturate(1.0 - factor_0 * factor_0);
     float shape_5 = window_0 * window_0;
     float shape_6;
     if(cone_0)
     {
-        float _S186 = fogConeEdge_0(lamp_1, - dot(toLamp_1, lamp_1->direction_0), across_1 * rsqrt(max(squared_1 + across_1 * across_1, 9.99999993922529029e-09)));
-        if(_S184)
+        float _S206 = fogConeEdge_0(lamp_2, - dot(toLamp_2, lamp_2->direction_0), across_1 * rsqrt(max(squared_1 + across_1 * across_1, 9.99999993922529029e-09)));
+        if(_S204)
         {
-            shape_6 = _S186 * _S186;
+            shape_6 = _S206 * _S206;
         }
         else
         {
-            shape_6 = _S186;
+            shape_6 = _S206;
         }
         shape_6 = shape_5 * shape_6;
     }
@@ -4717,38 +5249,47 @@ float fogLampVisibility_0(uint slot_0, float3 relative_4, float3 toLamp_0, float
     {
         return float3(0.0) ;
     }
-    float _S187 = lamp_1->intensity_0 * shape_6 * fogMeanInverseSquare_0(towards_1, direction_3, length_1, radius_1) * fogPhase_0(g_2, dot(direction_3, toLamp_1));
-    float _S188 = fogLampVisibility_0(lamp_1->shapeWord_0, middle_0, towards_1, sqrt(squared_1), kernelContext_21);
-    return lamp_1->color_0 * float3((_S187 * _S188)) ;
-}
-
-float3 fogLampLight_0(const FogMediumSample_0 thread* medium_1, float2 ndc_2, float viewDepth_2, float3 middle_1, float3 direction_4, float length_2, float radius_2, float across_2, bool thread* close_0, KernelContext_0 thread* kernelContext_22)
-{
-    thread uint first_1 = 0U;
-    thread uint count_3 = 0U;
-    float _S189 = medium_1->scattered_0;
-    bool _S190;
-    if((medium_1->scattered_0) <= 0.0)
+    float _S207 = lamp_2->intensity_0 * shape_6 * fogMeanInverseSquare_0(towards_1, direction_3, length_1, radius_1) * fogPhase_0(g_2, dot(direction_3, toLamp_2));
+    if(cone_0)
     {
-        _S190 = true;
+        float _S208 = fogLampVisibility_0(lamp_2->shapeWord_0, middle_0, towards_1, sqrt(squared_1), kernelContext_23);
+        shape_6 = _S208;
     }
     else
     {
-        bool _S191 = fogLampList_0(ndc_2, viewDepth_2, &first_1, &count_3, kernelContext_22);
-        _S190 = !_S191;
+        float _S209 = fogPointVisibility_0(lamp_2, towards_1, sqrt(squared_1), kernelContext_23);
+        shape_6 = _S209;
     }
-    if(_S190)
+    return lamp_2->color_0 * float3((_S207 * shape_6)) ;
+}
+
+float3 fogLampLight_0(const FogMediumSample_0 thread* medium_1, float2 ndc_2, float viewDepth_2, float3 middle_1, float3 direction_4, float length_2, float radius_2, float across_2, bool thread* close_0, KernelContext_0 thread* kernelContext_24)
+{
+    thread uint first_1 = 0U;
+    thread uint count_3 = 0U;
+    float _S210 = medium_1->scattered_0;
+    bool _S211;
+    if((medium_1->scattered_0) <= 0.0)
+    {
+        _S211 = true;
+    }
+    else
+    {
+        bool _S212 = fogLampList_0(ndc_2, viewDepth_2, &first_1, &count_3, kernelContext_24);
+        _S211 = !_S212;
+    }
+    if(_S211)
     {
         return float3(0.0) ;
     }
-    float _S192 = medium_1->scatteredAnisotropy_0 / max(_S189, 9.99999971718068537e-10);
-    float4 _S193 = fogWord_0(130U, kernelContext_22);
-    uint _S194 = uint(_S193.x);
-    float4 _S195 = fogWord_0(133U, kernelContext_22);
-    uint _S196 = uint(_S195.y);
-    float3 _S197 = float3(0.0) ;
+    float _S213 = medium_1->scatteredAnisotropy_0 / max(_S210, 9.99999971718068537e-10);
+    float4 _S214 = fogWord_0(130U, kernelContext_24);
+    uint _S215 = uint(_S214.x);
+    float4 _S216 = fogWord_0(133U, kernelContext_24);
+    uint _S217 = uint(_S216.y);
+    float3 _S218 = float3(0.0) ;
     uint entry_1 = 0U;
-    float3 arriving_0 = _S197;
+    float3 arriving_0 = _S218;
     for(;;)
     {
         if(entry_1 < 64U)
@@ -4760,41 +5301,41 @@ float3 fogLampLight_0(const FogMediumSample_0 thread* medium_1, float2 ndc_2, fl
         }
         if(entry_1 >= count_3)
         {
-            _S190 = true;
+            _S211 = true;
         }
         else
         {
-            _S190 = (first_1 + entry_1) >= _S196;
+            _S211 = (first_1 + entry_1) >= _S217;
         }
-        if(_S190)
+        if(_S211)
         {
             break;
         }
-        uint index_7 = kernelContext_22->cyFogSet_0->clusterIndices_0[first_1 + entry_1];
-        if(index_7 < _S194)
+        uint index_8 = kernelContext_24->cyFogSet_0->clusterIndices_0[first_1 + entry_1];
+        if(index_8 < _S215)
         {
-            Light_0 lamp_2 = kernelContext_22->cyFogSet_0->lights_0[index_7];
-            thread Light_0 _S198 = lamp_2;
-            float3 _S199 = fogLampAt_0(&_S198, middle_1, direction_4, length_2, radius_2, _S192, across_2, kernelContext_22);
-            float3 arriving_1 = arriving_0 + _S199;
+            Light_0 lamp_3 = kernelContext_24->cyFogSet_0->lights_0[index_8];
+            thread Light_0 _S219 = lamp_3;
+            float3 _S220 = fogLampAt_0(&_S219, middle_1, direction_4, length_2, radius_2, _S213, across_2, kernelContext_24);
+            float3 arriving_1 = arriving_0 + _S220;
             float reach_1 = length_2 + 16.0 * radius_2;
-            bool _S200;
+            bool _S221;
             if(*close_0)
             {
-                _S200 = true;
+                _S221 = true;
             }
             else
             {
-                if((lamp_2.kind_0) != 1U)
+                if((lamp_3.kind_0) != 1U)
                 {
-                    _S200 = (distance(lamp_2.positionRelativeToCamera_0, middle_1)) < reach_1;
+                    _S221 = (distance(lamp_3.positionRelativeToCamera_0, middle_1)) < reach_1;
                 }
                 else
                 {
-                    _S200 = false;
+                    _S221 = false;
                 }
             }
-            *close_0 = _S200;
+            *close_0 = _S221;
             arriving_0 = arriving_1;
         }
         entry_1 = entry_1 + 1U;
@@ -4809,7 +5350,7 @@ struct FogLitSample_0
     bool close_1;
 };
 
-FogLitSample_0 fogLitBy_0(const FogFrameLight_0 thread* frame_1, const FogColumn_0 thread* column_2, float along_2, float step_3, float across_3, const FogMediumSample_0 thread* medium_2, float3 unlit_1, KernelContext_0 thread* kernelContext_23)
+FogLitSample_0 fogLitBy_0(const FogFrameLight_0 thread* frame_1, const FogColumn_0 thread* column_2, float along_2, float step_3, float across_3, const FogMediumSample_0 thread* medium_2, float3 unlit_1, KernelContext_0 thread* kernelContext_25)
 {
     thread FogLitSample_0 sample_2;
     (&sample_2)->extinction_2 = medium_2->extinction_0;
@@ -4817,16 +5358,16 @@ FogLitSample_0 fogLitBy_0(const FogFrameLight_0 thread* frame_1, const FogColumn
     (&sample_2)->close_1 = false;
     if(frame_1->lamps_0)
     {
-        float3 _S201 = fogLampLight_0(medium_2, column_2->ndc_0, along_2 * column_2->forwardCosine_0, frame_1->eye_0 + column_2->direction_1 * float3(along_2) , column_2->direction_1, step_3, max(along_2 * frame_1->froxelHalfWidth_0, 0.05000000074505806), across_3, &(&sample_2)->close_1, kernelContext_23);
-        (&sample_2)->source_0 = (&sample_2)->source_0 + _S201;
+        float3 _S222 = fogLampLight_0(medium_2, column_2->ndc_0, along_2 * column_2->forwardCosine_0, frame_1->eye_0 + column_2->direction_1 * float3(along_2) , column_2->direction_1, step_3, max(along_2 * frame_1->froxelHalfWidth_0, 0.05000000074505806), across_3, &(&sample_2)->close_1, kernelContext_25);
+        (&sample_2)->source_0 = (&sample_2)->source_0 + _S222;
     }
     return sample_2;
 }
 
 float3 fogProbeOf_0(const FogLitSample_0 thread* sample_3)
 {
-    float _S202 = 0.5 * sample_3->source_0.y;
-    return float3(sample_3->source_0.x + _S202, sample_3->source_0.z + _S202, sample_3->extinction_2);
+    float _S223 = 0.5 * sample_3->source_0.y;
+    return float3(sample_3->source_0.x + _S223, sample_3->source_0.z + _S223, sample_3->extinction_2);
 }
 
 float fogHistoryThicker_0(float now_0, float before_0)
@@ -4836,28 +5377,29 @@ float fogHistoryThicker_0(float now_0, float before_0)
         return 1.0;
     }
     float ratio_0 = now_0 / max(before_0, 9.999999960041972e-13);
-    bool _S203;
+    bool _S224;
     if(ratio_0 >= 0.25)
     {
-        _S203 = ratio_0 <= 4.0;
+        _S224 = ratio_0 <= 4.0;
     }
     else
     {
-        _S203 = false;
+        _S224 = false;
     }
-    float _S204;
-    if(_S203)
+    float _S225;
+    if(_S224)
     {
-        _S204 = ratio_0;
+        _S225 = ratio_0;
     }
     else
     {
-        _S204 = 0.0;
+        _S225 = 0.0;
     }
-    return _S204;
+    return _S225;
 }
 
-float fogHistoryChange_0(float2 now_1, float2 before_1)
+)cy_msl"
+    R"cy_msl(float fogHistoryChange_0(float2 now_1, float2 before_1)
 {
     float2 change_0 = abs(now_1 - before_1) / max(max(now_1, before_1), float2(9.999999960041972e-13) );
     return max(change_0.x, change_0.y);
@@ -4866,71 +5408,71 @@ float fogHistoryChange_0(float2 now_1, float2 before_1)
 bool fogHistoryDoubtful_0(float3 now_2, float3 before_2)
 {
     float thicker_0 = fogHistoryThicker_0(now_2.z, before_2.z);
-    bool _S205;
+    bool _S226;
     if(thicker_0 <= 0.0)
     {
-        _S205 = true;
+        _S226 = true;
     }
     else
     {
-        _S205 = (fogHistoryChange_0(now_2.xy, before_2.xy * float2(thicker_0) )) > 0.00600000005215406;
+        _S226 = (fogHistoryChange_0(now_2.xy, before_2.xy * float2(thicker_0) )) > 0.00600000005215406;
     }
-    return _S205;
+    return _S226;
 }
 
-bool fogProbePlace_0(int3 froxel_3, float4 shape_7, FogFrameLight_0 thread* frame_2, FogColumn_0 thread* column_3, float thread* along_3, float thread* over_0, KernelContext_0 thread* kernelContext_24)
+bool fogProbePlace_0(int3 froxel_3, float4 shape_7, FogFrameLight_0 thread* frame_2, FogColumn_0 thread* column_3, float thread* along_3, float thread* over_0, KernelContext_0 thread* kernelContext_26)
 {
-    float4 _S206 = fogHistoryWord_0(5U, kernelContext_24);
-    int _S207 = froxel_3.z;
-    float3 depths_0 = mix(float3(_S206.x) , float3(_S206.y) , pow((float3(float(_S207))  + float3(0.0, 0.5, 1.0)) / float3(shape_7.z) , float3(max(shape_7.w, 1.0)) ));
-    float2 _S208 = float2(froxel_3.xy) + float2(0.5) ;
-    float4 _S209 = fogHistoryWord_0(0U, kernelContext_24);
-    float4 _S210 = fogHistoryWord_0(1U, kernelContext_24);
-    float4 _S211 = fogHistoryWord_0(2U, kernelContext_24);
-    FogColumn_0 _S212 = fogColumn_0(_S208, _S209, _S210, _S211, shape_7, kernelContext_24);
-    *column_3 = _S212;
-    float _S213 = depths_0.z;
-    bool _S214 = _S207 == int(0);
-    float _S215;
-    if(_S214)
+    float4 _S227 = fogHistoryWord_0(5U, kernelContext_26);
+    int _S228 = froxel_3.z;
+    float3 depths_0 = mix(float3(_S227.x) , float3(_S227.y) , pow((float3(float(_S228))  + float3(0.0, 0.5, 1.0)) / float3(shape_7.z) , float3(max(shape_7.w, 1.0)) ));
+    float2 _S229 = float2(froxel_3.xy) + float2(0.5) ;
+    float4 _S230 = fogHistoryWord_0(0U, kernelContext_26);
+    float4 _S231 = fogHistoryWord_0(1U, kernelContext_26);
+    float4 _S232 = fogHistoryWord_0(2U, kernelContext_26);
+    FogColumn_0 _S233 = fogColumn_0(_S229, _S230, _S231, _S232, shape_7, kernelContext_26);
+    *column_3 = _S233;
+    float _S234 = depths_0.z;
+    bool _S235 = _S228 == int(0);
+    float _S236;
+    if(_S235)
     {
-        _S215 = 0.0;
+        _S236 = 0.0;
     }
     else
     {
-        _S215 = depths_0.x;
+        _S236 = depths_0.x;
     }
-    *over_0 = (_S213 - _S215) / column_3->forwardCosine_0;
-    if(_S214)
+    *over_0 = (_S234 - _S236) / column_3->forwardCosine_0;
+    if(_S235)
     {
-        _S215 = 0.5 * *over_0;
+        _S236 = 0.5 * *over_0;
     }
     else
     {
-        _S215 = depths_0.x / column_3->forwardCosine_0 + 0.5 * *over_0;
+        _S236 = depths_0.x / column_3->forwardCosine_0 + 0.5 * *over_0;
     }
-    *along_3 = _S215;
-    float3 _S216 = column_3->direction_1 * float3(_S215) ;
-    float4 _S217 = fogHistoryWord_0(3U, kernelContext_24);
-    float3 offset_1 = _S216 - _S217.xyz - frame_2->eye_0;
-    float4 _S218 = fogHistoryWord_0(3U, kernelContext_24);
-    frame_2->eye_0 = - _S218.xyz;
-    float4 _S219 = fogWord_0(1U, kernelContext_24);
-    float4 _S220 = fogWord_0(2U, kernelContext_24);
-    float4 _S221 = fogWord_0(0U, kernelContext_24);
-    float depth_1 = dot(offset_1, _S221.xyz);
-    column_3->ndc_0 = float2(dot(offset_1, _S219.xyz) / _S219.w, dot(offset_1, _S220.xyz) / _S220.w) / float2(max(depth_1, 0.00009999999747379)) ;
+    *along_3 = _S236;
+    float3 _S237 = column_3->direction_1 * float3(_S236) ;
+    float4 _S238 = fogHistoryWord_0(3U, kernelContext_26);
+    float3 offset_1 = _S237 - _S238.xyz - frame_2->eye_0;
+    float4 _S239 = fogHistoryWord_0(3U, kernelContext_26);
+    frame_2->eye_0 = - _S239.xyz;
+    float4 _S240 = fogWord_0(1U, kernelContext_26);
+    float4 _S241 = fogWord_0(2U, kernelContext_26);
+    float4 _S242 = fogWord_0(0U, kernelContext_26);
+    float depth_1 = dot(offset_1, _S242.xyz);
+    column_3->ndc_0 = float2(dot(offset_1, _S240.xyz) / _S240.w, dot(offset_1, _S241.xyz) / _S241.w) / float2(max(depth_1, 0.00009999999747379)) ;
     column_3->forwardCosine_0 = depth_1 / max(*along_3, 9.99999997475242708e-07);
-    bool _S222;
+    bool _S243;
     if(depth_1 > 0.0)
     {
-        _S222 = all((abs(column_3->ndc_0)) < (float2(1.0) ));
+        _S243 = all((abs(column_3->ndc_0)) < (float2(1.0) ));
     }
     else
     {
-        _S222 = false;
+        _S243 = false;
     }
-    return _S222;
+    return _S243;
 }
 
 float3 fogHistoryHeld_0(float3 mean_1, float2 brightest_1)
@@ -4943,50 +5485,49 @@ float fogHistoryFrames_0(float change_1, bool still_0)
 {
     if(change_1 <= 0.00150000001303852)
     {
-        float _S223;
+        float _S244;
         if(still_0)
         {
-            _S223 = 256.0;
+            _S244 = 256.0;
         }
         else
         {
-            _S223 = 10.0;
+            _S244 = 10.0;
         }
-        return _S223;
+        return _S244;
     }
     return clamp(0.05999999865889549 / change_1, 1.0, 10.0);
 }
 
-FogLitSample_0 fogResolve_0(uint3 froxel_4, const FogFrameLight_0 thread* frame_3, const FogColumn_0 thread* column_4, const FogColumn_0 thread* moved_1, float nearDepth_0, float farDepth_0, float middleDepth_0, float4 shape_8, uint steps_0, float thread* nearer_0, KernelContext_0 thread* kernelContext_25)
+FogLitSample_0 fogResolve_0(uint3 froxel_4, const FogFrameLight_0 thread* frame_3, const FogColumn_0 thread* column_4, const FogColumn_0 thread* moved_1, float nearDepth_0, float farDepth_0, float middleDepth_0, float4 shape_8, uint steps_0, float thread* nearer_0, KernelContext_0 thread* kernelContext_27)
 {
     bool known_0;
     float at_1;
     float over_1;
-    float _S224 = max(farDepth_0 - nearDepth_0, 0.0);
-)cy_msl"
-    R"cy_msl(    float length_3 = _S224 / column_4->forwardCosine_0;
+    float _S245 = max(farDepth_0 - nearDepth_0, 0.0);
+    float length_3 = _S245 / column_4->forwardCosine_0;
     float start_0 = nearDepth_0 / column_4->forwardCosine_0;
-    float _S225 = 0.5 * length_3;
-    float middle_2 = start_0 + _S225;
-    float _S226 = frame_3->froxelHalfWidth_0;
+    float _S246 = 0.5 * length_3;
+    float middle_2 = start_0 + _S246;
+    float _S247 = frame_3->froxelHalfWidth_0;
     float width_0 = middle_2 * frame_3->froxelHalfWidth_0;
-    float3 _S227 = frame_3->eye_0;
-    float3 _S228 = column_4->direction_1;
-    FogKept_0 _S229 = fogKept_0(froxel_4, frame_3->eye_0 + column_4->direction_1 * float3((middleDepth_0 / column_4->forwardCosine_0)) , shape_8, kernelContext_25);
-    thread FogKept_0 kept_1 = _S229;
-    bool _S230 = fogLampChanged_0(_S227 + _S228 * float3(middle_2) , width_0 + _S225, kernelContext_25);
+    float3 _S248 = frame_3->eye_0;
+    float3 _S249 = column_4->direction_1;
+    FogKept_0 _S250 = fogKept_0(froxel_4, frame_3->eye_0 + column_4->direction_1 * float3((middleDepth_0 / column_4->forwardCosine_0)) , shape_8, kernelContext_27);
+    thread FogKept_0 kept_1 = _S250;
+    bool _S251 = fogLampChanged_0(_S248 + _S249 * float3(middle_2) , width_0 + _S246, kernelContext_27);
     bool some_0;
     if(((&kept_1)->count_0) > 0.0)
     {
-        some_0 = !_S230;
+        some_0 = !_S251;
     }
     else
     {
         some_0 = false;
     }
-    float4 _S231 = fogHistoryWord_0(4U, kernelContext_25);
-    float3 _S232 = _S231.xyz;
-    float4 _S233 = float4(0.0) ;
+    float4 _S252 = fogHistoryWord_0(4U, kernelContext_27);
+    float3 _S253 = _S252.xyz;
+    float4 _S254 = float4(0.0) ;
     bool close_2;
     if(some_0)
     {
@@ -5016,80 +5557,80 @@ FogLitSample_0 fogResolve_0(uint3 froxel_4, const FogFrameLight_0 thread* frame_
     thread FogColumn_0 placed_0;
     thread float placedAt_0 = 0.0;
     thread float placedOver_0 = 0.0;
-    float3 _S234 = float3(0.0) ;
-    thread float3 unlit_2 = _S234;
+    float3 _S255 = float3(0.0) ;
+    thread float3 unlit_2 = _S255;
     FogMediumSample_0 medium_3;
     FogLitSample_0 probe_1;
     FogLitSample_0 there_0;
     close_2 = false;
     bool compared_0 = false;
     bool doubtful_0 = false;
-    uint index_8 = 0U;
+    uint index_9 = 0U;
     uint last_0 = samples_0;
-    float4 mean_2 = _S233;
+    float4 mean_2 = _S254;
     for(;;)
     {
-        if(index_8 <= last_0)
+        if(index_9 <= last_0)
         {
         }
         else
         {
             break;
         }
-        float _S235 = max(width_0, _S225);
+        float _S256 = max(width_0, _S246);
         float across_4;
         FogColumn_0 along_4;
         FogFrameLight_0 light_1;
-        if(index_8 > 0U)
+        if(index_9 > 0U)
         {
-            float order_0 = float(index_8 - 1U);
-            float _S236 = float(samples_0);
-            float over_2 = length_3 / _S236;
-            float _S237 = start_0 + (order_0 + 0.5) * over_2;
+            float order_0 = float(index_9 - 1U);
+            float _S257 = float(samples_0);
+            float over_2 = length_3 / _S257;
+            float _S258 = start_0 + (order_0 + 0.5) * over_2;
             if(close_2)
             {
-                float3 place_4 = fract(_S232 + float3(order_0)  * float3(0.81917250156402588, 0.67104357481002808, 0.54970049858093262));
-                float2 _S238 = float2(froxel_4.xy) + place_4.xy;
-                float4 _S239 = fogWord_0(0U, kernelContext_25);
-                float4 _S240 = fogWord_0(1U, kernelContext_25);
-                float4 _S241 = fogWord_0(2U, kernelContext_25);
-                FogColumn_0 _S242 = fogColumn_0(_S238, _S239, _S240, _S241, shape_8, kernelContext_25);
-                float whole_0 = _S224 / _S242.forwardCosine_0;
-                float _S243 = nearDepth_0 / _S242.forwardCosine_0 + place_4.z * whole_0;
-                float _S244 = whole_0 / _S236;
-                along_4 = _S242;
-                at_1 = _S243;
-                over_1 = _S244;
+                float3 place_5 = fract(_S253 + float3(order_0)  * float3(0.81917250156402588, 0.67104357481002808, 0.54970049858093262));
+                float2 _S259 = float2(froxel_4.xy) + place_5.xy;
+                float4 _S260 = fogWord_0(0U, kernelContext_27);
+                float4 _S261 = fogWord_0(1U, kernelContext_27);
+                float4 _S262 = fogWord_0(2U, kernelContext_27);
+                FogColumn_0 _S263 = fogColumn_0(_S259, _S260, _S261, _S262, shape_8, kernelContext_27);
+                float whole_0 = _S245 / _S263.forwardCosine_0;
+                float _S264 = nearDepth_0 / _S263.forwardCosine_0 + place_5.z * whole_0;
+                float _S265 = whole_0 / _S257;
+                along_4 = _S263;
+                at_1 = _S264;
+                over_1 = _S265;
             }
             else
             {
                 if(some_0)
                 {
-                    float whole_1 = _S224 / moved_1->forwardCosine_0;
-                    float _S245 = nearDepth_0 / moved_1->forwardCosine_0 + (order_0 + _S232.z) * whole_1 / _S236;
-                    float _S246 = whole_1 / float(steps_0);
+                    float whole_1 = _S245 / moved_1->forwardCosine_0;
+                    float _S266 = nearDepth_0 / moved_1->forwardCosine_0 + (order_0 + _S253.z) * whole_1 / _S257;
+                    float _S267 = whole_1 / float(steps_0);
                     along_4 = *moved_1;
-                    at_1 = _S245;
-                    over_1 = _S246;
+                    at_1 = _S266;
+                    over_1 = _S267;
                 }
                 else
                 {
                     along_4 = *column_4;
-                    at_1 = _S237;
+                    at_1 = _S258;
                     over_1 = over_2;
                 }
             }
             float at_2;
             float over_3;
             FogColumn_0 along_5;
-            if(index_8 > samples_0)
+            if(index_9 > samples_0)
             {
-                float _S247 = max(placedAt_0 * _S226, 0.5 * placedOver_0);
+                float _S268 = max(placedAt_0 * _S247, 0.5 * placedOver_0);
                 light_1 = then_0;
                 along_5 = placed_0;
                 at_2 = placedAt_0;
                 over_3 = placedOver_0;
-                across_4 = _S247;
+                across_4 = _S268;
             }
             else
             {
@@ -5109,7 +5650,7 @@ FogLitSample_0 fogResolve_0(uint3 froxel_4, const FogFrameLight_0 thread* frame_
             along_4 = *column_4;
             at_1 = middle_2;
             over_1 = length_3;
-            across_4 = _S235;
+            across_4 = _S256;
         }
         if(!close_2)
         {
@@ -5117,24 +5658,24 @@ FogLitSample_0 fogResolve_0(uint3 froxel_4, const FogFrameLight_0 thread* frame_
         }
         else
         {
-            known_0 = index_8 > samples_0;
+            known_0 = index_9 > samples_0;
         }
         if(known_0)
         {
-            thread FogFrameLight_0 _S248 = light_1;
-            thread FogColumn_0 _S249 = along_4;
-            FogMediumSample_0 _S250 = fogMediumAt_0(&_S248, &_S249, at_1, &unlit_2, kernelContext_25);
-            medium_3 = _S250;
+            thread FogFrameLight_0 _S269 = light_1;
+            thread FogColumn_0 _S270 = along_4;
+            FogMediumSample_0 _S271 = fogMediumAt_0(&_S269, &_S270, at_1, &unlit_2, kernelContext_27);
+            medium_3 = _S271;
         }
-        thread FogFrameLight_0 _S251 = light_1;
-        thread FogColumn_0 _S252 = along_4;
-        thread FogMediumSample_0 _S253 = medium_3;
-        FogLitSample_0 _S254 = fogLitBy_0(&_S251, &_S252, at_1, over_1, across_4, &_S253, unlit_2, kernelContext_25);
+        thread FogFrameLight_0 _S272 = light_1;
+        thread FogColumn_0 _S273 = along_4;
+        thread FogMediumSample_0 _S274 = medium_3;
+        FogLitSample_0 _S275 = fogLitBy_0(&_S272, &_S273, at_1, over_1, across_4, &_S274, unlit_2, kernelContext_27);
         float4 mean_3;
-        if(index_8 == 0U)
+        if(index_9 == 0U)
         {
             uint samples_1;
-            if(_S254.close_1)
+            if(_S275.close_1)
             {
                 samples_1 = 18U;
             }
@@ -5145,47 +5686,47 @@ FogLitSample_0 fogResolve_0(uint3 froxel_4, const FogFrameLight_0 thread* frame_
             bool doubtful_1;
             if(some_0)
             {
-                thread FogLitSample_0 _S255 = _S254;
-                float3 _S256 = fogProbeOf_0(&_S255);
-                doubtful_1 = fogHistoryDoubtful_0(_S256, (&kept_1)->probe_0);
+                thread FogLitSample_0 _S276 = _S275;
+                float3 _S277 = fogProbeOf_0(&_S276);
+                doubtful_1 = fogHistoryDoubtful_0(_S277, (&kept_1)->probe_0);
             }
             else
             {
                 doubtful_1 = false;
             }
-            bool _S257;
+            bool _S278;
             if(some_0)
             {
-                _S257 = (&kept_1)->even_0;
+                _S278 = (&kept_1)->even_0;
             }
             else
             {
-                _S257 = false;
+                _S278 = false;
             }
-            bool _S258;
-            if(_S257)
+            bool _S279;
+            if(_S278)
             {
-                _S258 = !doubtful_1;
-            }
-            else
-            {
-                _S258 = false;
-            }
-            bool _S259;
-            if(_S258)
-            {
-                _S259 = !_S254.close_1;
+                _S279 = !doubtful_1;
             }
             else
             {
-                _S259 = false;
+                _S279 = false;
+            }
+            bool _S280;
+            if(_S279)
+            {
+                _S280 = !_S275.close_1;
+            }
+            else
+            {
+                _S280 = false;
             }
             uint samples_2;
-            if(_S259)
+            if(_S280)
             {
-                float4 _S260 = float4(_S254.source_0, _S254.extinction_2);
+                float4 _S281 = float4(_S275.source_0, _S275.extinction_2);
                 samples_2 = 0U;
-                mean_3 = _S260;
+                mean_3 = _S281;
             }
             else
             {
@@ -5196,8 +5737,8 @@ FogLitSample_0 fogResolve_0(uint3 froxel_4, const FogFrameLight_0 thread* frame_
             uint last_1;
             if(doubtful_1)
             {
-                bool _S261 = fogProbePlace_0((&kept_1)->place_1, shape_8, &then_0, &placed_0, &placedAt_0, &placedOver_0, kernelContext_25);
-                if(_S261)
+                bool _S282 = fogProbePlace_0((&kept_1)->place_1, shape_8, &then_0, &placed_0, &placedAt_0, &placedOver_0, kernelContext_27);
+                if(_S282)
                 {
                     last_1 = 1U;
                 }
@@ -5206,7 +5747,7 @@ FogLitSample_0 fogResolve_0(uint3 froxel_4, const FogFrameLight_0 thread* frame_
                     last_1 = 0U;
                 }
                 uint last_2 = samples_2 + last_1;
-                compared_1 = _S261;
+                compared_1 = _S282;
                 last_1 = last_2;
             }
             else
@@ -5215,8 +5756,8 @@ FogLitSample_0 fogResolve_0(uint3 froxel_4, const FogFrameLight_0 thread* frame_
                 last_1 = samples_2;
             }
             samples_0 = samples_2;
-            close_2 = _S254.close_1;
-            probe_1 = _S254;
+            close_2 = _S275.close_1;
+            probe_1 = _S275;
             compared_0 = compared_1;
             doubtful_0 = doubtful_1;
             last_0 = last_1;
@@ -5225,25 +5766,25 @@ FogLitSample_0 fogResolve_0(uint3 froxel_4, const FogFrameLight_0 thread* frame_
         else
         {
             FogLitSample_0 there_1;
-            if(index_8 > samples_0)
+            if(index_9 > samples_0)
             {
-                there_1 = _S254;
+                there_1 = _S275;
                 mean_3 = mean_2;
             }
             else
             {
-                float4 mean_4 = mean_2 + float4(_S254.source_0, _S254.extinction_2) / float4(float(samples_0)) ;
+                float4 mean_4 = mean_2 + float4(_S275.source_0, _S275.extinction_2) / float4(float(samples_0)) ;
                 there_1 = there_0;
                 mean_3 = mean_4;
             }
             there_0 = there_1;
             mean_2 = mean_3;
         }
-        index_8 = index_8 + 1U;
+        index_9 = index_9 + 1U;
     }
-    thread FogLitSample_0 _S262 = probe_1;
-    float3 _S263 = fogProbeOf_0(&_S262);
-    if(_S230)
+    thread FogLitSample_0 _S283 = probe_1;
+    float3 _S284 = fogProbeOf_0(&_S283);
+    if(_S251)
     {
         at_1 = 1.0;
     }
@@ -5253,20 +5794,20 @@ FogLitSample_0 fogResolve_0(uint3 froxel_4, const FogFrameLight_0 thread* frame_
     }
     if(some_0)
     {
-        float3 _S264 = (&kept_1)->probe_0;
+        float3 _S285 = (&kept_1)->probe_0;
         float3 now_3;
         float3 before_3;
         if(compared_0)
         {
-            thread FogLitSample_0 _S265 = there_0;
-            float3 _S266 = fogProbeOf_0(&_S265);
-            now_3 = _S266;
+            thread FogLitSample_0 _S286 = there_0;
+            float3 _S287 = fogProbeOf_0(&_S286);
+            now_3 = _S287;
             before_3 = (&kept_1)->nearest_0;
         }
         else
         {
-            now_3 = _S263;
-            before_3 = _S264;
+            now_3 = _S284;
+            before_3 = _S285;
         }
         if(compared_0)
         {
@@ -5298,25 +5839,25 @@ FogLitSample_0 fogResolve_0(uint3 froxel_4, const FogFrameLight_0 thread* frame_
         }
         if(!close_2)
         {
-            (&kept_1)->mean_0.xyz = fogHistoryHeld_0((&kept_1)->mean_0.xyz, max(max((&kept_1)->brightest_0 * float2(over_1) , _S263.xy), float2(mean_2.x, mean_2.z) + float2((0.5 * mean_2.y)) ));
+            (&kept_1)->mean_0.xyz = fogHistoryHeld_0((&kept_1)->mean_0.xyz, max(max((&kept_1)->brightest_0 * float2(over_1) , _S284.xy), float2(mean_2.x, mean_2.z) + float2((0.5 * mean_2.y)) ));
         }
-        float _S267 = max(at_1, *nearer_0);
-        float gone_0 = saturate((_S267 - 0.02999999932944775) / 0.11999999731779099);
-        float _S268 = fogHistoryFrames_0(_S267, false);
-        float4 _S269 = fogHistoryWord_0(5U, kernelContext_25);
-        float _S270 = min((&kept_1)->count_0, min(_S268, _S269.z) - 1.0) * (1.0 - gone_0) + 1.0;
-        float4 _S271 = mix(mix((&kept_1)->mean_0, mean_2, float4((1.0 / _S270)) ), float4(probe_1.source_0, probe_1.extinction_2), float4(gone_0) );
-        over_1 = _S270;
-        mean_2 = _S271;
+        float _S288 = max(at_1, *nearer_0);
+        float gone_0 = saturate((_S288 - 0.02999999932944775) / 0.11999999731779099);
+        float _S289 = fogHistoryFrames_0(_S288, false);
+        float4 _S290 = fogHistoryWord_0(5U, kernelContext_27);
+        float _S291 = min((&kept_1)->count_0, min(_S289, _S290.z) - 1.0) * (1.0 - gone_0) + 1.0;
+        float4 _S292 = mix(mix((&kept_1)->mean_0, mean_2, float4((1.0 / _S291)) ), float4(probe_1.source_0, probe_1.extinction_2), float4(gone_0) );
+        over_1 = _S291;
+        mean_2 = _S292;
     }
     else
     {
         over_1 = 1.0;
     }
     *nearer_0 = at_1;
-    uint2 texel_2 = uint2(froxel_4.x, froxel_4.z * uint(shape_8.y) + froxel_4.y);
-    kernelContext_25->cyFogSet_0->nextMean_0.write(sqrt(max(mean_2, _S233)),texel_2);
-    kernelContext_25->cyFogSet_0->nextProbe_0.write(float4(sqrt(max(_S263, _S234)), over_1),texel_2);
+    uint2 texel_3 = uint2(froxel_4.x, froxel_4.z * uint(shape_8.y) + froxel_4.y);
+    kernelContext_27->cyFogSet_0->nextMean_0.write(sqrt(max(mean_2, _S254)),texel_3);
+    kernelContext_27->cyFogSet_0->nextProbe_0.write(float4(sqrt(max(_S284, _S255)), over_1),texel_3);
     thread FogLitSample_0 resolved_0;
     (&resolved_0)->source_0 = mean_2.xyz;
     (&resolved_0)->extinction_2 = mean_2.w;
@@ -5327,29 +5868,29 @@ FogLitSample_0 fogResolve_0(uint3 froxel_4, const FogFrameLight_0 thread* frame_
 )cy_msl"
     R"cy_msl([[kernel]] void cyVolumetricFog(uint3 id_0 [[thread_position_in_grid]], CyFogSet_default_0 constant* cyFogSet_1 [[buffer(0)]])
 {
-    thread KernelContext_0 kernelContext_26;
-    (&kernelContext_26)->cyFogSet_0 = cyFogSet_1;
-    float4 _S272 = fogWord_0(0U, &kernelContext_26);
-    float4 _S273 = fogWord_0(1U, &kernelContext_26);
-    float4 _S274 = fogWord_0(2U, &kernelContext_26);
-    float4 _S275 = fogWord_0(3U, &kernelContext_26);
-    float4 _S276 = fogWord_0(4U, &kernelContext_26);
-    uint width_1 = uint(_S275.x);
-    uint height_2 = uint(_S275.y);
-    float _S277 = _S275.z;
-    uint _S278 = uint(_S277);
-    uint _S279 = id_0.x;
-    bool _S280;
-    if(_S279 == 0U)
+    thread KernelContext_0 kernelContext_28;
+    (&kernelContext_28)->cyFogSet_0 = cyFogSet_1;
+    float4 _S293 = fogWord_0(0U, &kernelContext_28);
+    float4 _S294 = fogWord_0(1U, &kernelContext_28);
+    float4 _S295 = fogWord_0(2U, &kernelContext_28);
+    float4 _S296 = fogWord_0(3U, &kernelContext_28);
+    float4 _S297 = fogWord_0(4U, &kernelContext_28);
+    uint width_1 = uint(_S296.x);
+    uint height_2 = uint(_S296.y);
+    float _S298 = _S296.z;
+    uint _S299 = uint(_S298);
+    uint _S300 = id_0.x;
+    bool _S301;
+    if(_S300 == 0U)
     {
-        _S280 = (id_0.y) == 0U;
+        _S301 = (id_0.y) == 0U;
     }
     else
     {
-        _S280 = false;
+        _S301 = false;
     }
     uint slice_1;
-    if(_S280)
+    if(_S301)
     {
         slice_1 = 0U;
         for(;;)
@@ -5361,63 +5902,63 @@ FogLitSample_0 fogResolve_0(uint3 froxel_4, const FogFrameLight_0 thread* frame_
             {
                 break;
             }
-            uint2 _S281 = uint2(slice_1, 0U);
-            float4 _S282 = fogWord_0(slice_1, &kernelContext_26);
-            (&kernelContext_26)->cyFogSet_0->output_0.write(_S282,_S281);
+            uint2 _S302 = uint2(slice_1, 0U);
+            float4 _S303 = fogWord_0(slice_1, &kernelContext_28);
+            (&kernelContext_28)->cyFogSet_0->output_0.write(_S303,_S302);
             slice_1 = slice_1 + 1U;
         }
     }
-    if(_S279 >= width_1)
+    if(_S300 >= width_1)
     {
-        _S280 = true;
+        _S301 = true;
     }
     else
     {
-        _S280 = (id_0.y) >= height_2;
+        _S301 = (id_0.y) >= height_2;
     }
-    if(_S280)
+    if(_S301)
     {
         return;
     }
-    uint2 _S283 = id_0.xy;
-    float2 _S284 = float2(_S283);
-    FogColumn_0 _S285 = fogColumn_0(_S284 + float2(0.5) , _S272, _S273, _S274, _S275, &kernelContext_26);
+    uint2 _S304 = id_0.xy;
+    float2 _S305 = float2(_S304);
+    FogColumn_0 _S306 = fogColumn_0(_S305 + float2(0.5) , _S293, _S294, _S295, _S296, &kernelContext_28);
     thread FogFrameLight_0 frame_4;
-    float4 _S286 = fogWord_0(5U, &kernelContext_26);
-    (&frame_4)->eye_0 = _S286.xyz;
-    float4 _S287 = fogWord_0(6U, &kernelContext_26);
-    (&frame_4)->worldOffset_0 = _S287.xyz;
-    float4 _S288 = fogWord_0(8U, &kernelContext_26);
-    (&frame_4)->sunIlluminance_0 = _S288.xyz;
-    float4 _S289 = fogWord_0(9U, &kernelContext_26);
-    (&frame_4)->ambient_0 = _S289.xyz;
-    float4 _S290 = fogWord_0(9U, &kernelContext_26);
-    (&frame_4)->indirect_0 = (_S290.w) > 0.5;
-    float4 _S291 = fogWord_0(8U, &kernelContext_26);
-    (&frame_4)->lamps_0 = (_S291.w) > 0.5;
-    (&frame_4)->froxelHalfWidth_0 = _S273.w / float(width_1);
-    uint _S292 = max(uint(_S276.z), 1U);
-    float4 _S293 = fogHistoryWord_0(4U, &kernelContext_26);
-    FogColumn_0 _S294 = fogColumn_0(_S284 + _S293.xy, _S272, _S273, _S274, _S275, &kernelContext_26);
+    float4 _S307 = fogWord_0(5U, &kernelContext_28);
+    (&frame_4)->eye_0 = _S307.xyz;
+    float4 _S308 = fogWord_0(6U, &kernelContext_28);
+    (&frame_4)->worldOffset_0 = _S308.xyz;
+    float4 _S309 = fogWord_0(8U, &kernelContext_28);
+    (&frame_4)->sunIlluminance_0 = _S309.xyz;
+    float4 _S310 = fogWord_0(9U, &kernelContext_28);
+    (&frame_4)->ambient_0 = _S310.xyz;
+    float4 _S311 = fogWord_0(9U, &kernelContext_28);
+    (&frame_4)->indirect_0 = (_S311.w) > 0.5;
+    float4 _S312 = fogWord_0(8U, &kernelContext_28);
+    (&frame_4)->lamps_0 = (_S312.w) > 0.5;
+    (&frame_4)->froxelHalfWidth_0 = _S294.w / float(width_1);
+    uint _S313 = max(uint(_S297.z), 1U);
+    float4 _S314 = fogHistoryWord_0(4U, &kernelContext_28);
+    FogColumn_0 _S315 = fogColumn_0(_S305 + _S314.xy, _S293, _S294, _S295, _S296, &kernelContext_28);
     thread float nearer_1 = 0.0;
-    float3 _S295 = float3(0.0) ;
+    float3 _S316 = float3(0.0) ;
     float previous_0 = 0.0;
     float nearDepth_1 = 0.0;
     slice_1 = 0U;
     float carried_0 = 1.0;
-    float3 scattered_2 = _S295;
+    float3 scattered_2 = _S316;
     for(;;)
     {
-        if(slice_1 < _S278)
+        if(slice_1 < _S299)
         {
         }
         else
         {
             break;
         }
-        float _S296 = fogSliceDepth_0(_S275, _S276, slice_1);
-        float distance_2 = _S296 / _S285.forwardCosine_0;
-        float _S297 = max(distance_2 - previous_0, 0.0);
+        float _S317 = fogSliceDepth_0(_S296, _S297, slice_1);
+        float distance_3 = _S317 / _S306.forwardCosine_0;
+        float _S318 = max(distance_3 - previous_0, 0.0);
         uint sub_0 = 0U;
         for(;;)
         {
@@ -5428,36 +5969,36 @@ FogLitSample_0 fogResolve_0(uint3 froxel_4, const FogFrameLight_0 thread* frame_
             {
                 break;
             }
-            float middleDepth_1 = mix(_S276.x, _S276.y, pow((float(slice_1) + 0.5) / _S277, max(_S275.w, 1.0)));
-            uint3 _S298 = uint3(_S283, slice_1);
-            thread FogFrameLight_0 _S299 = frame_4;
-            thread FogColumn_0 _S300 = _S285;
-            thread FogColumn_0 _S301 = _S294;
-            FogLitSample_0 _S302 = fogResolve_0(_S298, &_S299, &_S300, &_S301, nearDepth_1, _S296, middleDepth_1, _S275, _S292, &nearer_1, &kernelContext_26);
-            float extinction_3 = max(_S302.extinction_2, 0.0) * _S297;
+            float middleDepth_1 = mix(_S297.x, _S297.y, pow((float(slice_1) + 0.5) / _S298, max(_S296.w, 1.0)));
+            uint3 _S319 = uint3(_S304, slice_1);
+            thread FogFrameLight_0 _S320 = frame_4;
+            thread FogColumn_0 _S321 = _S306;
+            thread FogColumn_0 _S322 = _S315;
+            FogLitSample_0 _S323 = fogResolve_0(_S319, &_S320, &_S321, &_S322, nearDepth_1, _S317, middleDepth_1, _S296, _S313, &nearer_1, &kernelContext_28);
+            float extinction_3 = max(_S323.extinction_2, 0.0) * _S318;
             float sliceTransmittance_0 = exp(- extinction_3);
             float integrated_0;
             if(extinction_3 > 9.99999997475242708e-07)
             {
-                integrated_0 = (1.0 - sliceTransmittance_0) / max(_S302.extinction_2, 9.99999997475242708e-07);
+                integrated_0 = (1.0 - sliceTransmittance_0) / max(_S323.extinction_2, 9.99999997475242708e-07);
             }
             else
             {
-                integrated_0 = _S297;
+                integrated_0 = _S318;
             }
-            float3 scattered_3 = scattered_2 + _S302.source_0 * float3(integrated_0)  * float3(carried_0) ;
+            float3 scattered_3 = scattered_2 + _S323.source_0 * float3(integrated_0)  * float3(carried_0) ;
             float carried_1 = carried_0 * sliceTransmittance_0;
             uint sub_1 = sub_0 + 1U;
-            nearDepth_1 = _S296;
+            nearDepth_1 = _S317;
             sub_0 = sub_1;
             carried_0 = carried_1;
             scattered_2 = scattered_3;
         }
-        uint row_0 = 1U + slice_1 * height_2 + id_0.y;
-        (&kernelContext_26)->cyFogSet_0->output_0.write(float4(carried_0, carried_0, carried_0, 1.0),uint2(_S279, row_0));
-        (&kernelContext_26)->cyFogSet_0->output_0.write(float4(scattered_2, 1.0),uint2(width_1 + _S279, row_0));
+        uint row_1 = 1U + slice_1 * height_2 + id_0.y;
+        (&kernelContext_28)->cyFogSet_0->output_0.write(float4(carried_0, carried_0, carried_0, 1.0),uint2(_S300, row_1));
+        (&kernelContext_28)->cyFogSet_0->output_0.write(float4(scattered_2, 1.0),uint2(width_1 + _S300, row_1));
         uint slice_2 = slice_1 + 1U;
-        previous_0 = distance_2;
+        previous_0 = distance_3;
         slice_1 = slice_2;
     }
     return;

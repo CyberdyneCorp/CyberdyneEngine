@@ -47,12 +47,16 @@ struct GltfMaterialMaps {
     GltfMap metallic_roughness;
     GltfMap occlusion;
     GltfMap emissive;
+    /// Its red is how much of `transmission_factor` a place has.
+    GltfMap transmission;
+    f32 transmission_factor = 0.0F;
     /// Where the coordinates of a primitive with this material go, for all of its maps.
     GltfTransform transform;
 };
 
-/// The one material extension that is read, beside the textures' own transform.
+/// The material extensions that are read, beside the textures' own transform.
 inline constexpr std::string_view kEmissiveStrengthExtension = "KHR_materials_emissive_strength";
+inline constexpr std::string_view kTransmissionExtension = "KHR_materials_transmission";
 
 /// Reads the maps of every material, and cooks and links their textures.
 class GltfTextures {
@@ -66,6 +70,9 @@ public:
 
     /// Cook the textures of material `index`, whose record already has its factors and alpha mode.
     [[nodiscard]] Status link(usize index, StandardMaterial& record) noexcept;
+
+    /// How much light a sheet of material `index` lets through: `StandardMaterial::transmission`.
+    [[nodiscard]] f32 transmission_of(usize index) const noexcept;
 
     /// Whether any material has a map, and so whether a mesh needs its coordinates.
     [[nodiscard]] bool any() const noexcept { return any_; }
@@ -85,6 +92,8 @@ private:
     [[nodiscard]] Status report(const char* code, std::string_view detail,
                                 std::string_view subject) noexcept;
     [[nodiscard]] Status read_material(usize index) noexcept;
+    [[nodiscard]] Status read_transmission(JsonRef material, std::string_view name,
+                                           GltfMaterialMaps& maps) noexcept;
     [[nodiscard]] Status read_map(JsonRef reference, std::string_view material,
                                   GltfMap& map) noexcept;
     [[nodiscard]] Status agree_on_transform(std::string_view material,
@@ -96,15 +105,20 @@ private:
     [[nodiscard]] Expected<ImageData, Error> decode(JsonRef image, std::string_view uri) noexcept;
     [[nodiscard]] Status refuse(const Error& error, std::string_view subject) noexcept;
 
+    /// What the alpha of a colour texture is kept for.
+    enum class Alpha : u8 { None, CutOut, Blend };
     [[nodiscard]] Expected<std::string, Error> colour_texture(const GltfMap& map,
-                                                              bool cut_out) noexcept;
+                                                              Alpha alpha) noexcept;
+    /// The base colour, white where there is none, with how much light goes through in its alpha.
+    [[nodiscard]] Expected<std::string, Error> glass_texture(const GltfMap& colour,
+                                                             const GltfMap& through) noexcept;
     [[nodiscard]] Expected<std::string, Error> normal_texture(const GltfMap& map) noexcept;
     [[nodiscard]] Expected<std::string, Error> packed_texture(const GltfMap& surface,
                                                               const GltfMap& occlusion) noexcept;
     [[nodiscard]] Expected<std::string, Error> missing_texture() noexcept;
     [[nodiscard]] Expected<std::string, Error> add(const std::string& key, std::string_view name,
                                                    i32 image, ImageData pixels, bool srgb,
-                                                   bool cut_out) noexcept;
+                                                   Alpha alpha) noexcept;
 
     const JsonDocument* json_;
     const std::vector<Span<const u8>>* buffers_;

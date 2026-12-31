@@ -106,6 +106,36 @@ u32 bindings_of(Span<const rhi::null::RecordedCommand> commands,
     return count;
 }
 
+/// How many graphics pipelines are bound by one of their two programs.
+u32 bindings_of_program(Span<const rhi::null::RecordedCommand> commands, u32 program) noexcept {
+    u32 count = 0;
+    for (const auto& command : commands) {
+        count +=
+            command.kind == rhi::null::CommandKind::BindGraphicsPipeline && command.a == program
+                ? 1U
+                : 0U;
+    }
+    return count;
+}
+
+/// A light with a size in the frame's block, of the kind `user` says.
+Status give_a_light_a_size(FrameUpload& upload, void* user) noexcept {
+    switch (*static_cast<const u32*>(user)) {
+        case 1:
+            upload.view.sun_cascade_blend[2] = 0.05F;
+            break;
+        case 2:
+            upload.view.spot_shadow_sizes[7] = 0.1F;
+            break;
+        case 3:
+            upload.view.lamp_shadow_control[1] = 1U;
+            break;
+        default:
+            break;
+    }
+    return ok();
+}
+
 bool choose_depth_with_uv(FramePipelineKind kind, const render::DrawItem&,
                           const rendering::GpuDrawInstance&, void* user,
                           DrawPipelineSelection& out) noexcept {
@@ -226,6 +256,31 @@ CY_TEST_CASE("a prepared material pipeline can be selected for each opaque draw"
     CY_CHECK_GT(probe.opaque_draws, 0U);
     CY_CHECK_LT(probe.last_material, scene.assembly().materials().capacity());
     CY_CHECK_GT(bindings_of(rhi::null::command_log(fixture.device()), variant), standard_bindings);
+}
+
+CY_TEST_CASE(
+    "a frame without a light that has a size draws with the programs that are without it") {
+    NullFixture fixture;
+    CY_REQUIRE(fixture.ok());
+    FrameScene scene(allocator());
+    CY_REQUIRE(scene.build(fixture.device()).has_value());
+    u32 kind = 0;
+    FrameSceneHooks hooks;
+    hooks.user = &kind;
+    hooks.before_upload = &give_a_light_a_size;
+    scene.set_hooks(hooks);
+
+    rendering::assembly::AssemblyReport report;
+    u32 unsized_binds = 0;
+    for (kind = 0; kind < 4U; ++kind) {
+        rhi::null::clear_command_log(fixture.device());
+        CY_REQUIRE(scene.render(RecordMode::Callbacks, report).has_value());
+        const auto log = rhi::null::command_log(fixture.device());
+        CY_CHECK_EQ(scene.bindings().sized_lights(), kind != 0U);
+        unsized_binds = kind == 0U ? bindings_of_program(log, 1) : unsized_binds;
+        CY_CHECK_EQ(bindings_of_program(log, 1), kind == 0U ? unsized_binds : 0U);
+    }
+    CY_CHECK_GT(unsized_binds, 0U);
 }
 
 /// The frame's own opaque pipeline, as one whose vertex stage reads the instance index.

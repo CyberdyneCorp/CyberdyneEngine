@@ -101,8 +101,8 @@ struct FrameUpload {
     /// prepare stage copies `lights` into (`FrameDescription::lights_target`). Null, the default,
     /// binds the ring's, which the shading loop then reads across the bus. Appended.
     rhi::BufferHandle lights_buffer;
-    /// For each spot shadow map, from camera-relative space to its clip space; at most
-    /// `kMaxSpotShadows`. Appended.
+    /// For each view of a spot's or a lamp's shadow map the frame draws, from camera-relative space
+    /// to its clip space; at most `kMaxLocalShadowViews`. Appended.
     Span<const Mat4> spot_shadows;
     /// For each of the sun's cascades, from camera-relative space to its clip space; at most
     /// `kMaxSunCascades`. Appended.
@@ -204,6 +204,18 @@ public:
     /// The bytes the last upload actually wrote into each, which is what a copy region is sized by.
     [[nodiscard]] u64 staged_light_bytes() const noexcept { return staged_light_bytes_; }
     [[nodiscard]] u64 staged_draw_bytes() const noexcept { return staged_draw_bytes_; }
+    /// Whether a light of the last upload has a shadow as soft as its size makes it. The other
+    /// program of a pipeline that lights surfaces is for a frame without one: `kUnsizedLights`.
+    [[nodiscard]] bool sized_lights() const noexcept { return sized_lights_; }
+    /// `pipeline`, in the program that is for this frame.
+    void bind_lit(rhi::CommandBuffer& commands,
+                  rhi::GraphicsPipelineHandle pipeline) const noexcept {
+        if (sized_lights_) {
+            commands.bind_graphics_pipeline(pipeline);
+        } else {
+            commands.bind_graphics_pipeline_alternative(pipeline);
+        }
+    }
     /// How many frames have been uploaded. What a many-frame case reads to know the ring turned.
     [[nodiscard]] u64 uploads() const noexcept { return uploads_; }
     /// What the last upload derived about per-object motion.
@@ -220,6 +232,7 @@ private:
         rhi::BufferHandle instances;
         rhi::BufferHandle materials;
         rhi::BufferHandle shadow_views;
+        u32 shadow_view_room = 0;
     };
 
     [[nodiscard]] Status create_slot(rhi::Device& device, u32 index) noexcept;
@@ -232,6 +245,8 @@ private:
     /// inside a record callback and a set a command buffer has already bound may not be updated.
     /// See the comment on the definition: the alternative was 776 validation errors a run.
     [[nodiscard]] Status reallocate_pass_set() noexcept;
+    /// Have the slot's shadow view blocks hold `views` of them.
+    [[nodiscard]] Status make_room_for_views(Slot& slot, u32 views) noexcept;
     /// The sets of the shadow views from `first` on, one for each matrix of `to_clip`.
     [[nodiscard]] Status write_shadow_views(u32 frame_slot, const FrameViewData& view, u32 first,
                                             Span<const Mat4> to_clip) noexcept;
@@ -245,8 +260,10 @@ private:
     Slot slots_[rhi::kMaxFramesInFlight];
     u32 slot_count_ = 0;
     rhi::DescriptorSetHandle sets_[kSetCount];
-    /// The spots' views, then the sun's cascades'.
-    static constexpr u32 kShadowViews = kMaxSpotShadows + kMaxSunCascades;
+    /// The sun's cascades' views, then the spots' and the lamps'.
+    static constexpr u32 kShadowViews = kMaxSunCascades + kMaxLocalShadowViews;
+    /// How many a slot has room for before a frame asks for more.
+    static constexpr u32 kUsualShadowViews = kMaxSunCascades + kMaxSpotShadows;
     rhi::DescriptorSetHandle shadow_sets_[kShadowViews][kSetCount];
     u32 spot_view_count_ = 0;
     u32 cascade_view_count_ = 0;
@@ -267,6 +284,7 @@ private:
     u64 staged_light_bytes_ = 0;
     u64 staged_draw_bytes_ = 0;
     u64 uploads_ = 0;
+    bool sized_lights_ = false;
     bool ready_ = false;
 };
 

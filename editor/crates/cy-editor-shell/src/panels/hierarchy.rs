@@ -277,7 +277,7 @@ fn show_create_menu(panels: &mut Panels<'_>, ui: &mut egui::Ui) {
             if ui.button(label).clicked() {
                 panels.intents.push(Intent::Invoke(
                     "scene.create-light".into(),
-                    Arguments::new().with("kind", Value::Text(kind.into())),
+                    cy_editor_services::scene_light_size::from_menu(kind),
                 ));
                 ui.close();
             }

@@ -442,6 +442,9 @@ Expected<rhi::GraphicsPipelineHandle, Error> GrassRenderer::create_draw_pipeline
     description.layout = draw_pipeline_layout_;
     description.vertex_shader = modules_[1];
     description.fragment_shader = fragment;
+    if (!prepass) {
+        description.alternative_specialization = {&pipeline::kUnsizedLights, 1};
+    }
     description.color_attachments =
         Span<const rhi::ColorAttachmentState>(colors, prepass ? 2U : 1U);
     description.sample_count = setup.sample_count;
@@ -878,7 +881,7 @@ void GrassRenderer::record_draw(const pipeline::ExtensionContext& context, void*
     if (self->timestamps_.created()) {
         self->timestamps_.stamp(commands, stamp);
     }
-    commands.bind_graphics_pipeline(prepass ? self->prepass_ : self->opaque_);
+    context.recorder->bindings()->bind_lit(commands, prepass ? self->prepass_ : self->opaque_);
     commands.bind_descriptor_sets(self->draw_pipeline_layout_, kDrawSet,
                                   Span<const rhi::DescriptorSetHandle>(&slot.draw_set, 1));
     commands.bind_index_buffer(self->indices_, 0, false);

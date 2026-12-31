@@ -379,6 +379,14 @@ d 0.25
     CY_CHECK(parsed.value()[0].standard.alpha_mode == 2);
 }
 
+CY_TEST_CASE("obj: a dissolve of nothing stays solid") {
+    const cy::Expected<std::vector<ObjMaterial>, cy::Error> parsed =
+        parse_mtl("newmtl Wall\nKd 1 1 1\nTr 1.0\n");
+    CY_REQUIRE(parsed.has_value());
+    CY_CHECK(parsed.value()[0].standard.base_colour[3] == 1.0f);
+    CY_CHECK(parsed.value()[0].standard.alpha_mode == 0);
+}
+
 CY_TEST_CASE("obj: a missing material library is a warning naming it, and the mesh still comes") {
     // A reference to something absent IS a defect in the delivery, so it is a warning — which is a
     // different thing from a step the format cannot express, and the two must not be confused.

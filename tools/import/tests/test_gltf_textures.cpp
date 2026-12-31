@@ -511,6 +511,86 @@ CY_TEST_CASE("gltf textures: cut-out, two sides and wrap are carried") {
     CY_CHECK(texture_of(result, opaque).at(6, 1)[3] > 250);
 }
 
+CY_TEST_CASE(
+    "gltf textures: a blended material keeps its opacity, and says that it is seen through") {
+    Model model;
+    model.images = {embedded(
+        png_of(8, 8,
+               [](u32 x, u32) { return Texel{90, 160, 40, static_cast<u8>(x < 4 ? 200 : 40)}; }),
+        "pane")};
+    model.materials = {R"({"name":"Pane","alphaMode":"BLEND","pbrMetallicRoughness":)"
+                       R"({"baseColorFactor":[1,1,1,0.5],"baseColorTexture":{"index":0}}})",
+                       kBaseOnly};
+    const ImportResult result = imported(model.gltf());
+    CY_CHECK_FALSE(result.has_errors());
+    CY_CHECK(said(result, "blend-not-carried") == nullptr);
+    const StandardMaterial pane = material_of(result, "material/Pane");
+    CY_CHECK(pane.see_through);
+    CY_CHECK(pane.alpha_mode == 2);
+    CY_CHECK(pane.transmission == 0.0F);
+    CY_CHECK(pane.base_colour[3] == 0.5F);
+    const Cooked texture = texture_of(result, pane.map(StandardMap::BaseColor));
+    CY_CHECK(std::abs(texture.at(1, 1)[3] - 200) < 6);
+    CY_CHECK(std::abs(texture.at(6, 1)[3] - 40) < 6);
+    CY_CHECK_FALSE(material_of(result, "material/Oak").see_through);
+}
+
+CY_TEST_CASE("gltf textures: transmission is carried, its map in the alpha of the colour") {
+    Model model;
+    model.images = {embedded(solid(200, 100, 50), "tint"),
+                    embedded(png_of(8, 8,
+                                    [](u32 x, u32) {
+                                        return Texel{static_cast<u8>(x < 4 ? 255 : 0), 0, 0, 255};
+                                    }),
+                             "where")};
+    model.materials = {
+        R"({"name":"Clear","extensions":{"KHR_materials_transmission":{"transmissionFactor":0.75}}})",
+        R"({"name":"Partly","pbrMetallicRoughness":{"baseColorTexture":{"index":0}},)"
+        R"("extensions":{"KHR_materials_transmission":)"
+        R"({"transmissionFactor":1,"transmissionTexture":{"index":1}}}})",
+        R"({"name":"Solid","extensions":{"KHR_materials_transmission":{"transmissionFactor":0}}})",
+        R"({"name":"Both","alphaMode":"MASK","extensions":{"KHR_materials_transmission":)"
+        R"({"transmissionFactor":1,"transmissionTexture":{"index":1}}}})"};
+    const ImportResult result = imported(model.gltf());
+    CY_CHECK_FALSE(result.has_errors());
+    CY_CHECK(said(result, "extension-not-carried") == nullptr);
+    const StandardMaterial clear = material_of(result, "material/Clear");
+    CY_CHECK(clear.see_through);
+    CY_CHECK(clear.transmission == 0.75F);
+    CY_CHECK(clear.map(StandardMap::BaseColor).name.empty());
+    const StandardMaterial partly = material_of(result, "material/Partly");
+    CY_CHECK(partly.transmission == 1.0F);
+    const Cooked glass = texture_of(result, partly.map(StandardMap::BaseColor));
+    CY_CHECK(near(glass.at(1, 1), 200, 100, 50));
+    CY_CHECK(glass.at(1, 1)[3] > 250);
+    CY_CHECK(glass.at(6, 1)[3] < 5);
+    CY_CHECK_FALSE(material_of(result, "material/Solid").see_through);
+    CY_CHECK(subject_of(result, "transmission-map-not-carried") == "Both");
+}
+
+CY_TEST_CASE("gltf textures: a blended record of before there was glass is drawn as it was") {
+    StandardMaterial blended;
+    blended.alpha_mode = 2;
+    cy::Array<u8> bytes;
+    CY_REQUIRE(write_cooked_material(blended, bytes).has_value());
+    CY_CHECK(bytes[0] == 4);
+    StandardMaterial back;
+    CY_REQUIRE(read_cooked_material(bytes.span(), back).has_value());
+    CY_CHECK(back.see_through);
+    for (usize length = 0; length < bytes.size(); ++length) {
+        CY_CHECK_FALSE(read_cooked_material({bytes.data(), length}, back).has_value());
+    }
+    // As it was written then: version 2, the same 13 words and one link.
+    StandardMaterial solid;
+    cy::Array<u8> old;
+    CY_REQUIRE(write_cooked_material(solid, old).has_value());
+    CY_CHECK(old[0] == 2);
+    old[usize{10} * 4U] = 2;
+    CY_REQUIRE(read_cooked_material(old.span(), back).has_value());
+    CY_CHECK(back.alpha_mode == 2);
+    CY_CHECK_FALSE(back.see_through);
+}
+
 CY_TEST_CASE("gltf textures: a transform the maps share moves the coordinates") {
     const std::string moved =
         R"("extensions":{"KHR_texture_transform":{"offset":[0.25,0.5],"scale":[2,3],)"
@@ -575,13 +655,13 @@ CY_TEST_CASE("gltf textures: what is not carried is said, and the rest is") {
                     embedded(solid(1, 1, 1), "third")};
     model.textures[1] = R"({"extensions":{"KHR_texture_basisu":{"source":1}}})";
     model.materials = {
-        R"({"name":"Glass","alphaMode":"BLEND","pbrMetallicRoughness":)"
+        R"({"name":"Glass","pbrMetallicRoughness":)"
         R"({"baseColorTexture":{"index":0}},"normalTexture":{"index":2,"texCoord":1},)"
         R"("emissiveTexture":{"index":1},"extensions":{"KHR_materials_clearcoat":{}}})"};
     const ImportResult result = imported(model.gltf());
     CY_CHECK_FALSE(result.has_errors());
-    for (const char* code : {"blend-not-carried", "uv-set-not-carried", "texture-without-image",
-                             "extension-not-carried"}) {
+    for (const char* code :
+         {"uv-set-not-carried", "texture-without-image", "extension-not-carried"}) {
         CY_CHECK(subject_of(result, code) == "Glass");
     }
     CY_CHECK(detail_of(result, "extension-not-carried").find("KHR_materials_clearcoat") !=

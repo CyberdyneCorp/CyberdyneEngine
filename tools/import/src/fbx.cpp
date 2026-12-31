@@ -476,6 +476,11 @@ struct MeshSkin {
     // FBX has no alpha mode: a material is blended when its opacity is below one, and there is no
     // masked mode at all. Choosing `blend` from the opacity is what every FBX importer does, and
     // saying so here is better than a comment in a bug report later.
+    // An opacity of nothing at all is an exporter that wrote transparency in its place, and a model
+    // that nobody can see: it stays solid.
+    if (material.base_colour[3] <= 0.0f) {
+        material.base_colour[3] = 1.0f;
+    }
     material.alpha_mode = material.base_colour[3] < 1.0f ? 2U : 0U;
     material.double_sided = source.features.double_sided.enabled;
     return material;
@@ -550,7 +555,8 @@ ImporterInfo FbxImporter::info() const noexcept {
     ImporterInfo info;
     info.name = "fbx";
     // Embedded base-colour images and their material links change the cooked sub-asset set.
-    info.version = 3;
+    // 4: a material with an opacity below one is drawn see-through.
+    info.version = 4;
     info.extensions = Span<const std::string_view>(kExtensions);
     info.produces = Span<const assets::AssetKind>(kProduces);
     info.description =

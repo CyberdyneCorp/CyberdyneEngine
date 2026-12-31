@@ -31,11 +31,13 @@
 #include <cy/core/memory/allocator.h>
 #include <cy/gameplay/play/session.h>
 #include <cy/import/mesh.h>
+#include <cy/import/model.h>
 #include <cy/rendering/gi_world/illumination_world.h>
 #include <cy/scene/serialization/worldfile.h>
 
 #include <map>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -115,11 +117,24 @@ protected:
 private:
     struct LoadedMesh {
         import::MeshData data;
+        /// Its triangles without the sections in the key's bits, which light goes through.
+        std::map<u64, std::vector<u32>> solid;
+    };
+    /// A mesh and a material as the light finds them, or nothing where all of it is see-through.
+    struct Solid {
+        u32 mesh = 0;
+        u32 material = 0;
     };
 
     [[nodiscard]] Status gather() noexcept;
-    [[nodiscard]] const LoadedMesh* mesh(const std::string& reference) noexcept;
+    [[nodiscard]] LoadedMesh* mesh(const std::string& reference) noexcept;
+    [[nodiscard]] std::optional<Solid> solid_part(const scene::serialization::WorldNode& node,
+                                                  const std::string& reference,
+                                                  const std::string& primary) noexcept;
     [[nodiscard]] u32 material(const std::string& reference) noexcept;
+    /// What a cooked material says, read once a gathering, and null where it is not one.
+    [[nodiscard]] const import::StandardMaterial* cooked(const std::string& reference) noexcept;
+    [[nodiscard]] bool lets_light_by(const std::string& reference) noexcept;
 
     Allocator* allocator_;
     std::string project_;
@@ -130,6 +145,7 @@ private:
     std::map<std::string, u32> material_index_;
     std::vector<rendering::gi_world::IlluminationMesh> scene_meshes_;
     std::vector<rendering::gi_world::IlluminationMaterial> scene_materials_;
+    std::map<std::string, std::optional<import::StandardMaterial>> cooked_;
     std::vector<rendering::gi_world::IlluminationObject> scene_objects_;
     std::vector<rendering::gi::GiLight> scene_lights_;
     std::vector<rendering::gi::GiVolume> scene_volumes_;

@@ -163,8 +163,7 @@ fn menu(
                     if ui.button(label).clicked() {
                         intents.push(Intent::Invoke(
                             metadata.id.clone(),
-                            cy_editor_commands::Arguments::new()
-                                .with("kind", cy_editor_core::value::Value::Text(kind.into())),
+                            cy_editor_services::scene_light_size::from_menu(kind),
                         ));
                         ui.close();
                     }

@@ -1,0 +1,33 @@
+1920 x 1080, RTX 5060 at 2.5 GHz, Development build. Device time in ms.
+
+Off the light that rays to every part of it give, on average over the edges:
+                 with its size   the same edges without
+sun, 6 degrees   0.018           0.209
+spot, 0.3 m      0.060           0.181
+lamp, 0.3 m      0.063           -
+Under a moving camera no place in an edge changes by more than 0.017 of the light.
+
+                                   opaque pass         sun's maps and blocks
+                                   no size   size      no size   size
+a room, a sun of 3 degrees         0.241     0.748     0.047     0.124
+the same, a spot of 0.4 m          0.274     0.647
+the same, a lamp of 0.3 m          0.260     0.770     (without a size it throws no shadow)
+the abbey, a sun of 0.5 degrees    0.328     0.375     0.084     0.199
+the RTS map, a sun of 0.5 degrees  1.270     1.428     0.510     0.665
+
+Shadowed lamps in one room           0      1      4      8      32
+opaque pass                          0.63   0.86   0.90   0.97   1.84
+A square with 30 lamps               2.17
+
+What a world without any of it pays, opaque pass. The pictures are the same bytes.
+                                   before    one program    two programs
+the abbey                          0.328     0.345          0.328
+the RTS map                        1.271     1.316          1.270
+a room of columns, a spot          0.361     0.422          0.360
+a bare room, a sun                 0.242     0.287          0.241
+a bare room, a spot                0.273     0.327          0.274
+a bare room, a lamp                0.260     0.304          0.259
+
+The first start with a driver that has none of the programs, a world drawn once and left:
+                                   1.35 s    1.83 s         2.97 s
+every later start                  0.34 s    0.34 s         0.36 s

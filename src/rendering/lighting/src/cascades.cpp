@@ -92,9 +92,10 @@ struct WorldSquare {
 constexpr f32 kMarginTexels = 3.0F;
 
 /// `radius` with that margin about it.
-[[nodiscard]] f32 with_margin(f32 radius, u32 resolution) noexcept {
+[[nodiscard]] f32 with_margin(f32 radius, u32 resolution, u32 step = 1) noexcept {
     const f32 side = static_cast<f32>(resolution);
-    return radius * side / math::max(side - (2.0F * kMarginTexels), 1.0F);
+    const f32 margin = kMarginTexels + static_cast<f32>(step - 1U);
+    return radius * side / math::max(side - (2.0F * margin), 1.0F);
 }
 
 /// The next of `steps` sizes to the doubling. What is fitted to a size that changes a little every
@@ -322,6 +323,7 @@ SunShadowFit fit_sun_shadows(const SunCascadeSettings& settings, const CascadeCa
 
     const u32 most = math::min(settings.count, kMaxSunCascades);
     const u32 side = math::max(settings.resolution, 1U);
+    const u32 step = math::max(settings.step_texels, 1U);
     const ViewBall ball = view_ball(camera);
     f32 reach = math::max(settings.nearest_reach, 1.0e-3F);
     const f32 nearest = distance_to(scene.body, camera.position);
@@ -333,14 +335,15 @@ SunShadowFit fit_sun_shadows(const SunCascadeSettings& settings, const CascadeCa
     }
     f32 covered = 0.0F;
     while (fit.cascade_count < most && covered < scene.farthest_seen) {
-        const f32 radius = with_margin(ball.radius * reach, side);
+        const f32 radius = with_margin(ball.radius * reach, side, step);
         const f32 texel = 2.0F * radius / static_cast<f32>(side);
+        const f64 lattice = static_cast<f64>(texel) * step;
         if (texel > kWorthwhile * fit.texel_world_size) {
             break;
         }
         const Vec3 middle = camera.position + (camera.forward * (ball.ahead * reach));
-        const f64 x = snapped(along(axes.right, middle), static_cast<f64>(texel));
-        const f64 y = snapped(along(axes.up, middle), static_cast<f64>(texel));
+        const f64 x = snapped(along(axes.right, middle), lattice);
+        const f64 y = snapped(along(axes.up, middle), lattice);
         SunCascade& cascade = fit.cascades[fit.cascade_count++];
         cascade.reach = reach;
         cascade.texel_world_size = texel;

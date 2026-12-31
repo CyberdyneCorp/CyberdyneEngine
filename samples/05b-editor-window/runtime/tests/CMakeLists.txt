@@ -138,6 +138,8 @@ function(cy_editor_window_runtime_declare_tests)
                 "${tests_dir}/../authored_exposure.cpp"
                 "${tests_dir}/../authored_fog.cpp"
                 "${tests_dir}/../authored_frame.cpp"
+                "${tests_dir}/../authored_lamp_shadows.cpp"
+                "${tests_dir}/../authored_glass.cpp"
                 "${tests_dir}/../model_materials.cpp"
                 "${tests_dir}/../skinned_characters.cpp"
                 "${tests_dir}/../graph_surface.cpp"
@@ -188,6 +190,8 @@ function(cy_editor_window_runtime_declare_tests)
                 "${tests_dir}/../authored_exposure.cpp"
                 "${tests_dir}/../authored_fog.cpp"
                 "${tests_dir}/../authored_frame.cpp"
+                "${tests_dir}/../authored_lamp_shadows.cpp"
+                "${tests_dir}/../authored_glass.cpp"
                 "${tests_dir}/../model_materials.cpp"
                 "${tests_dir}/../skinned_characters.cpp"
                 "${tests_dir}/../graph_surface.cpp"
@@ -237,6 +241,8 @@ function(cy_editor_window_runtime_declare_tests)
                 "${tests_dir}/../authored_exposure.cpp"
                 "${tests_dir}/../authored_fog.cpp"
                 "${tests_dir}/../authored_frame.cpp"
+                "${tests_dir}/../authored_lamp_shadows.cpp"
+                "${tests_dir}/../authored_glass.cpp"
                 "${tests_dir}/../model_materials.cpp"
                 "${tests_dir}/../skinned_characters.cpp"
                 "${tests_dir}/../graph_surface.cpp"
@@ -344,11 +350,18 @@ function(cy_editor_window_runtime_declare_tests)
             KIND smoke
             SOURCES
                 "${tests_dir}/test_editor_spot_shadows.cpp"
+                "${tests_dir}/test_editor_lamp_shadows.cpp"
+                "${tests_dir}/test_editor_lamp_casters.cpp"
+                "${tests_dir}/test_editor_soft_shadows.cpp"
+                "${tests_dir}/test_editor_glass.cpp"
+                "${tests_dir}/../selection_overlay.cpp"
                 "${tests_dir}/../authored_bloom.cpp"
                 "${tests_dir}/../authored_components.cpp"
                 "${tests_dir}/../authored_exposure.cpp"
                 "${tests_dir}/../authored_fog.cpp"
                 "${tests_dir}/../authored_frame.cpp"
+                "${tests_dir}/../authored_lamp_shadows.cpp"
+                "${tests_dir}/../authored_glass.cpp"
                 "${tests_dir}/../model_materials.cpp"
                 "${tests_dir}/../skinned_characters.cpp"
                 "${tests_dir}/../graph_surface.cpp"
@@ -364,6 +377,7 @@ function(cy_editor_window_runtime_declare_tests)
                 "${tests_dir}/../overlay.cpp"
                 "${tests_dir}/../material_runtime.cpp"
                 "${tests_dir}/../scene_program.cpp"
+                "${tests_dir}/../war_fog.cpp"
                 "${tests_dir}/../wind_field_preview.cpp"
                 "${tests_dir}/../world_view.cpp"
                 "${CMAKE_SOURCE_DIR}/tests/render/golden.cpp"
@@ -375,7 +389,8 @@ function(cy_editor_window_runtime_declare_tests)
                 cy::import cy::core-assets cy::graph-material cy::sample-first-light
                 cy::scene-serialization cy::scene cy::editor-backend cy::rendering-material-slang
                 cy::shader cy::rendering-lightmaps cy::rendering-fog cy_sample_authored_effects cy::rendering-grading cy::rendering-gi-gpu
-                cy::game-backend-illumination cy::gameplay-play cy::weather
+                cy::game-backend-illumination cy::gameplay-play cy::weather cy::rendering-selection
+                cy::rendering-fog-of-war cy::gameplay-fog
                 cy::rhi-null ${cloud_test_backend}
             DEFINITIONS
                 "CY_TEST_PROJECT=\"${CMAKE_SOURCE_DIR}\""
@@ -386,6 +401,10 @@ function(cy_editor_window_runtime_declare_tests)
                                    "${tests_dir}/.." "${CMAKE_SOURCE_DIR}/tests/render")
         set_tests_properties(smoke.editor_spot_shadows PROPERTIES
             SKIP_REGULAR_EXPRESSION "no requested graphics device on this machine")
+        # A wood that throws a lamp's shadow.
+        if(TARGET cy_cooked_plants)
+            add_dependencies(cy_test_smoke_editor_spot_shadows cy_cooked_plants)
+        endif()
 
         # The sun's shadow maps in a small world and a large one, in the same frame.
         cy_add_test(
@@ -398,6 +417,8 @@ function(cy_editor_window_runtime_declare_tests)
                 "${tests_dir}/../authored_exposure.cpp"
                 "${tests_dir}/../authored_fog.cpp"
                 "${tests_dir}/../authored_frame.cpp"
+                "${tests_dir}/../authored_lamp_shadows.cpp"
+                "${tests_dir}/../authored_glass.cpp"
                 "${tests_dir}/../model_materials.cpp"
                 "${tests_dir}/../skinned_characters.cpp"
                 "${tests_dir}/../graph_surface.cpp"
@@ -451,6 +472,8 @@ function(cy_editor_window_runtime_declare_tests)
                 "${tests_dir}/../authored_exposure.cpp"
                 "${tests_dir}/../authored_fog.cpp"
                 "${tests_dir}/../authored_frame.cpp"
+                "${tests_dir}/../authored_lamp_shadows.cpp"
+                "${tests_dir}/../authored_glass.cpp"
                 "${tests_dir}/../model_materials.cpp"
                 "${tests_dir}/../skinned_characters.cpp"
                 "${tests_dir}/../graph_surface.cpp"
@@ -500,6 +523,8 @@ function(cy_editor_window_runtime_declare_tests)
                 "${tests_dir}/../authored_exposure.cpp"
                 "${tests_dir}/../authored_fog.cpp"
                 "${tests_dir}/../authored_frame.cpp"
+                "${tests_dir}/../authored_lamp_shadows.cpp"
+                "${tests_dir}/../authored_glass.cpp"
                 "${tests_dir}/../model_materials.cpp"
                 "${tests_dir}/../selection_overlay.cpp"
                 "${tests_dir}/../skinned_characters.cpp"
@@ -557,6 +582,8 @@ function(cy_editor_window_runtime_declare_tests)
                 "${tests_dir}/../authored_exposure.cpp"
                 "${tests_dir}/../authored_fog.cpp"
                 "${tests_dir}/../authored_frame.cpp"
+                "${tests_dir}/../authored_lamp_shadows.cpp"
+                "${tests_dir}/../authored_glass.cpp"
                 "${tests_dir}/../model_materials.cpp"
                 "${tests_dir}/../skinned_characters.cpp"
                 "${tests_dir}/../graph_surface.cpp"
@@ -633,6 +660,8 @@ function(cy_editor_window_runtime_declare_tests)
                 "${tests_dir}/../authored_exposure.cpp"
                 "${tests_dir}/../authored_fog.cpp"
                 "${tests_dir}/../authored_frame.cpp"
+                "${tests_dir}/../authored_lamp_shadows.cpp"
+                "${tests_dir}/../authored_glass.cpp"
                 "${tests_dir}/../model_materials.cpp"
                 "${tests_dir}/../skinned_characters.cpp"
                 "${tests_dir}/../graph_surface.cpp"
@@ -679,6 +708,8 @@ function(cy_editor_window_runtime_declare_tests)
                 "${tests_dir}/../authored_exposure.cpp"
                 "${tests_dir}/../authored_fog.cpp"
                 "${tests_dir}/../authored_frame.cpp"
+                "${tests_dir}/../authored_lamp_shadows.cpp"
+                "${tests_dir}/../authored_glass.cpp"
                 "${tests_dir}/../model_materials.cpp"
                 "${tests_dir}/../skinned_characters.cpp"
                 "${tests_dir}/../graph_surface.cpp"
@@ -725,6 +756,8 @@ function(cy_editor_window_runtime_declare_tests)
                 "${tests_dir}/../authored_exposure.cpp"
                 "${tests_dir}/../authored_fog.cpp"
                 "${tests_dir}/../authored_frame.cpp"
+                "${tests_dir}/../authored_lamp_shadows.cpp"
+                "${tests_dir}/../authored_glass.cpp"
                 "${tests_dir}/../model_materials.cpp"
                 "${tests_dir}/../skinned_characters.cpp"
                 "${tests_dir}/../graph_surface.cpp"
@@ -776,6 +809,8 @@ function(cy_editor_window_runtime_declare_tests)
                 "${tests_dir}/../authored_exposure.cpp"
                 "${tests_dir}/../authored_fog.cpp"
                 "${tests_dir}/../authored_frame.cpp"
+                "${tests_dir}/../authored_lamp_shadows.cpp"
+                "${tests_dir}/../authored_glass.cpp"
                 "${tests_dir}/../model_materials.cpp"
                 "${tests_dir}/../skinned_characters.cpp"
                 "${tests_dir}/../graph_surface.cpp"
@@ -830,6 +865,8 @@ function(cy_editor_window_runtime_declare_tests)
                 "${tests_dir}/../authored_exposure.cpp"
                 "${tests_dir}/../authored_fog.cpp"
                 "${tests_dir}/../authored_frame.cpp"
+                "${tests_dir}/../authored_lamp_shadows.cpp"
+                "${tests_dir}/../authored_glass.cpp"
                 "${tests_dir}/../model_materials.cpp"
                 "${tests_dir}/../skinned_characters.cpp"
                 "${tests_dir}/../graph_surface.cpp"
@@ -914,6 +951,8 @@ function(cy_editor_window_runtime_declare_tests)
                 "${tests_dir}/../authored_exposure.cpp"
                 "${tests_dir}/../authored_fog.cpp"
                 "${tests_dir}/../authored_frame.cpp"
+                "${tests_dir}/../authored_lamp_shadows.cpp"
+                "${tests_dir}/../authored_glass.cpp"
                 "${tests_dir}/../model_materials.cpp"
                 "${tests_dir}/../skinned_characters.cpp"
                 "${tests_dir}/../graph_surface.cpp"

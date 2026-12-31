@@ -155,6 +155,12 @@ struct DrawPipelineSelection {
     /// streams are the skinning pass's positions and frames, the mesh's UVs, and last frame's
     /// positions — in the opaque pass the lightmap coordinates, as for a rigid draw.
     bool skinned = false;
+    /// The draw is recorded again with each of these, in this order and before the next draw: glass
+    /// dims what is behind it and then adds its own light. Every one takes `layout`, `material_set`
+    /// and the streams. Not with `instanced`.
+    static constexpr usize kMaxRepeats = 3;
+    rhi::GraphicsPipelineHandle again[kMaxRepeats] = {};
+    u8 again_count = 0;
 };
 
 /// Return false to use the frame's standard pipeline. A true result must fill non-null pipeline

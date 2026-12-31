@@ -78,7 +78,7 @@ public:
     }
 
 private:
-    /// Says which spot lights cast no shadow, each once.
+    /// Says which lights cast no shadow, each once.
     void name_unshadowed_spots() noexcept;
 
     cy::Allocator* allocator_;

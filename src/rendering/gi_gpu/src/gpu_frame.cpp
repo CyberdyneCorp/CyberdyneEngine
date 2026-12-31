@@ -23,6 +23,8 @@ namespace {
     const gi::ClipmapSettings& field = system.settings().field;
     const u32 bricks = std::max(field.resolution / 4U, 1U);
     scene.max_levels = std::max(scene.max_levels, field.levels);
+    // As many as a frame of the authored world draws.
+    scene.max_lights = std::max(scene.max_lights, 256U);
     scene.max_window_bricks = std::max(scene.max_window_bricks, bricks);
     scene.max_brick_slots =
         std::max(scene.max_brick_slots, field.levels * bricks * bricks * bricks);
