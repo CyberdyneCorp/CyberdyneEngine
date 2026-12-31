@@ -8,6 +8,14 @@ sunk, and the surface from below as a mirror with a window to what is above it. 
 is on, and an ocean made in the editor SHALL have it on. A camera out of the water, and an ocean without the field, SHALL be drawn byte for
 byte as without the feature.
 
+Particles seen through the water SHALL lose light and colour in it, and SHALL be as in air where the waves leave the camera dry, whatever the
+ocean's level is.
+
+#### Scenario: A trough
+
+- **WHEN** the camera is under the ocean's level and over its waves
+- **THEN** the picture, particles and all, SHALL be byte for byte the one of an ocean whose `underwater_view` is off
+
 #### Scenario: Deeper water
 
 - **WHEN** the same pillar is seen from the same distance under three metres of an ocean and under thirteen
@@ -22,6 +30,12 @@ byte as without the feature.
 
 - **WHEN** the camera is under the surface of a lake and of an ocean below it
 - **THEN** the picture SHALL be from in the lake
+
+#### Scenario: Where a river ends
+
+- **WHEN** the camera goes along a river from the land into the lake or the ocean that it ends in
+- **THEN** the water's clearness and colour SHALL go little by little from the river's to the other's, and where the river has faded away
+  the picture SHALL be the one without it
 
 ### Requirement: A camera half in the water
 

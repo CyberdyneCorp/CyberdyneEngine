@@ -87,6 +87,7 @@ Move the camera into a lake, a river or the ocean, in the viewport or in a game,
 - **Half in**, there is one line where the surface crosses the glass, with a dark rim, and it goes with the waves.
 - **The net of sunlight** lies on what is under water, with the water's `caustic_strength`.
 - Fog stays above the water. Exposure and bloom work as in air. Particles lose their colour and fade with the distance.
+- **Where a river ends in a lake or the ocean**, the one's clearness and colour go over into the other's as one swims along it.
 
 A lake and a river need nothing for it. **An ocean has the field `underwater_view`**: Create > Ocean turns it on, and a world saved before
 there was one is drawn as it was until it is turned on.
@@ -107,7 +108,8 @@ What it does not have:
 | Suite | What it holds |
 |---|---|
 | `unit.editor_water_settings` | What is read from the world, the outlines, the clearness, the wind's ripples, a river's course, speeds and joins, which water an eye is in and how much of the picture, the Metal bindings |
-| `smoke.editor_ocean` | The pictures on a device: the same bytes without one, under the ground and behind the camera; with an ocean; still and blown; a river that runs and breaks; shadows on the water; no history; the ocean, a lake and a river from below and half in |
+| `smoke.editor_ocean` | The pictures on a device: the same bytes without one, under the ground and behind the camera; with an ocean; still and blown; a river that runs and breaks; shadows on the water; no history; the ocean, a lake and a river from below and half in; particles through the water and in the waves |
+| `smoke.packaged_waters` | A windy level in a lake with an ocean and a river: the packaged game's picture is the viewport's, and its Play mode's, over the water and in it |
 | The editor's tests | Creating, dragging, laying and carving, with undo, and that the world they save is the one the runtime reads |
 
 `runtime/authored_lakes.h` and `runtime/authored_rivers.h` list the fields, `runtime/water_bodies.cpp` draws them, and the shader is

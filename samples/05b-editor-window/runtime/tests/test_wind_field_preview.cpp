@@ -4,6 +4,8 @@
 #include <cy/core/memory/system_allocator.h>
 #include <cy/test/test.h>
 
+#include <cmath>
+
 using namespace cy;
 using namespace cy::sample::editor_window;
 
@@ -33,4 +35,13 @@ CY_TEST_CASE("editor weather publishes the wind image sampled by a scene materia
             }
         }
     }
+}
+
+CY_TEST_CASE("in still air the materials' field does not blow") {
+    WindFieldPreview field(system_allocator(MemoryDomain::World));
+    CY_REQUIRE(field.initialize(world::WorldVec3d{}, Vec2{}).has_value());
+    CY_CHECK(field.prevailing() == Vec2{});
+    const auto sampled = field.store().sample_deterministic(field.field(), world::WorldVec3d{});
+    CY_REQUIRE(sampled.resolved);
+    CY_CHECK_LT(std::hypot(sampled.value.x(), sampled.value.z()), 0.01F);
 }

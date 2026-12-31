@@ -248,12 +248,6 @@ CY_TEST_CASE("in still air nothing moves") {
             CY_CHECK_EQ(length(wind.aloft(Vec3{8.0F, 0.0F, 2.0F})), 0.0F);
         }
     }
-    WindFieldPreview field(system_allocator(MemoryDomain::World));
-    CY_REQUIRE(field.initialize(cy::world::WorldVec3d{}, Vec2{}).has_value());
-    CY_CHECK(field.prevailing() == Vec2{});
-    const auto sampled = field.store().sample_deterministic(field.field(), cy::world::WorldVec3d{});
-    CY_REQUIRE(sampled.resolved);
-    CY_CHECK_LT(std::hypot(sampled.value.x(), sampled.value.z()), 0.01F);
 }
 
 CY_TEST_CASE("clouds turn with the wind below them and keep their own speeds") {

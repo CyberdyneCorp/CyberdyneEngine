@@ -2,7 +2,7 @@
 /* A game module in C for integration.packaged_play, in place of the level's Swift.
  *
  *   Guard   at `ready`, an animator over the rig "guard"; each event of its animation stokes the
- *           fire, its sibling "Embers"
+ *           fire, its sibling "Embers", and the second ends the "Breeze" of a level that has one
  *           exports: events (how many it was given), density (the fire's, as it last read it), and
  *           speed, which the level sets and this one does nothing with
  */
@@ -70,10 +70,15 @@ static void guard_ready(CyInstance instance, void* user_data) {
     (void)g_interface->animation_attach(self->engine, self->entity, &desc);
 }
 
-static void guard_fixed_update(CyInstance self, float dt, void* user_data) {
-    (void)self;
+static void guard_fixed_update(CyInstance instance, float dt, void* user_data) {
+    const Guard* self = (const Guard*)instance;
+    CyEntity breeze = CY_ENTITY_NULL;
     (void)dt;
     (void)user_data;
+    if (self->events > 1 && g_interface->node_find(self->engine, self->entity, "../Breeze",
+                                                   &breeze) == CY_RESULT_OK) {
+        (void)g_interface->spawn_destroy(self->engine, breeze);
+    }
 }
 
 static void guard_frame_update(CyInstance instance, float dt, void* user_data) {

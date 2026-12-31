@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MIT
-"""smoke.packaged_materials and smoke.packaged_light — a level's material graphs, packaged with no compiler,
+"""smoke.packaged_materials, _light and _waters — a level's material graphs, packaged with no compiler,
 as the viewport draws them.
 
   1. COOKED      samples/17-authored-world/playable, twice: every file the same bytes.
@@ -25,7 +25,12 @@ smoke.packaged_light, which `--light` runs. It draws the slowest, and runs besid
  10. THE ABBEY   so is that of samples/17-authored-world/project's abbey, which has everything the
                  editor puts in one: imported models, fog, spots and points, an exposure, plants.
 
-`ctest -R "smoke.packaged_(materials|light)"` runs both. `--shots <directory>` keeps the pictures.
+smoke.packaged_waters, which `--waters` runs beside them:
+
+ 11. IN WATER    so is it with a wind, an ocean, a lake and a river in the level: over their water, in the
+                 lake, and there in the viewport's Play mode.
+
+`ctest -R "smoke.packaged_(materials|light|waters)"` runs them all. `--shots <directory>` keeps the pictures.
 """
 
 from __future__ import annotations
@@ -109,6 +114,42 @@ BLOOM_NODES = """node {0} - "test" "Bloom"
     field {2} 0.5
     field {3} -3
 """
+#: A windy level that stands in a lake above an ocean, with a river that comes into the lake.
+WATER_TYPES = """type {0} runtime "Wind"
+  field {4} float "speed_mps" ""
+  field {5} float "gustiness" ""
+type {1} runtime "Ocean"
+  field {6} bool "enabled" ""
+  field {7} float "sea_level_metres" ""
+  field {8} bool "underwater_view" ""
+type {2} runtime "Lake"
+  field {9} float "clarity_metres" ""
+  field {10} text "shape" ""
+type {3} runtime "River"
+  field {11} text "points" ""
+"""
+WATER_NODES = """node {0} - "test" "Wind"
+  component {4}
+    field {9} 11
+    field {10} 0.5
+node {1} - "test" "Ocean"
+  component {5}
+    field {11} true
+    field {12} -3
+    field {13} true
+node {2} - "test" "Lake"
+  component {8}
+{17}  component {6}
+    field {14} 100
+    field {15} "ellipse"
+node {3} - "test" "River"
+  component {7}
+    field {16} "-4 9 22 5 2 2; 8 7 26 5 2 2; 20 5.4 30 6 2 2"
+"""
+#: Over that lake, and in it, and away from the crates, which fall in Play.
+OVER_WATER = Shot(LEVEL, "26.5,8.5,45", "-0.25,-0.45,-1")
+IN_WATER = YARD
+PAST_THE_CRATES = Shot(LEVEL, "26.5,3.4,39.5", "1,0.05,0.2")
 #: And of one with Global Illumination.
 GI_TYPES = """type {0} runtime "GiSettings"
   field {1} text "mode" ""
@@ -309,6 +350,19 @@ def bloomed(types: str, nodes: str) -> tuple[str, str]:
             nodes + BLOOM_NODES.format(following("node", nodes), kind, field, field + 1))
 
 
+def watered(types: str, nodes: str) -> tuple[str, str]:
+    kind, field, node = following("type", types), following("field", types), following("node", nodes)
+    text = types[types.index('runtime "Transform"'):]
+    placed = {name: re.search(rf'field (\d+) \w+ "{name}"', text).group(1) for name in ("translation", "scale")}
+    lies = sorted([(int(placed["translation"]), "25 5.4 36"), (int(placed["scale"]), "60 1 60")])
+    transform = re.search(r'type (\d+) runtime "Transform"', types).group(1)
+    types += WATER_TYPES.format(*range(kind, kind + 4), *range(field, field + 8))
+    nodes += WATER_NODES.format(*range(node, node + 4), *range(kind, kind + 4), transform,
+                                *range(field, field + 8),
+                                "".join(f"    field {number} {value}\n" for number, value in lies))
+    return types, nodes
+
+
 def bounced(types: str, nodes: str) -> tuple[str, str]:
     types, nodes = fogged(types, nodes)
     kind, field = following("type", types), following("field", types)
@@ -336,10 +390,11 @@ def game_picture(build: package.Build, cooked: Path, scratch: Path, report: Repo
 
 
 def act_as_authored(build: package.Build, cooked: Path, scratch: Path, report: Report,
-                    shots: Path | None, name: str = "", shot: Shot = YARD) -> Path | None:
-    """The game's picture of `cooked`, once it is the viewport's. None on a machine that draws none."""
+                    shots: Path | None, name: str = "", shot: Shot = YARD, play: bool = False) -> Path | None:
+    """The game's picture of `cooked`, once it is the viewport's, in Play mode with `play`. None on a
+    machine that draws none."""
     of = f" of the {name}" if shot is not YARD else name and f" with {name}"
-    said = f"the game's picture{of} is the viewport's"
+    said = f"the game's picture{of} is the viewport's{' in Play' if play else ''}"
     viewport = scratch / f"viewport{name}.png"
     packaged = game_picture(build, cooked, scratch, report, said, name, shot)
     if packaged is None:
@@ -347,7 +402,7 @@ def act_as_authored(build: package.Build, cooked: Path, scratch: Path, report: R
     from PIL import Image
     package.run([build.directory / "samples/17-authored-world/cy_world_viewport_picture", cooked,
                  shot.project, build.directory / "samples/plants/vegetation.cyplants", shot.eye,
-                 shot.look, SECONDS, *SIZE, viewport])
+                 shot.look, SECONDS, *SIZE, viewport, *(["--play"] if play else [])])
     ours, theirs = (Image.open(path).convert("RGB") for path in (packaged, viewport))
     if shots is not None:
         shots.mkdir(parents=True, exist_ok=True)
@@ -407,19 +462,37 @@ def run_light(build: package.Build, scratch: Path, report: Report, shots: Path |
         act_abbey(build, scratch, report, shots)
 
 
+def run_waters(build: package.Build, scratch: Path, report: Report, shots: Path | None) -> None:
+    cooked = scratch / "dry"
+    package.cook_world(build, WORLD, cooked, package.host_target())
+    dry = game_picture(build, cooked, scratch, report, "the game's pictures over water and in it", "dry")
+    if dry is None:
+        return
+    from PIL import Image
+    cooked = scratch / "with-waters"
+    package.cook_world(build, with_text(WORLD.export, scratch / "waters.cyground", watered), cooked,
+                       package.host_target())
+    wet = act_as_authored(build, cooked, scratch, report, shots, "in-water", IN_WATER)
+    for name, shot, play in (("in-water-played", PAST_THE_CRATES, True), ("over-water", OVER_WATER, False)):
+        act_as_authored(build, cooked, scratch, report, shots, name, shot, play)
+    changed = differing(Image.open(dry).convert("RGB"), Image.open(wet).convert("RGB"), 8)
+    expect(changed > SIZE[0] * SIZE[1] * 9 // 10, f"in the lake {changed} pixels are other than in the air")
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--build-dir", required=True)
     parser.add_argument("--shots", type=Path)
     parser.add_argument("--light", action="store_true", help="run smoke.packaged_light")
+    parser.add_argument("--waters", action="store_true", help="run smoke.packaged_waters")
     arguments = parser.parse_args(argv)
     report = Report()
     try:
         build = package.Build.of(Path(arguments.build_dir).resolve())
         with tempfile.TemporaryDirectory(prefix="cy-packaged-materials-") as scratch_name:
             scratch = Path(scratch_name).resolve()
-            acts = run_light if arguments.light else run_materials
+            acts = run_waters if arguments.waters else run_light if arguments.light else run_materials
             acts(build, scratch, report, arguments.shots)
     except (Failed, package.PackageError, subprocess.TimeoutExpired) as failure:
         print(f"\nFAILED  {failure}")

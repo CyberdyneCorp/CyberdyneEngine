@@ -20,3 +20,17 @@ smoke.editor_ocean
 
 The first runs of "a triangle's own edge", "the waters from above", "the ocean from above" and "a lake is taken before" were green. Points
 on each edge, a camera that dips into a lake and into the sea while it looks down on them, and two waters over one eye were added for them.
+
+unit.editor_water_settings
+    a river is all there where it has faded             red   an eye goes little by little from a river into the lake that ...
+    the waters are not mixed                            red   an eye goes little by little from a river into the lake that ...
+    the eye is in the sea by the sea's level            red   a particle is in the sea by the sea's level and the eye by its waves
+    a particle is in the sea by the slope at the eye    red   a particle is in the sea by the sea's level and the eye by its waves
+smoke.editor_ocean
+    a river is all there where it has faded             red   the authored editor viewport renders Ocean edits from the world
+    a river that has nearly faded into the sea is kept  red   the authored editor viewport renders Ocean edits from the world
+    the sea is not mixed with it                        red   the authored editor viewport renders Ocean edits from the world
+    particles are dimmed before the waves are known     red   the authored editor viewport renders Ocean edits from the world
+    particles are not dimmed                            red   the authored editor viewport renders Ocean edits from the world
+smoke.packaged_waters
+    the game draws half a second later than told        red   the game's picture with in-water is the viewport's

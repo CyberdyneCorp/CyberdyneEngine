@@ -80,7 +80,6 @@ function(cy_editor_window_runtime_declare_tests)
             "${tests_dir}/test_authored_wind.cpp"
             "${tests_dir}/../authored_wind.cpp"
             "${tests_dir}/../sea_change.cpp"
-            "${tests_dir}/../wind_field_preview.cpp"
         DEPENDENCIES cy::sample-water-surface cy::scene cy::scene-serialization cy::water
                      cy::weather
         DEFINITIONS "CY_WIND_WORLD=\"${tests_dir}/data/wind_object.cyworld\"")

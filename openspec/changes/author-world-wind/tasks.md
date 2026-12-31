@@ -12,6 +12,7 @@
 
 ## 3. Tests and records
 
+- [x] `integration.packaged_play` (a game changes the wind), `smoke.packaged_waters`
 - [x] `unit.editor_wind_settings`, cases in `smoke.editor_foliage`, `smoke.editor_ocean` and `unit.editor_fog_settings`, the editor's tests
 - [x] Mutations in `evidence/falsification.txt`, measurements in `evidence/measurements.txt`
 - [x] The editor's README, the fog and ocean guides

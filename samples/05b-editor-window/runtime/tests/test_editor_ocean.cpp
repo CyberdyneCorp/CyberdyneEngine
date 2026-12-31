@@ -280,8 +280,7 @@ node 1 - "test" "Pier"
 
 /// The pier's bed and pillar, and `more` than them.
 Pixels pier_and(AuthoredFrame& frame, Allocator& alloc, const std::string& more, const char* label,
-                f32 seconds = 3.0F,
-                const cy::sample::first_light::Camera& camera = from_the_pier(),
+                f32 seconds = 3.0F, const cy::sample::first_light::Camera& camera = from_the_pier(),
                 const vfx::SimulationWorld* sparks = nullptr) {
     reflect::TypeRegistry types;
     CY_REQUIRE(reflect::register_scene_types(types));

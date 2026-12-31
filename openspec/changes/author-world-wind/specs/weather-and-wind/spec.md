@@ -30,13 +30,26 @@ be refused with the range. A world without one, or with one that is off, SHALL b
 ### Requirement: A change of wind is not a jump
 
 When the wind of a running world changes, nothing that it moves SHALL jump: mist and clouds SHALL go on from where they are, plants SHALL
-bend to the new wind within seconds, and the ocean's waves SHALL pass from the old to the new over seconds. While the wind has not changed,
-what it moves SHALL depend on the time of the frame alone.
+bend to the new wind within seconds, and the ocean's waves SHALL pass from the old to the new over seconds. That holds for a change of its
+gustiness alone, and for a world that gets its first wind or loses the one it had, which SHALL come to what a world without one has. While
+the wind has not changed, what it moves SHALL depend on the time of the frame alone. An edit of an ocean's own wind in a world without one
+SHALL be there in the next frame.
 
 #### Scenario: From a gale to none
 
 - **WHEN** the wind drops from a gale to nothing between two frames
 - **THEN** no frame after it SHALL differ from the one before by more than frames of the gale differ from each other
+
+#### Scenario: Gusts alone
+
+- **WHEN** only the wind's gustiness changes
+- **THEN** its strength SHALL come to the new gusts over seconds
+
+#### Scenario: The wind is taken away
+
+- **WHEN** a running world's only wind is hidden, turned off, deleted or undone
+- **THEN** its plants, its materials and its ocean SHALL come over seconds to the winds that a world without one has, and its mist and
+  clouds SHALL go on from where they are
 
 #### Scenario: One moment drawn twice
 

@@ -4,6 +4,13 @@ The near plane is the glass. The surface about it is a few triangles, and whethe
 picture is wholly in the water, partly or not. Of waters over each other the eye is in the highest. This is without a device and is held by
 unit cases.
 
+A river that has run into a lake lies on it, a hair higher, and fades there. A water's mesh says how much of it there is at each place, and an
+eye is in the highest of which at least half is there. What it sees through is all of them mixed by those shares, so the way from the one to
+the other has no step in clearness or colour; the surface overhead is the one or the other's.
+
+Particles wait for the waves. They are lit before the frame is drawn, but dimmed once the surface over the eye is known. A wave's slope holds
+beside the eye and not at a particle twenty metres off, which is under water by the sea's level.
+
 The ocean's waves are made with the frame, after its passes are declared. So the frame is declared by the most that the waves can be, and
 once they are there it is settled: a frame that is dry after all draws nothing more, and one that is wholly under leaves out the surface
 from above, which is dearer than the water from below.

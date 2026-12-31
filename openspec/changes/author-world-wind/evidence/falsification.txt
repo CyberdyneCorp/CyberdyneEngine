@@ -30,3 +30,13 @@ painted plants keep the old constant
     smoke.editor_foliage: red
         trees move as the world's wind blows, and not without any
         grass moves as the world's wind blows, and not without any
+
+unit.editor_wind_settings
+    the wind has arrived whatever its gusts have done   red   gusts alone come up and go down over seconds too
+    materials keep the usual wind of everything else    red   a world that loses its wind has again what one without has
+    the wind has arrived before the materials' has      red   a world that loses its wind has again what one without has
+    a wind there once was is remembered back in time    red   a world that loses its wind has again what one without has
+    an edit of the ocean's own wind takes four seconds  red   an edit of a sea with a wind of its own is there at once
+    the ocean's own wind is there at once after a Wind  red   an edit of a sea with a wind of its own is there at once
+integration.packaged_play
+    a guard that may not end the first wind             red   a behaviour of a packaged game changes the wind

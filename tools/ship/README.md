@@ -28,7 +28,7 @@ just package-test                            smoke.ship_games: each artefact lau
 | `test_shipping.py` | `integration.shipping`: both refusing, and two games with their own notices |
 | `test_ship_games.py` | `smoke.ship_games` |
 | `test_packaged_world.py` | `smoke.packaged_world`: a world painted by a staged editor, packaged, and its plants compared with the editor's |
-| `test_packaged_materials.py` | `smoke.packaged_materials`: a level's material graphs compiled by the cook, drawn by a game with no compiler, and compared with the viewport. `--light`, `smoke.packaged_light`: the same with GI, and of the abbey world |
+| `test_packaged_materials.py` | `smoke.packaged_materials`: a level's material graphs compiled by the cook, drawn by a game with no compiler, and compared with the viewport. `--light`, `smoke.packaged_light`: the same with GI, and of the abbey world. `--waters`, `smoke.packaged_waters`: the same with a wind, an ocean, a lake and a river |
 | `test_gltf_textures.py` | `smoke.gltf_textures`: a textured glTF imported from the command line, packaged, and every map compared with the colours it should give |
 | `test_gltf_editor.py` | `smoke.gltf_editor`: the same model placed by the editor's import command, in the viewport, in Play and in the game |
 | `test_playable_world.py` | `smoke.playable_world`: a level packaged, installed under its project's name and played |

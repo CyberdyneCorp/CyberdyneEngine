@@ -36,3 +36,11 @@ A sea is the work of hours of wind, so the ocean has the wind without its gusts.
 Material graphs read their wind from a field image that the editor's weather publishes. With a `Wind` that weather's prevailing wind is the
 `Wind`'s, and while a new one comes up the image is made again for each half metre a second. Making it takes a tenth of a millisecond, and
 waits for the device.
+
+A world without a `Wind` has had 10 m/s along x there and 3 m/s everywhere else, and keeps both to the byte. So the materials' wind is eased
+beside the other, from and to its own usual one.
+
+## An ocean's own wind
+
+Where the world has no `Wind` the ocean's is its own, and a change of it is an edit of the ocean as its clarity is: there in the next frame.
+Only the world's wind, and its coming and going, take four seconds.
