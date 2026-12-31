@@ -118,7 +118,7 @@ public:
             u32 node = next("node ");
             std::string told;
             for (const auto& [name, values] : nodes) {
-                told += "node " + std::to_string(node++) + " - \"\" \"" + name +
+                told += "node " + std::to_string(node++) + R"( - "" ")" + name +
                         "\"\n  component " + std::to_string(kind) + "\n" + numbered(values);
             }
             world.insert(world.find("\nnode ") + 1, "type " + std::to_string(kind) + " runtime \"" +

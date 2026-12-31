@@ -130,13 +130,15 @@ struct InWater {
 [[nodiscard]] Vec3 seen_through_water(const water::WaterOptics& optics, const SurfaceThere& surface,
                                       const SurfaceThere& beyond, Vec3 offset) noexcept;
 
-/// Particles are lit as in air. To be asked once the frame's waves are known. Those that the camera sees through water lose the light and the
-/// colour that the water takes, and more of the water shows through them.
+/// Particles are lit as in air. To be asked once the frame's waves are known. Those that the camera
+/// sees through water lose the light and the colour that the water takes, and more of the water
+/// shows through them.
 template <class Particle>
 void sink_particles(const InWater& in_water, Span<Particle> particles) noexcept {
     for (Particle& particle : particles) {
         const Vec3 at{particle.position[0], particle.position[1], particle.position[2]};
-        const Vec3 left = seen_through_water(in_water.optics, in_water.surface, in_water.beyond, at);
+        const Vec3 left =
+            seen_through_water(in_water.optics, in_water.surface, in_water.beyond, at);
         const f32 shown = std::max({left.x, left.y, left.z, 1.0e-6F});
         for (usize channel = 0; channel < 3; ++channel) {
             particle.color[channel] *= left[channel] / shown;

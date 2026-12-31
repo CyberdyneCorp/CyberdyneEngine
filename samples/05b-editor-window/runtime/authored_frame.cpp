@@ -1425,8 +1425,7 @@ Status AuthoredFrame::ensure_wind_field() noexcept {
     auto preview = std::make_unique<WindFieldPreview>(*allocator_);
     static_assert(Vec2{kMaterialWind.x, kMaterialWind.z} == WindFieldPreview::kPreviewWind);
     const Vec3 wanted = world_wind_.for_materials();
-    if (Status prepared = preview->initialize(field_camera_, Vec2{wanted.x, wanted.z});
-        !prepared) {
+    if (Status prepared = preview->initialize(field_camera_, Vec2{wanted.x, wanted.z}); !prepared) {
         return prepared;
     }
     const auto words = preview->image().words.span();

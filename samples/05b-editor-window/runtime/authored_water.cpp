@@ -92,15 +92,18 @@ Status AuthoredFrame::enter_water(const scene::serialization::World& world,
     const SurfaceThere level{
         .height = static_cast<f32>(ocean_->actor.params.sea_level - camera.position[1])};
     const water::WaterOptics sea = ocean_->actor.material.optics();
-    if (in_water_ && in_water_->surface.height <= level.height) {
-        inland = 0.0F;
-    }
-    if (inland >= kMostlyThere) {
-        if (inland < 1.0F && level.height > 0.0F) {
-            in_water_->optics = mix_waters(sea, in_water_->optics, inland);
-            in_water_->mixed = true;
+    water::WaterOptics optics = sea;
+    if (in_water_) {
+        InWater& in = *in_water_;
+        inland = in.surface.height <= level.height ? 0.0F : inland;
+        optics = inland > 0.0F ? mix_waters(sea, in.optics, inland) : sea;
+        if (inland >= kMostlyThere) {
+            if (inland < 1.0F && level.height > 0.0F) {
+                in.optics = optics;
+                in.mixed = true;
+            }
+            return ok();
         }
-        return ok();
     }
     // Its waves are made with the frame. Until then: the most that they can be.
     const auto waves = ocean_->highest_wave();
@@ -110,8 +113,6 @@ Status AuthoredFrame::enter_water(const scene::serialization::World& world,
     const SurfaceThere highest{.height = level.height + *waves};
     const SurfaceThere lowest{.height = level.height - *waves};
     if (how_sunk(highest, glass) != Sunk::Not) {
-        const water::WaterOptics optics =
-            inland > 0.0F ? mix_waters(sea, in_water_->optics, inland) : sea;
         in_water_.emplace();
         in_water_->ocean = true;
         in_water_->surface = level;

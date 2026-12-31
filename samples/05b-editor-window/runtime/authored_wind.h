@@ -67,7 +67,8 @@ public:
 
     /// Whether a new wind has yet to come up.
     [[nodiscard]] bool easing() const noexcept { return easing_; }
-    /// Whether this world has only ever had the wind every world has, since the time last went back.
+    /// Whether this world has only ever had the wind every world has, since the time last went
+    /// back.
     [[nodiscard]] bool usual() const noexcept { return !authored_once_; }
     /// How far something carried at `share` of the wind's speed has gone, metres, less whole
     /// `period`s.

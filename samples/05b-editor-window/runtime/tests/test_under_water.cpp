@@ -164,7 +164,8 @@ CY_TEST_CASE("an eye goes little by little from a river into the lake that it be
     f32 lost = both[1].optics.absorption.y;
     f32 most = 0.0F;
     bool left = false;
-    for (f32 x = 61.0F; x < 75.0F; x += 0.5F) {
+    for (int step = 0; step < 28; ++step) {
+        const f32 x = 61.0F + (static_cast<f32>(step) * 0.5F);
         const WaterAround in = had(water_around(both, {x, 4.0F, 0.0F}, glass));
         CY_CHECK_LE(in.optics.absorption.y, lost + 1.0e-5F);
         most = std::max(most, lost - in.optics.absorption.y);
@@ -212,7 +213,8 @@ CY_TEST_CASE("less comes through more water, and of what is over it no more is l
     const Vec3 up = seen_through_water(optics, surface, surface, {0.0F, 2.0F, 0.0F});
     const Vec3 over = seen_through_water(optics, surface, surface, {0.0F, 50.0F, 0.0F});
     CY_CHECK_NEAR(over.y, up.y, 1.0e-4F);
-    CY_CHECK_EQ(seen_through_water(optics, {.height = -1.0F}, surface, {0.0F, -5.0F, 0.0F}).y, 1.0F);
+    CY_CHECK_EQ(seen_through_water(optics, {.height = -1.0F}, surface, {0.0F, -5.0F, 0.0F}).y,
+                1.0F);
     const Vec3 loss = loss_with_depth(optics);
     CY_CHECK(loss.x > loss.y);
     CY_CHECK_LT(loss.y, (optics.absorption + optics.scattering).y);

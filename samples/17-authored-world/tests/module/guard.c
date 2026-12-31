@@ -75,8 +75,8 @@ static void guard_fixed_update(CyInstance instance, float dt, void* user_data) {
     CyEntity breeze = CY_ENTITY_NULL;
     (void)dt;
     (void)user_data;
-    if (self->events > 1 && g_interface->node_find(self->engine, self->entity, "../Breeze",
-                                                   &breeze) == CY_RESULT_OK) {
+    if (self->events > 1 &&
+        g_interface->node_find(self->engine, self->entity, "../Breeze", &breeze) == CY_RESULT_OK) {
         (void)g_interface->spawn_destroy(self->engine, breeze);
     }
 }
