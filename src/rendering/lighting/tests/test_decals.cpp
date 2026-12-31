@@ -165,7 +165,7 @@ CY_TEST_CASE("decals: a splatter arriving into a wall of persistent damage is th
 CY_TEST_CASE("decals: those withheld and those shown never push each other out") {
     DecalBudget budget;
     budget.set_capacity(2);
-    const auto spawn = [&budget](f32 importance, bool withheld, f64 now) {
+    const auto spawn = [&budget](f32 importance, bool withheld, cy::f64 now) {
         DecalInstance decal = impact(importance);
         decal.withheld = withheld;
         const auto placed = budget.spawn(decal, now);
@@ -181,14 +181,16 @@ CY_TEST_CASE("decals: those withheld and those shown never push each other out")
     const u64 newer = spawn(0.8F, true, 2.0);
     CY_CHECK(holds(shown));
     CY_CHECK_FALSE(holds(weak));
-    CY_REQUIRE(holds(strong) && holds(newer));
+    CY_REQUIRE(holds(strong));
+    CY_REQUIRE(holds(newer));
 
     // Seen, one after the other: the shown ones are as many as they may be, and then one goes.
     CY_REQUIRE(budget.withhold(strong, false, 3.0));
     CY_CHECK(holds(shown));
     CY_REQUIRE(budget.withhold(newer, false, 3.0));
     CY_CHECK_FALSE(holds(shown));
-    CY_REQUIRE(holds(strong) && holds(newer));
+    CY_REQUIRE(holds(strong));
+    CY_REQUIRE(holds(newer));
     for (const DecalInstance& decal : budget.decals()) {
         CY_CHECK_FALSE(decal.withheld);
         // As old as it is.

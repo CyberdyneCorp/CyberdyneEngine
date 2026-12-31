@@ -59,3 +59,8 @@ And in integration.gi_gpu_host_writes:
 
 the room for cards is not bounded, as before
   "a running world has room for twice its cards, and never for more than there may be": 2097154 of at most 2097152
+
+And in unit.render_lighting:
+
+the least worth keeping is looked for among all marks
+  "decals: those withheld and those shown never push each other out": a shown one goes for a withheld one
