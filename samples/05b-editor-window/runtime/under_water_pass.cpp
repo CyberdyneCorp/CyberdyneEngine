@@ -105,16 +105,18 @@ Status UnderWater::make_layouts() noexcept {
                                          StorageBuffer,  SampledTexture, StorageBuffer,
                                          StorageBuffer};
     const rhi::DescriptorKind picture[] = {SampledTexture, SampledTexture};
-    if (Status made = make_water_layout(device_, "under water: air", Span(air), atmosphere_layout_);
+    if (Status made = make_water_layout(device_, "under water: air",
+                                        Span<const rhi::DescriptorKind>(air), atmosphere_layout_);
         !made) {
         return made;
     }
-    if (Status made = make_water_layout(device_, "under water", Span(water), input_layout_);
+    if (Status made = make_water_layout(device_, "under water",
+                                        Span<const rhi::DescriptorKind>(water), input_layout_);
         !made) {
         return made;
     }
-    if (Status made =
-            make_water_layout(device_, "under water: pictures", Span(picture), picture_layout_);
+    if (Status made = make_water_layout(device_, "under water: pictures",
+                                        Span<const rhi::DescriptorKind>(picture), picture_layout_);
         !made) {
         return made;
     }
@@ -311,8 +313,9 @@ Status UnderWater::prepare(const Water& water, const std::vector<Vec3>& about) n
     EyeWords eye{};
     eye[0] = {water.surface.along_x, water.surface.along_z, water.surface.height, 0.0F};
     eye[1] = {lost.x, lost.y, lost.z, water.inland ? 1.0F : 0.0F};
-    const usize corners = std::min(about.size(), 3 * kMostNear);
-    eye[2] = {kLineWidth * static_cast<f32>(height_), static_cast<f32>(corners / 3),
+    const usize triangles = std::min(about.size() / 3, kMostNear);
+    const usize corners = 3 * triangles;
+    eye[2] = {kLineWidth * static_cast<f32>(height_), static_cast<f32>(triangles),
               water.wholly ? 1.0F : 0.0F, 0.0F};
     for (usize corner = 0; corner < corners; ++corner) {
         eye[3 + corner] = {about[corner].x, about[corner].y, about[corner].z, 0.0F};
@@ -444,7 +447,9 @@ Expected<rhi::DescriptorSetHandle, Error> UnderWater::inputs(
         read_buffer(5, sun_),
         read_buffer(6, eye_),
     };
-    if (Status written = device_.update_descriptor_set(*set, Span(writes)); !written) {
+    if (Status written =
+            device_.update_descriptor_set(*set, Span<const rhi::DescriptorWrite>(writes));
+        !written) {
         return make_unexpected(written.error());
     }
     return set;

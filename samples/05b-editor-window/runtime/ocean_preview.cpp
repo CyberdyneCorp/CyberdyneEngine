@@ -446,7 +446,8 @@ Expected<f32, Error> OceanPreview::highest_wave() const noexcept {
             return make_unexpected(model.error());
         }
         water::WaveTrain trains[256];
-        const u32 count = water::resolve_trains(*model, water::BandSelection::All, Span(trains));
+        const u32 count = water::resolve_trains(*model, water::BandSelection::All,
+                                                Span<water::WaveTrain>(trains));
         f32 sum = 0.0F;
         for (u32 index = 0; index < count; ++index) {
             sum += std::abs(trains[index].amplitude);

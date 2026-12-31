@@ -508,7 +508,8 @@ private:
                                        rendering::assembly::FrameSinks& sinks) noexcept;
     /// The fog they are seen through and the sun's shadows on them.
     void surround_waters(rendering::ResourceId fog, rendering::ResourceId shadow_map) noexcept;
-    [[nodiscard]] Status prepare_under_water(const rendering::pipeline::FrameUpload& data,
+    [[nodiscard]] Status prepare_under_water(InWater& in,
+                                             const rendering::pipeline::FrameUpload& data,
                                              const ReflectedSky& sky) noexcept;
     [[nodiscard]] Status waters_recorded() const noexcept;
     [[nodiscard]] Status prepare_waters(const rendering::pipeline::FrameUpload& data, Vec3 forward,

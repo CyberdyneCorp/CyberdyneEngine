@@ -207,16 +207,18 @@ Status WaterBodies::make_layouts() noexcept {
     const rhi::DescriptorKind surface[] = {SampledTexture, SampledTexture, SampledTexture,
                                            StorageBuffer,  SampledTexture, StorageBuffer};
     const rhi::DescriptorKind picture[] = {SampledTexture, SampledTexture};
-    if (Status made = make_water_layout(device_, "waters' air", Span(air), atmosphere_layout_);
+    if (Status made = make_water_layout(device_, "waters' air",
+                                        Span<const rhi::DescriptorKind>(air), atmosphere_layout_);
         !made) {
         return made;
     }
-    if (Status made = make_water_layout(device_, "waters' surface", Span(surface), surface_layout_);
+    if (Status made = make_water_layout(device_, "waters' surface",
+                                        Span<const rhi::DescriptorKind>(surface), surface_layout_);
         !made) {
         return made;
     }
-    if (Status made =
-            make_water_layout(device_, "waters' pictures", Span(picture), picture_layout_);
+    if (Status made = make_water_layout(device_, "waters' pictures",
+                                        Span<const rhi::DescriptorKind>(picture), picture_layout_);
         !made) {
         return made;
     }

@@ -450,6 +450,12 @@ std::string sea(const char* level, const char* looks_under) {
            (*looks_under == 0 ? "" : std::string("    field 19 ") + looks_under + "\n");
 }
 
+/// The water that the last frame's camera was in, and it was in one.
+InWater water_of(const AuthoredFrame& frame) {
+    CY_REQUIRE(frame.in_water().has_value());
+    return frame.in_water().value_or(InWater{});
+}
+
 /// A world that does not say that one sees under its ocean is drawn as it was. One that does is
 /// drawn the same from above, and below it red goes first and light with depth.
 void the_sea_is_seen_from_below(AuthoredFrame& frame, Allocator& alloc) {
@@ -464,9 +470,8 @@ void the_sea_is_seen_from_below(AuthoredFrame& frame, Allocator& alloc) {
 
     const auto air = pier_and(frame, alloc, "", "sunk-dry", 3.0F, below);
     const auto shallow = pier_and(frame, alloc, sea("2", "true"), "sunk", 3.0F, below);
-    CY_REQUIRE(frame.in_water().has_value());
-    CY_CHECK(frame.in_water()->ocean);
-    CY_CHECK(frame.in_water()->wholly);
+    CY_CHECK(water_of(frame).ocean);
+    CY_CHECK(water_of(frame).wholly);
     CY_CHECK(changed(unasked, shallow) > shallow.size() * 9 / 10);
     const auto deep = pier_and(frame, alloc, sea("12", "true"), "sunk-deep", 3.0F, below);
     const Tint dry = pillar(air);
@@ -482,13 +487,11 @@ void the_sea_is_seen_from_below(AuthoredFrame& frame, Allocator& alloc) {
     auto dipping = from_the_pier();
     dipping.position[1] = -1.0;
     (void)pier_and(frame, alloc, sea("0", "true"), "sea-dip-first", 3.0F, dipping);
-    CY_REQUIRE(frame.in_water().has_value());
-    dipping.position[1] += static_cast<f64>(frame.in_water()->surface.height) + 0.03;
+    dipping.position[1] += static_cast<f64>(water_of(frame).surface.height) + 0.03;
     const auto bare = pier_and(frame, alloc, "", "sea-dip-dry", 3.0F, dipping);
     const auto open = pier_and(frame, alloc, sea("0", "false"), "sea-dip-unasked", 3.0F, dipping);
     const auto dip = pier_and(frame, alloc, sea("0", "true"), "sea-dip", 3.0F, dipping);
-    CY_REQUIRE(frame.in_water().has_value());
-    CY_CHECK_FALSE(frame.in_water()->wholly);
+    CY_CHECK_FALSE(water_of(frame).wholly);
     usize kept = 0;
     usize sunk = 0;
     // Below the sky.
@@ -511,8 +514,7 @@ void inland_waters_are_seen_from_below(AuthoredFrame& frame, Allocator& alloc) {
     const auto under = level_at(-0.6);
     const auto air = pier_and(frame, alloc, "", "dive-dry", 3.0F, under);
     const auto wet = pier_and(frame, alloc, pond, "dive-lake", 3.0F, under);
-    CY_REQUIRE(frame.in_water().has_value());
-    CY_CHECK_FALSE(frame.in_water()->ocean);
+    CY_CHECK_FALSE(water_of(frame).ocean);
     CY_CHECK(changed(air, wet) > wet.size() * 9 / 10);
     // Not deeper than it is, nor beside it.
     CY_CHECK_EQ(changed(air, pier_and(frame, alloc, lake(2, "0 0 40"), "dive-beside", 3.0F, under)),
@@ -521,8 +523,7 @@ void inland_waters_are_seen_from_below(AuthoredFrame& frame, Allocator& alloc) {
     const auto half = level_at(0.0);
     const auto over = pier_and(frame, alloc, "", "half-dry", 3.0F, half);
     const auto cut = pier_and(frame, alloc, pond, "half-lake", 3.0F, half);
-    CY_REQUIRE(frame.in_water().has_value());
-    CY_CHECK_FALSE(frame.in_water()->wholly);
+    CY_CHECK_FALSE(water_of(frame).wholly);
     constexpr usize kMiddle = kHeight / 2;
     usize spilt = 0;
     usize dry = 0;
@@ -541,8 +542,7 @@ void inland_waters_are_seen_from_below(AuthoredFrame& frame, Allocator& alloc) {
     dipping.position[1] = 0.03;
     const auto bare = pier_and(frame, alloc, "", "dip-dry", 3.0F, dipping);
     const auto dip = pier_and(frame, alloc, pond, "dip-lake", 3.0F, dipping);
-    CY_REQUIRE(frame.in_water().has_value());
-    CY_CHECK_FALSE(frame.in_water()->wholly);
+    CY_CHECK_FALSE(water_of(frame).wholly);
     usize shone = 0;
     for (usize at = usize{100} * kWidth; at < usize{180} * kWidth; ++at) {
         shone += dip[at] != bare[at] ? 1U : 0U;
@@ -553,15 +553,12 @@ void inland_waters_are_seen_from_below(AuthoredFrame& frame, Allocator& alloc) {
         "node 2 - \"test\" \"River\"\n  component 6\n    field 14 true\n"
         "    field 15 \"-9 0 8 5 2 0.6; 0 0 8 5 2 0.6; 9 0 8 5 2 0.6\"\n";
     const auto dipped = pier_and(frame, alloc, stream, "dive-river", 3.0F, under);
-    CY_REQUIRE(frame.in_water().has_value());
     CY_CHECK(changed(air, dipped) > dipped.size() * 9 / 10);
     // Of a lake over a sea and a sea over a lake, the eye is in the upper.
     (void)pier_and(frame, alloc, sea("2", "true") + lake(3, "0 4 7"), "dive-tarn", 3.0F, under);
-    CY_REQUIRE(frame.in_water().has_value());
-    CY_CHECK_FALSE(frame.in_water()->ocean);
+    CY_CHECK_FALSE(water_of(frame).ocean);
     (void)pier_and(frame, alloc, sea("4", "true") + lake(3, "0 0 7"), "dive-drowned", 3.0F, under);
-    CY_REQUIRE(frame.in_water().has_value());
-    CY_CHECK(frame.in_water()->ocean);
+    CY_CHECK(water_of(frame).ocean);
     // And out again nothing is left of it.
     CY_CHECK_EQ(changed(over, pier_and(frame, alloc, "", "half-dry-again", 3.0F, half)), 0U);
 }

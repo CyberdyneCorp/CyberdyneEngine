@@ -149,39 +149,39 @@ Status AuthoredFrame::prepare_waters(const rendering::pipeline::FrameUpload& dat
             return prepared;
         }
     }
-    return in_water_ ? prepare_under_water(data, sky) : ok();
+    return in_water_ ? prepare_under_water(*in_water_, data, sky) : ok();
 }
 
-Status AuthoredFrame::prepare_under_water(const rendering::pipeline::FrameUpload& data,
+Status AuthoredFrame::prepare_under_water(InWater& in, const rendering::pipeline::FrameUpload& data,
                                           const ReflectedSky& sky) noexcept {
     UnderWater::Water water;
-    water.optics = in_water_->optics;
-    water.surface = in_water_->surface;
-    water.inland = !in_water_->ocean;
+    water.optics = in.optics;
+    water.surface = in.surface;
+    water.inland = !in.ocean;
     const world::WaterView view = water_view(data, field_camera_, width_, height_, water.push);
     light_water(water.push, data, lights_.span());
-    if (in_water_->ocean) {
-        SurfaceNear about = ocean_->surface_about_eye(reach_of(in_water_->glass));
-        const Sunk sunk = how_sunk(about, in_water_->glass);
+    if (in.ocean) {
+        SurfaceNear about = ocean_->surface_about_eye(reach_of(in.glass));
+        const Sunk sunk = how_sunk(about, in.glass);
         if (sunk == Sunk::Not) {
             under_water_->stay_dry();
-            in_water_.reset();
+            in_water_.reset();  // `in` with it.
             return ok();
         }
-        water.surface = *about.there;
-        in_water_->surface = water.surface;
+        water.surface = about.there.value_or(in.surface);
+        in.surface = water.surface;
         // Its waves may have been enough to rise over all of the picture, and then no more is drawn
         // of it from above.
-        in_water_->wholly = sunk == Sunk::Wholly;
-        ocean_->covered = in_water_->wholly;
-        in_water_->about = std::move(about.corners);
+        in.wholly = sunk == Sunk::Wholly;
+        ocean_->covered = in.wholly;
+        in.about = std::move(about.corners);
         water.params = ocean_->drawn_with();
         reflect_sky(water.params, sky);
         water.mesh = ocean_->mesh();
-        water.wholly = in_water_->wholly;
-        return under_water_->prepare(water, in_water_->about);
+        water.wholly = in.wholly;
+        return under_water_->prepare(water, in.about);
     }
-    const WaterBody& body = waters_->bodies()[in_water_->body];
+    const WaterBody& body = waters_->bodies()[in.body];
     const auto params = waters_->parameters(body, view, sky);
     if (!params) {
         return make_unexpected(params.error());
@@ -194,8 +194,8 @@ Status AuthoredFrame::prepare_under_water(const rendering::pipeline::FrameUpload
     }
     water.params = *params;
     water.mesh = *mesh;
-    water.wholly = in_water_->wholly;
-    return under_water_->prepare(water, in_water_->about);
+    water.wholly = in.wholly;
+    return under_water_->prepare(water, in.about);
 }
 
 Status AuthoredFrame::waters_recorded() const noexcept {

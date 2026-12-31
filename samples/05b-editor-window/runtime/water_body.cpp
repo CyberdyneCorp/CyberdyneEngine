@@ -204,7 +204,8 @@ Expected<WaterParams, Error> body_parameters(const WaterBody& body, const water:
         train.amplitude *= body.ripples;
     }
     water::WaveTrain bright[world::kCausticTrains];
-    const u32 focusing = caustic_trains(Span<const water::WaveTrain>(ripples, built), Span(bright));
+    const u32 focusing = caustic_trains(Span<const water::WaveTrain>(ripples, built),
+                                        Span<water::WaveTrain>(bright));
     world::WaterView seen = view;
     seen.level = body.level - static_cast<f32>(view.centre.y);
     seen.detail_trains = Span<const water::WaveTrain>(ripples, built);
@@ -235,7 +236,7 @@ Expected<WaterParams, Error> body_parameters(const WaterBody& body, const water:
     params->sea[0] = body.pattern_speed;
     seen.centre = {};
     seen.water_time = 0.0;
-    const auto standing =
+    auto standing =
         build_water_params(body.optics, look, seen, Span<const water::WaveTrain>(bright, focusing));
     if (!standing) {
         return standing;

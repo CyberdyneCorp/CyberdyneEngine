@@ -9,6 +9,7 @@
 #include <cy/test/test.h>
 
 #include <cmath>
+#include <optional>
 #include <vector>
 
 namespace {
@@ -36,6 +37,13 @@ WaterBody lake(f32 level, f32 depth) {
     return lake_body(lake);
 }
 
+/// What there has to be for the case to go on.
+template <class T>
+T had(const std::optional<T>& found) {
+    CY_REQUIRE(found.has_value());
+    return found.value_or(T{});
+}
+
 struct Spark {
     f32 position[3];
     f32 color[4];
@@ -48,13 +56,13 @@ CY_TEST_CASE("a triangle's surface is known where it is, and nowhere beside it")
     const Vec3 b{4.0F, 3.0F, 0.0F};
     const Vec3 c{0.0F, 0.0F, 4.0F};
     // Whichever way round it is.
-    for (const auto& there :
+    for (const auto& found :
          {triangle_there(a, b, c, 1.0F, 1.0F), triangle_there(a, c, b, 1.0F, 1.0F)}) {
-        CY_REQUIRE(there.has_value());
-        CY_CHECK_NEAR(there->height, 1.25F, 1.0e-5F);
-        CY_CHECK_NEAR(there->along_x, 0.5F, 1.0e-5F);
-        CY_CHECK_NEAR(there->along_z, -0.25F, 1.0e-5F);
-        CY_CHECK_NEAR(there->over({2.0F, 0.0F, 0.0F}), 2.25F, 1.0e-5F);
+        const SurfaceThere there = had(found);
+        CY_CHECK_NEAR(there.height, 1.25F, 1.0e-5F);
+        CY_CHECK_NEAR(there.along_x, 0.5F, 1.0e-5F);
+        CY_CHECK_NEAR(there.along_z, -0.25F, 1.0e-5F);
+        CY_CHECK_NEAR(there.over({2.0F, 0.0F, 0.0F}), 2.25F, 1.0e-5F);
     }
     CY_CHECK_FALSE(triangle_there(a, b, c, 3.0F, 3.0F).has_value());
     CY_CHECK_FALSE(triangle_there(a, b, c, -0.1F, 1.0F).has_value());
@@ -117,17 +125,15 @@ CY_TEST_CASE(
 CY_TEST_CASE("an eye is in the water that it is under, no deeper than that is") {
     const std::vector<WaterBody> one{lake(5.0F, 3.0F)};
     const Glass glass = glass_towards({0.0F, 0.0F, -1.0F});
-    const auto in = water_around(one, {1.0F, 3.5F, 2.0F}, glass);
-    CY_REQUIRE(in.has_value());
-    CY_CHECK(in->sunk == Sunk::Wholly);
-    CY_CHECK_NEAR(in->surface.height, 1.5F, 1.0e-4F);
-    CY_CHECK_FALSE(in->about.empty());
+    const WaterAround in = had(water_around(one, {1.0F, 3.5F, 2.0F}, glass));
+    CY_CHECK(in.sunk == Sunk::Wholly);
+    CY_CHECK_NEAR(in.surface.height, 1.5F, 1.0e-4F);
+    CY_CHECK_FALSE(in.about.empty());
     CY_CHECK_FALSE(water_around(one, {1.0F, 5.5F, 2.0F}, glass).has_value());
     CY_CHECK_FALSE(water_around(one, {1.0F, 1.9F, 2.0F}, glass).has_value());
     CY_CHECK_FALSE(water_around(one, {11.0F, 3.5F, 2.0F}, glass).has_value());
-    const auto half = water_around(one, {1.0F, 5.01F, 2.0F}, glass);
-    CY_REQUIRE(half.has_value());
-    CY_CHECK(half->sunk == Sunk::Partly);
+    const WaterAround half = had(water_around(one, {1.0F, 5.01F, 2.0F}, glass));
+    CY_CHECK(half.sunk == Sunk::Partly);
 }
 
 CY_TEST_CASE("of the waters over an eye it is in the highest") {
@@ -135,9 +141,8 @@ CY_TEST_CASE("of the waters over an eye it is in the highest") {
     for (const bool first : {false, true}) {
         std::vector<WaterBody> two{lake(first ? 5.0F : 4.0F, 9.0F),
                                    lake(first ? 4.0F : 5.0F, 9.0F)};
-        const auto in = water_around(two, {0.5F, 1.0F, 0.5F}, glass);
-        CY_REQUIRE(in.has_value());
-        CY_CHECK_EQ(in->body, first ? 0U : 1U);
+        const WaterAround in = had(water_around(two, {0.5F, 1.0F, 0.5F}, glass));
+        CY_CHECK_EQ(in.body, first ? 0U : 1U);
     }
 }
 
@@ -152,7 +157,7 @@ CY_TEST_CASE("only the triangles about the eye are kept, and no more than there 
         keep_near({-1.0F, 9.0F, -1.0F}, {1.0F, 9.0F, -1.0F}, {0.0F, 9.0F, 2.0F}, 0.1F, about);
     }
     CY_CHECK_EQ(about.corners.size(), kMostNear * 3);
-    CY_CHECK_NEAR(about.there->height, 0.0F, 1.0e-5F);
+    CY_CHECK_NEAR(had(about.there).height, 0.0F, 1.0e-5F);
 }
 
 CY_TEST_CASE("less comes through more water, and of what is over it no more is lost than in it") {
