@@ -665,3 +665,109 @@ CY_TEST_CASE("temporal anti-aliasing is deterministic: two pinned runs draw the 
     CY_CHECK_EQ(one.last_jitter.y, two.last_jitter.y);
     CY_CHECK_EQ(fixture.validation_errors(), 0U);
 }
+
+// --- What is seen through has no motion vector ---------------------------------------------------
+
+namespace {
+
+/// One puff of soot that drifts to the right before the scene.
+struct Drift {
+    static constexpr f32 kStep = 0.12F;
+    static constexpr f32 kSize = 0.3F;
+    static constexpr f32 kDistance = 3.0F;
+    particles::ParticleInstance puff;
+
+    explicit Drift(u32 frame) noexcept {
+        puff.position[0] = -0.9F + (kStep * static_cast<f32>(frame));
+        puff.position[1] = 0.1F;
+        puff.position[2] = -kDistance;
+        puff.size = kSize;
+        puff.color[3] = 1.0F;
+    }
+};
+
+[[nodiscard]] Span<const particles::ParticleInstance> drifting(void* user) noexcept {
+    return {&static_cast<const Drift*>(user)->puff, 1};
+}
+
+/// The last of twelve frames, with the puff or without, keeping the history or not.
+[[nodiscard]] Status draw_drift(rhi::Device& device, bool puff, bool cut,
+                                Array<u32>& out) noexcept {
+    FrameScene scene(allocator());
+    Drift drift(0);
+    FrameSceneHooks hooks;
+    hooks.user = &drift;
+    hooks.particles = &drifting;
+    scene.set_hooks(hooks);
+    if (Status built = scene.build(device); !built) {
+        return built;
+    }
+    scene.set_read_back(true);
+    scene.assembly().temporal().pin_jitter(0);
+    for (u32 frame = 0; frame < 12U; ++frame) {
+        drift = Drift(frame);
+        if (cut) {
+            scene.assembly().temporal().signal_cut(rendering::TemporalInvalidation::Explicit);
+        }
+        rendering::assembly::AssemblyReport report;
+        const RecordMode mode = puff ? RecordMode::CallbacksAndParticles : RecordMode::Callbacks;
+        if (Status rendered = scene.render(mode, report); !rendered) {
+            return rendered;
+        }
+    }
+    return keep(out, scene.pixels());
+}
+
+/// The mean difference about the place of the puff in `frame`, out to `reach` of its size.
+[[nodiscard]] double about_puff(Span<const u32> a, Span<const u32> b, u32 frame,
+                                f32 reach) noexcept {
+    const Drift drift(frame);
+    const f32 scale = static_cast<f32>(kHeight) * 0.5F / (std::tan(0.45F) * Drift::kDistance);
+    const f32 x = (static_cast<f32>(kWidth) * 0.5F) + (drift.puff.position[0] * scale);
+    const f32 y = (static_cast<f32>(kHeight) * 0.5F) - (drift.puff.position[1] * scale);
+    const f32 half = Drift::kSize * scale * reach;
+    Array<u32> one(allocator());
+    Array<u32> two(allocator());
+    for (auto row = static_cast<usize>(y - half); row < static_cast<usize>(y + half); ++row) {
+        for (auto at = static_cast<usize>(x - half); at < static_cast<usize>(x + half); ++at) {
+            const usize pixel = (row * kWidth) + at;
+            if (!one.push_back(a[pixel]) || !two.push_back(b[pixel])) {
+                return -1.0;
+            }
+        }
+    }
+    return mean_delta(one.span(), two.span());
+}
+
+}  // namespace
+
+// The motion under a puff is that of the wall behind it, so its history was of the wall: nine
+// tenths of a dark puff was what the wall had shown before it came.
+CY_TEST_CASE("smoke that drifts is drawn where it is, and leaves nothing where it was") {
+    DeviceFixture fixture;
+    if (!fixture.has_gpu()) {
+        fixture.report_skip();
+        return;
+    }
+#if defined(CY_TEST_PIPELINE_METAL)
+    return;
+#endif
+    Array<u32> kept(allocator());
+    Array<u32> now(allocator());
+    Array<u32> clear(allocator());
+    CY_REQUIRE(draw_drift(fixture.device(), true, false, kept).has_value());
+    CY_REQUIRE(draw_drift(fixture.device(), true, true, now).has_value());
+    CY_REQUIRE(draw_drift(fixture.device(), false, false, clear).has_value());
+    const double presence = about_puff(now.span(), clear.span(), 11, 0.35F);
+    const double smeared = about_puff(kept.span(), now.span(), 11, 0.35F);
+    const double trail = about_puff(kept.span(), clear.span(), 5, 1.0F);
+    std::fprintf(stderr,
+                 "drifting puff: %.2f/255 darker than the wall, %.2f away from its own frame, %.3f "
+                 "left behind\n",
+                 presence, smeared, trail);
+    save("pipeline-drifting-puff.png", kept.span());
+    CY_CHECK_GT(presence, 20.0);
+    CY_CHECK_LT(smeared, presence * 0.1);
+    CY_CHECK_LT(trail, presence * 0.02);
+    CY_CHECK_EQ(fixture.validation_errors(), 0U);
+}

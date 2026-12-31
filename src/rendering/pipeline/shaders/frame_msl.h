@@ -10821,7 +10821,7 @@ struct KernelContext_0
 
 )cy_msl";
 
-/// TemporalFragment.metal, 3816 bytes.
+/// TemporalFragment.metal, 3918 bytes.
 inline constexpr char kFrameTemporalFragmentMsl[] = R"cy_msl(#include <metal_stdlib>
 #include <metal_math>
 #include <metal_texture>
@@ -10985,60 +10985,67 @@ struct KernelContext_0
     }
 
     float3 _S12 = clamp((((&kernelContext_0)->passSet_0->historyColor_0).sample((passSet_1->linearClamp_0), (_S10), level((0.0)))).xyz, minimum_0, maximum_0);
+
+#line 181
+    float _S13 = _S4.w;
+
+#line 181
+    float _S14 = saturate(_S13 - 1.0);
+
     if((_S3.x) > 0.5)
     {
     }
     else
     {
 
-#line 176
+#line 183
         _S11 = false;
 
-#line 176
+#line 183
     }
 
-#line 176
+#line 183
     if(_S11)
     {
 
-#line 176
+#line 183
         _S11 = _S9 > 0.0;
 
-#line 176
+#line 183
     }
     else
     {
 
-#line 176
+#line 183
         _S11 = false;
 
-#line 176
+#line 183
     }
 
-#line 176
-    float _S13;
+#line 183
+    float _S15;
 
-#line 176
+#line 183
     if(_S11)
     {
 
-#line 176
-        _S13 = _S3.y;
+#line 183
+        _S15 = _S3.y;
 
-#line 176
+#line 183
     }
     else
     {
 
-#line 176
-        _S13 = 0.0;
+#line 183
+        _S15 = 0.0;
 
-#line 176
+#line 183
     }
 
-#line 176
-    pixelOutput_0 _S14 = { float4(mix(_S5, _S12, float3(_S13) ), _S4.w) };
-    return _S14;
+#line 183
+    pixelOutput_0 _S16 = { float4(mix(_S5, _S12, float3((_S15 * (1.0 - _S14))) ), _S13) };
+    return _S16;
 }
 
 )cy_msl";

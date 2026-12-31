@@ -1012,9 +1012,12 @@ FrameUpload upload_for(const FrameAssembly& assembly, const AssemblyReport& repo
 
     // PER-OBJECT MOTION'S TWO INPUTS, both already held by the temporal framework: how far the
     // camera moved, which rebases last frame's camera-relative rows, and whether history survived.
+    // A camera that turned fast drops what is kept of the picture, and still sees the same things
+    // where they were: without their motion, the hero it turns about was blurred with the ground.
     upload.camera_motion = assembly.temporal().view().camera_position -
                            assembly.temporal().previous_view().camera_position;
-    upload.motion_cut = report.temporal_invalidated;
+    upload.motion_cut =
+        report.temporal_invalidated && report.temporal_cause != TemporalInvalidation::Surfaces;
 
     upload.lights = assembly.lights();
     // THE DIRECTIONAL LIGHTS BY NAME, so the forward pass does not walk every light for them. More

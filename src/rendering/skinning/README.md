@@ -120,6 +120,10 @@ format, as they asked. `SkinPass` and `SkinnedScene` create the pipeline through
 mask** all draw a skinned instance from the skinning output; the prepass reads last frame's window
 as `kPreviousPositionStream`, which is per-object motion for a deforming mesh.
 
+A scene that is made again, as for more instances than it had room for, has nothing in its other half.
+`SkinnedScene::set_previous_pose` names an instance's last matrices for one frame, and the scene
+skins those into it too.
+
 **Frames in flight:** `SkinnedScene` keeps a copy of the poses per frame slot, so the host poses the
 next frame while the device skins the last. The output is still double buffered by frame parity, so
 such a host submits its graphs with `ExecuteOptions::wait_previous_submissions`, and calls `declare`

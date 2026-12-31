@@ -173,6 +173,13 @@ public float4 temporalResolve(FullscreenVertex input) : SV_Target
     let inBounds = all(historyUv >= float2(0.0)) && all(historyUv <= float2(1.0));
     let previous = passSet.historyColor.SampleLevel(passSet.linearClamp, historyUv, 0.0).rgb;
     let clampedHistory = clamp(previous, minimum, maximum);
-    let historyWeight = (feedback.x > 0.5 && inBounds && surfaceDepth > 0.0) ? feedback.y : 0.0;
+    // WHAT IS SEEN THROUGH WRITES NO DEPTH AND NO MOTION, so the motion here is that of the surface
+    // behind it, and its own history is elsewhere: smoke that drifted over still ground was a tenth
+    // this frame's and the rest what the ground had shown. A sprite adds what it covers to the
+    // picture's alpha, which an opaque surface leaves at one or less
+    // (`particles::detail::TransparentDraw`), and by that much the pixel is this frame's own.
+    let covered = saturate(current.a - 1.0);
+    let historyWeight =
+        ((feedback.x > 0.5 && inBounds && surfaceDepth > 0.0) ? feedback.y : 0.0) * (1.0 - covered);
     return float4(lerp(current.rgb, clampedHistory, historyWeight), current.a);
 }

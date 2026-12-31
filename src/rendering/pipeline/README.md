@@ -220,9 +220,12 @@ One word appended after `volumetric_fog_control` (the block is 560 bytes). `Fram
 instance rows it uploaded last frame and writes each row's previous placement AFTER the current rows
 in the same instance buffer — the ring is sized twice as deep, so the view set's layout is
 unchanged — and `motion_control.x` says where they begin. A kept row is rebased by the camera's
-displacement (`FrameUpload::camera_motion`, which `upload_for` takes from the temporal framework);
-a slot whose stable identity changed (`FrameUpload::instance_ids`) or any row after a history cut
-(`FrameUpload::motion_cut`) is new, and its previous row is its current one. `FrameUpload::object_motion`
+displacement (`FrameUpload::camera_motion`, which `upload_for` takes from the temporal framework).
+Which kept row is a slot's last one is told by its stable identity (`FrameUpload::instance_ids`): the
+same slot's as a rule, and when a row came or went before it, the one that is looked up. A row whose
+identity was not there, one that went more than `kFarthestInstanceStep` (it was put there) and any row
+after a history cut (`FrameUpload::motion_cut`) is new, and its previous row is its current one. A
+camera that only turned fast cuts the picture's history and not the rows'. `FrameUpload::object_motion`
 is on by default; off writes `kNoPreviousInstances` and the prepass writes camera motion alone.
 
 `InstanceHistory` writes the previous rows through `RowSink`, which cannot be read. The ring is mapped

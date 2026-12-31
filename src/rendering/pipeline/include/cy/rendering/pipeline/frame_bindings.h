@@ -88,7 +88,7 @@ struct FrameUpload {
     /// from the temporal framework, which is where both positions already are.
     Vec3 camera_motion{0.0F, 0.0F, 0.0F};
     /// History means nothing this frame — a cut or a teleport. `upload_for` fills it from
-    /// `AssemblyReport::temporal_invalidated`.
+    /// `AssemblyReport::temporal_invalidated`, but for a cut of the picture's surfaces alone.
     bool motion_cut = false;
     /// THE DEVICE'S LIGHT LISTS: buffers the frame's set 1 binds in place of the ring's
     /// `cluster_headers` and `cluster_indices` — `lights_gpu::GpuLightAssignment::headers()` and
