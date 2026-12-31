@@ -21,7 +21,8 @@ hit, and where small meshes stand close a cell lists hundreds of cards: 325 on a
   and normal. Today's full grid stays the default.
 - A played world can be drawn and timed without a window, stage by stage (`--cost`, `--film`).
 
-None of the first four moves a pixel: pictures of the abbey and of the RTS map are the same to the byte.
+None of the first four moves a pixel: pictures of the abbey and of the RTS map are the same to the byte with them and without. (The RTS map with GI
+is not what it was before `keep-hidden-things-out-of-the-light`, which took the hidden things out of its light.)
 
 ## Impact
 

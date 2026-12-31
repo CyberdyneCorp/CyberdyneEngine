@@ -28,3 +28,31 @@ Pictures, before against now: the abbey and the RTS map, still, and eleven frame
 levels on average and 16 at most, still; 0.003 to 0.045 and 5 to 31, marching; abbey 0.027 and 108, one pixel in 6000 more than 8.
 Against the path tracer (smoke.gi_gpu_probe_quality, 220 points at 1920x1080): 0.072 through the software tier and 0.064 through ray queries, and a still
 view moves 0.0016 and 0.0011 a frame; it was 0.071, 0.064, 0.0016 and 0.0011.
+
+Measured again on the last state of the branch, after the GI had learned to lay itself out anew for a world that outgrows it, with other builds running
+(load 8 to 14), the card at 2800 MHz. In these plays (the march, the pass, the barracks) it never had to: the scenery in sight from the start
+sets how far light goes.
+
+RTS                   whole frame                   device           GI, device  GI, host (follow + update)
+GI, march, 6 rounds   9.90 to 10.46 (13.4 to 16.7)  5.84 to 5.85     2.57        0.35 to 0.38
+GI, the pass          10.13 (15.9)                  6.20
+GI, the barracks      11.45 (14.6)                  6.08
+half_resolution       9.00 and 9.49 (13.4, 11.2)    4.96             1.69        0.32 to 0.38
+A seventh round of the march had 10.7 (43.5): the card was taken by something else for a while (its own 99th percentile went from 6.3 to 19.6).
+
+Abbey                 whole frame                   device           GI, device
+no GI                 6.26 to 6.34 (7.4 to 9.0)     3.76             -
+GI                    12.9 to 17.8 (17.6 to 23.0)   7.40             3.37
+half_resolution       12.5 to 13.3 (15.2 to 17.7)   6.57             2.54
+
+A world without GI, against the branch's base with only the timing and the films of a played world added to it:
+
+  pictures            no byte differs: the RTS map and the abbey, still, at 1920x1080, and twelve frames of the march, one in a hundred
+  march, 3 rounds     base 6.27 to 6.48 (8.1 to 9.2), device 3.12 to 3.14; now 6.40 to 6.43 (7.6 to 8.0), device 3.13
+
+A world with GI, against that same base:
+
+  abbey, still        no byte differs. It has no fog of war
+  RTS, march          the light has changed, since what the player does not see has left it. In twelve frames 38 to 49 pixels of 100 differ, by 0.27 to 0.51 of
+                      255 levels on average, 39 at the most, and at most one in 100 by more than 8. A review measured 49 of 100, 0.75, 56 and 2.6 in
+                      100 in another frame. "No byte differs", further up, is about the savings alone, with the hidden things already out in both.
