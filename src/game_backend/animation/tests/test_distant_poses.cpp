@@ -55,7 +55,7 @@ struct Crowd {
                    }).has_value());
     }
     void set_tier(ecs::Entity entity, LodTier tier) {
-        Animator* const settings = world.get_mut<Animator>(entity, *animator);
+        auto* const settings = world.get_mut<Animator>(entity, *animator);
         CY_REQUIRE(settings != nullptr);
         settings->tier = tier;
         CY_REQUIRE(system->sync().has_value());

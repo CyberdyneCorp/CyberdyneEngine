@@ -138,6 +138,7 @@ CY_TEST_CASE("a mesh of many materials is put into a grid once a level, and not 
     constexpr u32 kRuns = 12;
     const auto each = static_cast<u32>(ball.indices.size() / kRuns / 3U * 3U);
     std::vector<IndexRun> runs;
+    runs.reserve(kRuns);
     for (u32 run = 0; run < kRuns; ++run) {
         runs.push_back({run * each, each});
     }
