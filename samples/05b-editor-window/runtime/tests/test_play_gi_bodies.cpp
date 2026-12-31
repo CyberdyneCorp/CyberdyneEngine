@@ -378,13 +378,16 @@ CY_TEST_CASE("the GI's numbers do not tell what else there is in the world") {
     // before the lamp and the cart; and there is one hidden thing more.
     Project plain;
     Project other;
-    const std::string_view crate = "    field 3 1 1 1\n  component 2\n    field 4 \"gi_box.cyprim\"\n"
-                                   "    field 5 \"\"\n";
-    other.replace(crate, "    field 3 2 1 1\n  component 2\n    field 4 \"gi_slab.cyprim\"\n"
-                         "    field 5 \"iron\"\n");
-    other.world += "node 8 - \"gi\" \"More\"\n  component 1\n    field 1 0 0 0 1\n"
-                   "    field 2 30 0 30\n    field 3 1 1 1\n  component 2\n"
-                   "    field 4 \"gi_slab.cyprim\"\n    field 5 \"gold\"\n";
+    const std::string_view crate =
+        "    field 3 1 1 1\n  component 2\n    field 4 \"gi_box.cyprim\"\n"
+        "    field 5 \"\"\n";
+    other.replace(crate,
+                  "    field 3 2 1 1\n  component 2\n    field 4 \"gi_slab.cyprim\"\n"
+                  "    field 5 \"iron\"\n");
+    other.world +=
+        "node 8 - \"gi\" \"More\"\n  component 1\n    field 1 0 0 0 1\n"
+        "    field 2 30 0 30\n    field 3 1 1 1\n  component 2\n"
+        "    field 4 \"gi_slab.cyprim\"\n    field 5 \"gold\"\n";
     Editor one(plain);
     Editor two(other);
     const u64 lamp = one.identity("Lamp");
