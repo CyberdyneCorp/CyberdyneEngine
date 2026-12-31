@@ -6,6 +6,9 @@
 and keeps a `gi::IlluminationSystem` in step with it. A change of geometry builds the system again.
 Everything else is applied in place, through the calls that a game makes.
 
+A world that runs is followed (`follow`): what comes, goes and moves is added, removed and moved, what the
+game tuned stays, and the system is built again only when the world has outgrown the reach of its light.
+
 | Who | What it adds |
 |---|---|
 | `editor::IlluminationPreview` (`src/editor_backend/`) | the debug views, the pick and the report |

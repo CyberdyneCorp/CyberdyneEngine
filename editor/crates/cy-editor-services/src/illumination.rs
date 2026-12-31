@@ -179,7 +179,7 @@ impl Fields {
     }
 }
 
-const SETTINGS_FIELDS: [(&str, ValueKind, &str); 5] = [
+const SETTINGS_FIELDS: [(&str, ValueKind, &str); 6] = [
     (
         "mode",
         ValueKind::Text,
@@ -199,6 +199,11 @@ const SETTINGS_FIELDS: [(&str, ValueKind, &str); 5] = [
         "hardware_ray_tracing",
         ValueKind::Bool,
         "Use hardware ray tracing where the device has it.",
+    ),
+    (
+        "half_resolution",
+        ValueKind::Bool,
+        "Light a quarter of the picture's pixels and fill in the rest: cheaper, softer in corners.",
     ),
     (
         "budget_ms",
@@ -293,6 +298,8 @@ pub struct Settings {
     pub tier: String,
     /// Hardware ray tracing allowed.
     pub hardware_ray_tracing: bool,
+    /// Resolved on a quarter of the picture's pixels.
+    pub half_resolution: bool,
     /// Milliseconds.
     pub budget_ms: f32,
 }
@@ -304,7 +311,38 @@ impl Default for Settings {
             quality: "medium".into(),
             tier: "automatic".into(),
             hardware_ray_tracing: true,
+            half_resolution: false,
             budget_ms: 3.0,
+        }
+    }
+}
+
+impl Settings {
+    /// What `node` holds; a field it does not name is the default.
+    fn read(document: &Document, node: NodeId, component: TypeId) -> Self {
+        let defaults = Self::default();
+        let text = |field: &str, fallback: &str| {
+            text_field(document, node, component, SETTINGS, field)
+                .filter(|value| !value.is_empty())
+                .unwrap_or_else(|| fallback.to_owned())
+        };
+        let flag = |field: &str, fallback: bool| {
+            bool_field(document, node, component, SETTINGS, field, fallback)
+        };
+        Self {
+            mode: text("mode", &defaults.mode),
+            quality: text("quality", &defaults.quality),
+            tier: text("tier", &defaults.tier),
+            hardware_ray_tracing: flag("hardware_ray_tracing", defaults.hardware_ray_tracing),
+            half_resolution: flag("half_resolution", defaults.half_resolution),
+            budget_ms: float_field(
+                document,
+                node,
+                component,
+                SETTINGS,
+                "budget_ms",
+                defaults.budget_ms,
+            ),
         }
     }
 }
@@ -473,34 +511,8 @@ impl IlluminationScene {
         );
         for node in content.nodes() {
             if let Some(component) = settings.filter(|id| content.has_component(node, *id)) {
-                let read = |field: &str, fallback: &str| {
-                    text_field(document, node, component, SETTINGS, field)
-                        .filter(|value| !value.is_empty())
-                        .unwrap_or_else(|| fallback.to_owned())
-                };
-                let defaults = Settings::default();
                 scene.settings_node = Some(node);
-                scene.settings = Settings {
-                    mode: read("mode", &defaults.mode),
-                    quality: read("quality", &defaults.quality),
-                    tier: read("tier", &defaults.tier),
-                    hardware_ray_tracing: bool_field(
-                        document,
-                        node,
-                        component,
-                        SETTINGS,
-                        "hardware_ray_tracing",
-                        true,
-                    ),
-                    budget_ms: float_field(
-                        document,
-                        node,
-                        component,
-                        SETTINGS,
-                        "budget_ms",
-                        defaults.budget_ms,
-                    ),
-                };
+                scene.settings = Settings::read(document, node, component);
             }
             if let Some(component) = volume.filter(|id| content.has_component(node, *id)) {
                 let vec3 = |field: Option<FieldId>, fallback: [f32; 3]| {
@@ -689,6 +701,12 @@ fn set_settings() -> Command {
         Value::Bool(true),
     ))
     .with(ParameterSpec::optional(
+        "half_resolution",
+        ValueKind::Bool,
+        "Light a quarter of the picture's pixels and fill in the rest.",
+        Value::Bool(false),
+    ))
+    .with(ParameterSpec::optional(
         "budget_ms",
         ValueKind::Float,
         "The GI allocation in milliseconds, positive.",
@@ -703,6 +721,7 @@ fn set_settings() -> Command {
             arguments.get("hardware_ray_tracing"),
             Some(Value::Bool(false))
         );
+        let half = matches!(arguments.get("half_resolution"), Some(Value::Bool(true)));
         let budget = float_argument(arguments, "budget_ms", 3.0);
         if !finite_positive(budget) {
             return Err(refuse(
@@ -722,6 +741,7 @@ fn set_settings() -> Command {
             (fields.id("quality"), Value::Text(quality.clone())),
             (fields.id("tier"), Value::Text(tier.clone())),
             (fields.id("hardware_ray_tracing"), Value::Bool(hardware)),
+            (fields.id("half_resolution"), Value::Bool(half)),
             (fields.id("budget_ms"), Value::Float(budget)),
         ];
         document.with_transaction("Set GI Settings", actor, |document| {
@@ -743,6 +763,7 @@ fn set_settings() -> Command {
         .with("quality", Value::Text(quality))
         .with("tier", Value::Text(tier))
         .with("hardware_ray_tracing", Value::Bool(hardware))
+        .with("half_resolution", Value::Bool(half))
         .with("budget_ms", Value::Float(budget)))
     })
 }
@@ -1214,6 +1235,7 @@ mod tests {
                 .with("quality", Value::Text("high".into()))
                 .with("tier", Value::Text("software-only".into()))
                 .with("hardware_ray_tracing", Value::Bool(false))
+                .with("half_resolution", Value::Bool(true))
                 .with("budget_ms", Value::Float(2.5)),
         );
         assert_eq!(history(&editor), before + 1);
@@ -1222,6 +1244,7 @@ mod tests {
         assert_eq!(first.settings.quality, "high");
         assert_eq!(first.settings.tier, "software-only");
         assert!(!first.settings.hardware_ray_tracing);
+        assert!(first.settings.half_resolution);
         assert_eq!(first.settings.budget_ms, 2.5);
 
         invoke(

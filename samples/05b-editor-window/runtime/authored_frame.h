@@ -263,6 +263,7 @@ public:
     /// Leave these nodes out of the next frames, by identity in ascending order. Not what is below
     /// them, which is named itself. None, as it begins.
     void set_hidden_nodes(Span<const u64> identities);
+    /// What the pictures leave out, for whatever else must not give it away: the light, first.
     [[nodiscard]] Span<const u64> hidden_nodes() const noexcept {
         return {hidden_.data(), hidden_.size()};
     }
@@ -343,6 +344,10 @@ public:
     /// resolve, the card shading and the probe gather.
     [[nodiscard]] f64 last_frame_ms() const noexcept { return last_frame_ms_; }
     [[nodiscard]] f64 gi_device_ms() const noexcept;
+    /// The device's half of the GI, for what its stages take; null where nothing is lit by it.
+    [[nodiscard]] const rendering::gi_gpu::GpuGiFrame* gi_frame() const noexcept {
+        return gi_frame_.get();
+    }
     /// The last frame's opaque pass on the device, or zero without timestamps.
     [[nodiscard]] f64 opaque_device_ms() const noexcept;
     /// Time every pass of the frames from here on, together. Off, no frame has a pass for it.

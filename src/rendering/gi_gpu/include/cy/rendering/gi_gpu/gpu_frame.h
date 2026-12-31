@@ -141,6 +141,11 @@ public:
     [[nodiscard]] bool fits(u32 width, u32 height) const noexcept {
         return desc_.width == width && desc_.height == height;
     }
+    /// Whether the system's cards still fit what was made for them. A world that a player gets to
+    /// see more of has more, and is lit by a new device half once it has outgrown this one.
+    [[nodiscard]] bool holds(const gi::IlluminationSystem& system) const noexcept {
+        return system.surfaces().pages().size() <= scene_.description().max_cards;
+    }
     /// The system was destroyed before this: forget it, so `destroy` releases the device half
     /// without touching it (its acceleration service's mirror pointer died with it).
     void forget_system() noexcept {

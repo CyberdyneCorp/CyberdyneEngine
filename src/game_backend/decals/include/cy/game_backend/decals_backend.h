@@ -42,6 +42,14 @@ public:
     /// The frame's time, which a mark is stamped with and ages by. Before the frame's scripts.
     void begin_frame(f64 now_seconds) noexcept { now_ = now_seconds; }
 
+    /// Whether a mark at `place` is out of sight of whoever watches: `DecalInstance::withheld`.
+    using Unseen = bool (*)(Vec3 place, const void* user) noexcept;
+    /// Ask `unseen` of every new mark. None is withheld without one.
+    void set_unseen(Unseen unseen, const void* user) noexcept {
+        unseen_ = unseen;
+        unseen_user_ = user;
+    }
+
     [[nodiscard]] u64 spawned() const noexcept { return spawned_; }
     [[nodiscard]] u64 evicted() const noexcept { return evicted_; }
 
@@ -60,6 +68,8 @@ private:
 
     rendering::DecalBudget* budget_;
     Array<Material> materials_;
+    Unseen unseen_ = nullptr;
+    const void* unseen_user_ = nullptr;
     f64 now_ = 0.0;
     u64 spawned_ = 0;
     u64 evicted_ = 0;

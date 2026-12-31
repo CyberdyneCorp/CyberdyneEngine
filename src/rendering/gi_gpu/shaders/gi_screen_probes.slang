@@ -4,8 +4,9 @@
 //   cyGiProbePlace       `ScreenProbeGather::place`: a uniform probe a tile, and each half-tile
 //                        cell the uniform ones cannot interpolate marked a candidate. No tier: it
 //                        reads the surfaces alone.
-//   cyGiProbeRank        the candidates' adaptive slots in cell order, one workgroup: the first
-//                        `capacity` placed, the rest refused, as `place` refuses them.
+//   cyGiProbeRank        where each placement group's adaptive slots begin, one workgroup.
+//   cyGiProbeSettle      the candidates' adaptive slots in cell order: the first `capacity` placed,
+//                        the rest refused, as `place` refuses them.
 //   cyGiProbeTrace       `trace_probe` for every placed probe, one workgroup a probe: the stand-in,
 //                        the reprojected history, the guide, a lane a ray through the uploaded
 //                        field, and the temporal blend.
@@ -21,8 +22,9 @@
 
 [shader("compute")]
 [numthreads(64, 1, 1)]
-void cyGiProbePlace(uint3 thread : SV_DispatchThreadID) {
-    spPlace(thread.x);
+void cyGiProbePlace(uint3 thread : SV_DispatchThreadID, uint3 group : SV_GroupID,
+                    uint3 lane : SV_GroupThreadID) {
+    spPlaceCounted(thread.x, group.x, lane.x);
 }
 
 [shader("compute")]
@@ -33,15 +35,14 @@ void cyGiProbeRank(uint3 lane : SV_GroupThreadID) {
 
 [shader("compute")]
 [numthreads(64, 1, 1)]
-void cyGiProbeTrace(uint3 group : SV_GroupID, uint3 lane : SV_GroupThreadID) {
-    spTrace<GiSoftwareTier>(group.x, lane.x);
+void cyGiProbeSettle(uint3 thread : SV_DispatchThreadID, uint3 group : SV_GroupID,
+                     uint3 lane : SV_GroupThreadID) {
+    spSettle(thread.x, group.x, lane.x);
 }
 
-/// The same trace in a workgroup of one 32-lane wave, for a probe of at most 32 rays: the second
-/// wave of the 64-lane group would only wait at its barriers.
 [shader("compute")]
-[numthreads(32, 1, 1)]
-void cyGiProbeTraceNarrow(uint3 group : SV_GroupID, uint3 lane : SV_GroupThreadID) {
+[numthreads(64, 1, 1)]
+void cyGiProbeTrace(uint3 group : SV_GroupID, uint3 lane : SV_GroupThreadID) {
     spTrace<GiSoftwareTier>(group.x, lane.x);
 }
 

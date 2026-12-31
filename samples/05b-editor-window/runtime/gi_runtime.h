@@ -60,9 +60,11 @@ public:
     [[nodiscard]] Status render_view(render::DebugViewMode mode, const render::View& view, Vec3 eye,
                                      u32 width, u32 height, u32 divisor, Array<u32>& out) noexcept;
 
-    /// ABI 1.9 for Play: an adapter over the GI the viewport is lit by, every object the GI holds
+    /// ABI 1.9 for Play: an adapter over the GI the viewport is lit by, every object of the world
     /// bound by its Play entity and every material by its authored name, so a project's Swift
-    /// game names what the author placed. Null when the world has nothing for the GI to light.
+    /// game names what the author placed. One that the picture leaves out is known too: what the
+    /// player sees is not the game's to be told by an error. Null when the world has nothing for
+    /// the GI to light.
     [[nodiscard]] std::unique_ptr<game_backend::IlluminationAdapter> bind_play(
         const gameplay::PlaySession& play) noexcept;
     /// THE GI WAS REBUILT UNDER A RUNNING GAME (an edit during Play changed geometry): `adapter`
@@ -71,6 +73,11 @@ public:
     /// (`IlluminationAdapter::rebind`, `restore`). The game's handles stay valid.
     [[nodiscard]] Status rebind_play(game_backend::IlluminationAdapter& adapter,
                                      const gameplay::PlaySession& play) noexcept;
+    /// What there is has come, gone, or been hidden or seen (`AuthoredGi::roster`): `adapter` knows
+    /// it by its entities again, and what the game said of an object that has come back is said to
+    /// the GI again. After `follow` and before `advance`, so that no frame is lit without it.
+    [[nodiscard]] Status name_play(game_backend::IlluminationAdapter& adapter,
+                                   const gameplay::PlaySession& play) noexcept;
 
 private:
     /// Takes ownership of `made`.

@@ -336,6 +336,7 @@ cy_add_module(
     ALIAS cy::sample-authored-world
     SOURCES
         main.cpp
+        film.cpp
         game_icon.cpp
         world_game.cpp
         world_view.cpp

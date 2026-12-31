@@ -15,6 +15,8 @@ struct AuthoredGi {
     rendering::gi::IlluminationSystem* system = nullptr;
     /// Bumped when the system is rebuilt: the device half is made again over the new one.
     u64 generation = 0;
+    /// Moves when what the GI holds has come or gone (`IlluminationWorld::roster`).
+    u64 roster = 0;
     /// The system's frame, which its caches' ages are counted in.
     u64 frame = 0;
     f32 field_slice_height = 0.0F;

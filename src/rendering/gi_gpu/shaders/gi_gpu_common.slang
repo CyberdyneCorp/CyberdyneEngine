@@ -59,7 +59,7 @@ struct GiSceneSet {
     /// Two float4 per card: [outgoing, valid], [accumulated, last update frame as bits]. Last
     /// frame's radiance while a shading dispatch reads it; this frame's once the commit has run.
     RWStructuredBuffer<float4> cardState;
-    /// `CardNeighbourGrid::ranges()`, and per entry the card's position and its handle's value.
+    /// `CardNeighbourGrid::ranges()`, and per entry the card's position, its handle and its shell.
     StructuredBuffer<uint> gridRanges;
     StructuredBuffer<float4> gridItems;
     /// Four float4 per light: [position, intensity], [direction, range], [colour, directional],
@@ -523,10 +523,16 @@ uint giBucket(int x, int y, int z, uint buckets) {
     return hash & (buckets - 1u);
 }
 
+/// `kCardHandleBits` and `CardNeighbourGrid::kShellsPerCell`: a grid entry's fourth word.
+static const uint kGiCardHandleBits = 21u;
+static const float kGiShellsPerCell = 96.0f;
+
 /// The card a hit at `position` facing `normal` resolves through, or 0xFFFFFFFF:
 /// `CardSnapshot::find` over `CardNeighbourGrid` — the one cell holding the hit lists every card
 /// within the radius of it, so the cards scored are the cards `find` scores, and the comparison
-/// (`card_lookup_prefers`) does not depend on their order.
+/// (`card_lookup_prefers`) does not depend on their order. The list is by shell, and ends for this
+/// hit at the first whose cards are all further than one that could be better: a score is never
+/// under the squared distance.
 uint giFindCard(float3 position, float3 normal) {
     const uint4 grid = giScene.constants[kGiGrid];
     const uint buckets = grid.x;
@@ -543,8 +549,20 @@ uint giFindCard(float3 position, float3 normal) {
     uint best = 0xFFFFFFFFu;
     float bestScore = 1.0e9f;
     float bestAlignment = 0.0f;
+    const float3 middle = float3(float(giCell(position.x, cell)) + 0.5f,
+                                 float(giCell(position.y, cell)) + 0.5f,
+                                 float(giCell(position.z, cell)) + 0.5f) *
+                          cell;
+    // A thousandth of a cell for the rounding of the two distances from the middle.
+    const float own = length(position - middle) + (cell * 1.0e-3f);
     for (uint item = first; item < first + count; ++item) {
         const float4 entry = giScene.gridItems[item];
+        const uint word = asuint(entry.w);
+        const float shell = float((word >> kGiCardHandleBits) & 0xFFu) * (cell / kGiShellsPerCell);
+        const float nearest = max(shell - own, 0.0f);
+        if (nearest * nearest > min(bestScore, radiusSquared)) {
+            break;
+        }
         // The three tests in the order that rejects most for least: they are one conjunction,
         // so their order changes nothing but the loads.
         const float3 offset = entry.xyz - position;
@@ -552,7 +570,7 @@ uint giFindCard(float3 position, float3 normal) {
         if (squared > radiusSquared) {
             continue;
         }
-        const uint handle = uint(entry.w);
+        const uint handle = word & ((1u << kGiCardHandleBits) - 1u);
         const float3 candidateNormal = giScene.cards[(handle * 4u) + 1u].xyz;
         const float alignment = dot(candidateNormal, normal);
         if (alignment <= kGiCardAlignment) {

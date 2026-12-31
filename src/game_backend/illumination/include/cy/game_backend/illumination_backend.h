@@ -29,6 +29,7 @@
 #include <cy/abi/host.h>
 #include <cy/core/memory/allocator.h>
 #include <cy/core/memory/array.h>
+#include <cy/core/memory/hash_map.h>
 #include <cy/rendering/gi/system.h>
 
 namespace cy::game_backend {
@@ -43,11 +44,18 @@ public:
     void begin_frame(u64 frame) noexcept { frame_ = frame; }
 
     /// Name an object the host registered with the GI: `object` is its `GiObjectDesc::id`, and
-    /// `instance` the `Surfel::instance_id` of its cards. Refused for an entity already bound.
+    /// `instance` the `Surfel::instance_id` of its cards. The class the game gave the entity, if it
+    /// did, is given to the object. Refused for an entity already bound.
     [[nodiscard]] Status bind_object(CyEntity entity, u64 object, u32 instance) noexcept;
-    /// Forget an entity; its emission rules go with it.
+    /// Name an object that the GI does not hold now and may again: one that the picture leaves out.
+    /// `klass` is the one it would have. What the game asks for it is answered and kept, and takes
+    /// effect once it is bound as an object: its class at once, its emission rules with `renew`.
+    [[nodiscard]] Status bind_absent(CyEntity entity,
+                                     rendering::gi::IlluminationClass klass) noexcept;
+    /// Forget an entity; its class and its emission rules go with it.
     void unbind_object(CyEntity entity) noexcept;
-    /// Register the `Surfel::material_id` the cards of the material called `name` carry.
+    /// Register the `Surfel::material_id` the cards of the material called `name` carry, or 0 while
+    /// the GI holds nothing made of it.
     [[nodiscard]] Status add_material(const char* name, u32 material_id) noexcept;
 
     /// THE HOST REBUILT THE GI under a running game (the editor's Play, after an edit that changed
@@ -58,6 +66,9 @@ public:
     /// Place the game's volumes (its own `GiVolumeOwner::Game` set) and its emission rules on the
     /// system again: after `rebind` and the bindings, so the GI the game tuned is the GI it sees.
     [[nodiscard]] Status restore() noexcept;
+    /// `restore` without the volumes, for the same system with other objects in it: the emission
+    /// rules reach what they name by the numbers it has now. Costs nothing where they already do.
+    [[nodiscard]] Status renew() noexcept;
 
     CyResult settings(CyGiSettings& out) const noexcept override;
     CyResult set_settings(const CyGiSettings& settings) noexcept override;
@@ -78,7 +89,10 @@ private:
     struct BoundObject {
         CyEntity entity = CY_ENTITY_NULL;
         u64 object = 0;
+        /// 0 for one that the GI does not hold now.
         u32 instance = 0;
+        /// Of one that the GI does not hold.
+        rendering::gi::IlluminationClass klass = rendering::gi::IlluminationClass::Static;
     };
     struct Material {
         u64 hash = 0;
@@ -94,6 +108,9 @@ private:
         rendering::gi::EmitterOverride mode = rendering::gi::EmitterOverride::Automatic;
     };
 
+    [[nodiscard]] Status bind(const BoundObject& object) noexcept;
+    [[nodiscard]] Status give_class(const BoundObject& object, u32 klass) noexcept;
+    [[nodiscard]] CyResult absent_class(const BoundObject& object, u32& out) const noexcept;
     [[nodiscard]] const BoundObject* bound(CyEntity entity) const noexcept;
     [[nodiscard]] const Material* material(u64 hash) const noexcept;
     [[nodiscard]] Volume* find_volume(CyGiVolume handle) noexcept;
@@ -104,7 +121,9 @@ private:
     rendering::gi::IlluminationSystem* system_;
     u64 frame_ = 0;
     CyGiVolume next_volume_ = 1;
-    Array<BoundObject> objects_;
+    HashMap<CyEntity, BoundObject> objects_;
+    /// The classes the game gave, `CY_GI_CLASS_AUTOMATIC` included: that may undo the author's.
+    HashMap<CyEntity, u32> classes_;
     Array<Material> materials_;
     Array<Volume> volumes_;
     Array<Emission> emissions_;

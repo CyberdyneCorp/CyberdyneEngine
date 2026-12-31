@@ -184,7 +184,17 @@ struct NeighbourEntry {
     i32 cell[3] = {0, 0, 0};
     u32 handle = 0;
     u32 bucket = 0;
+    u8 shell = 0;
 };
+
+/// `CardNeighbourGrid::shells`: rounded down, so a card is never nearer than its shell says.
+[[nodiscard]] u8 shell_of(Vec3 p, const i32 (&at)[3], f32 cell) noexcept {
+    const Vec3 middle = Vec3{static_cast<f32>(at[0]) + 0.5F, static_cast<f32>(at[1]) + 0.5F,
+                             static_cast<f32>(at[2]) + 0.5F} *
+                        cell;
+    const f32 shell = length(p - middle) * (CardNeighbourGrid::kShellsPerCell / cell);
+    return static_cast<u8>(std::min(shell, 255.0F));
+}
 
 /// The distance from `value` to the cell `[index, index + 1) * cell` along one axis.
 [[nodiscard]] f32 cell_gap(f32 value, i32 index, f32 cell) noexcept {
@@ -211,8 +221,9 @@ struct NeighbourEntry {
                 if ((dx * dx) + (dy * dy) + (dz * dz) > reach) {
                     continue;
                 }
-                if (Status pushed = entries.push_back(NeighbourEntry{{x, y, z}, handle, 0});
-                    !pushed) {
+                NeighbourEntry entry{{x, y, z}, handle, 0, 0};
+                entry.shell = shell_of(p, entry.cell, cell);
+                if (Status pushed = entries.push_back(entry); !pushed) {
                     return pushed;
                 }
             }
@@ -221,7 +232,10 @@ struct NeighbourEntry {
     return ok();
 }
 
-[[nodiscard]] bool cell_before(const NeighbourEntry& a, const NeighbourEntry& b) noexcept {
+[[nodiscard]] bool listed_before(const NeighbourEntry& a, const NeighbourEntry& b) noexcept {
+    if (a.shell != b.shell) {
+        return a.shell < b.shell;
+    }
     if (a.cell[2] != b.cell[2]) {
         return a.cell[2] < b.cell[2];
     }
@@ -342,16 +356,18 @@ Status CardNeighbourGrid::build(Span<const SurfacePage> pages, f32 radius, u32 m
         grouped[cursor[entry.bucket]] = entry;
         cursor[entry.bucket] += 1U;
     }
-    // Each bucket in the order a sort of every entry by cell and then handle leaves it: the layout
-    // the device's buffers, and every suite holding them, have always had.
+    // Each bucket by shell, and in a shell in the order a sort by cell and then handle leaves it.
     for (usize bucket = 0; bucket < buckets; ++bucket) {
         NeighbourEntry* first = grouped.data() + ranges_[bucket * 2U];
-        std::sort(first, first + ranges_[(bucket * 2U) + 1U], cell_before);
+        std::sort(first, first + ranges_[(bucket * 2U) + 1U], listed_before);
     }
     if (Status sized = handles_.resize(running); !sized) {
         return sized;
     }
     if (Status sized = positions_.resize(running); !sized) {
+        return sized;
+    }
+    if (Status sized = shells_.resize(running); !sized) {
         return sized;
     }
     if (Status sized = cells_.resize(static_cast<usize>(running) * 3U); !sized) {
@@ -360,6 +376,7 @@ Status CardNeighbourGrid::build(Span<const SurfacePage> pages, f32 radius, u32 m
     for (usize slot = 0; slot < grouped.size(); ++slot) {
         handles_[slot] = grouped[slot].handle;
         positions_[slot] = pages[grouped[slot].handle].position;
+        shells_[slot] = grouped[slot].shell;
         cells_[(slot * 3U) + 0U] = grouped[slot].cell[0];
         cells_[(slot * 3U) + 1U] = grouped[slot].cell[1];
         cells_[(slot * 3U) + 2U] = grouped[slot].cell[2];
@@ -457,12 +474,13 @@ Expected<bool, Error> CardNeighbourGrid::update(Span<const SurfacePage> pages,
     Array<u32> ranges;
     Array<u32> handles;
     Array<Vec3> positions;
+    Array<u8> shells;
     Array<i32> cells;
     if (Status sized = ranges.resize(ranges_.size()); !sized) {
         return make_unexpected(sized.error());
     }
     const usize capacity = handles_.size() + entering.size();
-    if (!handles.reserve(capacity) || !positions.reserve(capacity) ||
+    if (!handles.reserve(capacity) || !positions.reserve(capacity) || !shells.reserve(capacity) ||
         !cells.reserve(capacity * 3U)) {
         return make_unexpected(Error{ErrorCode::OutOfMemory, "CardNeighbourGrid::update"});
     }
@@ -476,6 +494,7 @@ Expected<bool, Error> CardNeighbourGrid::update(Span<const SurfacePage> pages,
             // Untouched: copied as it was.
             (void)handles.append(Span<const u32>(handles_.data() + first, count));
             (void)positions.append(Span<const Vec3>(positions_.data() + first, count));
+            (void)shells.append(Span<const u8>(shells_.data() + first, count));
             (void)cells.append(Span<const i32>(cells_.data() + (static_cast<usize>(first) * 3U),
                                                static_cast<usize>(count) * 3U));
             ranges[(bucket * 2U) + 1U] = count;
@@ -492,16 +511,18 @@ Expected<bool, Error> CardNeighbourGrid::update(Span<const SurfacePage> pages,
             kept.cell[1] = cells_[(static_cast<usize>(slot) * 3U) + 1U];
             kept.cell[2] = cells_[(static_cast<usize>(slot) * 3U) + 2U];
             kept.handle = handles_[slot];
+            kept.shell = shells_[slot];
             (void)bucket_entries.push_back(kept);
         }
         while (next_entering < entering.size() && entering[next_entering].bucket == bucket) {
             (void)bucket_entries.push_back(entering[next_entering]);
             ++next_entering;
         }
-        std::ranges::sort(bucket_entries, cell_before);
+        std::ranges::sort(bucket_entries, listed_before);
         for (const NeighbourEntry& entry : bucket_entries) {
             (void)handles.push_back(entry.handle);
             (void)positions.push_back(pages[entry.handle].position);
+            (void)shells.push_back(entry.shell);
             (void)cells.push_back(entry.cell[0]);
             (void)cells.push_back(entry.cell[1]);
             (void)cells.push_back(entry.cell[2]);
@@ -511,6 +532,7 @@ Expected<bool, Error> CardNeighbourGrid::update(Span<const SurfacePage> pages,
     ranges_ = std::move(ranges);
     handles_ = std::move(handles);
     positions_ = std::move(positions);
+    shells_ = std::move(shells);
     cells_ = std::move(cells);
     if (Status remembered = remember(pages); !remembered) {
         return make_unexpected(remembered.error());

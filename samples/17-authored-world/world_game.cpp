@@ -215,7 +215,7 @@ cy::Expected<cy::play::PresentSource, cy::Error> WorldGame::draw() noexcept {
     }
     view_->show(play_.game());
     const cy::u64 picture = pictures_++;
-    if (Status drawn = view_->draw(eye_, seconds_, play_.presence(), play_.session()); !drawn) {
+    if (Status drawn = view_->draw(eye_, seconds_, play_.presence()); !drawn) {
         return cy::make_unexpected(drawn.error());
     }
     if (on_picture) {

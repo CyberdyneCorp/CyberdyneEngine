@@ -1,0 +1,24 @@
+Each change below was made, the suite built and run, and the source put back. All pass without it. A change to a shader was compiled into
+the entry points that the suite runs.
+
+a card's shell is stored a quarter of a cell too large
+  integration.render_gi_pipeline, "a lookup that ends at the first shell too far away ...": 191 of 2000 lookups name another card
+  integration.render_gi_pipeline, "the card neighbour grid is the grid the full sort built ...": not the same
+a list is in the order of cells, not of shells
+  the same two: 1319 of 2000 lookups, and not the same
+the shader ends a lookup as if every hit were in the middle of its cell
+  render.gi_gpu_resolve, "the device screen probes are the host's ...": coefficients off by 0.16 on average, limit 0.001
+a lane skips every second cell of the stand-in
+  the same: 0.022
+an adaptive probe is numbered within its own group of cells
+  render.gi_gpu_resolve, "when a frame's adaptive capacity is spent ...": 2883 probes differ; "on rippled normals ...": 41
+the guidance is not written on the half grid
+  render.gi_gpu_frame, "(i) the half grid, filled in ...": 60 625 of 129 600 pixels are more than 8 levels off, 32 without the fault
+the levers do not look at `half_resolution`
+  render.gi_gpu_resolve, "a world that asks for the half grid ...": the divisor is 1
+the world's reader does not read it
+  integration.editor_window_illumination, the settings case: false
+a game's settings start from the defaults
+  integration.game_backend_illumination, "the GI settings round-trip ...": the world's choice is lost
+each lane adds up its own cells of the stand-in, and lane 0 the parts
+  smoke.third_person_render, the golden image: 43 texels differ, the largest by 12

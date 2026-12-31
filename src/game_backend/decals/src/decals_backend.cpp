@@ -78,8 +78,9 @@ CyResult DecalsAdapter::spawn(const CyDecalDesc& desc, CyDecal& out) noexcept {
     }
     const Material& material = materials_[desc.material - 1U];
     const usize evictions_before = budget_->evictions().size();
-    const Expected<u64, Error> made =
-        budget_->spawn(decal_of(desc, material.index, material.emissive), now_);
+    rendering::DecalInstance decal = decal_of(desc, material.index, material.emissive);
+    decal.withheld = unseen_ != nullptr && unseen_(decal.center, unseen_user_);
+    const Expected<u64, Error> made = budget_->spawn(decal, now_);
     if (!made) {
         // A budget the arbiter gave no decals is UNAVAILABLE, as an unbound one is.
         return abi::report(made.error().code == ErrorCode::Unavailable ? CY_RESULT_UNAVAILABLE

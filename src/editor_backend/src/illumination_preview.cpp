@@ -189,7 +189,8 @@ IlluminationReport IlluminationPreview::report(const Ray* pick_ray) const noexce
         out.emitters.push_back(std::move(entry));
     }
     for (const u64 node : object_nodes()) {
-        const gi::GiObject* object = lit.object(illumination_object_id(node));
+        // 0 is the place of an object that has gone.
+        const gi::GiObject* object = node != 0 ? lit.object(illumination_object_id(node)) : nullptr;
         if (object != nullptr) {
             out.objects.push_back(
                 IlluminationObjectEntry{node, object->klass, object->has_class_override});

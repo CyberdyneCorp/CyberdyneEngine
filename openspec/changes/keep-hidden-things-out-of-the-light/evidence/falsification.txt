@@ -1,0 +1,66 @@
+Each change below was made, the suite built and run, and the source put back. All pass without it. "Light" is the case "light gives nothing
+away of what the player does not see" of smoke.editor_effects, and "linger" its "the light of what goes out of sight goes with it, and does
+not linger".
+
+the GI is not given the list of hidden nodes, as before this change
+  light: "picture 0 differs by 114"
+the screen's history is not dropped where something departed
+  linger: 46.6 of 70.7 levels of a lantern's light are left in the first picture after it
+the fog's points are not answered anew there
+  linger: 12.4 levels are left in the first picture, and 14.1 in the 24th
+the frame does not tell the effects what is hidden
+  light: "picture 0 differs by 31", a decal
+
+"A mark" is the case "a mark made in the fog shows once its place has been seen, and then stays" of integration.play_navigation, and
+"owner" the case "nothing is published of an effect whose owner is left out" of integration.vfx.
+
+a mark is shown whatever the side has seen
+  a mark: the marks shown are not the one in sight
+a mark forgets which side saw it
+  a mark, and "each team has seen its own marks, whichever is shown": one seen before is gone
+the owner is not looked at when sprites are published
+  owner: CHECK_EQ( 504, 252 )
+
+With more that is hidden in the two worlds of "light" (a glowing building and wall, a spot that throws shadows, a lit window, meshes and
+materials of their own):
+
+only the hidden lights are given to the GI
+  light: "picture 0 differs by 130"
+only the hidden objects are given to it
+  light: "picture 0 differs by 74"
+
+"Numbers" is the case "the GI's numbers do not tell what else there is in the world" of integration.editor_window_play_gi, and "asked" its "what a
+game says of an object out of the player's sight is answered, and kept". "Tuned" and "outgrown" are "what a running game tuned stays while
+its world is followed" and "a followed world that has outgrown its light is lit as one built whole" of integration.editor_backend_illumination.
+
+materials are numbered as the world lists them
+  numbers: 24 cards differ. "Light" passes: this number alone moves no pixel
+slots are given out by a count of what the world lists
+  numbers: the lamp is 6 in one world and 9 in the other
+each followed frame applies the document's settings, classes and rules, as before
+  tuned: none is as the game set it, and the GI's frame goes from 11 to 13 with nothing happening
+the reach stays the first picture's, as before
+  outgrown: light is followed for 10 m where a world built whole follows it for 52.4
+objects that are hidden are not named to the game, as before
+  asked: the class and the emission of a hidden object are NOT_FOUND
+the emission rules are not said again when an object is back, as before
+  asked: no rule for the lamp
+the class is not
+  asked: the crate has the class of its size
+
+In integration.play_navigation, "however many" is "marks made in the fog take none out of the picture, however many they are":
+
+hidden marks count with the shown ones, as before
+  however many: the picture's own mark is gone
+only the shown side's sight of a mark is kept, as before
+  each team: the other side's picture lacks a mark it saw
+
+And in integration.gi_gpu_host_writes:
+
+the room for cards is not bounded, as before
+  "a running world has room for twice its cards, and never for more than there may be": 2097154 of at most 2097152
+
+And in unit.render_lighting:
+
+the least worth keeping is looked for among all marks
+  "decals: those withheld and those shown never push each other out": a shown one goes for a withheld one
