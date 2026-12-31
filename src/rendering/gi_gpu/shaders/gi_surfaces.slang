@@ -21,6 +21,7 @@ static const uint kGsUnpack = 14u;         // P00, P11, m22, m32
 static const uint kGsViewToRelative = 15u; // three rows
 static const uint kGsJitter = 19u;         // xy: what to add to a jittered pixel centre
 static const uint kGsFull = 36u;           // frame width, frame height, grid divisor, flags
+static const uint kGsGuided = 2u;          // flags: a pass upsamples the grid by the guidance
 
 struct GiSurfaceSet {
     StructuredBuffer<uint4> constants;
@@ -47,9 +48,12 @@ void cyGiUnpackSurfaces(uint3 thread : SV_DispatchThreadID) {
     const bool onGrid = (thread.x % divisor) == 0u && (thread.y % divisor) == 0u;
     const uint cell = ((thread.y / divisor) * counts.x) + (thread.x / divisor);
     const uint record = ((counts.w * counts.z) + cell) * 2u;
+    const bool guided = (full.w & kGsGuided) != 0u;
     const float depth = giSurfaces.depth.Load(int3(int2(thread.xy), 0));
     if (depth <= 0.0f) {
-        giSurfaces.guidance[pixel] = float4(0.0f, 1.0f, 0.0f, 0.0f);
+        if (guided) {
+            giSurfaces.guidance[pixel] = float4(0.0f, 1.0f, 0.0f, 0.0f);
+        }
         if (onGrid) {
             giSurfaces.surfaces[record] = float4(0.0f, 0.0f, 0.0f, 0.0f);
             giSurfaces.surfaces[record + 1u] = float4(0.0f, 1.0f, 0.0f, 1.0f);
@@ -60,7 +64,9 @@ void cyGiUnpackSurfaces(uint3 thread : SV_DispatchThreadID) {
     const float viewDepth = projection.w / (depth + projection.z);
     const float4 packed = giSurfaces.normals.Load(int3(int2(thread.xy), 0));
     const float3 normal = decodeOctahedral(packed.xy);
-    giSurfaces.guidance[pixel] = float4(normal, viewDepth);
+    if (guided) {
+        giSurfaces.guidance[pixel] = float4(normal, viewDepth);
+    }
     if (!onGrid) {
         return;
     }

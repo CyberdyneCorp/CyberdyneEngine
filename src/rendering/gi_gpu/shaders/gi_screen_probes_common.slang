@@ -294,14 +294,25 @@ void spWriteProbe(uint slot, uint record, float3 position, float depth, float3 n
 
 /// A cell the uniform probes cannot interpolate, before the rank pass gives it a slot.
 static const uint kSpCandidate = 0xFFFFFFFEu;
-/// The rank pass is one workgroup: each lane walks a run of consecutive cells.
+/// Every group of the placement's threads counts its own candidates, and the rank pass, one
+/// workgroup, turns the groups' counts into where each group's slots begin.
+static const uint kSpPlaceLanes = 64u;
 static const uint kSpRankLanes = 64u;
+
+uint spPlaceGroups() {
+    return ((spCellsX() * spCellsY()) + kSpPlaceLanes - 1u) / kSpPlaceLanes;
+}
+
+/// A placement group's word, after both frame slots' tables: its candidates, then its first slot.
+uint spGroupIndex(uint group) {
+    return spTableIndex(2u, group);
+}
 
 /// One thread a uniform tile and a half-tile cell: the tile's probe, and whether the cell is a
 /// CANDIDATE for an adaptive probe — the uniform ones about its centre, read from the surfaces
 /// they stand on, which is what `place` wrote them from, cannot be interpolated. No slot is taken
-/// here: `spRank` hands them out in cell order.
-void spPlace(uint thread) {
+/// here: `spRank` and `spSettle` hand them out in cell order.
+bool spPlace(uint thread) {
     const uint slot = spSlot();
     const uint uniform = spUniformCount();
     const uint pixels = giResolve.constants[kGrCounts].z;
@@ -320,14 +331,14 @@ void spPlace(uint thread) {
     }
     const uint cells = spCellsX() * spCellsY();
     if (thread >= cells) {
-        return;
+        return false;
     }
     giResolve.slots[spTableIndex(slot, thread)] = kSpNone;
     const uint pixel = spAdaptivePixel(thread);
     const uint record = ((slot * pixels) + pixel) * 2u;
     const float4 at = giResolve.surfaces[record];
     if (at.w <= 0.0f) {
-        return;
+        return false;
     }
     const float3 normal =
         giNormalisedOr(giResolve.surfaces[record + 1u].xyz, float3(0.0f, 1.0f, 0.0f));
@@ -348,30 +359,51 @@ void spPlace(uint thread) {
                    spGeometryWeight(probeAt.xyz, probeNormal, at.xyz, normal, at.w, weights.y);
     }
     if (covered >= weights.x) {
-        return;
+        return false;
     }
     giResolve.slots[spTableIndex(slot, thread)] = kSpCandidate;
+    return true;
+}
+
+groupshared uint spCandidates[kSpPlaceLanes];
+
+/// The candidates among the group's lanes before `lane`.
+uint spCandidatesBefore(uint lane) {
+    uint count = 0u;
+    for (uint each = 0u; each < lane; ++each) {
+        count += spCandidates[each];
+    }
+    return count;
+}
+
+/// The placement, and how many candidates the group's cells hold.
+void spPlaceCounted(uint thread, uint group, uint lane) {
+    spCandidates[lane] = spPlace(thread) ? 1u : 0u;
+    GroupMemoryBarrierWithGroupSync();
+    if (lane == 0u && group < spPlaceGroups()) {
+        giResolve.slots[spGroupIndex(group)] = spCandidatesBefore(kSpPlaceLanes);
+    }
 }
 
 groupshared uint spRankCounts[kSpRankLanes];
 
 /// THE CANDIDATES' SLOTS, IN CELL ORDER, as `place` takes them: the first `capacity` candidates by
-/// cell index get slots 0, 1, 2 ..., and the rest are refused. One workgroup: each lane counts the
-/// candidates in its run of cells, the lanes' counts are scanned, and each lane then hands out its
-/// run's slots from where the scan put it. A slot taken with an atomic would be the same set while
-/// the candidates fit, but once they do not, WHICH ones are refused would be the order the device
-/// happened to reach them in — a frame that differs from run to run, and from its oracle.
+/// cell index get slots 0, 1, 2 ..., and the rest are refused. The placement's groups counted their
+/// cells' candidates; one workgroup here scans the groups' counts, and `spSettle` then hands out
+/// each group's slots from where the scan put it. A slot taken with an atomic would be the same set
+/// while the candidates fit, but once they do not, WHICH ones are refused would be the order the
+/// device happened to reach them in — a frame that differs from run to run, and from its oracle.
+///
+/// The scan reads a word a group of cells. Reading every cell here, in the one workgroup, held the
+/// frame for half a millisecond at 1080p.
 void spRank(uint lane) {
-    const uint slot = spSlot();
-    const uint uniform = spUniformCount();
-    const uint pixels = giResolve.constants[kGrCounts].z;
-    const uint cells = spCellsX() * spCellsY();
-    const uint run = (cells + kSpRankLanes - 1u) / kSpRankLanes;
-    const uint first = min(lane * run, cells);
-    const uint last = min(first + run, cells);
+    const uint groups = spPlaceGroups();
+    const uint run = (groups + kSpRankLanes - 1u) / kSpRankLanes;
+    const uint first = min(lane * run, groups);
+    const uint last = min(first + run, groups);
     uint count = 0u;
-    for (uint cell = first; cell < last; ++cell) {
-        count += giResolve.slots[spTableIndex(slot, cell)] == kSpCandidate ? 1u : 0u;
+    for (uint group = first; group < last; ++group) {
+        count += giResolve.slots[spGroupIndex(group)];
     }
     spRankCounts[lane] = count;
     GroupMemoryBarrierWithGroupSync();
@@ -384,28 +416,41 @@ void spRank(uint lane) {
     }
     // Every candidate is counted, the refused ones too: readers take `min(counter, capacity)`.
     if (lane == kSpRankLanes - 1u) {
-        giResolve.slots[spCounter(slot)] = spRankCounts[lane];
+        giResolve.slots[spCounter(spSlot())] = spRankCounts[lane];
     }
     uint taken = spRankCounts[lane] - count;
-    const uint capacity = spCapacity();
-    for (uint cell = first; cell < last; ++cell) {
-        const uint index = spTableIndex(slot, cell);
-        if (giResolve.slots[index] != kSpCandidate) {
-            continue;
-        }
-        if (taken >= capacity) {
-            giResolve.slots[index] = kSpNone;
-            continue;
-        }
-        const uint pixel = spAdaptivePixel(cell);
-        const uint record = ((slot * pixels) + pixel) * 2u;
-        const float4 at = giResolve.surfaces[record];
-        const float3 normal =
-            giNormalisedOr(giResolve.surfaces[record + 1u].xyz, float3(0.0f, 1.0f, 0.0f));
+    for (uint group = first; group < last; ++group) {
+        const uint index = spGroupIndex(group);
+        const uint held = giResolve.slots[index];
         giResolve.slots[index] = taken;
-        spWriteProbe(slot, uniform + taken, at.xyz, at.w, normal, uniform + cell);
-        taken += 1u;
+        taken += held;
     }
+}
+
+/// One thread a cell: a candidate's slot and its probe, or its refusal.
+void spSettle(uint cell, uint group, uint lane) {
+    const uint slot = spSlot();
+    const uint index = spTableIndex(slot, cell);
+    const bool candidate =
+        cell < spCellsX() * spCellsY() && giResolve.slots[index] == kSpCandidate;
+    spCandidates[lane] = candidate ? 1u : 0u;
+    GroupMemoryBarrierWithGroupSync();
+    if (!candidate) {
+        return;
+    }
+    const uint taken = giResolve.slots[spGroupIndex(group)] + spCandidatesBefore(lane);
+    if (taken >= spCapacity()) {
+        giResolve.slots[index] = kSpNone;
+        return;
+    }
+    const uint pixel = spAdaptivePixel(cell);
+    const uint record = ((slot * giResolve.constants[kGrCounts].z) + pixel) * 2u;
+    const float4 at = giResolve.surfaces[record];
+    const float3 normal =
+        giNormalisedOr(giResolve.surfaces[record + 1u].xyz, float3(0.0f, 1.0f, 0.0f));
+    giResolve.slots[index] = taken;
+    const uint uniform = spUniformCount();
+    spWriteProbe(slot, uniform + taken, at.xyz, at.w, normal, uniform + cell);
 }
 
 // --- `ScreenProbeGather::trace_probe` ----------------------------------------------------------------
@@ -573,10 +618,19 @@ groupshared uint spReprojected;
 groupshared uint spCarried;
 groupshared float4 spStandIn;
 groupshared float spWeights[16];
-groupshared float3 spRayValue[64];
-groupshared float3 spRayDirection[64];
-groupshared float spRayWeight[64];
-groupshared uint spRayValid[64];
+#ifndef GI_PROBE_LANES
+#define GI_PROBE_LANES 64
+#endif
+/// A WORKGROUP'S SHARED MEMORY IS WHAT HOLDS THE TRACE BACK: a device runs as many probes at once
+/// as their shared memory fits, and most of a probe's time is waiting for its rays. So there is a
+/// lane's worth of two vectors for the stand-in's part and then for the ray, and the narrow
+/// workgroup has 32 of them (gi_screen_probes_narrow.slang).
+static const uint kSpLanes = GI_PROBE_LANES;
+/// [the radiance of the lane's ray, its weight, zero for no sample]; before that, the lane's part of
+/// the stand-in.
+groupshared float4 spLaneValue[kSpLanes];
+/// The ray's direction; before that, the age of the oldest probe of the part.
+groupshared float3 spLaneDirection[kSpLanes];
 
 /// One probe record by one workgroup: lane 0 finds the stand-in and the history, sixteen lanes the
 /// guide, a lane a ray, and lane 0 sums the rays in order and blends.
@@ -614,11 +668,6 @@ void spTrace<T : IGiWorldTier>(uint record, uint lane) {
         const float density = asfloat(giResolve.constants[kGrCamera].w);
         spCarried = found && !spProbeTraces(probe.id, frame, density) ? matched : kSpNone;
         if (spCarried == kSpNone) {
-            float4 diffuse;
-            float4 specular;
-            grSampleTraced(probe.position, probe.normal, probe.normal, cacheFrame, diffuse,
-                           specular);
-            spStandIn = diffuse;
             spOrigin = spProbeOrigin<T>(probe, asfloat(giResolve.constants[kGrRays].y));
         }
     }
@@ -641,6 +690,10 @@ void spTrace<T : IGiWorldTier>(uint record, uint lane) {
         return;
     }
 
+    const GrTracedSum part =
+        grSampleTracedPart(probe.position, probe.normal, cacheFrame, lane, kSpLanes);
+    spLaneValue[lane] = float4(part.total, part.weight);
+    spLaneDirection[lane] = float3(part.oldest, 0.0f, 0.0f);
     if (lane < kSpGuideCells) {
         const float z = (float(lane / kSpGuideEdge) + 0.5f) / float(kSpGuideEdge);
         const float turn = (float(lane % kSpGuideEdge) + 0.5f) / float(kSpGuideEdge);
@@ -656,6 +709,18 @@ void spTrace<T : IGiWorldTier>(uint record, uint lane) {
             radiance = gpSample(probe.position, direction, cacheFrame).xyz;
         }
         spWeights[lane] = max(spLuminance(radiance), 0.0f) * z;
+    }
+    GroupMemoryBarrierWithGroupSync();
+
+    if (lane == 0u) {
+        // In the lanes' order, so the same on every run.
+        GrTracedSum sum = grTracedNone();
+        for (uint each = 0u; each < kSpLanes; ++each) {
+            sum.total = sum.total + spLaneValue[each].xyz;
+            sum.weight += spLaneValue[each].w;
+            sum.oldest = max(sum.oldest, spLaneDirection[each].x);
+        }
+        spStandIn = grFinish(sum.total, sum.weight, sum.oldest);
     }
     GroupMemoryBarrierWithGroupSync();
 
@@ -696,7 +761,7 @@ void spTrace<T : IGiWorldTier>(uint record, uint lane) {
         if (guided > 0.0f) {
             density += guided * (spWeights[spGuideCell(z, turn)] / guideTotal) * kSpGuideDensity;
         }
-        uint valid = 0u;
+        float weight = 0.0f;
         float3 value = float3(0.0f, 0.0f, 0.0f);
         const float3 direction = spHemisphereDirection(probe.normal, z, turn);
         if (density > 0.0f) {
@@ -708,14 +773,12 @@ void spTrace<T : IGiWorldTier>(uint record, uint lane) {
                 grGatherSample(spProbeRay<T>(spOrigin, unit, rayWords.x),
                                grSample(standIn.xyz, standIn.w, kGrSourceCache), excluded);
             if (sample.source != kGrSourceNone) {
-                valid = 1u;
+                weight = 1.0f / (density * float(rays));
                 value = sample.radiance;
             }
         }
-        spRayValue[lane] = value;
-        spRayDirection[lane] = direction;
-        spRayWeight[lane] = density > 0.0f ? 1.0f / (density * float(rays)) : 0.0f;
-        spRayValid[lane] = valid;
+        spLaneValue[lane] = float4(value, weight);
+        spLaneDirection[lane] = direction;
     }
     GroupMemoryBarrierWithGroupSync();
     if (lane != 0u) {
@@ -727,14 +790,14 @@ void spTrace<T : IGiWorldTier>(uint record, uint lane) {
         sum[k] = float3(0.0f, 0.0f, 0.0f);
     }
     for (uint ray = 0u; ray < rays; ++ray) {
-        if (spRayValid[ray] == 0u) {
+        const float4 lit = spLaneValue[ray];
+        if (lit.w <= 0.0f) {
             continue;
         }
         float basis[9];
-        spBasis(spRayDirection[ray], basis);
-        const float weight = spRayWeight[ray];
+        spBasis(spLaneDirection[ray], basis);
         for (uint k = 0u; k < kSpCoefficients; ++k) {
-            sum[k] = sum[k] + (spRayValue[ray] * (basis[k] * weight));
+            sum[k] = sum[k] + (lit.xyz * (basis[k] * lit.w));
         }
     }
 

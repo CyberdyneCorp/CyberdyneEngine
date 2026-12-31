@@ -337,12 +337,14 @@ stands for, and one with no history always traces).
 
 `GpuScreenResolve` runs `gi::ScreenProbeGather` as passes in place of the per-pixel resolve:
 PLACE (a thread a tile and a half-tile cell, each cell the uniform probes cannot interpolate marked
-a candidate), RANK (one workgroup: the candidates' adaptive slots in cell order, the first
-`capacity` kept and the rest refused, as the host's `place` keeps them — taken with an atomic, a
-spent capacity refused whichever candidates the device happened to reach last, and the frame
-differed from run to run; `render.gi_gpu_resolve`'s spent-capacity case holds the two to each
-other; every probe is still addressed by its cell), TRACE (one workgroup a probe, a lane a ray, summed by lane 0 in ray order,
-the host's order), FILTER (a thread a probe: `ScreenProbeGather::filter`, the probe-space denoiser —
+a candidate, and the candidates counted per group of cells), RANK (one workgroup: how many
+candidates each group has before it), SETTLE (a thread a cell: the candidates' adaptive slots in
+cell order, the first `capacity` kept and the rest refused, as the host's `place` keeps them — taken
+with an atomic, a spent capacity refused whichever candidates the device happened to reach last, and
+the frame differed from run to run; `render.gi_gpu_resolve`'s spent-capacity case holds the two to
+each other; every probe is still addressed by its cell), TRACE (one workgroup a probe, a lane a ray
+and a share of the stand-in from the radiance cache, summed by lane 0 in ray order, the host's
+order), FILTER (a thread a probe: `ScreenProbeGather::filter`, the probe-space denoiser —
 each probe's harmonics with its uniform neighbours' on its own surface, into the coefficients the
 pixels read), INTEGRATE (a thread a grid cell). Under `gi::ScreenProbeDenoiser::ProbeSpace`, the
 default, the pixels then take one pass, `cyGiDenoiseTemporal` (gi_temporal.slang): the shared
@@ -424,8 +426,7 @@ lane. Two changes, neither of which moves a number the host computes:
   scores are a superset of those within the radius, the comparison (`card_lookup_prefers`) does not
   depend on their order, so it names the card `CardSnapshot::find` names
   (`integration.render_gi_pipeline`'s "one cell of the neighbour grid finds the card the snapshot
-  finds", red when a card is listed only in its own cell). A card is listed in about 21 cells; a
-  handle travels as a float's value, exact below `kMaxCards` (2^24).
+  finds", red when a card is listed only in its own cell). A card is listed in about 21 cells.
 - **A probe of at most 32 rays is traced by a 32-lane workgroup** (`cyGiProbeTraceNarrow`,
   `cyGiProbeTraceHardwareNarrow`): the same per-lane code, where the 64-lane group's second wave had
   no ray to trace and only waited at the barriers. Probes of more rays keep the 64-lane group.
@@ -437,6 +438,40 @@ from 3.83 to 1.48 ms and its integration (whose smooth-surface rays look cards u
 also shaded over their squares now (`giShadedCardDirect`, the transcription of
 `gi::shaded_card_direct`): `render.gi_gpu`'s courtyard case holds the cards a pillar's shadow edge
 crosses to the share of their square the shadow map lights, host and device alike.
+
+## The probes' trace on a map
+
+In an authored world the same trace was 6.26 ms of 9.36 in the abbey, and again it was the lookup:
+small meshes stand close there, and the one cell a hit reads listed 325 cards on average and 962 at
+the worst (the RTS map: 212 and 809). Five changes, and the pictures of both worlds are the same to
+the byte:
+
+- **A list is in order of SHELLS**, how far each card is from the middle of the cell that lists it
+  (`CardNeighbourGrid::shells`). `giFindCard` ends at the first shell that cannot hold a better card
+  than it has. The entry's fourth word is the handle in 21 bits (`kMaxCards`), the shell in 8 above
+  them, and a high bit pair that keeps the word an ordinary float.
+- **The stand-in is gathered by every lane**, a share each, where lane 0 gathered it alone.
+- **A lane shares two float4s**, and the trace of at most 32 rays is compiled for 32 lanes
+  (gi_screen_probes_narrow.slang and its ray query twin): shared memory limits how many probes the
+  card has in flight.
+- **The adaptive slots are numbered in three passes.** One workgroup read every cell of the grid,
+  0.5 ms that had no stamp of its own and was counted as the trace. The place stage is now the three.
+- **The guidance texture is written only where it is read**, by the cascade and by the half grid's
+  upsample.
+
+Device milliseconds at 1920x1080 through ray queries, the median of 300 still frames (of 700 for the
+marching ones), with the card at 1.48 GHz, about half its full clock:
+
+| | cards | gather | unpack | reproject | place | trace | integrate | accumulate | publish | all |
+|---|---|---|---|---|---|---|---|---|---|---|
+| abbey, before | 0.52 | 0.26 | 0.31 | 0.43 | in trace | 6.26 | 0.85 | 0.62 | | 9.36 |
+| abbey | 0.35 | 0.11 | 0.25 | 0.43 | 0.05 | 2.73 | 0.85 | 0.62 | | 5.36 |
+| RTS map, 240 soldiers marching, before | 0.24 | 0.12 | 0.37 | 0.53 | in trace | 2.45 | 0.89 | 0.68 | | 5.33 |
+| RTS map, 240 soldiers marching | 0.22 | 0.07 | 0.25 | 0.53 | 0.04 | 1.20 | 0.89 | 0.68 | | 3.92 |
+| the same, `half_resolution` | 0.22 | 0.07 | 0.18 | 0.13 | 0.04 | 1.20 | 0.24 | 0.21 | 0.34 | 2.67 |
+
+`GiRuntimeSettings::half_resolution` is the grid `TracingResolution`'s first step takes, asked for
+by the world: `apply_levers` never goes finer than it.
 
 ## Promoted emitters
 

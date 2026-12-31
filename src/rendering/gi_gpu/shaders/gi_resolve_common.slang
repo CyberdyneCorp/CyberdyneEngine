@@ -310,81 +310,129 @@ float4 grFinish(float3 total, float weight, float oldest) {
     return float4(total / weight, gpClamp(1.0f - (staleness * 0.75f), 0.0f, 1.0f));
 }
 
+/// `TracedSums`: one signal's share of the probes visited so far.
+struct GrTracedSum {
+    float3 total;
+    float weight;
+    float oldest;
+};
+
+GrTracedSum grTracedNone() {
+    GrTracedSum sum;
+    sum.total = float3(0.0f, 0.0f, 0.0f);
+    sum.weight = 0.0f;
+    sum.oldest = 0.0f;
+    return sum;
+}
+
+float grTracedSpacing(uint level) {
+    return asfloat(giProbes.constants[kGpLayout].x) * float(1u << level);
+}
+
+/// The cells of `level` within one spacing of `position`: the first, and how many along each axis.
+void grTracedCells(uint level, float3 position, out int3 lo, out int3 cells) {
+    const float spacing = grTracedSpacing(level);
+    lo = int3(gpFloorDiv(position.x - spacing, spacing), gpFloorDiv(position.y - spacing, spacing),
+              gpFloorDiv(position.z - spacing, spacing));
+    const int3 hi =
+        int3(gpFloorDiv(position.x + spacing, spacing), gpFloorDiv(position.y + spacing, spacing),
+             gpFloorDiv(position.z + spacing, spacing));
+    cells = hi - lo + int3(1, 1, 1);
+}
+
+/// What the probe of one cell adds to both signals, traced to from the lifted surface.
+void grTracedProbe(uint level, int3 cell, float3 position, float3 normal, float3 reflection,
+                   uint frame, inout GrTracedSum diffuse, inout GrTracedSum specular) {
+    const uint probe = gpLayoutProbe(level, cell);
+    if (probe == kGpNoProbe) {
+        return;
+    }
+    const float4 record = giProbes.probes[(probe * 4u) + 1u];
+    if (record.y == 0.0f || record.z == 0.0f) {
+        return;
+    }
+    const float spacing = grTracedSpacing(level);
+    const float3 at = giProbes.probes[probe * 4u].xyz;
+    const float3 offset = position - at;
+    const float span = length(offset);
+    if (span > spacing) {
+        return;
+    }
+    const float falloff =
+        (1.0f - gpClamp(span / spacing, 0.0f, 1.0f)) * gpVisibilityWeight(probe, at, position);
+    const bool apart = span > 1.0e-4f;
+    const float3 toward = apart ? -offset / span : normal;
+    const float diffuseShare = apart ? falloff * grFacing(toward, normal) : falloff;
+    const float specularShare = apart ? falloff * grFacing(toward, reflection) : falloff;
+    const float3 lifted = position + (normal * asfloat(giProbes.constants[kGpGather].y));
+    if ((diffuseShare <= 0.0f && specularShare <= 0.0f) || grProbeOccluded(lifted, at)) {
+        return;
+    }
+    const uint encoding = giProbes.constants[kGpCounts].x;
+    float data[kGpMaxPayload];
+    gpLoadPayload(probe, giProbes.constants[kGpCounts].y, data);
+    const uint last = asuint(record.x);
+    const float age = frame > last ? float(frame - last) : 0.0f;
+    if (diffuseShare > 0.0f) {
+        diffuse.total = diffuse.total + (gpDecode(encoding, data, normal) * diffuseShare);
+        diffuse.weight += diffuseShare;
+        diffuse.oldest = max(diffuse.oldest, age);
+    }
+    if (specularShare > 0.0f) {
+        specular.total = specular.total + (gpDecode(encoding, data, reflection) * specularShare);
+        specular.weight += specularShare;
+        specular.oldest = max(specular.oldest, age);
+    }
+}
+
 /// `RadianceCache::sample_traced`: both signals' cache answers over the probes within one
 /// spacing, every one that would contribute traced to from the surface lifted along its normal.
 /// The probes are visited cell by cell rather than in the host's spatial-index order, which is the
 /// one difference and a last-bit one, as `gpSample`'s is.
 void grSampleTraced(float3 position, float3 normal, float3 reflection, uint frame,
                     out float4 diffuse, out float4 specular) {
-    const uint4 counts = giProbes.constants[kGpCounts];
-    const uint encoding = counts.x;
-    const uint floats = counts.y;
     const uint levels = asuint(giProbes.constants[kGpGather].z);
-    const float base = asfloat(giProbes.constants[kGpLayout].x);
-    const float3 lifted = position + (normal * asfloat(giProbes.constants[kGpGather].y));
-    float3 diffuseTotal = float3(0.0f, 0.0f, 0.0f);
-    float diffuseWeight = 0.0f;
-    float diffuseOldest = 0.0f;
-    float3 specularTotal = float3(0.0f, 0.0f, 0.0f);
-    float specularWeight = 0.0f;
-    float specularOldest = 0.0f;
+    GrTracedSum diffuseSum = grTracedNone();
+    GrTracedSum specularSum = grTracedNone();
     for (uint level = 0u; level < levels; ++level) {
-        const float spacing = base * float(1u << level);
-        const int3 lo = int3(gpFloorDiv(position.x - spacing, spacing),
-                             gpFloorDiv(position.y - spacing, spacing),
-                             gpFloorDiv(position.z - spacing, spacing));
-        const int3 hi = int3(gpFloorDiv(position.x + spacing, spacing),
-                             gpFloorDiv(position.y + spacing, spacing),
-                             gpFloorDiv(position.z + spacing, spacing));
-        for (int z = lo.z; z <= hi.z; ++z) {
-            for (int y = lo.y; y <= hi.y; ++y) {
-                for (int x = lo.x; x <= hi.x; ++x) {
-                    const uint probe = gpLayoutProbe(level, int3(x, y, z));
-                    if (probe == kGpNoProbe) {
-                        continue;
-                    }
-                    const float4 record = giProbes.probes[(probe * 4u) + 1u];
-                    if (record.y == 0.0f || record.z == 0.0f) {
-                        continue;
-                    }
-                    const float3 at = giProbes.probes[probe * 4u].xyz;
-                    const float3 offset = position - at;
-                    const float span = length(offset);
-                    if (span > spacing) {
-                        continue;
-                    }
-                    const float falloff = (1.0f - gpClamp(span / spacing, 0.0f, 1.0f)) *
-                                          gpVisibilityWeight(probe, at, position);
-                    const bool apart = span > 1.0e-4f;
-                    const float3 toward = apart ? -offset / span : normal;
-                    const float diffuseShare = apart ? falloff * grFacing(toward, normal) : falloff;
-                    const float specularShare =
-                        apart ? falloff * grFacing(toward, reflection) : falloff;
-                    if ((diffuseShare <= 0.0f && specularShare <= 0.0f) ||
-                        grProbeOccluded(lifted, at)) {
-                        continue;
-                    }
-                    float data[kGpMaxPayload];
-                    gpLoadPayload(probe, floats, data);
-                    const uint last = asuint(record.x);
-                    const float age = frame > last ? float(frame - last) : 0.0f;
-                    if (diffuseShare > 0.0f) {
-                        diffuseTotal = diffuseTotal + (gpDecode(encoding, data, normal) * diffuseShare);
-                        diffuseWeight += diffuseShare;
-                        diffuseOldest = max(diffuseOldest, age);
-                    }
-                    if (specularShare > 0.0f) {
-                        specularTotal =
-                            specularTotal + (gpDecode(encoding, data, reflection) * specularShare);
-                        specularWeight += specularShare;
-                        specularOldest = max(specularOldest, age);
-                    }
+        int3 lo;
+        int3 cells;
+        grTracedCells(level, position, lo, cells);
+        for (int z = 0; z < cells.z; ++z) {
+            for (int y = 0; y < cells.y; ++y) {
+                for (int x = 0; x < cells.x; ++x) {
+                    grTracedProbe(level, lo + int3(x, y, z), position, normal, reflection, frame,
+                                  diffuseSum, specularSum);
                 }
             }
         }
     }
-    diffuse = grFinish(diffuseTotal, diffuseWeight, diffuseOldest);
-    specular = grFinish(specularTotal, specularWeight, specularOldest);
+    diffuse = grFinish(diffuseSum.total, diffuseSum.weight, diffuseSum.oldest);
+    specular = grFinish(specularSum.total, specularSum.weight, specularSum.oldest);
+}
+
+/// Lane `lane` of `lanes`' part of what `grSampleTraced` sums for a diffuse surface: every
+/// `lanes`th cell from its own. A probe's stand-in is its workgroup's work rather than one lane's,
+/// which the others would wait for.
+GrTracedSum grSampleTracedPart(float3 position, float3 normal, uint frame, uint lane, uint lanes) {
+    const uint levels = asuint(giProbes.constants[kGpGather].z);
+    GrTracedSum sum = grTracedNone();
+    uint next = lane;
+    for (uint level = 0u; level < levels; ++level) {
+        int3 lo;
+        int3 cells;
+        grTracedCells(level, position, lo, cells);
+        const uint count = uint(cells.x * cells.y * cells.z);
+        for (; next < count; next += lanes) {
+            const uint row = next / uint(cells.x);
+            const int3 cell = lo + int3(int(next % uint(cells.x)), int(row % uint(cells.y)),
+                                        int(row / uint(cells.y)));
+            GrTracedSum unused = grTracedNone();
+            grTracedProbe(level, cell, position, normal, normal, frame, sum, unused);
+        }
+        next -= count;
+    }
+    return sum;
 }
 
 // --- One pixel: `resolve_screen_pixel` -----------------------------------------------------------

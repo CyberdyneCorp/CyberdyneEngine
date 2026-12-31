@@ -194,9 +194,19 @@ private:
 /// finds. Each entry carries the card's position beside its handle, so the distance test reads the
 /// list in order. A screen probe's rays spend most of their time in this lookup.
 ///
-/// Two cells that hash to one bucket share a list; that lengthens the list and changes no answer.
+/// THE NEAREST CARDS OF A CELL COME FIRST: a bucket is in order of its entries' SHELLS, how far
+/// each card is from the middle of the cell that lists it, in `kShellsPerCell`ths of a cell. A card
+/// is no nearer to a hit than its shell less the hit's own way from the middle, so a lookup ends at
+/// the first shell that cannot hold a better card than the one it has. Where small meshes stand
+/// close a cell lists hundreds of cards, and a lookup reads the few tens nearest.
+///
+/// Two cells that hash to one bucket share a list; that lengthens the list and changes no answer:
+/// an entry's shell is its own cell's, and only an entry of the hit's cell can answer.
 class CardNeighbourGrid {
 public:
+    /// The furthest card a cell lists is under 2.6 cells from its middle, and so in a `u8` shell.
+    static constexpr f32 kShellsPerCell = 96.0F;
+
     CardNeighbourGrid() noexcept = default;
 
     /// List the live pages of `pages` for lookups of `radius`, the cells `radius` across, in at
@@ -225,6 +235,7 @@ public:
     /// Per entry, grouped by bucket: the card's handle, and its position.
     [[nodiscard]] Span<const u32> handles() const noexcept { return handles_.span(); }
     [[nodiscard]] Span<const Vec3> positions() const noexcept { return positions_.span(); }
+    [[nodiscard]] Span<const u8> shells() const noexcept { return shells_.span(); }
 
     /// Every entry of the cell holding `point`: `fn(u32 handle, Vec3 position)`.
     template <class Fn>
@@ -250,7 +261,8 @@ private:
     Array<u32> ranges_;
     Array<u32> handles_;
     Array<Vec3> positions_;
-    /// Per entry, the cell it lists the card in (x, y, z): the order within a bucket.
+    Array<u8> shells_;
+    /// Per entry, the cell it lists the card in (x, y, z): the order within a shell.
     Array<i32> cells_;
     /// Per page, where the grid last listed it and whether it was live: what `update` removes.
     Array<Vec3> listed_at_;

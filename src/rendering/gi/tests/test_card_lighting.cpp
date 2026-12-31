@@ -238,6 +238,102 @@ CY_TEST_CASE("one cell of the neighbour grid finds the card the snapshot finds")
     CY_CHECK_LE(neighbours.handles().size(), surfels.size() * 27U);
 }
 
+CY_TEST_CASE("a lookup that ends at the first shell too far away names the card a whole one does") {
+    // `giFindCard` stops where no later card of the list can be better. Small meshes standing close,
+    // whose cells list hundreds of cards, in so few buckets that cells share them: every lookup,
+    // stopped where the device stops it, against the snapshot's.
+    using cy::rendering::gi::CardGrid;
+    using cy::rendering::gi::CardNeighbourGrid;
+    constexpr f32 kRadius = 0.5F;
+    SurfaceCache cache;
+    u32 state = 77U;
+    const auto next = [&state](f32 low, f32 high) {
+        state = (state * 1664525U) + 1013904223U;
+        return low + ((high - low) * static_cast<f32>((state >> 8U) & 0xFFFFU) / 65535.0F);
+    };
+    std::vector<Surfel> surfels(3000);
+    for (Surfel& surfel : surfels) {
+        surfel.position = Vec3{next(-1.6F, 1.6F), next(-0.4F, 1.1F), next(-1.6F, 1.6F)};
+        surfel.normal = cy::normalized_or(
+            Vec3{next(-1.0F, 1.0F), next(-1.0F, 1.0F), next(-1.0F, 1.0F)}, Vec3{0.0F, 1.0F, 0.0F});
+        CY_REQUIRE(cache.allocate(surfel).has_value());
+    }
+    cache.set_lookup_radius(kRadius);
+    const std::vector<GiLight> lights = gi_support::room_lights();
+    SurfaceUpdateContext context;
+    context.lights = {lights.data(), lights.size()};
+    context.frame = 3;
+    (void)cache.update_all(context);
+    CardSnapshot snapshot;
+    CY_REQUIRE(snapshot.capture(cache, 3).has_value());
+    CardNeighbourGrid grid;
+    CY_REQUIRE(grid.build(cache.pages(), kRadius, 64U).has_value());
+
+    cy::u64 listed = 0;
+    cy::u64 read = 0;
+    const auto stopped_find = [&](Vec3 point, Vec3 normal) {
+        const cy::i32 at[3] = {CardGrid::cell_of(point.x, kRadius),
+                               CardGrid::cell_of(point.y, kRadius),
+                               CardGrid::cell_of(point.z, kRadius)};
+        const u32 bucket = CardGrid::bucket_of(at[0], at[1], at[2], grid.bucket_count());
+        const Vec3 middle = Vec3{static_cast<f32>(at[0]) + 0.5F, static_cast<f32>(at[1]) + 0.5F,
+                                 static_cast<f32>(at[2]) + 0.5F} *
+                            kRadius;
+        const f32 own = cy::length(point - middle) + (kRadius * 1.0e-3F);
+        const u32 first = grid.ranges()[bucket * 2U];
+        const u32 count = grid.ranges()[(bucket * 2U) + 1U];
+        listed += count;
+        u32 best = ~0U;
+        f32 best_score = 1.0e9F;
+        f32 best_alignment = 0.0F;
+        for (u32 item = first; item < first + count; ++item) {
+            const f32 shell = static_cast<f32>(grid.shells()[item]) *
+                              (kRadius / CardNeighbourGrid::kShellsPerCell);
+            const f32 nearest = std::max(shell - own, 0.0F);
+            if (nearest * nearest > std::min(best_score, kRadius * kRadius)) {
+                break;
+            }
+            read += 1U;
+            const u32 handle = grid.handles()[item];
+            const f32 squared = cy::distance_squared(grid.positions()[item], point);
+            const f32 alignment = cy::dot(cache.pages()[handle].normal, normal);
+            if (squared > kRadius * kRadius ||
+                alignment <= cy::rendering::gi::kCardLookupAlignment ||
+                !snapshot.samples()[handle].valid) {
+                continue;
+            }
+            const f32 score = squared / alignment;
+            if (cy::rendering::gi::card_lookup_prefers(score, alignment, handle, best_score,
+                                                       best_alignment, best)) {
+                best_score = score;
+                best_alignment = alignment;
+                best = handle;
+            }
+        }
+        return best;
+    };
+    u32 found = 0;
+    u32 disagreements = 0;
+    constexpr u32 kQueries = 2000;
+    for (u32 query = 0; query < kQueries; ++query) {
+        // Inside the crowd and out past its edge, where the nearest card is far or there is none.
+        const Vec3 point{next(-2.2F, 2.2F), next(-1.0F, 1.7F), next(-2.2F, 2.2F)};
+        const Vec3 normal = cy::normalized_or(
+            Vec3{next(-1.0F, 1.0F), next(-1.0F, 1.0F), next(-1.0F, 1.0F)}, Vec3{0.0F, 1.0F, 0.0F});
+        const u32 expected = snapshot.find(point, normal);
+        found += expected != ~0U ? 1U : 0U;
+        disagreements += stopped_find(point, normal) != expected ? 1U : 0U;
+    }
+    std::printf("[neighbour grid] %u of %u lookups found a card, reading %.1f entries of %.1f\n",
+                found, kQueries, static_cast<double>(read) / kQueries,
+                static_cast<double>(listed) / kQueries);
+    CY_CHECK_GT(found, kQueries / 3U);
+    CY_CHECK_LT(found, kQueries);
+    CY_CHECK_EQ(disagreements, 0U);
+    // What the order is for.
+    CY_CHECK_LT(read * 2U, listed);
+}
+
 CY_TEST_CASE("the shadow map agrees with the field about what the sun cannot reach") {
     const gi_support::BoxField slab(Vec3{6.0F, 0.5F, 6.0F}, 1.0F, 17);
     const gi_support::BoxField pillar(Vec3{0.5F, 1.5F, 0.5F}, 1.0F, 9);

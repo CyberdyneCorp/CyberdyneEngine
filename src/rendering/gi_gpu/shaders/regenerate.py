@@ -55,19 +55,21 @@ MODULES = (
     ("gi_temporal", "cyGiDenoiseTemporal", "kGiDenoiseTemporalSpirv", "kGiDenoiseTemporalMsl"),
     # The screen-probe gather: placement, the probes' rays, the probe-space filter and the
     # per-pixel integration.
-    # gi_screen_probes_hardware.slang's two are the ray query tier.
+    # gi_screen_probes_hardware.slang's two are the ray query tier, and the narrow trace is of 32
+    # lanes, in files of its own.
     ("gi_screen_probes", "cyGiProbePlace", "kGiProbePlaceSpirv", "kGiProbePlaceMsl"),
     ("gi_screen_probes", "cyGiProbeRank", "kGiProbeRankSpirv", "kGiProbeRankMsl"),
+    ("gi_screen_probes", "cyGiProbeSettle", "kGiProbeSettleSpirv", "kGiProbeSettleMsl"),
     ("gi_screen_probes", "cyGiProbeTrace", "kGiProbeTraceSpirv", "kGiProbeTraceMsl"),
     ("gi_screen_probes", "cyGiProbeFilter", "kGiProbeFilterSpirv", "kGiProbeFilterMsl"),
     ("gi_screen_probes", "cyGiProbeIntegrate", "kGiProbeIntegrateSpirv", "kGiProbeIntegrateMsl"),
-    ("gi_screen_probes", "cyGiProbeTraceNarrow", "kGiProbeTraceNarrowSpirv",
+    ("gi_screen_probes_narrow", "cyGiProbeTraceNarrow", "kGiProbeTraceNarrowSpirv",
      "kGiProbeTraceNarrowMsl"),
     ("gi_screen_probes_hardware", "cyGiProbeTraceHardware", "kGiProbeTraceHardwareSpirv",
      "kGiProbeTraceHardwareMsl"),
     ("gi_screen_probes_hardware", "cyGiProbeIntegrateHardware", "kGiProbeIntegrateHardwareSpirv",
      "kGiProbeIntegrateHardwareMsl"),
-    ("gi_screen_probes_hardware", "cyGiProbeTraceHardwareNarrow",
+    ("gi_screen_probes_narrow_hardware", "cyGiProbeTraceHardwareNarrow",
      "kGiProbeTraceHardwareNarrowSpirv", "kGiProbeTraceHardwareNarrowMsl"),
     # The debug views on the device: the exposure, the view, the leak suspects' discs, and the
     # view through ray queries.
