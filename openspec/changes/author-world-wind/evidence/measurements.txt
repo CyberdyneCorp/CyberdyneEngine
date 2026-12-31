@@ -10,7 +10,7 @@ COST. The open sea alone, 1920x1080, one frame from its start to the picture bac
 
 Without a change of wind the frame does the work it did.
 
-HOW MUCH MOVES. smoke.editor_foliage, 640x360: pixels a third of a second changes among firs and ferns, and the longest motion in a
+HOW MUCH MOVES. smoke.editor_foliage, 640x360: pixels a third of a second changes among trees and ferns, and the longest motion in a
 sixtieth among grass.
 
     still air                0        0.000 px
