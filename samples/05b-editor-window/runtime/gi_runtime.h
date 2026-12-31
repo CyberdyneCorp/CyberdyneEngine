@@ -71,6 +71,10 @@ public:
     /// (`IlluminationAdapter::rebind`, `restore`). The game's handles stay valid.
     [[nodiscard]] Status rebind_play(game_backend::IlluminationAdapter& adapter,
                                      const gameplay::PlaySession& play) noexcept;
+    /// What the GI holds has come or gone (`AuthoredGi::roster`): `adapter` knows it by its
+    /// entities again. An object that the picture leaves out is not there to be named.
+    void name_play(game_backend::IlluminationAdapter& adapter,
+                   const gameplay::PlaySession& play) noexcept;
 
 private:
     /// Takes ownership of `made`.

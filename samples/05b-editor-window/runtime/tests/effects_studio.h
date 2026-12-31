@@ -310,6 +310,7 @@ public:
         bool admitted = false;
         if (gi_ != nullptr) {
             gi_->set_sky_radiance(frame_->ambient_radiance(false));
+            (void)gi_->follow(frame_->hidden_nodes());
             admitted = gi_->lights_frame() && gi_->advance(eye_of(camera), lit);
         }
         CY_REQUIRE(frame_->set_global_illumination(admitted ? &lit : nullptr).has_value());

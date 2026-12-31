@@ -290,9 +290,7 @@ struct Arguments {
         Eye there = eye;
         there.position = eye.position - (arguments.moving * before);
         const auto began = std::chrono::steady_clock::now();
-        if (Status drawn =
-                view.draw(there, arguments.seconds - before, play.presence(), play.session());
-            !drawn) {
+        if (Status drawn = view.draw(there, arguments.seconds - before, play.presence()); !drawn) {
             return drawn;
         }
         if (frame >= kSettle) {

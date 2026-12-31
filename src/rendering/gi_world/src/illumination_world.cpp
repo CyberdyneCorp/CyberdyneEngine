@@ -161,7 +161,53 @@ private:
     return any ? bounds : Aabb::from_center_extents(Vec3{}, Vec3{1.0F, 1.0F, 1.0F});
 }
 
-[[nodiscard]] Status emitter_rules(const IlluminationScene& scene,
+[[nodiscard]] bool same(Vec3 a, Vec3 b) noexcept {
+    return a.x == b.x && a.y == b.y && a.z == b.z;
+}
+
+[[nodiscard]] bool same(const Mat4& a, const Mat4& b) noexcept {
+    for (u32 column = 0; column < 4; ++column) {
+        const Vec4& left = a.columns[column];
+        const Vec4& right = b.columns[column];
+        if (left.x != right.x || left.y != right.y || left.z != right.z || left.w != right.w) {
+            return false;
+        }
+    }
+    return true;
+}
+
+/// Whether two lights throw the same light from about the same place: what a lamp in a walking
+/// hand does from one frame to the next, and the caches take in as they go round.
+[[nodiscard]] bool goes_on(const gi::GiLight& before, const gi::GiLight& now) noexcept {
+    constexpr f32 kStep = 0.05F;
+    const f32 room = std::max(now.range, 1.0F) * kStep;
+    return before.directional == now.directional && same(before.colour, now.colour) &&
+           std::fabs(before.intensity - now.intensity) <= kStep * std::fabs(before.intensity) &&
+           before.range == now.range && length(before.position - now.position) <= room &&
+           dot(before.direction, now.direction) >= 1.0F - kStep;
+}
+
+[[nodiscard]] bool same(const gi::GiLight& a, const gi::GiLight& b) noexcept {
+    return a.id == b.id && a.directional == b.directional && same(a.position, b.position) &&
+           same(a.direction, b.direction) && same(a.colour, b.colour) &&
+           a.intensity == b.intensity && a.range == b.range && a.emitter_area == b.emitter_area &&
+           same(a.emitter_normal, b.emitter_normal);
+}
+
+/// Where a light that came, went or jumped is to be gathered again.
+[[nodiscard]] Aabb reach_of(const gi::GiLight& light, const Aabb& everywhere) noexcept {
+    if (light.directional) {
+        return everywhere;
+    }
+    const f32 reach =
+        light.range > 0.0F
+            ? light.range
+            : gi::emitter_influence_radius(light, gi::EmissiveSettings{}.invalidation_irradiance);
+    return Aabb::from_center_extents(light.position, Vec3{reach, reach, reach});
+}
+
+/// `numbers` are the GI's of the scene's materials, 0 for one that nothing is made of.
+[[nodiscard]] Status emitter_rules(const IlluminationScene& scene, const std::vector<u32>& numbers,
                                    std::vector<gi::EmitterRule>& out) noexcept {
     out.clear();
     for (const IlluminationEmission& entry : scene.emission) {
@@ -169,11 +215,12 @@ private:
             return fail(ErrorCode::InvalidArgument,
                         "an emitter rule names a material the scene does not have");
         }
-        if (entry.mode == gi::EmitterOverride::Automatic) {
+        if (entry.mode == gi::EmitterOverride::Automatic || entry.material >= numbers.size() ||
+            numbers[entry.material] == 0U) {
             continue;
         }
         // Materials are numbered from one on the cards: zero is "no material".
-        out.push_back(gi::EmitterRule{gi::kAnyEmitter, entry.material + 1U, entry.mode});
+        out.push_back(gi::EmitterRule{gi::kAnyEmitter, numbers[entry.material], entry.mode});
     }
     return ok();
 }
@@ -183,6 +230,9 @@ private:
 /// One distance grid per mesh, built once and kept across rebuilds while its key is unchanged.
 struct IlluminationWorld::Fields {
     std::map<std::string, std::unique_ptr<gi::MeshDistanceField>> by_key;
+    /// Each mesh's cards at a spacing, in the mesh's space. What an object is made of is written
+    /// over them each time that one is made.
+    std::map<std::pair<std::string, f32>, std::vector<gi::Surfel>> cards;
 };
 
 IlluminationWorld::IlluminationWorld(Allocator& allocator) noexcept
@@ -196,78 +246,261 @@ Status IlluminationWorld::rebuilding(const IlluminationScene& /*scene*/) noexcep
     return ok();
 }
 
-Status IlluminationWorld::sync(const IlluminationScene& scene) noexcept {
-    for (const IlluminationObject& object : scene.objects) {
-        if (object.mesh >= scene.meshes.size() || object.material >= scene.materials.size()) {
-            return fail(ErrorCode::InvalidArgument,
+Status IlluminationWorld::check(const IlluminationScene& scene) const noexcept {
+    const bool named = std::ranges::all_of(scene.objects, [&](const IlluminationObject& object) {
+        return object.mesh < scene.meshes.size() && object.material < scene.materials.size();
+    });
+    return named ? ok()
+                 : fail(ErrorCode::InvalidArgument,
                         "an object names a mesh or material the scene does not have");
-        }
+}
+
+Status IlluminationWorld::sync(const IlluminationScene& scene) noexcept {
+    if (Status valid = check(scene); !valid) {
+        return valid;
     }
     const u64 digest = geometry_digest(scene);
-    if (!ready_ || digest != geometry_digest_) {
-        if (Status rebuilt = rebuild(scene); !rebuilt) {
-            ready_ = false;
-            return rebuilt;
-        }
-        geometry_digest_ = digest;
-        ready_ = true;
-        rebuilds_ += 1;
-        return ok();
+    if (ready_ && digest == geometry_digest_) {
+        // As it was built, or as it was before it was followed.
+        applications_ += 1;
+        return follow(scene);
     }
-    if (Status applied = apply(scene); !applied) {
-        return applied;
+    if (Status rebuilt = rebuild(scene); !rebuilt) {
+        ready_ = false;
+        return rebuilt;
     }
-    applications_ += 1;
+    geometry_digest_ = digest;
+    ready_ = true;
+    rebuilds_ += 1;
     return ok();
 }
 
-Status IlluminationWorld::add_objects(const IlluminationScene& scene) noexcept {
-    for (u32 index = 0; index < scene.objects.size(); ++index) {
-        const IlluminationObject& object = scene.objects[index];
-        const IlluminationMesh& mesh = scene.meshes[object.mesh];
-        const IlluminationMaterial& material = scene.materials[object.material];
-        std::unique_ptr<gi::MeshDistanceField>& field = fields_->by_key[mesh.key];
-        if (field == nullptr) {
-            field = std::make_unique<gi::MeshDistanceField>();
-            gi::MeshFieldSettings settings;
-            settings.dimension = kMeshFieldDimension;
-            settings.margin_metres = kMeshFieldMargin;
-            if (Status built = field->build(mesh.positions, mesh.indices, settings); !built) {
-                field.reset();
-                return built;
+Status IlluminationWorld::follow(const IlluminationScene& scene) noexcept {
+    if (!ready_) {
+        return sync(scene);
+    }
+    if (Status valid = check(scene); !valid) {
+        return valid;
+    }
+    follows_ += 1;
+    moved_ = 0;
+    for (const IlluminationObject& object : scene.objects) {
+        if (Status followed = follow_object(scene, object); !followed) {
+            return followed;
+        }
+    }
+    std::erase_if(standing_, [this](u32 slot) {
+        const bool gone = placed_[slot].seen != follows_;
+        if (gone) {
+            remove_object(slot);
+        }
+        return gone;
+    });
+    follow_lights(scene.lights);
+    return apply(scene);
+}
+
+Status IlluminationWorld::follow_object(const IlluminationScene& scene,
+                                        const IlluminationObject& object) noexcept {
+    const auto found = slot_of_.find(object.node);
+    if (found == slot_of_.end()) {
+        return add_object(scene, object);
+    }
+    Placed& placed = placed_[found->second];
+    if (placed.mesh != object.mesh || placed.material != object.material) {
+        // Another thing under the same name, at a slot of its own.
+        std::erase(standing_, found->second);
+        remove_object(found->second);
+        return add_object(scene, object);
+    }
+    placed.seen = follows_;
+    if (same(placed.transform, object.transform)) {
+        return ok();
+    }
+    const u64 id = object_id(object.node);
+    if (!placed.movable) {
+        placed.movable = true;
+        if (Status set = system_->set_object_mobility(id, gi::ObjectMobility::Movable, frame_);
+            !set) {
+            return set;
+        }
+    }
+    placed.transform = object.transform;
+    moved_ += 1;
+    return system_->move_object(id, object.transform, frame_);
+}
+
+void IlluminationWorld::follow_lights(Span<const gi::GiLight> lights) noexcept {
+    if (lights.size() == lights_.size() &&
+        std::equal(lights.begin(), lights.end(), lights_.begin(),
+                   [](const gi::GiLight& a, const gi::GiLight& b) { return same(a, b); })) {
+        return;
+    }
+    // One light may be several emitters of one id, which are told apart by their order.
+    const auto same_one = [](Span<const gi::GiLight> list, Span<const gi::GiLight> from,
+                             usize at) -> const gi::GiLight* {
+        const auto kin = [&](const gi::GiLight& other) {
+            return other.id == from[at].id && other.directional == from[at].directional;
+        };
+        auto before = std::ranges::count_if(from.subspan(0, at), kin);
+        for (const gi::GiLight& other : list) {
+            if (kin(other) && before-- == 0) {
+                return &other;
             }
         }
-        gi::MeshCardSettings cards;
-        // In the world, not the mesh: a unit plane scaled to an 8 m floor is carded every half
-        // metre of the floor, not every half metre of the unit square.
-        cards.spacing_metres = kCardSpacing / largest_scale(object.transform);
-        cards.albedo = material.albedo;
-        cards.emission = material.emission;
-        cards.roughness = material.roughness;
-        cards.instance_id = index + 1U;
-        cards.material_id = object.material + 1U;
-        Array<gi::Surfel> surfels(*allocator_);
+        return nullptr;
+    };
+    const Span<const gi::GiLight> held{lights_.data(), lights_.size()};
+    constexpr auto kCause = gi::InvalidationCause::LightChanged;
+    for (usize at = 0; at < held.size(); ++at) {
+        const gi::GiLight* const now = same_one(lights, held, at);
+        if (now == nullptr || !goes_on(held[at], *now)) {
+            system_->depart(reach_of(held[at], bounds_), kCause, held[at].id, frame_);
+        }
+    }
+    for (usize at = 0; at < lights.size(); ++at) {
+        const gi::GiLight* const before = same_one(held, lights, at);
+        if (before == nullptr || !goes_on(*before, lights[at])) {
+            system_->scene().invalidate(reach_of(lights[at], bounds_), kCause, lights[at].id,
+                                        frame_);
+        }
+    }
+    lights_.assign(lights.begin(), lights.end());
+}
+
+Expected<gi::MeshDistanceField*, Error> IlluminationWorld::field_of(
+    const IlluminationMesh& mesh) noexcept {
+    std::unique_ptr<gi::MeshDistanceField>& field = fields_->by_key[mesh.key];
+    if (field == nullptr) {
+        field = std::make_unique<gi::MeshDistanceField>();
+        gi::MeshFieldSettings settings;
+        settings.dimension = kMeshFieldDimension;
+        settings.margin_metres = kMeshFieldMargin;
+        if (Status built = field->build(mesh.positions, mesh.indices, settings); !built) {
+            field.reset();
+            return make_unexpected(built.error());
+        }
+    }
+    return field.get();
+}
+
+Expected<std::vector<gi::Surfel>*, Error> IlluminationWorld::cards_of(const IlluminationMesh& mesh,
+                                                                      f32 spacing) noexcept {
+    const auto [entry, fresh] = fields_->cards.try_emplace({mesh.key, spacing});
+    if (fresh) {
+        gi::MeshCardSettings settings;
+        settings.spacing_metres = spacing;
+        Array<gi::Surfel> cards(*allocator_);
         if (Status carded = gi::append_mesh_cards(mesh.positions, mesh.indices, Mat4::identity(),
-                                                  cards, surfels);
+                                                  settings, cards);
             !carded) {
-            return carded;
+            fields_->cards.erase(entry);
+            return make_unexpected(carded.error());
         }
-        const gi::AssetDistanceField asset = field->asset();
-        gi::GiObjectDesc desc;
-        desc.id = object_id(object.node);
-        desc.mobility = object.movable ? gi::ObjectMobility::Movable : gi::ObjectMobility::Static;
-        desc.local_bounds = mesh_bounds(mesh);
-        desc.transform = object.transform;
-        desc.has_class_override = object.has_class;
-        desc.class_override = object.klass;
-        desc.surfels = surfels.span();
-        desc.field = &asset;
-        if (Status added = system_->add_object(desc, frame_); !added) {
-            return added;
+        entry->second.assign(cards.begin(), cards.end());
+    }
+    return &entry->second;
+}
+
+Status IlluminationWorld::prepare(const IlluminationScene& scene) noexcept {
+    for (const IlluminationMesh& mesh : scene.meshes) {
+        if (auto field = field_of(mesh); !field) {
+            return make_unexpected(field.error());
         }
-        object_nodes_.push_back(object.node);
     }
     return ok();
+}
+
+Expected<u32, Error> IlluminationWorld::geometry_of(const IlluminationScene& scene,
+                                                    u32 mesh) noexcept {
+    geometries_.resize(std::max(geometries_.size(), scene.meshes.size()), 0U);
+    if (geometries_[mesh] == 0U) {
+        // The hardware tier traces the same triangles here, on the processor: the editor has no
+        // device for it, and the service is the oracle the device tier is held to.
+        rt::TriangleGeometry triangles;
+        triangles.positions = scene.meshes[mesh].positions;
+        triangles.indices = scene.meshes[mesh].indices;
+        if (Status declared = system_->acceleration().declare_geometry(
+                geometry_count_ + 1U, rt::adapt_static_mesh(triangles, 0));
+            !declared) {
+            return make_unexpected(declared.error());
+        }
+        geometries_[mesh] = ++geometry_count_;
+    }
+    return geometries_[mesh];
+}
+
+u32 IlluminationWorld::material_of(const IlluminationScene& scene, u32 material) noexcept {
+    materials_.resize(std::max(materials_.size(), scene.materials.size()), 0U);
+    if (materials_[material] == 0U) {
+        material_names_.push_back(scene.materials[material].name);
+        materials_[material] = static_cast<u32>(material_names_.size());
+    }
+    return materials_[material];
+}
+
+Status IlluminationWorld::add_object(const IlluminationScene& scene,
+                                     const IlluminationObject& object) noexcept {
+    const IlluminationMesh& mesh = scene.meshes[object.mesh];
+    const IlluminationMaterial& material = scene.materials[object.material];
+    const Expected<gi::MeshDistanceField*, Error> field = field_of(mesh);
+    if (!field) {
+        return make_unexpected(field.error());
+    }
+    const Expected<u32, Error> geometry = geometry_of(scene, object.mesh);
+    if (!geometry) {
+        return make_unexpected(geometry.error());
+    }
+    // A slot is one object's for good: a game's emission rule may still name one that went.
+    const auto slot = static_cast<u32>(placed_.size());
+    rt::InstanceDescriptor traced;
+    traced.geometry = *geometry;
+    traced.instance_id = slot + 1U;
+    traced.material_id = material_of(scene, object.material);
+    // In the world, not the mesh: a unit plane scaled to an 8 m floor is carded every half
+    // metre of the floor, not every half metre of the unit square.
+    const f32 spacing = kCardSpacing / largest_scale(object.transform);
+    const Expected<std::vector<gi::Surfel>*, Error> kept = cards_of(mesh, spacing);
+    if (!kept) {
+        return make_unexpected(kept.error());
+    }
+    std::vector<gi::Surfel>& surfels = **kept;
+    for (gi::Surfel& card : surfels) {
+        card.albedo = material.albedo;
+        card.emission = material.emission;
+        card.roughness = material.roughness;
+        card.instance_id = traced.instance_id;
+        card.material_id = traced.material_id;
+    }
+    const gi::AssetDistanceField asset = (*field)->asset();
+    gi::GiObjectDesc desc;
+    desc.id = object_id(object.node);
+    desc.mobility = object.movable ? gi::ObjectMobility::Movable : gi::ObjectMobility::Static;
+    desc.local_bounds = mesh_bounds(mesh);
+    desc.transform = object.transform;
+    desc.has_class_override = object.has_class;
+    desc.class_override = object.klass;
+    desc.proxy_albedo = material.albedo;
+    desc.surfels = {surfels.data(), surfels.size()};
+    desc.field = &asset;
+    desc.traced = &traced;
+    if (Status added = system_->add_object(desc, frame_); !added) {
+        return added;
+    }
+    object_nodes_.push_back(object.node);
+    placed_.push_back({object.transform, object.mesh, object.material, object.movable, follows_});
+    standing_.push_back(slot);
+    slot_of_[object.node] = slot;
+    bounds_ = merge(bounds_, transformed(desc.local_bounds, object.transform));
+    roster_ += 1;
+    return ok();
+}
+
+void IlluminationWorld::remove_object(u32 slot) noexcept {
+    system_->remove_object(object_id(object_nodes_[slot]), frame_);
+    slot_of_.erase(object_nodes_[slot]);
+    object_nodes_[slot] = 0;
+    roster_ += 1;
 }
 
 Status IlluminationWorld::rebuild(const IlluminationScene& scene) noexcept {
@@ -279,42 +512,25 @@ Status IlluminationWorld::rebuild(const IlluminationScene& scene) noexcept {
     }
     system_ = std::make_unique<gi::IlluminationSystem>();
     object_nodes_.clear();
+    placed_.clear();
+    standing_.clear();
+    slot_of_.clear();
+    geometries_.clear();
+    materials_.clear();
+    material_names_.clear();
+    geometry_count_ = 0;
     const Aabb bounds = scene_bounds(scene);
     bounds_ = bounds;
     if (Status configured = system_->configure(settings_for(bounds, scene.sky, true));
         !configured) {
         return configured;
     }
-    // The hardware tier traces the same triangles here, on the processor: the editor has no
-    // device for it, and the service is the oracle the device tier is held to.
-    for (u32 index = 0; index < scene.meshes.size(); ++index) {
-        rt::TriangleGeometry triangles;
-        triangles.positions = scene.meshes[index].positions;
-        triangles.indices = scene.meshes[index].indices;
-        if (Status declared = system_->acceleration().declare_geometry(
-                index + 1U, rt::adapt_static_mesh(triangles, 0));
-            !declared) {
-            return declared;
-        }
-    }
-    for (u32 index = 0; index < scene.objects.size(); ++index) {
-        rt::InstanceDescriptor instance;
-        instance.geometry = scene.objects[index].mesh + 1U;
-        instance.transform = scene.objects[index].transform;
-        instance.instance_id = index + 1U;
-        instance.material_id = scene.objects[index].material + 1U;
-        if (auto added = system_->acceleration().add_instance(instance); !added) {
-            return make_unexpected(added.error());
-        }
-    }
-    material_names_.clear();
-    for (const IlluminationMaterial& material : scene.materials) {
-        material_names_.push_back(material.name);
-    }
     lights_.assign(scene.lights.begin(), scene.lights.end());
     frame_ += 1;
-    if (Status added = add_objects(scene); !added) {
-        return added;
+    for (const IlluminationObject& object : scene.objects) {
+        if (Status added = add_object(scene, object); !added) {
+            return added;
+        }
     }
     system_->surfaces().set_lookup_radius(kCardSpacing * 1.5F);
     if (Status applied = apply(scene); !applied) {
@@ -333,18 +549,15 @@ Status IlluminationWorld::apply(const IlluminationScene& scene) noexcept {
         return set;
     }
     const gi::SkyTerm& sky = system_->sky_term();
-    const auto equal = [](Vec3 a, Vec3 b) noexcept {
-        return a.x == b.x && a.y == b.y && a.z == b.z;
-    };
-    if (!equal(sky.zenith, scene.sky.zenith) || !equal(sky.horizon, scene.sky.horizon) ||
-        !equal(sky.ground, scene.sky.ground) || sky.intensity != scene.sky.intensity) {
+    if (!same(sky.zenith, scene.sky.zenith) || !same(sky.horizon, scene.sky.horizon) ||
+        !same(sky.ground, scene.sky.ground) || sky.intensity != scene.sky.intensity) {
         system_->set_sky_term(scene.sky);
     }
     if (Status placed = system_->set_volumes(scene.volumes); !placed) {
         return placed;
     }
     std::vector<gi::EmitterRule> rules;
-    if (Status built = emitter_rules(scene, rules); !built) {
+    if (Status built = emitter_rules(scene, materials_, rules); !built) {
         return built;
     }
     const Span<const gi::EmitterRule> current = system_->emitter_rules();

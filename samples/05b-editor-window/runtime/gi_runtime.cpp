@@ -107,6 +107,9 @@ void bind_names(game_backend::IlluminationAdapter& adapter, const editor::Illumi
                 const gameplay::PlaySession& play) noexcept {
     const Span<const u64> nodes = lit.object_nodes();
     for (u32 index = 0; index < nodes.size(); ++index) {
+        if (nodes[index] == 0) {
+            continue;  // It went.
+        }
         const ecs::Entity entity = play.entity_for(nodes[index]);
         if (entity.valid()) {
             (void)adapter.bind_object(entity.bits(), editor::illumination_object_id(nodes[index]),
@@ -142,10 +145,16 @@ Status AuthoredIllumination::rebind_play(game_backend::IlluminationAdapter& adap
     adapter.rebind(lit->system());
     bind_names(adapter, *lit, play);
     adapter.begin_frame(lit->frame());
-    // The rebuilt GI placed every object where the document puts it: the bodies move them again
-    // from the next `follow_play`.
-    forget_play();
     return adapter.restore();
+}
+
+void AuthoredIllumination::name_play(game_backend::IlluminationAdapter& adapter,
+                                     const gameplay::PlaySession& play) noexcept {
+    if (editor::IlluminationPreview* lit = preview(); lit != nullptr) {
+        adapter.rebind(lit->system());
+        bind_names(adapter, *lit, play);
+        adapter.begin_frame(lit->frame());
+    }
 }
 
 void draw_gi_volumes(const Canvas& canvas, const render::View& view, Vec3 eye,

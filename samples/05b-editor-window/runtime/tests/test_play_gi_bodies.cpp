@@ -7,7 +7,7 @@
 // as `main.cpp`'s Play start binds it (`AuthoredIllumination::bind_play`), and the game is this
 // file calling the adapter directly, so no Swift toolchain is needed. Asserted:
 //
-//   bodies move their GI objects   `follow_play` moves the cart's GI object to the Play entity's
+//   bodies move their GI objects   `follow` moves the cart's GI object to the Play entity's
 //                                  world transform as it falls; Stop puts it back where the
 //                                  document has it
 //   an edit applied in place       the author changes the document's volume during Play: the GI
@@ -227,7 +227,7 @@ CY_TEST_CASE("Play's bodies move their GI objects, and Stop puts them back") {
         u32 moved = 0;
         for (u32 tick = 0; tick < 30; ++tick) {
             CY_REQUIRE(play.session.tick().has_value());
-            moved += editor.gi_source.follow_play(play.session);
+            moved += editor.gi_source.follow({});
         }
         // The cart fell: its GI object followed it, frame by frame.
         CY_CHECK(moved >= 10U);

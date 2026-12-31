@@ -233,8 +233,25 @@ void MediaVolume::answer_solid(u32 index) noexcept {
     }
 }
 
+void MediaVolume::forget(const IlluminationSystem& system) noexcept {
+    const Span<const Aabb> departures = system.departures();
+    if (departures.empty()) {
+        return;
+    }
+    for (u32 index = 0; index < points_.size(); ++index) {
+        const Vec3 at = position(index);
+        if (std::ranges::any_of(departures, [at](const Aabb& gone) { return gone.contains(at); })) {
+            points_[index].answers = 1.0F;
+            points_[index].astray = Vec3{};
+            points_[index].spread = 0.0F;
+            (void)answer(system, index, true);
+        }
+    }
+}
+
 void MediaVolume::update(const IlluminationSystem& system) noexcept {
     rayed_ = 0;
+    forget(system);
     const u32 count = static_cast<u32>(points_.size());
     u32 spent = 0;
     for (u32 asked = 0; asked < count && spent < settings_.budget; ++asked) {

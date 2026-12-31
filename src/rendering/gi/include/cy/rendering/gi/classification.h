@@ -44,6 +44,7 @@
 #include <cy/core/memory/array.h>
 #include <cy/rendering/gi/distance_field.h>
 #include <cy/rendering/gi/scene.h>
+#include <cy/rendering/raytracing/acceleration.h>
 
 namespace cy::rendering::gi {
 
@@ -123,6 +124,11 @@ struct GiObjectDesc {
     /// Object-space cards, for the participating classes. Placed by `transform`: position and
     /// normal, and — under a scale — area, so an emitter's power is the world's.
     Span<const Surfel> surfels;
+    /// The object's triangles as the hardware tier traces them: a geometry declared with
+    /// `IlluminationSystem::acceleration()`, or null for none. The system places it while the
+    /// object's class takes part, moves it when the cards move and takes it away with them, so the
+    /// two tiers always trace the same objects in the same places. `transform` here is not read.
+    const rt::InstanceDescriptor* traced = nullptr;
 };
 
 /// A tag on the GI-scene cell and field placement id an object's cards and field live under, so
@@ -169,6 +175,11 @@ struct GiObject {
     u32 parked_dimension = 0;
     Aabb parked_bounds{};
     Array<f32> parked_distances;
+    /// `GiObjectDesc::traced`, copied, and its place in the acceleration structures, or
+    /// `rt::kInvalidHandle` while the object's class takes no part.
+    rt::InstanceDescriptor traced{};
+    bool has_traced = false;
+    u32 traced_handle = rt::kInvalidHandle;
 };
 
 struct ObjectsFrameReport {

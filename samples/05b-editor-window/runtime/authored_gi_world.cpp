@@ -9,8 +9,6 @@
 #include <cy/import/model.h>
 #include <cy/rendering/gi/resolve.h>
 #include <cy/rendering/gi_gpu/frame_lights.h>
-#include <cy/scene/components.h>
-#include <cy/scene/tree.h>
 #include <cy/servers/render/types.h>
 
 #include <algorithm>
@@ -185,18 +183,6 @@ template <class Enum, class Namer>
            ComponentReader(world, node, "KinematicBody").present();
 }
 
-/// Whether two transforms are the same, element for element.
-[[nodiscard]] bool same_matrix(const Mat4& a, const Mat4& b) noexcept {
-    for (u32 column = 0; column < 4; ++column) {
-        const Vec4& left = a.columns[column];
-        const Vec4& right = b.columns[column];
-        if (left.x != right.x || left.y != right.y || left.z != right.z || left.w != right.w) {
-            return false;
-        }
-    }
-    return true;
-}
-
 /// Whether the bounced light goes on as if the material were not there: glass, and what is blended
 /// thinner than half.
 [[nodiscard]] bool light_goes_by(const import::StandardMaterial& material) noexcept {
@@ -342,16 +328,72 @@ std::optional<AuthoredGiWorld::Solid> AuthoredGiWorld::solid_part(
     return solid;
 }
 
-Status AuthoredGiWorld::gather() noexcept {
+void AuthoredGiWorld::read_row(const ser::WorldNode& node, Row& out) noexcept {
+    out = Row{};
+    out.node = node.identity;
+    out.light = ComponentReader(*world_, node, kLightType).present();
+    out.rules = ComponentReader(*world_, node, kSettingsType).present() ||
+                ComponentReader(*world_, node, kVolumeType).present() ||
+                ComponentReader(*world_, node, kEmissionType).present();
+    const ComponentReader renderer(*world_, node, kMeshType);
+    const std::string reference = renderer.text("mesh");
+    out.solid = solid_part(node, reference, renderer.text("material"));
+    if (!out.solid) {
+        return;
+    }
+    out.movable = movable(*world_, node) || !mesh(reference)->data.skin.empty();
+    if (const ComponentReader klass(*world_, node, kObjectType); klass.present()) {
+        out.klass = class_keyword(klass.text("class"), out.has_class);
+    }
+}
+
+void AuthoredGiWorld::gather() noexcept {
     scene_meshes_.clear();
     scene_materials_.clear();
     cooked_.clear();
+    mesh_index_.clear();
+    material_index_.clear();
+    rows_.assign(world_->nodes().size(), Row{});
+    for (usize row = 0; row < rows_.size(); ++row) {
+        // One that is not shown may come to be, and is read before it does.
+        if (world_->nodes()[row].live) {
+            read_row(world_->nodes()[row], rows_[row]);
+        }
+    }
+}
+
+void AuthoredGiWorld::arrange_light(const ser::WorldNode& node, const Mat4& matrix) noexcept {
+    const ComponentReader light(*world_, node, kLightType);
+    // An area light's squares are appended; it is not also a point.
+    gi::GiLight entry;
+    if (!append_area_light(light, matrix, node.identity, scene_lights_, *allocator_) &&
+        light_of(light, matrix, node.identity, entry)) {
+        scene_lights_.push_back(entry);
+    }
+}
+
+void AuthoredGiWorld::arrange_rules(const ser::WorldNode& node, const Mat4& matrix) noexcept {
+    if (const ComponentReader settings(*world_, node, kSettingsType); settings.present()) {
+        scene_.settings = read_settings(settings);
+        has_settings_ = true;
+    }
+    if (const ComponentReader volume(*world_, node, kVolumeType); volume.present()) {
+        scene_volumes_.push_back(read_volume(volume, matrix, node.identity));
+    }
+    if (const ComponentReader rule(*world_, node, kEmissionType); rule.present()) {
+        const gi::EmitterOverride mode =
+            keyword_of(rule.text("mode"), gi::EmitterOverride::Count, gi::emitter_override_name,
+                       gi::EmitterOverride::Automatic);
+        named_emission_.emplace_back(rule.text("material"), mode);
+    }
+}
+
+Status AuthoredGiWorld::arrange() noexcept {
     scene_objects_.clear();
     scene_lights_.clear();
     scene_volumes_.clear();
     scene_emission_.clear();
-    mesh_index_.clear();
-    material_index_.clear();
+    named_emission_.clear();
     scene_ = gi_world::IlluminationScene{};
     scene_.sky = sky_;
     has_settings_ = false;
@@ -359,54 +401,39 @@ Status AuthoredGiWorld::gather() noexcept {
     if (Status built = ser::world_transforms(*world_, stands); !built) {
         return built;
     }
-    std::vector<std::pair<std::string, gi::EmitterOverride>> emission;
     const Span<const ser::WorldNode> nodes = world_->nodes().span();
+    // Play makes copies of what there is, in rows of their own or in those of copies that went.
+    rows_.resize(nodes.size());
     for (usize row = 0; row < nodes.size(); ++row) {
         const ser::WorldNode& node = nodes[row];
-        if (!node.shown()) {
+        if (!node.shown() || std::ranges::binary_search(hidden_, node.identity)) {
+            continue;
+        }
+        Row& known = rows_[row];
+        if (known.node != node.identity) {
+            read_row(node, known);
+        }
+        if (!known.solid && !known.light && !known.rules) {
             continue;
         }
         const Mat4 matrix = stands[row].to_matrix();
-        if (const ComponentReader settings(*world_, node, kSettingsType); settings.present()) {
-            scene_.settings = read_settings(settings);
-            has_settings_ = true;
+        if (known.rules) {
+            arrange_rules(node, matrix);
         }
-        if (const ComponentReader volume(*world_, node, kVolumeType); volume.present()) {
-            scene_volumes_.push_back(read_volume(volume, matrix, node.identity));
+        if (known.light) {
+            arrange_light(node, matrix);
         }
-        if (const ComponentReader rule(*world_, node, kEmissionType); rule.present()) {
-            const gi::EmitterOverride mode =
-                keyword_of(rule.text("mode"), gi::EmitterOverride::Count, gi::emitter_override_name,
-                           gi::EmitterOverride::Automatic);
-            emission.emplace_back(rule.text("material"), mode);
+        if (known.solid) {
+            scene_objects_.push_back({.node = node.identity,
+                                      .mesh = known.solid->mesh,
+                                      .material = known.solid->material,
+                                      .transform = matrix,
+                                      .movable = known.movable,
+                                      .has_class = known.has_class,
+                                      .klass = known.klass});
         }
-        if (const ComponentReader light(*world_, node, kLightType); light.present()) {
-            // An area light's squares are appended; it is not also a point.
-            const bool area =
-                append_area_light(light, matrix, node.identity, scene_lights_, *allocator_);
-            gi::GiLight entry;
-            if (!area && light_of(light, matrix, node.identity, entry)) {
-                scene_lights_.push_back(entry);
-            }
-        }
-        const ComponentReader renderer(*world_, node, kMeshType);
-        const std::string reference = renderer.text("mesh");
-        const std::optional<Solid> solid = solid_part(node, reference, renderer.text("material"));
-        if (!solid) {
-            continue;
-        }
-        gi_world::IlluminationObject object;
-        object.node = node.identity;
-        object.mesh = solid->mesh;
-        object.material = solid->material;
-        object.transform = matrix;
-        object.movable = movable(*world_, node);
-        if (const ComponentReader klass(*world_, node, kObjectType); klass.present()) {
-            object.klass = class_keyword(klass.text("class"), object.has_class);
-        }
-        scene_objects_.push_back(object);
     }
-    for (const auto& [name, mode] : emission) {
+    for (const auto& [name, mode] : named_emission_) {
         const auto found =
             material_index_.find(name.empty() ? std::string(kDefaultMaterial) : name);
         if (found != material_index_.end()) {
@@ -422,13 +449,26 @@ Status AuthoredGiWorld::gather() noexcept {
     return ok();
 }
 
+void AuthoredGiWorld::prepare() noexcept {
+    if (world_ == nullptr) {
+        return;
+    }
+    gather();
+    gi_world::IlluminationScene all;
+    all.meshes = {scene_meshes_.data(), scene_meshes_.size()};
+    if (Status prepared = gi_->prepare(all); !prepared) {
+        std::fprintf(stderr, "gi: %s\n", prepared.error().message);
+    }
+}
+
 gi_world::IlluminationWorld* AuthoredGiWorld::lit() noexcept {
     if (world_ == nullptr) {
         return nullptr;
     }
     if (stale_) {
-        if (Status gathered = gather(); !gathered) {
-            std::fprintf(stderr, "gi: %s\n", gathered.error().message);
+        gather();
+        if (Status arranged = arrange(); !arranged) {
+            std::fprintf(stderr, "gi: %s\n", arranged.error().message);
             return nullptr;
         }
         if (scene_objects_.empty()) {
@@ -441,6 +481,20 @@ gi_world::IlluminationWorld* AuthoredGiWorld::lit() noexcept {
         stale_ = false;
     }
     return gi_->ready() ? gi_.get() : nullptr;
+}
+
+u32 AuthoredGiWorld::follow(Span<const u64> hidden) noexcept {
+    hidden_.assign(hidden.begin(), hidden.end());
+    if (stale_ || lit() == nullptr) {
+        return 0;  // The next `lit` reads the world, without what is hidden.
+    }
+    Status followed = arrange();
+    followed = followed ? gi_->follow(scene_) : followed;
+    if (!followed) {
+        std::fprintf(stderr, "gi: %s\n", followed.error().message);
+        return 0;
+    }
+    return gi_->moved();
 }
 
 bool AuthoredGiWorld::lights_frame() noexcept {
@@ -485,63 +539,12 @@ bool AuthoredGiWorld::advance(Vec3 eye, AuthoredGi& out) noexcept {
     return current(out);
 }
 
-u32 AuthoredGiWorld::follow_play(gameplay::PlaySession& play) noexcept {
-    gi_world::IlluminationWorld* found = lit();
-    if (found == nullptr || play.world() == nullptr || play.tree() == nullptr) {
-        return 0;
-    }
-    const scene::SceneComponents& ids = play.tree()->components();
-    play_transforms_.resize(scene_objects_.size(), Mat4::identity());
-    played_.resize(scene_objects_.size(), false);
-    u32 moved = 0;
-    for (usize index = 0; index < scene_objects_.size(); ++index) {
-        const gi_world::IlluminationObject& object = scene_objects_[index];
-        if (!object.movable) {
-            continue;
-        }
-        const ecs::Entity entity = play.entity_for(object.node);
-        const auto* placed =
-            entity.valid() ? play.world()->get<scene::WorldTransform>(entity, ids.world_transform)
-                           : nullptr;
-        if (placed == nullptr) {
-            continue;
-        }
-        const Mat4 transform = placed->value.to_matrix();
-        const Mat4& last = played_[index] ? play_transforms_[index] : object.transform;
-        if (same_matrix(transform, last)) {
-            continue;
-        }
-        if (found->system()
-                .move_object(gi_world::illumination_object_id(object.node), transform,
-                             found->frame())
-                .has_value()) {
-            play_transforms_[index] = transform;
-            played_[index] = true;
-            moved += 1;
-        }
-    }
-    return moved;
-}
-
 void AuthoredGiWorld::end_play() noexcept {
-    gi_world::IlluminationWorld* found = gi_->ready() ? gi_.get() : nullptr;
-    if (found != nullptr) {
+    if (gi_->ready()) {
         // The game's volumes end with it; the document's are the author's and stay.
-        (void)found->system().set_volumes(gi::GiVolumeOwner::Game, {});
+        (void)gi_->system().set_volumes(gi::GiVolumeOwner::Game, {});
     }
-    for (usize index = 0; found != nullptr && index < played_.size(); ++index) {
-        if (played_[index] && index < scene_objects_.size()) {
-            const gi_world::IlluminationObject& object = scene_objects_[index];
-            (void)found->system().move_object(gi_world::illumination_object_id(object.node),
-                                              object.transform, found->frame());
-        }
-    }
-    forget_play();
-}
-
-void AuthoredGiWorld::forget_play() noexcept {
-    play_transforms_.clear();
-    played_.clear();
+    (void)follow({});
 }
 
 bool AuthoredGiWorld::current(AuthoredGi& out) noexcept {
@@ -551,6 +554,7 @@ bool AuthoredGiWorld::current(AuthoredGi& out) noexcept {
     }
     out.system = &found->system();
     out.generation = found->rebuilds();
+    out.roster = found->roster();
     out.frame = found->frame();
     out.field_slice_height = found->bounds().center().y;
     out.bounds = found->bounds();

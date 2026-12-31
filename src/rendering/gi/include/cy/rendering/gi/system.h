@@ -299,8 +299,20 @@ public:
     /// while `select_proxy_fidelity` says `Deformed`; the bounding sphere otherwise.
     [[nodiscard]] Status pose_object(u64 id, Span<const Sphere> deformed) noexcept;
 
-    /// Unregister an object, taking its cards and field placement with it.
+    /// Whether an object may move, decided again: its class is derived again unless it has an
+    /// override. For what was taken for a fixture until it moved.
+    [[nodiscard]] Status set_object_mobility(u64 id, ObjectMobility mobility, u64 frame) noexcept;
+
+    /// Unregister an object, taking its cards, field placement and traced instance with it. Where
+    /// it was is a departure (`departures`).
     void remove_object(u64 id, u64 frame) noexcept;
+
+    /// Light that was in `region` has gone and nothing of it may be shown again: the caches' part
+    /// of it is invalidated by the next `update()`, and the region is one of its `departures`.
+    void depart(const Aabb& region, InvalidationCause cause, u64 source, u64 frame) noexcept;
+    /// What the last `update()` took away. A picture's history of these places holds light that is
+    /// no longer there, so whoever keeps one drops it there.
+    [[nodiscard]] Span<const Aabb> departures() const noexcept { return departed_.span(); }
 
     [[nodiscard]] const GiObject* object(u64 id) const noexcept;
     [[nodiscard]] Span<const GiObject> objects() const noexcept { return objects_.span(); }
@@ -459,6 +471,11 @@ private:
     [[nodiscard]] Status reclassify_cell(const EmissiveCell& entry, u64 frame) noexcept;
     [[nodiscard]] Status leave_scene(GiObject& entry, u64 frame) noexcept;
     [[nodiscard]] Status enter_scene(GiObject& entry, u64 frame) noexcept;
+    /// Put the object's traced instance where its cards are, making it if there is none.
+    [[nodiscard]] Status trace_object(GiObject& entry) noexcept;
+    void untrace_object(GiObject& entry) noexcept;
+    /// Give the object `next` as its class, entering or leaving the scene as that needs.
+    [[nodiscard]] Status take_class(GiObject& entry, IlluminationClass next, u64 frame) noexcept;
 
     IlluminationSettings settings_{};
     /// The global quality and tier `set_runtime_settings` chose; neutral until it is called.
@@ -524,6 +541,9 @@ private:
     RadianceSource gather_tier_ = RadianceSource::None;
     u32 gather_rays_ = 0;
     Array<InvalidationRecord> recent_;
+    /// The departures filed since the last `update()`, and the ones it serviced.
+    Array<Aabb> departing_;
+    Array<Aabb> departed_;
 };
 
 }  // namespace cy::rendering::gi

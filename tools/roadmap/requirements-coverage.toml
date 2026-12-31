@@ -1814,6 +1814,19 @@ note = "the six operators the requirement enumerates, each driven to the ends of
 
 # --- rendering-global-illumination ------------------------------------------------------------------
 #
+# `openspec/changes/keep-hidden-things-out-of-the-light` adds one requirement to this row, one to
+# rendering-lighting-and-shadows and one to vfx-system. On archive, map them to:
+#   rendering-global-illumination "The GI of a played world holds what the picture draws"
+#     test:smoke.editor_effects, case "light gives nothing away of what the player does not see"
+#     (and "the light of what goes out of sight goes with it, and does not linger", and
+#     integration.editor_backend_illumination's "the GI follows what a picture draws: what goes
+#     leaves nothing, and may come back")
+#   rendering-lighting-and-shadows "Marks and decals keep the fog of war's secret"
+#     test:integration.play_navigation, case "a mark made in the fog shows once its place has been
+#     seen, and then stays" (a hidden node's own decal is in the first case above)
+#   vfx-system "An effect may be left out of a picture with its owner"
+#     test:integration.vfx, case "nothing is published of an effect whose owner is left out"
+#
 # `openspec/changes/add-gpu-gi-radiance-tracing` (#35 stage 3) adds one requirement to this row,
 # "The radiance cache and the tracing tiers run on a device behind the host seams". On archive, map
 # it to test:render.gi_gpu_tracing, case "the device gather matches the host radiance cache, every

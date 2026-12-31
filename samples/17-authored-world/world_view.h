@@ -52,10 +52,9 @@ public:
     void prefer_upscaling(const cy::sample::effects::UpscaleChoice& choice) noexcept {
         frame_.prefer_upscaling(choice);
     }
-    /// `presence` is what the world's play shows beyond its nodes, and `play` is where its bodies
-    /// are.
-    [[nodiscard]] cy::Status draw(const Eye& eye, cy::f32 seconds, WorldPresence& presence,
-                                  cy::gameplay::PlaySession& play) noexcept;
+    /// `presence` is what the world's play shows beyond its nodes.
+    [[nodiscard]] cy::Status draw(const Eye& eye, cy::f32 seconds,
+                                  WorldPresence& presence) noexcept;
 
     /// Whether `frame().pixels()` holds each picture drawn, as it does by default.
     void keep_pixels(bool kept) noexcept { frame_.keep_pixels(kept); }

@@ -594,6 +594,10 @@ Status IlluminationSystem::add_object(const GiObjectDesc& desc, u64 frame) noexc
     entry.class_override = desc.class_override;
     entry.klass = desc.has_class_override ? desc.class_override : derived_class(entry);
     entry.last_flush_frame = frame;
+    if (desc.traced != nullptr) {
+        entry.traced = *desc.traced;
+        entry.has_traced = true;
+    }
     const bool participates = participating(entry.klass);
     if (participates) {
         if (Status prepared = place_object(desc, entry); !prepared) {
@@ -644,7 +648,21 @@ Status IlluminationSystem::set_object_class(u64 id, bool has_override, Illuminat
     GiObject& entry = objects_[index];
     entry.has_class_override = has_override;
     entry.class_override = klass;
-    const IlluminationClass next = has_override ? klass : derived_class(entry);
+    return take_class(entry, has_override ? klass : derived_class(entry), frame);
+}
+
+Status IlluminationSystem::set_object_mobility(u64 id, ObjectMobility mobility,
+                                               u64 frame) noexcept {
+    const u32 index = find_object(id);
+    if (index == ~0U) {
+        return fail(ErrorCode::NotFound, "IlluminationSystem::set_object_mobility: no such object");
+    }
+    GiObject& entry = objects_[index];
+    entry.mobility = mobility;
+    return entry.has_class_override ? ok() : take_class(entry, derived_class(entry), frame);
+}
+
+Status IlluminationSystem::take_class(GiObject& entry, IlluminationClass next, u64 frame) noexcept {
     const bool was = participating(entry.klass);
     const bool will = participating(next);
     entry.klass = next;
@@ -658,6 +676,7 @@ Status IlluminationSystem::set_object_class(u64 id, bool has_override, Illuminat
 
 Status IlluminationSystem::leave_scene(GiObject& entry, u64 frame) noexcept {
     const u64 cell = object_cell_id(entry.id);
+    untrace_object(entry);
     if (entry.has_field) {
         entry.parked_distances.clear();
         if (Status copied = field_.copy_placement(cell, entry.parked_dimension, entry.parked_bounds,
@@ -690,6 +709,29 @@ Status IlluminationSystem::enter_scene(GiObject& entry, u64 frame) noexcept {
         entry.parked_distances.clear();
     }
     return commit_object(entry, frame);
+}
+
+Status IlluminationSystem::trace_object(GiObject& entry) noexcept {
+    if (!entry.has_traced) {
+        return ok();
+    }
+    if (entry.traced_handle != rt::kInvalidHandle) {
+        return acceleration_.set_instance_transform(entry.traced_handle, entry.transform);
+    }
+    entry.traced.transform = entry.transform;
+    const Expected<u32, Error> added = acceleration_.add_instance(entry.traced);
+    if (!added) {
+        return make_unexpected(added.error());
+    }
+    entry.traced_handle = *added;
+    return ok();
+}
+
+void IlluminationSystem::untrace_object(GiObject& entry) noexcept {
+    if (entry.traced_handle != rt::kInvalidHandle) {
+        acceleration_.remove_instance(entry.traced_handle);
+        entry.traced_handle = rt::kInvalidHandle;
+    }
 }
 
 Status IlluminationSystem::place_object(const GiObjectDesc& desc, GiObject& entry) noexcept {
@@ -736,6 +778,9 @@ Status IlluminationSystem::commit_object(GiObject& entry, u64 frame) noexcept {
         if (Status moved = field_.move(cell, entry.transform); !moved) {
             return moved;
         }
+    }
+    if (Status traced = trace_object(entry); !traced) {
+        return traced;
     }
     entry.committed_transform = entry.transform;
     entry.pending = false;
@@ -794,13 +839,22 @@ void IlluminationSystem::remove_object(u64 id, u64 frame) noexcept {
         return;
     }
     const u64 cell = object_cell_id(id);
+    GiObject& entry = objects_[index];
+    untrace_object(entry);
     if (scene_.cell_resident(cell)) {
         evict_cell(cell, frame);
+        (void)departing_.push_back(transformed(entry.local_bounds, entry.committed_transform));
     }
-    if (objects_[index].has_field) {
+    if (entry.has_field) {
         field_.remove(cell);
     }
     objects_.erase(index);
+}
+
+void IlluminationSystem::depart(const Aabb& region, InvalidationCause cause, u64 source,
+                                u64 frame) noexcept {
+    scene_.invalidate(region, cause, source, frame);
+    (void)departing_.push_back(region);
 }
 
 void IlluminationSystem::push_proxy(const Sphere& sphere, Vec3 albedo) noexcept {
@@ -1156,6 +1210,8 @@ IlluminationFrameReport IlluminationSystem::update(const FrameContext& context) 
     // like any other light.
     const Span<const GiLight> lights = lights_for(context.lights);
     last_lights_ = lights;
+    departed_.clear();
+    std::swap(departed_, departing_);
 
     // 1. The budget. Every step below reads a lever value from it.
     if (context.permit_relaxation) {

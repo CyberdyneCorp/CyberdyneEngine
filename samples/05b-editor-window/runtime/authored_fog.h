@@ -155,6 +155,7 @@ private:
     const rendering::gi::IlluminationSystem* gi_system_ = nullptr;
     u64 gi_generation_ = 0;
     u64 gi_frame_ = 0;
+    Aabb gi_bounds_;
 
     std::unique_ptr<rendering::fog::FogBackdrop> backdrop_;
     const rendering::assembly::FrameAssembly* assembly_ = nullptr;

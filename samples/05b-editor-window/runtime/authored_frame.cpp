@@ -2054,6 +2054,7 @@ u32 AuthoredFrame::characters() const noexcept {
 
 void AuthoredFrame::set_hidden_nodes(Span<const u64> identities) {
     hidden_.assign(identities.begin(), identities.end());
+    effects_.hide(identities);
 }
 
 void AuthoredFrame::set_flown(Span<const FlownNode> flown) {
@@ -2298,6 +2299,9 @@ Status AuthoredFrame::set_global_illumination(const AuthoredGi* gi) noexcept {
         // word to it — it mirrored into nothing that outlives it.
         (void)device_->wait_idle();
         gi_frame_->forget_system();
+        gi_frame_.reset();
+    }
+    if (gi_frame_ != nullptr && !gi_frame_->holds(*gi->system)) {
         gi_frame_.reset();
     }
     if (gi_frame_ == nullptr) {
@@ -3421,7 +3425,8 @@ Status AuthoredFrame::prepare_vfx(u32 slot, const vfx::SimulationWorld* preview,
     vfx_published_ = {};
     if (scene_vfx != nullptr) {
         if (Status published =
-                vfx::publish_sprites(*scene_vfx, eye, kVfxCapacity, vfx_records_, vfx_published_);
+                vfx::publish_sprites(*scene_vfx, eye, kVfxCapacity, vfx_records_, vfx_published_,
+                                     {hidden_.data(), hidden_.size()});
             !published) {
             return published;
         }

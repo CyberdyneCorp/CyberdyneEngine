@@ -486,15 +486,29 @@ the preview's system — every object by its Play entity, every material by its 
 project's behaviour places volumes, puts lamps out and reads the light the author sees lit in the
 viewport. Stop applies the document's GI again.
 
-Play's simulation reaches the GI too. Every object the GI holds as movable — a `RigidBody` or a
-`KinematicBody` — follows its Play entity's world transform each frame before the GI's update
-(`AuthoredIllumination::follow_play`, priced by its class) and goes back where the document puts it
-at Stop. The game's volumes are the game's own set (`GiVolumeOwner::Game`), so an author's edit
-applied in place during Play leaves them placed; an edit that rebuilds the GI binds the same adapter
-to the new system (`IlluminationAdapter::rebind`, `restore`) and places them again, their handles
-still the game's. `integration.editor_window_play_gi` holds all three: a falling cart's GI object
-where the body is, then back; the game's volume beside the author's moved one; and the game's volume
-on the rebuilt system, updated by its old handle.
+Play's simulation reaches the GI too. In each frame of Play, and of a packaged game, the GI is given
+what the picture draws of the world (`AuthoredGiWorld::follow`, `IlluminationWorld::follow`): what
+has come is added, what has gone is taken out, what has moved is moved, and nothing is rebuilt. A
+`RigidBody`, a `KinematicBody` and a skinned character are movable from the start, and anything else
+is from the first time it moves. Stop gives the GI the document again. The game's volumes are the
+game's own set (`GiVolumeOwner::Game`), so an author's edit applied in place during Play leaves them
+placed; an edit that rebuilds the GI binds the same adapter to the new system
+(`IlluminationAdapter::rebind`, `restore`) and places them again, their handles still the game's.
+`integration.editor_window_play_gi` holds all three: a falling cart's GI object where the body is,
+then back; the game's volume beside the author's moved one; and the game's volume on the rebuilt
+system, updated by its old handle.
+
+**Light and the fog of war.** What the player's side does not see changes nothing in the picture,
+and that includes the light. The frame has one list of hidden nodes, which the game's play makes
+(`PlayPicture::hidden`), and the GI leaves out what is in it: an enemy, a building nobody has found,
+a lamp, and all that is below them. A building that was found and lost again is drawn where it was
+seen, and is in the light there. When something goes out of sight, the screen's history and the
+fog's bounced light are dropped where it had thrown light (`IlluminationSystem::departures`), so
+that its glow does not stand there without it. Everything the GI makes is a function of what has
+been drawn: objects and materials get their numbers when they are first drawn, so that not even the
+noise says that there is one more. The case `light gives nothing away of what the player does not
+see` in `smoke.editor_effects` draws two worlds that differ in what is hidden and compares each
+picture byte by byte.
 
 ![The editor viewport lit and in the GI Tier view](../design/images/editor-gi-viewport.png)
 

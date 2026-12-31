@@ -129,6 +129,56 @@ CY_TEST_CASE("only a world's geometry decides a rebuild, and its settings surviv
     CY_CHECK_EQ(preview.report(nullptr).objects.size(), 1U);
 }
 
+CY_TEST_CASE("the GI follows what a picture draws: what goes leaves nothing, and may come back") {
+    World world;
+    world.objects.resize(2);  // The floor and the crate.
+    IlluminationPreview preview(allocator());
+    CY_REQUIRE(preview.sync(world.scene()).has_value());
+    const u64 crate = editor::illumination_object_id(kCrate);
+    // Down on the crate from above, by the triangles and by the field.
+    const auto met_at = [&preview] {
+        gi::SceneHit hit;
+        const bool met = preview.system().world_tracer().trace(Vec3{1.5F, 4.0F, 0.0F},
+                                                               Vec3{0.0F, -1.0F, 0.0F}, 20.0F, hit);
+        return met ? hit.position.y : -100.0F;
+    };
+    CY_CHECK_NEAR(met_at(), 1.0F, 0.02F);
+    const u32 cards = preview.system().surfaces().page_count();
+
+    // Out of sight.
+    const auto kept = world.objects[1];
+    world.objects.pop_back();
+    CY_REQUIRE(preview.follow(world.scene()).has_value());
+    preview.update(Vec3{0.0F, 4.0F, 8.0F}, 1);
+    CY_CHECK(preview.system().object(crate) == nullptr);
+    CY_CHECK_NEAR(met_at(), 0.0F, 0.02F);
+    CY_CHECK_LT(preview.system().surfaces().page_count(), cards);
+    CY_CHECK_GT(preview.system().field().distance(Vec3{1.5F, 0.6F, 0.0F}), 0.0F);
+    CY_REQUIRE_EQ(preview.system().departures().size(), 1U);
+    CY_CHECK(preview.system().departures()[0].contains(Vec3{1.5F, 0.5F, 0.0F}));
+    preview.update(Vec3{0.0F, 4.0F, 8.0F}, 1);
+    CY_CHECK_EQ(preview.system().departures().size(), 0U);
+
+    // Back, where it has gone in the meantime, and large enough to throw light while it moves.
+    const auto block_at = [](Vec3 middle) {
+        return Mat4::from_translation(middle) * Mat4::from_scale(Vec3{3.0F, 3.0F, 3.0F});
+    };
+    world.objects.push_back(kept);
+    world.objects[1].transform = block_at(Vec3{-1.5F, 1.5F, 0.0F});
+    CY_REQUIRE(preview.follow(world.scene()).has_value());
+    preview.update(Vec3{0.0F, 4.0F, 8.0F}, 1);
+    CY_CHECK_NEAR(met_at(), 0.0F, 0.02F);
+    CY_CHECK_GT(preview.system().surfaces().page_count(), cards);
+    world.objects[1].transform = block_at(Vec3{1.5F, 1.75F, 0.0F});
+    CY_REQUIRE(preview.follow(world.scene()).has_value());
+    CY_CHECK_EQ(preview.moved(), 1U);
+    for (u32 frame = 0; frame < 10U; ++frame) {
+        preview.update(Vec3{0.0F, 4.0F, 8.0F}, 1);
+    }
+    CY_CHECK_NEAR(met_at(), 3.25F, 0.02F);
+    CY_CHECK_EQ(preview.rebuilds(), 1U);
+}
+
 CY_TEST_CASE("the sky is applied in place, as the settings are: nothing is rebuilt") {
     // A viewport lit by the GI sets the sky to its own flat ambient, which moves with the frame's
     // sun; before, the sky was part of the geometry's digest and each move rebuilt and converged

@@ -392,10 +392,13 @@ Status AuthoredFog::light_by(const AuthoredGi* gi) noexcept {
         bounced_.clear();
         return ok();
     }
-    if (bounced_.empty() || gi_system_ != gi->system || gi_generation_ != gi->generation) {
+    // A player who gets to see more of a world is lit by more of it, and the grid lies over that.
+    if (bounced_.empty() || gi_system_ != gi->system || gi_generation_ != gi->generation ||
+        !gi_bounds_.contains(gi->bounds)) {
         gi_system_ = gi->system;
         gi_generation_ = gi->generation;
         gi_frame_ = gi->frame;
+        gi_bounds_ = gi->bounds;
         return bounced_.build(*gi->system, gi->bounds, {});
     }
     // A frame drawn again is of the same moment.

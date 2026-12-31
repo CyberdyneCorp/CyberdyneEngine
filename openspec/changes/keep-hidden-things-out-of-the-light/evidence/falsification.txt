@@ -1,0 +1,12 @@
+Each change below was made, the suite built and run, and the source put back. All pass without it. "Light" is the case "light gives nothing
+away of what the player does not see" of smoke.editor_effects, and "linger" its "the light of what goes out of sight goes with it, and does
+not linger".
+
+the GI is not given the list of hidden nodes, as before this change
+  light: "picture 0 differs by 114"
+the screen's history is not dropped where something departed
+  linger: 46.6 of 70.7 levels of a lantern's light are left in the first picture after it
+the fog's points are not answered anew there
+  linger: 12.4 levels are left in the first picture, and 14.1 in the 24th
+the frame does not tell the effects what is hidden
+  light: "picture 0 differs by 31", a decal

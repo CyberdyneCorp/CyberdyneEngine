@@ -258,6 +258,10 @@ public:
     /// Leave these nodes out of the next frames, by identity in ascending order. Not what is below
     /// them, which is named itself. None, as it begins.
     void set_hidden_nodes(Span<const u64> identities);
+    /// What the pictures leave out, for whatever else must not give it away: the light, first.
+    [[nodiscard]] Span<const u64> hidden_nodes() const noexcept {
+        return {hidden_.data(), hidden_.size()};
+    }
     /// Draw these too from the next frame on.
     void set_flown(Span<const FlownNode> flown);
     /// The decals of a playing game, from the next frame on until it says otherwise.
