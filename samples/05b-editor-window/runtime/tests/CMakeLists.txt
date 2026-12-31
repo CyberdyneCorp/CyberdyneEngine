@@ -299,6 +299,8 @@ function(cy_editor_window_runtime_declare_tests)
                 "${tests_dir}/../authored_exposure.cpp"
                 "${tests_dir}/../authored_fog.cpp"
                 "${tests_dir}/../authored_frame.cpp"
+                "${tests_dir}/../authored_lamp_shadows.cpp"
+                "${tests_dir}/../authored_glass.cpp"
                 "${tests_dir}/../model_materials.cpp"
                 "${tests_dir}/../skinned_characters.cpp"
                 "${tests_dir}/../graph_surface.cpp"
