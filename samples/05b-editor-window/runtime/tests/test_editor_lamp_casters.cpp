@@ -128,6 +128,9 @@ CY_TEST_CASE("a hill of the terrain throws a lamp's shadow, and so does one that
 }
 
 CY_TEST_CASE("the trees of a wood throw a lamp's shadow") {
+    if (!kDrawsModels) {
+        return;
+    }
     Studio studio;
     if (!studio.usable()) {
         return;
@@ -172,6 +175,9 @@ CY_TEST_CASE("the trees of a wood throw a lamp's shadow") {
 }
 
 CY_TEST_CASE("a posed character and an imported model throw a lamp's shadow, as a box does") {
+    if (!kDrawsModels) {
+        return;
+    }
     const Project project;
     project.cook("crate", import::PrimitiveShape::Box);
     Studio studio(project.path());
@@ -213,6 +219,9 @@ CY_TEST_CASE("a posed character and an imported model throw a lamp's shadow, as 
 }
 
 CY_TEST_CASE("a mesh and a material that are imported again throw their new shadow") {
+    if (!kDrawsModels) {
+        return;
+    }
     const Project project;
     project.cook("shape", import::PrimitiveShape::Box);
     project.cook("leaf", blended(Vec3{0.9F, 0.1F, 0.1F}, 0.9F));

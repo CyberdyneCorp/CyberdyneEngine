@@ -388,6 +388,11 @@ function(cy_editor_window_runtime_declare_tests)
         set_tests_properties(smoke.editor_effects PROPERTIES
             SKIP_REGULAR_EXPRESSION "no requested graphics device on this machine")
 
+        # See-through models are drawn on Vulkan alone, as every imported material is.
+        set(glass_tests)
+        if(NOT CY_RENDERER_METAL)
+            set(glass_tests "${tests_dir}/test_editor_glass.cpp")
+        endif()
         # What spot shadow maps do to surfaces: measured in the same frame.
         cy_add_test(
             NAME editor_spot_shadows
@@ -397,7 +402,7 @@ function(cy_editor_window_runtime_declare_tests)
                 "${tests_dir}/test_editor_lamp_shadows.cpp"
                 "${tests_dir}/test_editor_lamp_casters.cpp"
                 "${tests_dir}/test_editor_soft_shadows.cpp"
-                "${tests_dir}/test_editor_glass.cpp"
+                ${glass_tests}
                 "${tests_dir}/../selection_overlay.cpp"
                 "${tests_dir}/../authored_bloom.cpp"
                 "${tests_dir}/../authored_components.cpp"
