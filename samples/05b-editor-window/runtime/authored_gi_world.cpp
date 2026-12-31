@@ -579,7 +579,7 @@ gi::IlluminationClass AuthoredGiWorld::class_of(const Row& row, const Mat4& matr
     if (row.has_class) {
         return row.klass;
     }
-    if (!row.movable) {
+    if (!row.movable || !row.solid) {
         return gi::IlluminationClass::Static;
     }
     return gi::classify_illumination(gi::ObjectMobility::Movable,

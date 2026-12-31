@@ -193,7 +193,7 @@ Expected<u64, Error> DecalBudget::spawn(const DecalInstance& decal, f64 now_seco
 }
 
 Status DecalBudget::withhold(u64 id, bool withheld, f64 now_seconds) noexcept {
-    const auto found = std::ranges::find(decals_, id, &DecalInstance::id);
+    auto* const found = std::ranges::find(decals_, id, &DecalInstance::id);
     if (found == decals_.end() || found->withheld == withheld) {
         return ok();
     }
