@@ -132,3 +132,33 @@ CY_TEST_CASE("a mesh is drawn with the coarsest list that its map cannot tell fr
     const IndexRun past[] = {{all, 3}};
     CY_CHECK(!mesh.build(ball.places(), {}, ball.list(), {past, 1}));
 }
+
+CY_TEST_CASE("a mesh of many materials is put into a grid once a level, and not once a material") {
+    const Ball ball(Vec3{}, 96, 128);
+    constexpr u32 kRuns = 12;
+    const auto each = static_cast<u32>(ball.indices.size() / kRuns / 3U * 3U);
+    std::vector<IndexRun> runs;
+    for (u32 run = 0; run < kRuns; ++run) {
+        runs.push_back({run * each, each});
+    }
+    CoarseMesh mesh(current_allocator());
+    CY_REQUIRE(mesh.build(ball.places(), {}, ball.list(), {runs.data(), runs.size()}).has_value());
+    CY_CHECK_GT(mesh.grids(), 0U);
+    CY_CHECK_LE(mesh.grids(), kCoarseLevels);
+    // And each run has the triangles that it has by itself.
+    for (u32 run = 0; run < kRuns; ++run) {
+        CoarseMesh alone(current_allocator());
+        CY_REQUIRE(alone.build(ball.places(), {}, ball.list(), {&runs[run], 1}).has_value());
+        const Span<const CoarseLevel> together = mesh.levels(run);
+        const Span<const CoarseLevel> single = alone.levels(0);
+        CY_REQUIRE_EQ(together.size(), single.size());
+        CY_CHECK(coarse_level(together, 1.0F) != nullptr);
+        for (usize level = 0; level < single.size(); ++level) {
+            CY_REQUIRE_EQ(together[level].index_count, single[level].index_count);
+            CY_CHECK_EQ(together[level].error, single[level].error);
+            const u32* const first = mesh.indices().data() + together[level].first_index;
+            CY_CHECK(std::equal(first, first + together[level].index_count,
+                                alone.indices().data() + single[level].first_index));
+        }
+    }
+}

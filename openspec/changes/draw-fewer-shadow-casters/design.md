@@ -30,7 +30,10 @@ Vertices are put into a grid, one of each cell stands for the others, and the tr
   texel say which list fits.
 - A mesh cut out by its texture, a terrain and a plant keep their own triangles.
 - Quadric simplification gives a better mesh for its number of triangles and is what a level of detail that is SEEN needs. Here
-  the error is under a texel, and the grid is made in milliseconds when the mesh is loaded.
+  the error is under a texel.
+- The lists are made on the main thread when the mesh is loaded. The vertices are put into a grid once for each of five levels,
+  whatever the number of materials: 12 to 25 ms for a mesh of 100,000 triangles and 40 to 160 ms for one of a million, on one core
+  in an optimised build. A soldier of 4000 takes under one.
 
 **A texel is the most a list is off by, and not what looks right for a ball.** A build that allowed twelve took the battlements off
 the shadows of the RTS map's towers. With one, the picture of the standing army has 47 pixels that differ by more than 10 levels of 255

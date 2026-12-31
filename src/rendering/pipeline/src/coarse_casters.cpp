@@ -87,17 +87,10 @@ using Triangle = std::array<u32, 3>;
     return corners;
 }
 
-}  // namespace
-
-Status coarse_casters(Span<const Vec3> positions, Span<const u32> parts, Span<const u32> indices,
-                      f32 cell, Array<u32>& out, f32& error) noexcept {
-    if (cell <= 0.0F || (!parts.empty() && parts.size() != positions.size())) {
-        return fail(ErrorCode::InvalidArgument, "coarse casters: no cells, or a vertex of no part");
-    }
-    Array<u32> stands(out.allocator());
-    if (Status chosen = stand_ins(positions, parts, cell, stands); !chosen) {
-        return chosen;
-    }
+/// Append the triangles of `indices` that are left when each vertex is the one that `stands` for
+/// it.
+[[nodiscard]] Status append_left(Span<const Vec3> positions, Span<const u32> stands,
+                                 Span<const u32> indices, Array<u32>& out, f32& error) noexcept {
     f32 farthest = 0.0F;
     for (const u32 corner : indices) {
         farthest =
@@ -125,33 +118,36 @@ Status coarse_casters(Span<const Vec3> positions, Span<const u32> parts, Span<co
     return ok();
 }
 
-Status CoarseMesh::build_run(Span<const Vec3> positions, Span<const u32> parts, Span<const u32> run,
-                             f32 across) noexcept {
-    // A call costs what a few hundred triangles do.
-    constexpr usize kFewIndices = 3U * usize{256};
-    usize finer = run.size();
-    for (u32 level = 0; level < kCoarseLevels; ++level) {
-        CoarseLevel made;
-        const usize first = indices_.size();
-        if (finer >= kFewIndices && across > 0.0F) {
-            const f32 cell = coarse_cell(across, level);
-            f32 error = 0.0F;
-            if (Status built = coarse_casters(positions, parts, run, cell, indices_, error);
-                !built) {
-                return built;
-            }
-            const usize count = indices_.size() - first;
-            if (count * 4U <= finer * 3U && count != 0U) {
-                made = {static_cast<u32>(first), static_cast<u32>(count), error};
-                finer = count;
-            } else if (Status dropped = indices_.resize(first); !dropped) {
-                return dropped;
-            }
-        }
-        if (Status kept = levels_.push_back(made); !kept) {
-            return kept;
-        }
+/// A call costs what a few hundred triangles do.
+constexpr u32 kFewIndices = 3U * 256U;
+
+}  // namespace
+
+Status coarse_casters(Span<const Vec3> positions, Span<const u32> parts, Span<const u32> indices,
+                      f32 cell, Array<u32>& out, f32& error) noexcept {
+    if (cell <= 0.0F || (!parts.empty() && parts.size() != positions.size())) {
+        return fail(ErrorCode::InvalidArgument, "coarse casters: no cells, or a vertex of no part");
     }
+    Array<u32> stands(out.allocator());
+    if (Status chosen = stand_ins(positions, parts, cell, stands); !chosen) {
+        return chosen;
+    }
+    return append_left(positions, stands.span(), indices, out, error);
+}
+
+Status CoarseMesh::add_level(Span<const Vec3> positions, Span<const u32> stands,
+                             Span<const u32> run, u32& finer, CoarseLevel& made) noexcept {
+    const usize first = indices_.size();
+    f32 error = 0.0F;
+    if (Status built = append_left(positions, stands, run, indices_, error); !built) {
+        return built;
+    }
+    const auto count = static_cast<u32>(indices_.size() - first);
+    if (count == 0U || usize{count} * 4U > usize{finer} * 3U) {
+        return indices_.resize(first);
+    }
+    made = {static_cast<u32>(first), count, error};
+    finer = count;
     return ok();
 }
 
@@ -159,8 +155,25 @@ Status CoarseMesh::build(Span<const Vec3> positions, Span<const u32> parts, Span
                          Span<const IndexRun> runs) noexcept {
     indices_.clear();
     levels_.clear();
+    grids_ = 0;
     if (positions.empty()) {
         return ok();
+    }
+    if (!parts.empty() && parts.size() != positions.size()) {
+        return fail(ErrorCode::InvalidArgument, "coarse casters: a vertex of no part");
+    }
+    // The triangles of each run's finest list so far, by its indices.
+    Array<u32> finer(indices_.allocator());
+    for (const IndexRun& run : runs) {
+        if (usize{run.first} + run.count > indices.size()) {
+            return fail(ErrorCode::OutOfRange, "coarse casters: a run past the mesh's indices");
+        }
+        if (Status kept = finer.push_back(run.count); !kept) {
+            return kept;
+        }
+    }
+    if (Status sized = levels_.resize(runs.size() * kCoarseLevels); !sized) {
+        return sized;
     }
     Vec3 least = positions[0];
     Vec3 most = positions[0];
@@ -168,14 +181,29 @@ Status CoarseMesh::build(Span<const Vec3> positions, Span<const u32> parts, Span
         least = cwise_min(least, at);
         most = cwise_max(most, at);
     }
-    for (const IndexRun& run : runs) {
-        if (usize{run.first} + run.count > indices.size()) {
-            return fail(ErrorCode::OutOfRange, "coarse casters: a run past the mesh's indices");
+    const f32 across = length(most - least);
+    const auto worth = [](u32 count) { return count >= kFewIndices; };
+    Array<u32> stands(indices_.allocator());
+    for (u32 level = 0; level < kCoarseLevels; ++level) {
+        if (across <= 0.0F || std::ranges::none_of(finer, worth)) {
+            break;
         }
-        if (Status built = build_run(positions, parts, {indices.data() + run.first, run.count},
-                                     length(most - least));
-            !built) {
-            return built;
+        // The grid is over all the vertices, so it is every run's.
+        if (Status chosen = stand_ins(positions, parts, coarse_cell(across, level), stands);
+            !chosen) {
+            return chosen;
+        }
+        ++grids_;
+        for (usize run = 0; run < runs.size(); ++run) {
+            if (!worth(finer[run])) {
+                continue;
+            }
+            const Span<const u32> own{indices.data() + runs[run].first, runs[run].count};
+            if (Status added = add_level(positions, stands.span(), own, finer[run],
+                                         levels_[(run * kCoarseLevels) + level]);
+                !added) {
+                return added;
+            }
         }
     }
     return ok();

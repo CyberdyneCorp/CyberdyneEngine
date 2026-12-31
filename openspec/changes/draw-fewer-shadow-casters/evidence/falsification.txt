@@ -18,3 +18,5 @@ vertices of different joints put together
   integration.render_pipeline: "what two joints move is not sewn together, however near it is at rest"
 a coarser list allowed to be off by three texels
   smoke.editor_sun_shadows: "a mesh of many triangles throws the same shadow with a few of them far away"
+the vertices put into a grid again for each material
+  integration.render_pipeline: "a mesh of many materials is put into a grid once a level, and not once a material"

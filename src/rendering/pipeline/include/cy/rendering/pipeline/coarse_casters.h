@@ -65,13 +65,18 @@ public:
     [[nodiscard]] Span<const u32> indices() const noexcept { return indices_.span(); }
     /// The levels of a run, whose `first_index` counts in `indices()`.
     [[nodiscard]] Span<const CoarseLevel> levels(u32 run) const noexcept;
+    /// How many times the last build put all the vertices into a grid, which is most of its work:
+    /// once for a level at the most, however many runs there are.
+    [[nodiscard]] u32 grids() const noexcept { return grids_; }
 
 private:
-    [[nodiscard]] Status build_run(Span<const Vec3> positions, Span<const u32> parts,
-                                   Span<const u32> run, f32 across) noexcept;
+    /// `run` with each vertex as the one that `stands` for it, if that saves enough of `finer`.
+    [[nodiscard]] Status add_level(Span<const Vec3> positions, Span<const u32> stands,
+                                   Span<const u32> run, u32& finer, CoarseLevel& made) noexcept;
 
     Array<u32> indices_;
     Array<CoarseLevel> levels_;
+    u32 grids_ = 0;
 };
 
 /// The coarsest of `levels`, which go from fine to coarse, that is off by no more than `allowed`
