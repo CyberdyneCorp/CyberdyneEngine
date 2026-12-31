@@ -97,7 +97,7 @@ public:
         studio_.frame().set_hidden_nodes({hidden.data(), hidden.size()});
     }
     void move(const char* name, Vec3 by) {
-        const auto type = std::ranges::find_if(world_.types(), [this](const auto& declared) {
+        const auto* const type = std::ranges::find_if(world_.types(), [this](const auto& declared) {
             return world_.text(declared.name) == "Transform";
         });
         CY_REQUIRE(type != world_.types().end());

@@ -246,7 +246,7 @@ Status IlluminationWorld::rebuilding(const IlluminationScene& /*scene*/) noexcep
     return ok();
 }
 
-Status IlluminationWorld::check(const IlluminationScene& scene) const noexcept {
+Status IlluminationWorld::check(const IlluminationScene& scene) noexcept {
     const bool named = std::ranges::all_of(scene.objects, [&](const IlluminationObject& object) {
         return object.mesh < scene.meshes.size() && object.material < scene.materials.size();
     });

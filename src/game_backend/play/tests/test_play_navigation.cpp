@@ -650,6 +650,7 @@ CY_TEST_CASE("a mark made in the fog shows once its place has been seen, and the
         cy::game_backend::PlayPicture picture;
         yard_.game->gather_picture(picture);
         std::vector<f32> places;
+        places.reserve(picture.marks.size());
         for (const auto& each : picture.marks) {
             places.push_back(each.placed.center.x);
         }

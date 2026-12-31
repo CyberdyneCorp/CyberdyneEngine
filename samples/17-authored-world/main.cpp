@@ -483,13 +483,17 @@ void print_window(const cy::play::PlayHost& host, const cy::play::PlayOptions& o
     }
     int code = 0;
     {
-        const std::unique_ptr<WorldGame> playing =
-            unseen ? std::make_unique<FilmedGame>(film_of(arguments), *view, allocator, world,
-                                                  view.get(), eye, width, height,
-                                                  host.audio_device(), &host.ui())
-                   : std::make_unique<WorldGame>(allocator, world, view.get(), eye, width, height,
-                                                 host.audio_device(), &host.ui());
-        WorldGame& game = *playing;
+        std::unique_ptr<FilmedGame> filmed_game;
+        std::unique_ptr<WorldGame> shown_game;
+        if (unseen) {
+            filmed_game = std::make_unique<FilmedGame>(film_of(arguments), *view, allocator, world,
+                                                       view.get(), eye, width, height,
+                                                       host.audio_device(), &host.ui());
+        } else {
+            shown_game = std::make_unique<WorldGame>(allocator, world, view.get(), eye, width,
+                                                     height, host.audio_device(), &host.ui());
+        }
+        WorldGame& game = unseen ? *filmed_game : *shown_game;
         std::string detail = "the player's files";
         cy::game_backend::UserDataDirectory files(allocator);
         if (ready && !arguments.user_data.empty()) {
@@ -507,8 +511,8 @@ void print_window(const cy::play::PlayHost& host, const cy::play::PlayOptions& o
         } else if (const auto report = host.run(); report) {
             cy::play::print_play_report(*report);
             print_drawn(view.get());
-            if (unseen) {
-                static_cast<FilmedGame&>(game).cost().print();
+            if (filmed_game != nullptr) {
+                filmed_game->cost().print();
             }
             code = arguments.state.empty() ? 0 : write_states(arguments, game.play());
         } else {

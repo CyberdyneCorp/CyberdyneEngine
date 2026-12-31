@@ -165,7 +165,7 @@ private:
 
     [[nodiscard]] Status rebuild(const IlluminationScene& scene) noexcept;
     [[nodiscard]] Status apply(const IlluminationScene& scene) noexcept;
-    [[nodiscard]] Status check(const IlluminationScene& scene) const noexcept;
+    [[nodiscard]] static Status check(const IlluminationScene& scene) noexcept;
     [[nodiscard]] Expected<gi::MeshDistanceField*, Error> field_of(
         const IlluminationMesh& mesh) noexcept;
     [[nodiscard]] Expected<std::vector<gi::Surfel>*, Error> cards_of(const IlluminationMesh& mesh,

@@ -82,8 +82,9 @@ void FrameCost::say(Series& of) {
 }
 
 void FrameCost::print() {
-    for (auto& [title, many] : {std::pair<const char*, std::vector<Series>*>{"world cost", &frame_},
-                                std::pair<const char*, std::vector<Series>*>{"gi cost", &gi_}}) {
+    for (const auto& [title, many] :
+         {std::pair<const char*, std::vector<Series>*>{"world cost", &frame_},
+          std::pair<const char*, std::vector<Series>*>{"gi cost", &gi_}}) {
         if (many->empty()) {
             continue;
         }

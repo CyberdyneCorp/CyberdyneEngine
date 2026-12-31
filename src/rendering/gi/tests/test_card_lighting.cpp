@@ -280,8 +280,9 @@ CY_TEST_CASE("a lookup that ends at the first shell too far away names the card 
                                  static_cast<f32>(at[2]) + 0.5F} *
                             kRadius;
         const f32 own = cy::length(point - middle) + (kRadius * 1.0e-3F);
-        const u32 first = grid.ranges()[bucket * 2U];
-        const u32 count = grid.ranges()[(bucket * 2U) + 1U];
+        const std::size_t range = std::size_t{bucket} * 2U;
+        const u32 first = grid.ranges()[range];
+        const u32 count = grid.ranges()[range + 1U];
         listed += count;
         u32 best = ~0U;
         f32 best_score = 1.0e9F;
