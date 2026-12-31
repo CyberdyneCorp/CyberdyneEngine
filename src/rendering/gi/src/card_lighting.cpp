@@ -480,8 +480,8 @@ Expected<bool, Error> CardNeighbourGrid::update(Span<const SurfacePage> pages,
         return make_unexpected(sized.error());
     }
     const usize capacity = handles_.size() + entering.size();
-    if (!handles.reserve(capacity) || !positions.reserve(capacity) ||
-        !shells.reserve(capacity) || !cells.reserve(capacity * 3U)) {
+    if (!handles.reserve(capacity) || !positions.reserve(capacity) || !shells.reserve(capacity) ||
+        !cells.reserve(capacity * 3U)) {
         return make_unexpected(Error{ErrorCode::OutOfMemory, "CardNeighbourGrid::update"});
     }
     Array<NeighbourEntry> bucket_entries;

@@ -146,8 +146,8 @@ struct GiRuntimeSettings {
     /// device without ray queries (`rt::AccelerationService::set_enabled_by_profile`).
     bool hardware_ray_tracing = true;
     /// Resolve a quarter of the frame's pixels and upsample them by their depths and normals: the
-    /// grid the `TracingResolution` lever's first step takes, from the first frame. The probes, their
-    /// rays and the caches are the full grid's.
+    /// grid the `TracingResolution` lever's first step takes, from the first frame. The probes,
+    /// their rays and the caches are the full grid's.
     bool half_resolution = false;
     /// The GI allocation, in milliseconds (`GiBudget::set_allocation_ms`).
     f32 budget_ms = 3.0F;

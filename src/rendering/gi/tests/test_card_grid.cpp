@@ -17,8 +17,8 @@ using cy::u32;
 // `CardNeighbourGrid::build` counted the occupied cells by sorting every (cell, card) entry, and
 // every layout change of a surface cache — a cell streamed in, an object moved — paid that sort
 // over the whole cache. It now counts them with a hash set and sorts only within each bucket. Held
-// to the build as it was, written out here, buffer for buffer. A bucket was in cell order; it is now
-// by its entries' shells first, and the reference with it.
+// to the build as it was, written out here, buffer for buffer. A bucket was in cell order; it is
+// now by its entries' shells first, and the reference with it.
 
 namespace {
 

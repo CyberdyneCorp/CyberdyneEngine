@@ -323,8 +323,7 @@ CY_TEST_CASE("a document change to the GI's words is applied in place") {
     const std::string budget = "  field 24 float \"budget_ms\" \"\"\n";
     text.replace(text.find(budget), budget.size(),
                  budget + "  field 25 bool \"half_resolution\" \"\"\n");
-    text.replace(text.find("    field 23 false\n"), 19,
-                 "    field 23 false\n    field 25 true\n");
+    text.replace(text.find("    field 23 false\n"), 19, "    field 23 false\n    field 25 true\n");
     runtime.reload(text);
     CY_REQUIRE(runtime.source.preview() != nullptr);
     CY_CHECK(preview.system().runtime_settings().half_resolution);

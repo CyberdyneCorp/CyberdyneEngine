@@ -55,7 +55,8 @@ inline constexpr u32 kMaxCardGatherRays = 64;
 
 /// The most clipmap levels the constant block has room for.
 inline constexpr u32 kMaxFieldLevels = 8;
-/// The most cards the device copy can hold: the lookup grid carries each card's handle and its shell
+/// The most cards the device copy can hold: the lookup grid carries each card's handle and its
+/// shell
 /// (`CardNeighbourGrid::shells`) in one word.
 inline constexpr u32 kCardHandleBits = 21;
 inline constexpr u32 kMaxCards = 1U << kCardHandleBits;

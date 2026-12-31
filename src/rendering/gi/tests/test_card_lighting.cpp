@@ -239,9 +239,9 @@ CY_TEST_CASE("one cell of the neighbour grid finds the card the snapshot finds")
 }
 
 CY_TEST_CASE("a lookup that ends at the first shell too far away names the card a whole one does") {
-    // `giFindCard` stops where no later card of the list can be better. Small meshes standing close,
-    // whose cells list hundreds of cards, in so few buckets that cells share them: every lookup,
-    // stopped where the device stops it, against the snapshot's.
+    // `giFindCard` stops where no later card of the list can be better. Small meshes standing
+    // close, whose cells list hundreds of cards, in so few buckets that cells share them: every
+    // lookup, stopped where the device stops it, against the snapshot's.
     using cy::rendering::gi::CardGrid;
     using cy::rendering::gi::CardNeighbourGrid;
     constexpr f32 kRadius = 0.5F;

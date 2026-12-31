@@ -361,9 +361,9 @@ Status GpuScreenResolve::create_pipeline(u32 which) noexcept {
         resolve_pipeline_layout_,          resolve_pipeline_layout_,
         resolve_pipeline_layout_,          temporal_pipeline_layout_,
         resolve_pipeline_layout_,          resolve_pipeline_layout_,
-        resolve_pipeline_layout_,
+        resolve_pipeline_layout_,          resolve_hardware_pipeline_layout_,
         resolve_hardware_pipeline_layout_, resolve_hardware_pipeline_layout_,
-        resolve_hardware_pipeline_layout_, resolve_hardware_pipeline_layout_,
+        resolve_hardware_pipeline_layout_,
     };
     {
         const Source& source = sources[which];
@@ -1109,16 +1109,18 @@ void GpuScreenResolve::declare_probes(RenderGraph& graph, bool hardware) noexcep
     }
     const gi::ScreenProbeLayout& layout = probe_layout_;
 
-    Step& place = add_step(kProbePlace, kStamps, std::max(layout.uniform_count(), layout.cell_count()));
+    Step& place =
+        add_step(kProbePlace, kStamps, std::max(layout.uniform_count(), layout.cell_count()));
     graph.add_pass("gi probe place", QueueKind::Graphics)
         .read(constants, Access::ComputeStorageRead)
         .read(surfaces, Access::ComputeStorageRead)
         .write(probes, Access::ComputeStorageReadWrite)
         .write(slots, Access::ComputeStorageReadWrite)
         .record(&record_step, &place);
-    // THE CANDIDATES' SLOTS IN CELL ORDER, in two passes: where each group of cells begins, and then
-    // each cell's. The placement's time is the three's. Taken with an atomic in the placement, which candidates a spent capacity refuses would be
-    // the order the device reached them in, and the frame would differ from run to run.
+    // THE CANDIDATES' SLOTS IN CELL ORDER, in two passes: where each group of cells begins, and
+    // then each cell's. The placement's time is the three's. Taken with an atomic in the placement,
+    // which candidates a spent capacity refuses would be the order the device reached them in, and
+    // the frame would differ from run to run.
     Step& rank = add_step(kProbeRank, kStamps, kRankLanes);
     graph.add_pass("gi probe rank", QueueKind::Graphics)
         .read(constants, Access::ComputeStorageRead)

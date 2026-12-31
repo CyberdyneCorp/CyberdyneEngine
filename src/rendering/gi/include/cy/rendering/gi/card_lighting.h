@@ -195,7 +195,7 @@ private:
 /// list in order. A screen probe's rays spend most of their time in this lookup.
 ///
 /// THE NEAREST CARDS OF A CELL COME FIRST: a bucket is in order of its entries' SHELLS, how far
-/// each card is from the middle of the cell that lists it, in `kShellsPerCell`ths of a cell. A card
+/// each card is from the middle of the cell that lists it, `kShellsPerCell` to a cell. A card
 /// is no nearer to a hit than its shell less the hit's own way from the middle, so a lookup ends at
 /// the first shell that cannot hold a better card than the one it has. Where small meshes stand
 /// close a cell lists hundreds of cards, and a lookup reads the few tens nearest.

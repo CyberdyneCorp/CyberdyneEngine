@@ -523,7 +523,8 @@ CY_TEST_CASE("(e) the gather lever: bound, each gather lights the frame, and dif
     CY_CHECK_EQ(fixture.validation_errors(), 0U);
 }
 
-CY_TEST_CASE("(i) the half grid, filled in by the prepass's own depths and normals, is the full one") {
+CY_TEST_CASE(
+    "(i) the half grid, filled in by the prepass's own depths and normals, is the full one") {
     // Under the screen probes the full grid reads no guidance and the prepass writes none; the half
     // grid's upsample weighs its four cells by it. Without it the fill has nothing to weigh by.
     DeviceFixture fixture;

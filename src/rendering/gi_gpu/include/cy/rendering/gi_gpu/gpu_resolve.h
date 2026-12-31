@@ -278,8 +278,8 @@ private:
         kTemporal,
         /// The probe trace in 32-lane workgroups, for probes of at most 32 rays.
         kProbeTraceNarrow,
-        /// The adaptive probes' slots, in cell order, after the placement: where each group of cells
-        /// begins, one workgroup, and each cell's.
+        /// The adaptive probes' slots, in cell order, after the placement: where each group of
+        /// cells begins, one workgroup, and each cell's.
         kProbeRank,
         kProbeSettle,
         kResolveHardware,
