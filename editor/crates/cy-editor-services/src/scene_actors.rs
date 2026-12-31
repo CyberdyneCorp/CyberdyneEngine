@@ -440,6 +440,7 @@ fn create_ocean() -> Command {
                         ("clarity", Value::Float(1.0)),
                         ("roughness_bias", Value::Float(0.0)),
                         ("caustic_strength", Value::Float(1.0)),
+                        ("underwater_view", Value::Bool(true)),
                     ],
                 )?;
                 Ok(node)
@@ -593,6 +594,12 @@ mod tests {
         assert_eq!(
             reopened.content().field(node, component.id, clarity.id),
             Some(&Value::Float(0.5))
+        );
+        // A world from before one could look under its ocean says nothing of it, and does not.
+        let under = component.field_named("underwater_view").unwrap();
+        assert_eq!(
+            reopened.content().field(node, component.id, under.id),
+            Some(&Value::Bool(true))
         );
         for _ in 0..2 {
             editor

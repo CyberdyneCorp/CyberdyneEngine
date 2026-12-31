@@ -57,6 +57,9 @@ pub fn register(registry: &mut Registry) -> Result<()> {
     crate::scene_effects::register(registry)?;
     crate::camera_effects::register(registry)?;
     crate::scene_decals::register(registry)?;
+    crate::scene_wind::register(registry)?;
+    crate::scene_river::register(registry)?;
+    crate::scene_water::register(registry)?;
     crate::scene_light_size::register(registry)?;
     crate::duplicate::register(registry)?;
     // Any component the world's schema declares, added, removed and set by name. See
@@ -886,6 +889,12 @@ mod tests {
         let camera_effects = 2;
         // Decals, in `crate::scene_decals`.
         let decals = 1;
+        // The world's wind, in `crate::scene_wind`.
+        let wind = 1;
+        // Lakes and pools, in `crate::scene_water`.
+        let water = 1;
+        // Rivers and their beds, in `crate::scene_river`.
+        let rivers = 2;
         // How wide a light is, in `crate::scene_light_size`.
         let light_size = 1;
         // The switch that hands the viewport's left drag to the terrain brush.
@@ -927,6 +936,9 @@ mod tests {
                 + effects
                 + camera_effects
                 + decals
+                + wind
+                + water
+                + rivers
                 + light_size
                 + terrain_brush
         );

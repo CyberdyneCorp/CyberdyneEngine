@@ -1,0 +1,10 @@
+Linux, Vulkan, NVIDIA RTX 5060, development build.
+
+BYTES. The 11 pictures of the ocean that smoke.editor_ocean keeps, from a build of the commit before the wind's change and from this one:
+every file the same.
+
+COST. A valley of 512 m with an ocean, a lake, clouds, trees and grass, 1920x1080, one frame from its start to the picture back on the
+processor, median of 80, three runs each, the rivers off and on:
+
+    over the rapids                                     8.76  8.72  8.76       9.91  10.09  10.07 ms     +1.3 ms
+    at the mouth, the sea behind it                     9.18  9.37  9.53      10.62  10.68  10.64 ms     +1.3 ms

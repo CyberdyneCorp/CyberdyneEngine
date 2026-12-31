@@ -591,6 +591,89 @@ run = [
 ]
 
 [[group]]
+name = "sample_water_body"
+headers = ["samples/10-world/shaders/water_body_spirv.h",
+           "samples/10-world/shaders/water_body_msl.h"]
+cwd = "samples/10-world/shaders"
+source = "water_body.slang"
+include = ["../../../src/rendering/shaders"]
+compile = [
+    ["spirv", "vertex", "bodyVertex", "body_vertex.spv"],
+    ["spirv", "fragment", "lakeFragment", "lake_fragment.spv"],
+    ["spirv", "fragment", "riverFragment", "river_fragment.spv"],
+    ["metal", "vertex", "bodyVertex", "body_vertex.metal"],
+    ["metal", "fragment", "lakeFragment", "lake_fragment.metal"],
+    ["metal", "fragment", "riverFragment", "river_fragment.metal"],
+]
+run = [
+    ["{python}", "samples/10-world/shaders/embed_spirv.py",
+     "samples/10-world/shaders/water_body_spirv.h",
+     "kBodyVertexSpirv={scratch}/body_vertex.spv",
+     "kLakeFragmentSpirv={scratch}/lake_fragment.spv",
+     "kRiverFragmentSpirv={scratch}/river_fragment.spv"],
+    ["{python}", "samples/10-world/shaders/embed_msl.py",
+     "samples/10-world/shaders/water_body_msl.h",
+     "kBodyVertexMsl={scratch}/body_vertex.metal",
+     "kLakeFragmentMsl={scratch}/lake_fragment.metal",
+     "kRiverFragmentMsl={scratch}/river_fragment.metal"],
+]
+
+[[group]]
+name = "sample_water_body_scene"
+headers = ["samples/10-world/shaders/water_body_scene_spirv.h",
+           "samples/10-world/shaders/water_body_scene_msl.h"]
+cwd = "samples/10-world/shaders"
+source = "water_body_scene.slang"
+compile = [
+    ["spirv", "vertex", "screenVertex", "screen_vertex.spv"],
+    ["spirv", "fragment", "copyFragment", "copy_fragment.spv"],
+    ["spirv", "fragment", "unmovedFragment", "unmoved_fragment.spv"],
+    ["metal", "vertex", "screenVertex", "screen_vertex.metal"],
+    ["metal", "fragment", "copyFragment", "copy_fragment.metal"],
+    ["metal", "fragment", "unmovedFragment", "unmoved_fragment.metal"],
+]
+run = [
+    ["{python}", "samples/10-world/shaders/embed_spirv.py",
+     "samples/10-world/shaders/water_body_scene_spirv.h",
+     "kScreenVertexSpirv={scratch}/screen_vertex.spv",
+     "kCopyFragmentSpirv={scratch}/copy_fragment.spv",
+     "kUnmovedFragmentSpirv={scratch}/unmoved_fragment.spv"],
+    ["{python}", "samples/10-world/shaders/embed_msl.py",
+     "samples/10-world/shaders/water_body_scene_msl.h",
+     "kScreenVertexMsl={scratch}/screen_vertex.metal",
+     "kCopyFragmentMsl={scratch}/copy_fragment.metal",
+     "kUnmovedFragmentMsl={scratch}/unmoved_fragment.metal"],
+]
+
+[[group]]
+name = "sample_water_under"
+headers = ["samples/10-world/shaders/water_under_spirv.h",
+           "samples/10-world/shaders/water_under_msl.h"]
+cwd = "samples/10-world/shaders"
+source = "water_under.slang"
+include = ["../../../src/rendering/shaders"]
+compile = [
+    ["spirv", "vertex", "undersideVertex", "underside_vertex.spv"],
+    ["spirv", "fragment", "undersideFragment", "underside_fragment.spv"],
+    ["spirv", "fragment", "mediumFragment", "medium_fragment.spv"],
+    ["metal", "vertex", "undersideVertex", "underside_vertex.metal"],
+    ["metal", "fragment", "undersideFragment", "underside_fragment.metal"],
+    ["metal", "fragment", "mediumFragment", "medium_fragment.metal"],
+]
+run = [
+    ["{python}", "samples/10-world/shaders/embed_spirv.py",
+     "samples/10-world/shaders/water_under_spirv.h",
+     "kUndersideVertexSpirv={scratch}/underside_vertex.spv",
+     "kUndersideFragmentSpirv={scratch}/underside_fragment.spv",
+     "kMediumFragmentSpirv={scratch}/medium_fragment.spv"],
+    ["{python}", "samples/10-world/shaders/embed_msl.py",
+     "samples/10-world/shaders/water_under_msl.h",
+     "kUndersideVertexMsl={scratch}/underside_vertex.metal",
+     "kUndersideFragmentMsl={scratch}/underside_fragment.metal",
+     "kMediumFragmentMsl={scratch}/medium_fragment.metal"],
+]
+
+[[group]]
 name = "sample_world_visual"
 headers = ["samples/10-world/shaders/world_visual_spirv.h",
            "samples/10-world/shaders/world_visual_msl.h"]

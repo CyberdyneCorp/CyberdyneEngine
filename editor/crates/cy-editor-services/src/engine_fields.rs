@@ -23,8 +23,8 @@ pub struct EngineField {
     pub tooltip: &'static str,
 }
 
-/// The fields with a range. `samples/05b-editor-window/runtime/authored_bloom.h` and `samples/effects`
-/// read these.
+/// The fields with a range. `samples/effects` and `authored_bloom.h`, `authored_wind.h`,
+/// `authored_lakes.h` and `authored_rivers.h` of `samples/05b-editor-window/runtime` read these.
 pub const ENGINE_FIELDS: &[EngineField] = &[
     EngineField {
         component: "Bloom",
@@ -279,6 +279,105 @@ pub const ENGINE_FIELDS: &[EngineField] = &[
         minimum: 1.0,
         maximum: 10_000.0,
         tooltip: "The distance from the camera at which the decal is gone, in metres. It fades over the last quarter.",
+    },
+    EngineField {
+        component: "Wind",
+        field: "direction_degrees",
+        minimum: 0.0,
+        maximum: 360.0,
+        tooltip: "Where the wind blows to: 0 is along +x and 90 along +z, as an Ocean has it.",
+    },
+    EngineField {
+        component: "Wind",
+        field: "speed_mps",
+        minimum: 0.0,
+        maximum: 50.0,
+        tooltip: "Metres a second: 0 is still air, 3 a light breeze, 10 a fresh one, 20 a gale. \
+                  It is the ocean's too, in place of the Ocean's own.",
+    },
+    EngineField {
+        component: "Wind",
+        field: "gustiness",
+        minimum: 0.0,
+        maximum: 1.0,
+        tooltip: "How much of the speed comes and goes: 0 blows evenly.",
+    },
+    EngineField {
+        component: "Lake",
+        field: "depth_metres",
+        minimum: 0.0,
+        maximum: 10000.0,
+        tooltip: "How far down from its level it is water: a camera that is in it is under water.",
+    },
+    EngineField {
+        component: "Lake",
+        field: "clarity_metres",
+        minimum: 0.2,
+        maximum: 100.0,
+        tooltip: "How far one sees through it: 0.5 is a pond, 8 a clean lake, 30 a spring.",
+    },
+    EngineField {
+        component: "Lake",
+        field: "silt",
+        minimum: 0.0,
+        maximum: 1.0,
+        tooltip: "What colours it: 0 is clear and blue, 1 milky and green.",
+    },
+    EngineField {
+        component: "Lake",
+        field: "ripples",
+        minimum: 0.0,
+        maximum: 2.0,
+        tooltip: "How much of the ripples that the world's wind raises: 0 is a mirror.",
+    },
+    EngineField {
+        component: "Lake",
+        field: "foam",
+        minimum: 0.0,
+        maximum: 1.0,
+        tooltip: "How much foam there is along its shore.",
+    },
+    EngineField {
+        component: "Lake",
+        field: "caustic_strength",
+        minimum: 0.0,
+        maximum: 2.0,
+        tooltip: "How bright the net of sunlight on its bed is: 1 is what its ripples make.",
+    },
+    EngineField {
+        component: "River",
+        field: "clarity_metres",
+        minimum: 0.2,
+        maximum: 100.0,
+        tooltip: "How far one sees through it: 0.5 is a river in flood, 5 a clean one.",
+    },
+    EngineField {
+        component: "River",
+        field: "silt",
+        minimum: 0.0,
+        maximum: 1.0,
+        tooltip: "What colours it: 0 is clear and blue, 1 milky and green.",
+    },
+    EngineField {
+        component: "River",
+        field: "ripples",
+        minimum: 0.0,
+        maximum: 2.0,
+        tooltip: "How rough the current makes it: 0 is glass.",
+    },
+    EngineField {
+        component: "River",
+        field: "foam",
+        minimum: 0.0,
+        maximum: 1.0,
+        tooltip: "How much foam there is where it is fast and along its banks.",
+    },
+    EngineField {
+        component: "River",
+        field: "caustic_strength",
+        minimum: 0.0,
+        maximum: 2.0,
+        tooltip: "How bright the net of sunlight on its bed is: 1 is what its ripples make.",
     },
 ];
 

@@ -15,14 +15,20 @@ namespace cy::sample::editor_window {
 /// same field image that a world renderer consumes. It never invents wind values in the material.
 class WindFieldPreview {
 public:
+    /// What blows where the world does not say.
+    static constexpr Vec2 kPreviewWind{10.0F, 0.0F};
+
     explicit WindFieldPreview(Allocator& allocator) noexcept;
 
     WindFieldPreview(const WindFieldPreview&) = delete;
     WindFieldPreview& operator=(const WindFieldPreview&) = delete;
 
-    [[nodiscard]] Status initialize(const world::WorldVec3d& centre) noexcept;
+    /// `wind` is the climate's prevailing one, metres a second.
+    [[nodiscard]] Status initialize(const cy::world::WorldVec3d& centre,
+                                    Vec2 wind = kPreviewWind) noexcept;
     [[nodiscard]] bool ready() const noexcept { return image_.has_value(); }
-    [[nodiscard]] bool covers(const world::WorldVec3d& camera) const noexcept;
+    [[nodiscard]] bool covers(const cy::world::WorldVec3d& camera) const noexcept;
+    [[nodiscard]] Vec2 prevailing() const noexcept { return prevailing_; }
     /// The published image. Callers check `ready()` first; asking before then is a caller defect.
     [[nodiscard]] const environment::FieldGpuImage& image() const noexcept {
         CY_ASSERT_MSG(image_.has_value(), "WindFieldPreview::image() before initialize()");
@@ -32,13 +38,14 @@ public:
     [[nodiscard]] environment::FieldId field() const noexcept { return wind_; }
 
 private:
-    world::PartitionConfig partition_;
+    cy::world::PartitionConfig partition_;
     environment::FieldRegistry registry_;
     environment::FieldStore store_;
     weather::ClimateMap climate_;
     weather::WeatherSystem weather_;
     environment::FieldId wind_;
-    world::WorldVec3d centre_;
+    cy::world::WorldVec3d centre_;
+    Vec2 prevailing_ = kPreviewWind;
     std::optional<environment::FieldGpuImage> image_;
 };
 

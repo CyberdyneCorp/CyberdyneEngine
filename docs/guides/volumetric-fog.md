@@ -98,7 +98,7 @@ The fog glows where light passes through it. The lamp itself, a flame or a brigh
 ## 4. Mist that drifts
 
 Give `noise_strength` a value above 0. The banks move on the world's wind, the one that moves the grass, times `noise_speed`.
-The wind is 3 metres a second and is not a setting yet. For mist that lies on the ground, use a `falloff_height_metres` of a
+The wind is 3 metres a second, or what the world's `Wind` object says (Create > Wind). For mist that lies on the ground, use a `falloff_height_metres` of a
 few metres, or a flat, wide box volume over it. The mean density stays the same, so noise does not change how far one sees.
 
 ## 5. Bounced light

@@ -107,6 +107,34 @@ CY_TEST_CASE("a world drawn at half its size is close to the whole one, and shar
     CY_CHECK_LT(apart(again, whole), 0.1);
 }
 
+CY_TEST_CASE("a lake drawn at half its size is the whole one's, from over it and from in it") {
+    Studio studio(true);
+    if (!studio.usable()) {
+        return;
+    }
+    Scene lake = boxes();
+    lake.object("Lake")
+        .at(Vec3{0.0F, 0.6F, 0.0F}, Vec3{30.0F, 1.0F, 30.0F})
+        .with("Lake", {{"text", "shape", quoted("box")},
+                       {"float", "depth_metres", "2"},
+                       {"float", "clarity_metres", "6"},
+                       {"float", "ripples", "0"}});
+    const Camera under = look(Vec3{0.0F, 0.3F, 4.5F}, Vec3{0.0F, 0.2F, 0.0F});
+    u32 name = 0;
+    for (const Camera& eye : {kEye, under}) {
+        const bool over = name++ == 0U;
+        const Picture dry = settle(studio, boxes(), eye, 2);
+        const Picture whole =
+            settle(studio, lake, eye, kSettled, over ? "lake-whole" : "under-whole");
+        const Picture half =
+            settle(studio, upscaled(lake), eye, kSettled, over ? "lake-half" : "under-half");
+        std::printf("%s a lake: %.3f levels from the whole picture, which is %.3f from the dry one\n",
+                    over ? "over" : "in", apart(half, whole), apart(whole, dry));
+        CY_CHECK_GT(apart(whole, dry), 5.0);
+        CY_CHECK_LT(apart(half, whole), 1.0);
+    }
+}
+
 CY_TEST_CASE("a player's scale goes before the world's, and no farther than a half") {
     Studio studio(true);
     if (!studio.usable()) {

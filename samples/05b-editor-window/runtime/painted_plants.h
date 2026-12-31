@@ -7,6 +7,8 @@
 // The plants' vertices are in the frame's own streams, after its meshes, and their rows after its
 // instances. Nothing here is loaded until a plant is painted.
 
+#include "authored_wind.h"
+
 #include <cy/backends/rhi/device.h>
 #include <cy/core/base/expected.h>
 #include <cy/core/math/matrix.h>
@@ -75,6 +77,9 @@ struct FoliageView {
     f32 fov_y_radians = 1.0F;
     u32 height = 1080;
     f32 seconds = 0.0F;
+    /// Now and in the frame before.
+    Vec3 wind = kWorldWind;
+    Vec3 previous_wind = kWorldWind;
 };
 
 class PaintedPlants {

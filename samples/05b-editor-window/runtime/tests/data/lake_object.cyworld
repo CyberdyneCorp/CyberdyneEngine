@@ -1,0 +1,28 @@
+cyworld 1
+type 1 runtime "Transform"
+  field 1 vec3 "translation" "The authored translation value."
+  field 2 quat "rotation" "The authored rotation value."
+  field 3 vec3 "scale" "The authored scale value."
+type 2 runtime "Lake"
+  field 4 bool "enabled" "The authored enabled value."
+  field 5 text "shape" "The authored shape value."
+  field 6 float "depth_metres" "The authored depth_metres value."
+  field 7 float "clarity_metres" "The authored clarity_metres value."
+  field 8 float "silt" "The authored silt value."
+  field 9 float "ripples" "The authored ripples value."
+  field 10 float "foam" "The authored foam value."
+  field 11 float "caustic_strength" "The authored caustic_strength value."
+node 0 - "" "Lake"
+  component 1
+    field 1 205 40 212
+    field 2 0 0 0 1
+    field 3 140 1 100
+  component 2
+    field 4 true
+    field 5 "ellipse"
+    field 6 25
+    field 7 6
+    field 8 0.5
+    field 9 0.75
+    field 10 0.25
+    field 11 1.5

@@ -484,8 +484,7 @@ Create > Volumetric Fog and Create > Fog Volume, or `scene.create-fog` and `scen
 - **`FogVolume`**, any number: a box, sphere, cylinder or cone. The gizmo moves and turns it, and its scale is its size
   in metres. The viewport outlines each. A frame takes the sixteen nearest in view.
 - **Drifting mist.** `noise_strength` above zero, on either, gathers the fog into banks `noise_scale_metres` wide that the
-  wind carries at `noise_speed` times its own speed. It is the wind that moves the painted plants and grass,
-  `runtime/authored_wind.h`; a world cannot set it yet. The banks move by the time the frame is drawn at, as the grass
+  wind carries at `noise_speed` times its own speed. It is the world's [wind](#wind). The banks move by the time the frame is drawn at, as the grass
   does, so they stop with a paused packaged game and go on in the viewport while Play is paused. An older world's fog gets
   the three fields when Create > Volumetric Fog selects it.
 - **One picture.** The viewport, Play and a packaged game read the components from the world on every frame. A world
@@ -500,6 +499,54 @@ Create > Volumetric Fog and Create > Fog Volume, or `scene.create-fog` and `scen
 - **Not in the fog**: the authored ocean and particles.
 
 `smoke.editor_volumetric_fog` and `smoke.editor_fog_bounce` draw it, and with `CY_EDITOR_FOG_CAPTURE=<path>` keeps the pictures.
+
+## Lakes and pools
+
+Create > Lake and Create > Pool, or `scene.create-lake` over MCP. Any number of them, each at its own height, drawn with the ocean's
+water shading and rippled by the world's [wind](#wind). `runtime/authored_lakes.h` lists the fields, and the
+[water guide](../../docs/guides/water.md) says how to use them. A world without one draws the same bytes as before.
+
+`unit.editor_water_settings` and `smoke.editor_ocean` hold them.
+
+## Rivers
+
+The terrain panel's **Rivers** tool, Create > River, or `scene.create-river` over MCP. A river is a line of points with a level, a width, a
+depth and a speed each. `runtime/authored_rivers.cpp` makes its course of them with `cy::water`'s `RiverNetwork`: it never runs uphill,
+runs faster where it is narrow, shallow or steep, and joins the lakes and the ocean that it meets. `terrain.river.carve` cuts its bed.
+The [water guide](../../docs/guides/water.md#rivers) says how to use them. A world without one draws the same bytes as before.
+
+`unit.editor_water_settings` and `smoke.editor_ocean` hold them.
+
+## Under water
+
+A camera in a lake, a river or an ocean whose `underwater_view` is on sees the world from in it. `runtime/under_water.cpp` says which
+water that is and how much of the picture begins there, without a device, and `runtime/under_water_pass.cpp` draws it after the waters:
+the water over the whole picture, then the surface's mesh from below. Where the whole picture is under water the surface is not drawn from
+above. The [water guide](../../docs/guides/water.md#under-water) says what it has and has not. A camera in no water has none of its passes.
+
+`unit.editor_water_settings` and `smoke.editor_ocean` hold it.
+
+## Wind
+
+Create > Wind, or `scene.create-wind` over MCP. One to a world, and everything that a wind moves follows it.
+`runtime/authored_wind.h` lists the fields: `direction_degrees`, where it blows to (0 along +x, 90 along +z), `speed_mps`
+from 0 to 50, and `gustiness` from 0 to 1. A world without one has the light breeze it always had, 3 m/s, and draws the
+same bytes.
+
+- **Trees and grass** bend with it, gusts and all. At 0 they stand still.
+- **Mist** is carried as far as the wind has blown, and **clouds** turn with it, faster the harder it blows: twice as fast for
+  four times the wind.
+- **The ocean** takes its waves from it, in place of the `Ocean`'s own `wind_speed_mps` and `wind_direction_degrees`, which count
+  only in a world without a `Wind`. Gusts do not reach it, and a swell stays the `Ocean`'s.
+- **Material graphs with a wind input** read a field that blows as the `Wind` does. Without one it is the 10 m/s it was.
+- **Nothing jumps when it changes**, in the inspector or in a game. Plants and mist have the new wind in a few seconds; the sea that
+  was goes down while the new one comes up, in four. A picture of a moment, as a capture draws it, has it at once.
+- **A game changes it** by showing one `Wind` and hiding another, `SceneTree.setVisible` in Swift: the first that is shown is the
+  world's.
+- **Particles do not follow it.** An effect has no wind input here: what its graph calls the wind field is a name with no
+  data behind it.
+
+`unit.editor_wind_settings`, `smoke.editor_foliage` and `smoke.editor_ocean` hold it.
 
 ## Exposure
 

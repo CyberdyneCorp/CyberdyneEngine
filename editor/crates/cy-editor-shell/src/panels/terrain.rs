@@ -25,7 +25,7 @@ use super::specialised::{SpecialisedTool, ToolDiagnostic, ToolFrame};
 use super::terrain_ground::Palette;
 use super::{
     Inputs, Intent, Panels, heading, nothing_here, secondary, status, terrain_author,
-    terrain_foliage, terrain_road,
+    terrain_foliage, terrain_river, terrain_road,
 };
 use crate::theme;
 
@@ -48,6 +48,8 @@ impl SpecialisedTool for TerrainTool {
         "terrain.erosion.add",
         "terrain.crater.add",
         "terrain.road.add",
+        "scene.create-river",
+        "terrain.river.carve",
         "terrain.modifier.set",
         "terrain.status",
         "foliage.stroke.commit",
@@ -78,6 +80,14 @@ impl SpecialisedTool for TerrainTool {
                     TerrainStack::read(document, *node).map(|stack| (*node, stack))
                 })
             });
+        // A river that is selected is edited on the world's terrain.
+        let target = target.or_else(|| {
+            let terrain = terrain_river::chosen(panels.inputs)
+                .then(|| panels.editor.edited_terrain())
+                .flatten()?;
+            let document = panels.editor.documents.get(document_id)?;
+            Some((terrain, TerrainStack::read(document, terrain)?))
+        });
         let Some((terrain, stack)) = target else {
             ui.label(secondary(
                 panels.shell,
@@ -98,6 +108,7 @@ impl SpecialisedTool for TerrainTool {
         keep_selected_layer(panels.inputs, &stack);
         panels.inputs.terrain_brush.switched_on = panels.editor.viewports.terrain_brush();
         panels.inputs.terrain_foliage.follow(panels.editor, terrain);
+        panels.inputs.terrain_river.follow(panels.editor);
         let images = &panels.editor.ground_images;
         redraw_while_reading(ui.ctx(), images);
         let palette = panels.inputs.terrain_ground.palette(&stack, images);
@@ -221,6 +232,8 @@ fn controls(
 
     if inputs.terrain_road.active {
         terrain_road::controls(inputs, shell, ui, stack, intents);
+    } else if inputs.terrain_river.active {
+        terrain_river::controls(inputs, shell, ui, terrain, intents);
     } else if inputs.terrain_foliage.active {
         terrain_foliage::controls(inputs, shell, ui, surface, intents);
     } else {
@@ -298,34 +311,57 @@ fn controls(
     }
 }
 
-/// The brushes, the road tool and the foliage brush, one of which is chosen.
+/// Which of the terrain's tools a press on the ground is for.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum GroundTool {
+    Brush,
+    Road,
+    River,
+    Foliage,
+}
+
+fn choose(inputs: &mut Inputs, tool: GroundTool) {
+    inputs.terrain_road.active = tool == GroundTool::Road;
+    inputs.terrain_river.active = tool == GroundTool::River;
+    inputs.terrain_foliage.active = tool == GroundTool::Foliage;
+}
+
+/// The brushes, the road and river tools and the foliage brush, one of which is chosen.
 fn tool_buttons(inputs: &mut Inputs, ui: &mut egui::Ui) {
     ui.horizontal_wrapped(|ui| {
+        let others = [
+            (
+                GroundTool::Road,
+                inputs.terrain_road.active,
+                "Roads",
+                "Place and move a road's points on the ground in the 3D view.",
+            ),
+            (
+                GroundTool::River,
+                inputs.terrain_river.active,
+                "Rivers",
+                "Place and move a river's points on the ground in the 3D view.",
+            ),
+            (
+                GroundTool::Foliage,
+                inputs.terrain_foliage.active,
+                "Foliage",
+                "Paint and erase trees, bushes and grass on the ground.",
+            ),
+        ];
+        let brushing = others.iter().all(|(_, active, ..)| !active);
         for (tool, label) in TOOLS.into_iter().zip(TOOL_LABELS) {
-            let chosen = !inputs.terrain_road.active
-                && !inputs.terrain_foliage.active
-                && inputs.terrain_tool == tool;
+            let chosen = brushing && inputs.terrain_tool == tool;
             if ui.selectable_label(chosen, label).clicked() {
                 inputs.terrain_tool = tool.into();
-                inputs.terrain_road.active = false;
-                inputs.terrain_foliage.active = false;
+                choose(inputs, GroundTool::Brush);
             }
         }
-        if ui
-            .selectable_label(inputs.terrain_road.active, "Roads")
-            .on_hover_text("Place and move a road's points on the ground in the 3D view.")
-            .clicked()
-        {
-            inputs.terrain_road.active = true;
-            inputs.terrain_foliage.active = false;
-        }
-        if ui
-            .selectable_label(inputs.terrain_foliage.active, "Foliage")
-            .on_hover_text("Paint and erase trees, bushes and grass on the ground.")
-            .clicked()
-        {
-            inputs.terrain_foliage.active = true;
-            inputs.terrain_road.active = false;
+        for (tool, active, label, help) in others {
+            let button = ui.selectable_label(active, label).on_hover_text(help);
+            if button.clicked() {
+                choose(inputs, tool);
+            }
         }
     });
 }
@@ -422,8 +458,8 @@ fn paint_field(
         surface.cancel();
         inputs.terrain_problem = None;
     }
-    // A road is placed on the ground in the 3D view, where its points can be seen and moved.
-    let strokes = !terrain_road::chosen(inputs);
+    // Roads and rivers are placed in the 3D view, where their points can be seen and moved.
+    let strokes = !terrain_road::chosen(inputs) && !terrain_river::chosen(inputs);
     if strokes
         && response.drag_started()
         && let Some(position) = response.interact_pointer_pos()

@@ -35,6 +35,7 @@
 #include "authored_fog.h"
 #include "authored_gi.h"
 #include "authored_lamp_shadows.h"
+#include "authored_wind.h"
 #include "frame_history.h"
 #include "frame_overlay.h"
 #include "ground_materials.h"
@@ -42,6 +43,7 @@
 #include "scene.h"
 #include "terrain_detail.h"
 #include "terrain_ground.h"
+#include "under_water.h"
 #include "world_view.h"
 
 #include <chrono>
@@ -71,6 +73,9 @@ class PaintedFoliage;
 namespace cy::sample::editor_window {
 
 class OceanPreview;
+class WaterBodies;
+class UnderWater;
+struct ReflectedSky;
 class PaintedPlants;
 struct FoliageDrawn;
 struct FoliageView;
@@ -358,6 +363,10 @@ public:
     }
     /// The last frame's fog: whether it had any, what the world says of it, and what it cost.
     [[nodiscard]] const AuthoredFog& fog() const noexcept { return fog_; }
+    /// The lakes the last frame's world had, or null.
+    [[nodiscard]] const WaterBodies* waters() const noexcept { return waters_.get(); }
+    /// The water that the last frame's camera was in, or nothing.
+    [[nodiscard]] const std::optional<InWater>& in_water() const noexcept { return in_water_; }
     [[nodiscard]] const AuthoredExposure& exposure() const noexcept { return exposure_; }
     /// The last frame's bloom: whether it had any, what the world says of it, and what it cost.
     [[nodiscard]] const AuthoredBloom& bloom() const noexcept { return bloom_; }
@@ -455,6 +464,8 @@ private:
     [[nodiscard]] MaterialVariant* variant_of(u32 slot) noexcept;
     [[nodiscard]] const MaterialVariant* variant_of(u32 slot) const noexcept;
     [[nodiscard]] Status ensure_wind_field() noexcept;
+    /// Whether the field that materials read their wind from is this place's and this wind's.
+    [[nodiscard]] bool wind_field_fits() const noexcept;
     [[nodiscard]] Status bind_graph_variants(u32 frame_slot) noexcept;
     void release_graph_variant(MaterialVariant& variant) noexcept;
     [[nodiscard]] Status build_instances(const scene::serialization::World& world, Vec3 eye,
@@ -508,10 +519,26 @@ private:
     [[nodiscard]] Status copy_pixels() noexcept;
     [[nodiscard]] Status copy_motion_readback(const Readback& motion) noexcept;
 #if defined(CY_EDITOR_WINDOW_HAS_VFX)
-    [[nodiscard]] Status prepare_vfx(u32 slot, const vfx::SimulationWorld* preview,
+    [[nodiscard]] Status prepare_vfx(const vfx::SimulationWorld* preview,
                                      const vfx::SimulationWorld* scene_vfx, Vec3 eye) noexcept;
+    /// Once the waves are known, for the water that the camera is in dims them.
+    [[nodiscard]] Status upload_vfx(u32 slot) noexcept;
 #endif
     [[nodiscard]] Status update_ocean(const scene::serialization::World& world, Vec3 eye) noexcept;
+    void read_waters(const scene::serialization::World& world, f64 seconds);
+    /// Which water the camera is in, if any: `in_water_`.
+    [[nodiscard]] Status enter_water(const scene::serialization::World& world,
+                                     const first_light::Camera& camera, f32 fov_y_radians) noexcept;
+    [[nodiscard]] Status attach_waters(const Frustum& frustum, Vec3 eye,
+                                       rendering::assembly::FrameSinks& sinks) noexcept;
+    /// The fog they are seen through and the sun's shadows on them.
+    void surround_waters(rendering::ResourceId fog, rendering::ResourceId shadow_map) noexcept;
+    [[nodiscard]] Status prepare_under_water(InWater& in,
+                                             const rendering::pipeline::FrameUpload& data,
+                                             const ReflectedSky& sky) noexcept;
+    [[nodiscard]] Status waters_recorded() const noexcept;
+    [[nodiscard]] Status prepare_waters(const rendering::pipeline::FrameUpload& data, Vec3 forward,
+                                        bool editor_lighting) noexcept;
     [[nodiscard]] Status bind_scene_textures() noexcept;
     /// Put what soft shadows read beside their maps in slots that nothing else has this frame. How
     /// many are bound with them.
@@ -638,6 +665,7 @@ private:
     rendering::particles::ParticleRenderer vfx_renderer_;
     Array<rendering::particles::ParticleInstance> vfx_records_;
     vfx::PublishReport vfx_published_;
+    bool vfx_drawn_ = false;
 #endif
     render::RenderServer texture_server_;
     rendering::pipeline::MaterialTextureTable texture_table_;
@@ -709,8 +737,14 @@ private:
     /// The graphs read from disk since this build of the scene began.
     std::vector<std::string> graphs_read_;
     std::unique_ptr<WindFieldPreview> wind_;
+    WorldWind world_wind_;
     std::unique_ptr<OceanPreview> ocean_;
     bool ocean_enabled_ = false;
+    /// Null until the world has a lake.
+    std::unique_ptr<WaterBodies> waters_;
+    /// The water the camera is in. Null for as long as it was in none.
+    std::optional<InWater> in_water_;
+    std::unique_ptr<UnderWater> under_water_;
     std::optional<std::pair<std::string, GraphFile>> preview_graph_;
     world::WorldVec3d field_camera_;
     rhi::BufferHandle wind_buffer_;

@@ -44,6 +44,7 @@ function(cy_editor_window_runtime_declare_tests)
         SOURCES
             "${tests_dir}/test_authored_fog.cpp"
             "${tests_dir}/../authored_fog.cpp"
+            "${tests_dir}/../authored_wind.cpp"
         DEPENDENCIES cy::rendering-assembly cy::rendering-fog cy::rendering-gi cy::scene
                      cy::scene-serialization
         DEFINITIONS "CY_FOG_WORLD=\"${tests_dir}/data/fog_objects.cyworld\"")
@@ -79,6 +80,41 @@ function(cy_editor_window_runtime_declare_tests)
         SOURCES "${tests_dir}/test_authored_effects.cpp"
         DEPENDENCIES cy_sample_authored_effects cy::scene cy::scene-serialization
         DEFINITIONS "CY_EFFECTS_WORLD=\"${tests_dir}/data/world_effects.cyworld\"")
+
+    # What a world says of its wind, and the wind from frame to frame. The pictures are
+    # smoke.editor_foliage's and smoke.editor_ocean's.
+    cy_add_test(
+        NAME editor_wind_settings
+        KIND unit
+        SOURCES
+            "${tests_dir}/test_authored_wind.cpp"
+            "${tests_dir}/../authored_wind.cpp"
+            "${tests_dir}/../sea_change.cpp"
+        DEPENDENCIES cy::sample-water-surface cy::scene cy::scene-serialization cy::water
+                     cy::weather
+        DEFINITIONS "CY_WIND_WORLD=\"${tests_dir}/data/wind_object.cyworld\"")
+    target_include_directories(cy_test_unit_editor_wind_settings PRIVATE "${tests_dir}/..")
+
+    # WHAT A WORLD SAYS ABOUT ITS LAKES AND RIVERS, and the water each is drawn with. The drawing itself is
+    # smoke.editor_ocean's.
+    cy_add_test(
+        NAME editor_water_settings
+        KIND unit
+        SOURCES
+            "${tests_dir}/test_authored_lakes.cpp"
+            "${tests_dir}/test_authored_rivers.cpp"
+            "${tests_dir}/test_under_water.cpp"
+            "${tests_dir}/../authored_lakes.cpp"
+            "${tests_dir}/../authored_rivers.cpp"
+            "${tests_dir}/../authored_wind.cpp"
+            "${tests_dir}/../sea_change.cpp"
+            "${tests_dir}/../under_water.cpp"
+            "${tests_dir}/../water_body.cpp"
+        DEPENDENCIES cy::sample-water-surface cy::rendering-fog cy::scene cy::scene-serialization
+                     cy::water
+        DEFINITIONS "CY_LAKE_WORLD=\"${tests_dir}/data/lake_object.cyworld\""
+                    "CY_RIVER_WORLD=\"${tests_dir}/data/river_object.cyworld\"")
+    target_include_directories(cy_test_unit_editor_water_settings PRIVATE "${tests_dir}/..")
 
     # The physics debug layers and the joint gizmo, rasterised into a frame from the reference
     # solver's own debug output and an authored world. No device, like the gizmo's case above.
@@ -137,6 +173,7 @@ function(cy_editor_window_runtime_declare_tests)
                 "${tests_dir}/../authored_components.cpp"
                 "${tests_dir}/../authored_exposure.cpp"
                 "${tests_dir}/../authored_fog.cpp"
+                "${tests_dir}/../authored_wind.cpp"
                 "${tests_dir}/../authored_frame.cpp"
                 "${tests_dir}/../authored_lamp_shadows.cpp"
                 "${tests_dir}/../authored_glass.cpp"
@@ -189,6 +226,7 @@ function(cy_editor_window_runtime_declare_tests)
                 "${tests_dir}/../authored_components.cpp"
                 "${tests_dir}/../authored_exposure.cpp"
                 "${tests_dir}/../authored_fog.cpp"
+                "${tests_dir}/../authored_wind.cpp"
                 "${tests_dir}/../authored_frame.cpp"
                 "${tests_dir}/../authored_lamp_shadows.cpp"
                 "${tests_dir}/../authored_glass.cpp"
@@ -240,6 +278,7 @@ function(cy_editor_window_runtime_declare_tests)
                 "${tests_dir}/../authored_components.cpp"
                 "${tests_dir}/../authored_exposure.cpp"
                 "${tests_dir}/../authored_fog.cpp"
+                "${tests_dir}/../authored_wind.cpp"
                 "${tests_dir}/../authored_frame.cpp"
                 "${tests_dir}/../authored_lamp_shadows.cpp"
                 "${tests_dir}/../authored_glass.cpp"
@@ -301,6 +340,7 @@ function(cy_editor_window_runtime_declare_tests)
                 "${tests_dir}/../authored_frame.cpp"
                 "${tests_dir}/../authored_lamp_shadows.cpp"
                 "${tests_dir}/../authored_glass.cpp"
+                "${tests_dir}/../authored_wind.cpp"
                 "${tests_dir}/../model_materials.cpp"
                 "${tests_dir}/../skinned_characters.cpp"
                 "${tests_dir}/../graph_surface.cpp"
@@ -361,6 +401,7 @@ function(cy_editor_window_runtime_declare_tests)
                 "${tests_dir}/../authored_components.cpp"
                 "${tests_dir}/../authored_exposure.cpp"
                 "${tests_dir}/../authored_fog.cpp"
+                "${tests_dir}/../authored_wind.cpp"
                 "${tests_dir}/../authored_frame.cpp"
                 "${tests_dir}/../authored_lamp_shadows.cpp"
                 "${tests_dir}/../authored_glass.cpp"
@@ -418,6 +459,7 @@ function(cy_editor_window_runtime_declare_tests)
                 "${tests_dir}/../authored_bloom.cpp"
                 "${tests_dir}/../authored_exposure.cpp"
                 "${tests_dir}/../authored_fog.cpp"
+                "${tests_dir}/../authored_wind.cpp"
                 "${tests_dir}/../authored_frame.cpp"
                 "${tests_dir}/../authored_lamp_shadows.cpp"
                 "${tests_dir}/../authored_glass.cpp"
@@ -473,6 +515,7 @@ function(cy_editor_window_runtime_declare_tests)
                 "${tests_dir}/../authored_components.cpp"
                 "${tests_dir}/../authored_exposure.cpp"
                 "${tests_dir}/../authored_fog.cpp"
+                "${tests_dir}/../authored_wind.cpp"
                 "${tests_dir}/../authored_frame.cpp"
                 "${tests_dir}/../authored_lamp_shadows.cpp"
                 "${tests_dir}/../authored_glass.cpp"
@@ -524,6 +567,7 @@ function(cy_editor_window_runtime_declare_tests)
                 "${tests_dir}/../authored_components.cpp"
                 "${tests_dir}/../authored_exposure.cpp"
                 "${tests_dir}/../authored_fog.cpp"
+                "${tests_dir}/../authored_wind.cpp"
                 "${tests_dir}/../authored_frame.cpp"
                 "${tests_dir}/../authored_lamp_shadows.cpp"
                 "${tests_dir}/../authored_glass.cpp"
@@ -583,6 +627,7 @@ function(cy_editor_window_runtime_declare_tests)
                 "${tests_dir}/../authored_components.cpp"
                 "${tests_dir}/../authored_exposure.cpp"
                 "${tests_dir}/../authored_fog.cpp"
+                "${tests_dir}/../authored_wind.cpp"
                 "${tests_dir}/../authored_frame.cpp"
                 "${tests_dir}/../authored_lamp_shadows.cpp"
                 "${tests_dir}/../authored_glass.cpp"
@@ -661,6 +706,7 @@ function(cy_editor_window_runtime_declare_tests)
                 "${tests_dir}/../authored_components.cpp"
                 "${tests_dir}/../authored_exposure.cpp"
                 "${tests_dir}/../authored_fog.cpp"
+                "${tests_dir}/../authored_wind.cpp"
                 "${tests_dir}/../authored_frame.cpp"
                 "${tests_dir}/../authored_lamp_shadows.cpp"
                 "${tests_dir}/../authored_glass.cpp"
@@ -709,6 +755,7 @@ function(cy_editor_window_runtime_declare_tests)
                 "${tests_dir}/../authored_components.cpp"
                 "${tests_dir}/../authored_exposure.cpp"
                 "${tests_dir}/../authored_fog.cpp"
+                "${tests_dir}/../authored_wind.cpp"
                 "${tests_dir}/../authored_frame.cpp"
                 "${tests_dir}/../authored_lamp_shadows.cpp"
                 "${tests_dir}/../authored_glass.cpp"
@@ -757,6 +804,7 @@ function(cy_editor_window_runtime_declare_tests)
                 "${tests_dir}/../authored_components.cpp"
                 "${tests_dir}/../authored_exposure.cpp"
                 "${tests_dir}/../authored_fog.cpp"
+                "${tests_dir}/../authored_wind.cpp"
                 "${tests_dir}/../authored_frame.cpp"
                 "${tests_dir}/../authored_lamp_shadows.cpp"
                 "${tests_dir}/../authored_glass.cpp"
@@ -810,6 +858,7 @@ function(cy_editor_window_runtime_declare_tests)
                 "${tests_dir}/../authored_components.cpp"
                 "${tests_dir}/../authored_exposure.cpp"
                 "${tests_dir}/../authored_fog.cpp"
+                "${tests_dir}/../authored_wind.cpp"
                 "${tests_dir}/../authored_frame.cpp"
                 "${tests_dir}/../authored_lamp_shadows.cpp"
                 "${tests_dir}/../authored_glass.cpp"
@@ -866,6 +915,7 @@ function(cy_editor_window_runtime_declare_tests)
                 "${tests_dir}/../authored_components.cpp"
                 "${tests_dir}/../authored_exposure.cpp"
                 "${tests_dir}/../authored_fog.cpp"
+                "${tests_dir}/../authored_wind.cpp"
                 "${tests_dir}/../authored_frame.cpp"
                 "${tests_dir}/../authored_lamp_shadows.cpp"
                 "${tests_dir}/../authored_glass.cpp"
@@ -952,6 +1002,7 @@ function(cy_editor_window_runtime_declare_tests)
                 "${tests_dir}/../authored_components.cpp"
                 "${tests_dir}/../authored_exposure.cpp"
                 "${tests_dir}/../authored_fog.cpp"
+                "${tests_dir}/../authored_wind.cpp"
                 "${tests_dir}/../authored_frame.cpp"
                 "${tests_dir}/../authored_lamp_shadows.cpp"
                 "${tests_dir}/../authored_glass.cpp"
@@ -994,6 +1045,14 @@ function(cy_editor_window_runtime_declare_tests)
                                    "${tests_dir}/.." "${CMAKE_SOURCE_DIR}/tests/render")
         if(TARGET cy::rendering-sky-gpu)
             target_link_libraries(cy_test_smoke_editor_ocean PRIVATE cy::rendering-sky-gpu)
+        endif()
+        # Particles seen through the water.
+        if(CY_VFX)
+            target_sources(cy_test_smoke_editor_ocean PRIVATE
+                           "${tests_dir}/../scene_effect_compile.cpp"
+                           "${tests_dir}/../scene_vfx_runtime.cpp")
+            target_link_libraries(cy_test_smoke_editor_ocean PRIVATE cy::vfx cy::rendering-particles)
+            target_compile_definitions(cy_test_smoke_editor_ocean PRIVATE CY_EDITOR_WINDOW_HAS_VFX=1)
         endif()
         set_tests_properties(smoke.editor_ocean PROPERTIES
             SKIP_REGULAR_EXPRESSION "no requested graphics device on this machine")
@@ -1333,7 +1392,16 @@ function(cy_editor_window_runtime_declare_tests)
                    cy_test_smoke_editor_authored_frame_metal
                    cy_test_smoke_editor_authored_frame_vulkan)
         if(TARGET ${target})
-            target_sources(${target} PRIVATE "${tests_dir}/../ocean_preview.cpp")
+            target_sources(${target} PRIVATE "${tests_dir}/../ocean_preview.cpp"
+                           "${tests_dir}/../sea_change.cpp"
+                           "${tests_dir}/../authored_lakes.cpp"
+                           "${tests_dir}/../authored_rivers.cpp"
+                           "${tests_dir}/../authored_water.cpp"
+                           "${tests_dir}/../water_bodies.cpp"
+                           "${tests_dir}/../water_passes.cpp"
+                           "${tests_dir}/../under_water.cpp"
+                           "${tests_dir}/../under_water_pass.cpp"
+                           "${tests_dir}/../water_body.cpp")
             target_link_libraries(${target} PRIVATE cy::sample-water-surface)
         endif()
     endforeach()

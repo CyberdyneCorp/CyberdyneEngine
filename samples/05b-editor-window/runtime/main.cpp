@@ -120,6 +120,7 @@
 #if defined(CY_EDITOR_WINDOW_HAS_INTERFACE)
 #    include "viewport_interface.h"
 #endif
+#include "water_bodies.h"
 #include "world_view.h"
 
 #include "renderer.h"
@@ -1628,9 +1629,9 @@ void draw_audio_sources(Host& host, const Canvas& canvas) noexcept {
     }
 }
 
-/// Lines of the world, two ends each.
-void draw_lines(const Host& host, const Canvas& canvas, const std::vector<Vec3>& ends,
-                u32 colour) noexcept {
+/// Lines in the world, two ends to each.
+void draw_world_lines(const Host& host, const Canvas& canvas, const std::vector<Vec3>& ends,
+                      u32 colour) noexcept {
     const Vec3 eye = eye_of(host.camera);
     for (usize end = 0; end + 1 < ends.size(); end += 2) {
         Vec2 from;
@@ -1650,7 +1651,7 @@ void draw_fog_volumes(const Host& host, const Canvas& canvas) noexcept {
     for (const AuthoredFogVolume& fog : host.authored_frame->fog().settings().volumes) {
         outline_fog_volume(fog.volume, ends);
     }
-    draw_lines(host, canvas, ends, kFogColour);
+    draw_world_lines(host, canvas, ends, kFogColour);
 }
 
 /// Each decal's mark, and the box of the selected one: what a wall is painted with is seen on it.
@@ -1666,7 +1667,31 @@ void draw_decals(const Host& host, const Canvas& canvas) noexcept {
             effects::outline_decal(decal, ends);
         }
     }
-    draw_lines(host, canvas, ends, kDecalColour);
+    draw_world_lines(host, canvas, ends, kDecalColour);
+}
+
+/// Each lake's outline, which the ground hides the most of, and the line through a river's points.
+void draw_waters(const Host& host, const Canvas& canvas) noexcept {
+    const WaterBodies* waters = host.authored_frame->waters();
+    if (waters == nullptr) {
+        return;
+    }
+    std::vector<Vec3> ends;
+    for (const AuthoredLake& lake : waters->lakes()) {
+        std::vector<Vec3> corners;
+        lake_outline(lake, corners);
+        for (usize corner = 0; corner < corners.size(); ++corner) {
+            ends.push_back(corners[corner]);
+            ends.push_back(corners[(corner + 1) % corners.size()]);
+        }
+    }
+    for (const AuthoredRiver& river : waters->rivers()) {
+        for (usize point = 1; point < river.points.size(); ++point) {
+            ends.push_back(river.points[point - 1].at);
+            ends.push_back(river.points[point].at);
+        }
+    }
+    draw_world_lines(host, canvas, ends, 0x5AA0DC);
 }
 
 void draw_frame_overlays(Host& host, const Canvas& canvas) noexcept {
@@ -1682,6 +1707,7 @@ void draw_frame_overlays(Host& host, const Canvas& canvas) noexcept {
     if (host.game_camera == ~u64{0} && host.authored_frame != nullptr) {
         draw_fog_volumes(host, canvas);
         draw_decals(host, canvas);
+        draw_waters(host, canvas);
         for (const LightMarker& light : host.authored_frame->light_markers()) {
             Vec2 marker;
             if (marker_pixel(host, light.position, marker)) {

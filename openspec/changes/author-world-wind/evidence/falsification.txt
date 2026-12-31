@@ -1,0 +1,42 @@
+MUTATIONS. Each was put in on its own, the suite built and run, and the change taken out again. Linux, Vulkan, NVIDIA.
+
+a new wind is there at once
+    unit.editor_wind_settings: red
+        nothing a wind carries jumps when another takes over, and it comes in seconds
+everything is carried by the last wind since the beginning
+    unit.editor_wind_settings: red
+        nothing a wind carries jumps when another takes over, and it comes in seconds
+clouds keep the winds they had
+    unit.editor_wind_settings: red
+        in still air nothing moves
+        clouds turn with the wind below them and keep their own speeds
+the distance carried leaves out the gusts
+    unit.editor_wind_settings: red
+        a gust comes and goes about the wind's speed and carries as far
+a ripple is replaced while there is some of it
+    unit.editor_wind_settings: red
+        ripples change one by one, each while there is none of it
+the sea changes in a twentieth of a second
+    unit.editor_wind_settings: red
+        a sea changes over seconds, one change after the other, and nothing else waits
+    smoke.editor_ocean: green
+the ocean keeps its own wind
+    smoke.editor_ocean: red
+        the authored editor viewport renders Ocean edits from the world
+the surface of the old sea is left out of the change
+    smoke.editor_ocean: red
+        the authored editor viewport renders Ocean edits from the world
+painted plants keep the old constant
+    smoke.editor_foliage: red
+        trees move as the world's wind blows, and not without any
+        grass moves as the world's wind blows, and not without any
+
+unit.editor_wind_settings
+    the wind has arrived whatever its gusts have done   red   gusts alone come up and go down over seconds too
+    materials keep the usual wind of everything else    red   a world that loses its wind has again what one without has
+    the wind has arrived before the materials' has      red   a world that loses its wind has again what one without has
+    a wind there once was is remembered back in time    red   a world that loses its wind has again what one without has
+    an edit of the ocean's own wind takes four seconds  red   an edit of a sea with a wind of its own is there at once
+    the ocean's own wind is there at once after a Wind  red   an edit of a sea with a wind of its own is there at once
+integration.packaged_play
+    a guard that may not end the first wind             red   a behaviour of a packaged game changes the wind

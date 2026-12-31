@@ -34,6 +34,8 @@
 #include <cy/terrain/region.h>
 
 #include "ocean_preview.h"
+#include "under_water_pass.h"
+#include "water_bodies.h"
 
 #include <algorithm>
 #include <array>
@@ -68,6 +70,9 @@ constexpr u32 kPlantMaterials = 16;
 constexpr u32 kFirstPlantMaterial = kSkinnedMaterialSlot - kPlantMaterials;
 /// What an object is drawn with when its own material cannot be, before those.
 constexpr u32 kErrorMaterialSlot = kFirstPlantMaterial - 1;
+/// How far, in metres a second, the field that materials read their wind from may be behind a wind
+/// that is still changing.
+constexpr f32 kWindFieldStep = 0.5F;
 constexpr const char* kTexturesFull = "the frame has no room for another texture";
 /// The scene's instances, then the painted plants.
 constexpr u32 kRows = kCapacity + PaintedPlants::kCapacity;
@@ -815,8 +820,8 @@ struct AuthoredFrame::CloudPreview {
 
     Status prepare(const CloudActorSettings& settings, rendering::RenderGraph& graph,
                    const rendering::assembly::FrameAssembly& assembly,
-                   const first_light::Camera& camera, f32 time, f32 fov, Vec3 to_sun,
-                   f32 sky_scale) noexcept {
+                   const first_light::Camera& camera, f32 time, const WorldWind& wind, f32 fov,
+                   Vec3 to_sun, f32 sky_scale) noexcept {
         if (Status status = create(assembly.description().color_format); !status) {
             return status;
         }
@@ -835,6 +840,9 @@ struct AuthoredFrame::CloudPreview {
         sky::CloudField field;
         field.map = &map;
         field.layers = recipe.layers;
+        for (sky::CloudLayer& layer : field.layers.layers) {
+            layer.wind = wind.aloft(layer.wind);
+        }
         field.seed = settings.seed;
         sky::CloudDensityFrame frame;
         frame.field = empty ? nullptr : &field;
@@ -1412,8 +1420,18 @@ Expected<u32, Error> AuthoredFrame::graph_material_slot(const ser::World& world,
     return slot;
 }
 
+bool AuthoredFrame::wind_field_fits() const noexcept {
+    if (!wind_->covers(field_camera_)) {
+        return false;
+    }
+    const Vec3 wanted = world_wind_.for_materials();
+    const f32 off = length(Vec2{wanted.x, wanted.z} - wind_->prevailing());
+    // A new wind on its way is taken up in steps: making the field stops the frame.
+    return off == 0.0F || (off < kWindFieldStep && world_wind_.easing());
+}
+
 Status AuthoredFrame::ensure_wind_field() noexcept {
-    if (wind_ != nullptr && wind_->covers(field_camera_)) {
+    if (wind_ != nullptr && wind_field_fits()) {
         return ok();
     }
     if (device_->descriptor_model() != rhi::DescriptorModel::Bindless) {
@@ -1421,7 +1439,9 @@ Status AuthoredFrame::ensure_wind_field() noexcept {
                     "authored scene wind graphs require bindless environment fields");
     }
     auto preview = std::make_unique<WindFieldPreview>(*allocator_);
-    if (Status prepared = preview->initialize(field_camera_); !prepared) {
+    static_assert(Vec2{kMaterialWind.x, kMaterialWind.z} == WindFieldPreview::kPreviewWind);
+    const Vec3 wanted = world_wind_.for_materials();
+    if (Status prepared = preview->initialize(field_camera_, Vec2{wanted.x, wanted.z}); !prepared) {
         return prepared;
     }
     const auto words = preview->image().words.span();
@@ -2867,6 +2887,8 @@ FoliageView AuthoredFrame::foliage_view(const first_light::Camera& camera,
     out.fov_y_radians = field_of_view(camera);
     out.height = height_;
     out.seconds = seconds;
+    out.wind = world_wind_.now();
+    out.previous_wind = world_wind_.before();
     const Mat4 projection = perspective_reversed_z(
         out.fov_y_radians, static_cast<f32>(width_) / static_cast<f32>(height_),
         camera.near_plane > 0.0F ? camera.near_plane : 0.1F, 10000.0F);
@@ -3196,11 +3218,18 @@ Status AuthoredFrame::update_ocean(const ser::World& world, Vec3 eye) noexcept {
         }
         ocean_ = std::move(preview);
     }
-    const auto& actor = **settings;
+    auto& actor = **settings;
+    if (world_wind_.settings().authored) {
+        blow_over(world_wind_.settings(), actor.params);
+    }
     ocean_->actor = actor;
+    ocean_->own_wind = !world_wind_.settings().authored;
     sign_shading(actor.params.sea_level);
-    sign_shading(actor.params.wind_speed_mps);
-    sign_shading(actor.params.wind_direction_degrees);
+    // The world's wind is no edit of the sea: it comes up by itself.
+    if (!world_wind_.settings().authored) {
+        sign_shading(actor.params.wind_speed_mps);
+        sign_shading(actor.params.wind_direction_degrees);
+    }
     sign_shading(actor.params.choppiness);
     sign_shading(actor.params.fetch_km);
     sign_shading(actor.params.swell_height_metres);
@@ -3260,7 +3289,10 @@ Status AuthoredFrame::render(const ser::World& world, const first_light::Camera&
                    static_cast<f32>(camera.position[2])};
     field_camera_ =
         cy::world::WorldVec3d{camera.position[0], camera.position[1], camera.position[2]};
-    if (wind_ != nullptr && !wind_->covers(field_camera_)) {
+    const f32 seconds = time_seconds.value_or(
+        std::chrono::duration<f32>(std::chrono::steady_clock::now() - time_origin_).count());
+    world_wind_.step(read_wind(world), static_cast<f64>(seconds));
+    if (wind_ != nullptr && !wind_field_fits()) {
         if (Status refreshed = ensure_wind_field(); !refreshed) {
             return refreshed;
         }
@@ -3274,8 +3306,6 @@ Status AuthoredFrame::render(const ser::World& world, const first_light::Camera&
         !status) {
         return status;
     }
-    const f32 seconds = time_seconds.value_or(
-        std::chrono::duration<f32>(std::chrono::steady_clock::now() - time_origin_).count());
     const FoliageView looks = foliage_view(camera, seconds);
     const Mat4 terrain_stands = terrain_place_ ? terrain_place_->matrix : Mat4::identity();
     if (Status status = place_plants(looks, terrain_stands); !status) {
@@ -3284,6 +3314,10 @@ Status AuthoredFrame::render(const ser::World& world, const first_light::Camera&
     update_terrain_ground(world);
     if (auto status = update_ocean(world, eye); !status) {
         return status;
+    }
+    read_waters(world, static_cast<f64>(seconds));
+    if (Status entered = enter_water(world, camera, field_of_view(camera)); !entered) {
+        return entered;
     }
     for (const render::LightDescription& light : lights_) {
         sign_shading(light.kind);
@@ -3318,7 +3352,7 @@ Status AuthoredFrame::render(const ser::World& world, const first_light::Camera&
         sign_shading(exposure_.settings().sky_stops);
         sign_shading(studio_fill());
     }
-    if (Status made = fog_.update(world, static_cast<f64>(seconds),
+    if (Status made = fog_.update(world, static_cast<f64>(seconds), world_wind_,
                                   assembly_.description().color_format, assembly_.temporal());
         !made) {
         return made;
@@ -3384,7 +3418,7 @@ Status AuthoredFrame::render(const ser::World& world, const first_light::Camera&
         return prepared;
     }
 #if defined(CY_EDITOR_WINDOW_HAS_VFX)
-    if (Status prepared = prepare_vfx(*begun, preview, scene_vfx, eye); !prepared) {
+    if (Status prepared = prepare_vfx(preview, scene_vfx, eye); !prepared) {
         (void)device_->end_frame();
         return prepared;
     }
@@ -3411,9 +3445,10 @@ Status AuthoredFrame::render(const ser::World& world, const first_light::Camera&
 }
 
 #if defined(CY_EDITOR_WINDOW_HAS_VFX)
-Status AuthoredFrame::prepare_vfx(u32 slot, const vfx::SimulationWorld* preview,
+Status AuthoredFrame::prepare_vfx(const vfx::SimulationWorld* preview,
                                   const vfx::SimulationWorld* scene_vfx, Vec3 eye) noexcept {
     vfx_renderer_.reset_report();
+    vfx_drawn_ = false;
     if (preview == nullptr && scene_vfx == nullptr) {
         return ok();
     }
@@ -3442,10 +3477,18 @@ Status AuthoredFrame::prepare_vfx(u32 slot, const vfx::SimulationWorld* preview,
         vfx_published_.emitters += preview_report.emitters;
         vfx_published_.dropped += preview_report.dropped;
     }
-    if (Status uploaded = vfx_renderer_.upload(slot, vfx_records_.span()); !uploaded) {
-        return uploaded;
-    }
+    vfx_drawn_ = true;
     return recorder_.add_extension(vfx_renderer_.extension());
+}
+
+Status AuthoredFrame::upload_vfx(u32 slot) noexcept {
+    if (!vfx_drawn_) {
+        return ok();
+    }
+    if (in_water_) {
+        sink_particles(*in_water_, vfx_records_.span());
+    }
+    return vfx_renderer_.upload(slot, vfx_records_.span());
 }
 #endif
 
@@ -3695,6 +3738,9 @@ Status AuthoredFrame::capture(u32 slot, const ser::World& world, const first_lig
     if (ocean_enabled_) {
         ocean_->attach(sinks);
     }
+    if (Status status = attach_waters(view.cull.frustum, eye, sinks); !status) {
+        return status;
+    }
     sinks.surfaces = &AuthoredFrame::surfaces;
     sinks.surfaces_user = this;
     for (const FramePassKind kind : {FramePassKind::DepthPrepass, FramePassKind::Shadow,
@@ -3807,8 +3853,8 @@ Status AuthoredFrame::capture(u32 slot, const ser::World& world, const first_lig
             std::chrono::duration<f32>(std::chrono::steady_clock::now() - time_origin_).count());
         cloud_preview_->noise_turn = effects_.upscale().noise_turn();
         if (Status prepared =
-                cloud_preview_->prepare(*clouds, graph_, assembly_, camera, seconds, fov, to_sun,
-                                        exposure_.settings().sky_scale());
+                cloud_preview_->prepare(*clouds, graph_, assembly_, camera, seconds, world_wind_,
+                                        fov, to_sun, exposure_.settings().sky_scale());
             !prepared) {
             cloud_preview_.reset();
             return prepared;
@@ -3828,6 +3874,7 @@ Status AuthoredFrame::capture(u32 slot, const ser::World& world, const first_lig
             return attached;
         }
     }
+    surround_waters(fog_.active() ? view.volumetric_fog : kInvalidResource, view.shadow_color);
     // A hill or a wall outside the picture still throws its shadow into it.
     ShadowCullView casters;
     ShadowCullView cascade_casters[kMaxSunCascades];
@@ -3882,6 +3929,14 @@ Status AuthoredFrame::capture(u32 slot, const ser::World& world, const first_lig
             return status;
         }
     }
+    if (Status status = prepare_waters(data, forward, editor_lighting); !status) {
+        return status;
+    }
+#if defined(CY_EDITOR_WINDOW_HAS_VFX)
+    if (Status status = upload_vfx(slot); !status) {
+        return status;
+    }
+#endif
     if (Status status = bindings_.upload(slot, data); !status) {
         return status;
     }
@@ -4356,6 +4411,9 @@ Status AuthoredFrame::execute_capture(AssemblyReport& report) noexcept {
     }
     if (executed && ocean_enabled_) {
         executed = ocean_->recorded;
+    }
+    if (executed) {
+        executed = waters_recorded();
     }
     if (executed) {
         executed = copy_motion_readback(motion);
