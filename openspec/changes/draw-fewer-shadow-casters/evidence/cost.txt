@@ -31,3 +31,6 @@ units            sun's maps before   after         whole device before   after
 The whole frame at 240 units with the effects, five more runs of each in turn, load 5 to 9: median 12.2 before and 11.9 after; 99th
 percentile 14.1 to 19.3 before and 14.1 to 21.1 after. Without them, load 3 to 8: 8.7 and 8.3; 10.6 to 14.1 and 10.6 to 13.7. The
 frame waits for the processor, and its 99th percentile moves with what else runs.
+
+The whole frame at 600 units without the effects, six more runs of each in turn, load 2 to 11: median 15.7 before and 14.7 after; 99th
+percentile 18.3 to 21.2 before and 17.6 to 24.6 after, lower in four pairs and higher in the two at a load above 8.
