@@ -29,3 +29,5 @@ most of it was looked at:
 - A world whose instances keep their places, whose camera turns slowly and that has no sprites draws the bytes it drew.
 - No ABI change. Packaged worlds have to be packaged again: a package records which shader sources its materials were
   compiled beside, and `cy/fullscreen.slang` is one of them.
+- One committed picture changes, `render.upscale_off`'s `off_still_taa.png`: where fire stands before the edge of a box, the edge
+  is that of the frame and no longer smoothed over frames. Nothing outside the particles differs.

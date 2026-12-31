@@ -10,6 +10,10 @@
 // against main's tree before the change (`CY_RENDER_UPDATE_GOLDEN=1`, with the frame, assembly,
 // recorder and temporal sources checked out from main).
 //
+// `off_still_taa.png` was written again when a see-through sprite began to take its pixel out of
+// the temporal history (`openspec/changes/follow-what-moves`). It is the one with particles in it,
+// and nothing outside them changed.
+//
 // It is a target of its own, linking nothing of `cy::rendering-upscale`, precisely so that it can
 // be built against the tree from before the change to write those references.
 
