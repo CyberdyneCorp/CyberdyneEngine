@@ -100,8 +100,9 @@ void WaterBodies::append_to(std::vector<f32>& out) const {
 
 Status WaterBodies::choose(const Frustum& frustum, Vec3 eye,
                            const assembly::AssemblyDescription& frame) noexcept {
-    width_ = frame.width;
-    height_ = frame.height;
+    // The scene's extent, which an upscaled frame gives apart from its own.
+    width_ = frame.render_width == 0U ? frame.width : frame.render_width;
+    height_ = frame.render_height == 0U ? frame.height : frame.render_height;
     drawn_.clear();
     for (usize index = 0; index < bodies_.size(); ++index) {
         if (bodies_[index].triangles.empty()) {

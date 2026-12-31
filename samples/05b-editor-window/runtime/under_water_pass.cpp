@@ -266,8 +266,9 @@ Status UnderWater::attach(assembly::FrameSinks& sinks, bool wholly, OceanPreview
     if (Status made = make(); !made) {
         return made;
     }
-    width_ = frame.width;
-    height_ = frame.height;
+    // The scene's extent, which an upscaled frame gives apart from its own.
+    width_ = frame.render_width == 0U ? frame.width : frame.render_width;
+    height_ = frame.render_height == 0U ? frame.height : frame.render_height;
     wholly_ = wholly;
     dry_ = false;
     ocean_ = ocean;

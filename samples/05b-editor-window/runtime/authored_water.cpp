@@ -188,7 +188,8 @@ Status AuthoredFrame::prepare_under_water(InWater& in, const rendering::pipeline
     water.optics = in.optics;
     water.surface = in.surface;
     water.inland = !in.ocean;
-    const world::WaterView view = water_view(data, field_camera_, width_, height_, water.push);
+    const world::WaterView view = water_view(data, field_camera_, assembly_.render_width(),
+                                             assembly_.render_height(), water.push);
     light_water(water.push, data, lights_.span());
     if (in.ocean) {
         SurfaceNear about = ocean_->surface_about_eye(reach_of(in.glass));
