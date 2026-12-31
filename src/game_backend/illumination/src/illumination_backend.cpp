@@ -6,6 +6,7 @@
 #include <cy/rendering/gi/emissive.h>
 #include <cy/rendering/gi/gi_volume.h>
 
+#include <algorithm>
 #include <utility>
 
 namespace cy::game_backend {
@@ -127,6 +128,7 @@ IlluminationAdapter::IlluminationAdapter(Allocator& allocator,
     : allocator_(&allocator),
       system_(&system),
       objects_(allocator),
+      classes_(allocator),
       materials_(allocator),
       volumes_(allocator),
       emissions_(allocator) {}
@@ -146,6 +148,10 @@ Status IlluminationAdapter::restore() noexcept {
         return fail(ErrorCode::InvalidArgument,
                     "IlluminationAdapter::restore: the game's volumes were refused");
     }
+    return renew();
+}
+
+Status IlluminationAdapter::renew() noexcept {
     if (emissions_.empty()) {
         return ok();
     }
@@ -165,15 +171,30 @@ Status IlluminationAdapter::bind_object(CyEntity entity, u64 object, u32 instanc
         return fail(ErrorCode::AlreadyExists,
                     "IlluminationAdapter::bind_object: the entity is null or already bound");
     }
-    return objects_.push_back(BoundObject{entity, object, instance});
+    const BoundObject named{entity, object, instance, gi::IlluminationClass::Static};
+    if (Status kept = bind(named); !kept) {
+        return kept;
+    }
+    const u32* const chosen = classes_.find(entity);
+    return chosen != nullptr ? give_class(named, *chosen) : ok();
+}
+
+Status IlluminationAdapter::bind_absent(CyEntity entity, gi::IlluminationClass klass) noexcept {
+    if (entity == CY_ENTITY_NULL || bound(entity) != nullptr) {
+        return fail(ErrorCode::AlreadyExists,
+                    "IlluminationAdapter::bind_absent: the entity is null or already bound");
+    }
+    return bind(BoundObject{entity, 0U, 0U, klass});
+}
+
+Status IlluminationAdapter::bind(const BoundObject& object) noexcept {
+    const Expected<BoundObject*, Error> kept = objects_.insert(object.entity, object);
+    return kept ? ok() : Status(make_unexpected(kept.error()));
 }
 
 void IlluminationAdapter::unbind_object(CyEntity entity) noexcept {
-    for (usize index = objects_.size(); index > 0; --index) {
-        if (objects_[index - 1].entity == entity) {
-            objects_.erase(index - 1);
-        }
-    }
+    (void)objects_.remove(entity);
+    (void)classes_.remove(entity);
     Array<Emission> next(*allocator_);
     for (const Emission& emission : emissions_) {
         if (emission.entity != entity && !next.push_back(emission)) {
@@ -195,12 +216,7 @@ Status IlluminationAdapter::add_material(const char* name, u32 material_id) noex
 }
 
 const IlluminationAdapter::BoundObject* IlluminationAdapter::bound(CyEntity entity) const noexcept {
-    for (const BoundObject& object : objects_) {
-        if (object.entity == entity) {
-            return &object;
-        }
-    }
-    return nullptr;
+    return objects_.find(entity);
 }
 
 const IlluminationAdapter::Material* IlluminationAdapter::material(u64 hash) const noexcept {
@@ -316,17 +332,39 @@ CyResult IlluminationAdapter::set_object_class(CyEntity entity, u32 klass) noexc
         return abi::report(CY_RESULT_NOT_FOUND,
                            "gi_object_set_class: the entity is not an object of the GI");
     }
-    const bool automatic = klass == CY_GI_CLASS_AUTOMATIC;
-    const auto chosen =
-        automatic ? gi::IlluminationClass::Static : static_cast<gi::IlluminationClass>(klass);
-    if (Status set = system_->set_object_class(object->object, !automatic, chosen, frame_); !set) {
-        return refused(set.error());
+    if (object->instance != 0U) {
+        if (Status set = give_class(*object, klass); !set) {
+            return refused(set.error());
+        }
     }
+    // Kept, for the object may go out of the picture and come back into it.
+    return classes_.insert(entity, klass) ? CY_RESULT_OK : out_of_memory();
+}
+
+Status IlluminationAdapter::give_class(const BoundObject& object, u32 klass) noexcept {
+    const bool chosen = klass != CY_GI_CLASS_AUTOMATIC;
+    const auto wanted =
+        chosen ? static_cast<gi::IlluminationClass>(klass) : gi::IlluminationClass::Static;
+    const gi::GiObject* const held = system_->object(object.object);
+    if (held != nullptr && held->has_class_override == chosen &&
+        (!chosen || held->class_override == wanted)) {
+        return ok();
+    }
+    return system_->set_object_class(object.object, chosen, wanted, frame_);
+}
+
+CyResult IlluminationAdapter::absent_class(const BoundObject& object, u32& out) const noexcept {
+    const u32* const chosen = classes_.find(object.entity);
+    out = chosen != nullptr && *chosen != CY_GI_CLASS_AUTOMATIC ? *chosen
+                                                                : static_cast<u32>(object.klass);
     return CY_RESULT_OK;
 }
 
 CyResult IlluminationAdapter::object_class(CyEntity entity, u32& out) const noexcept {
     const BoundObject* object = bound(entity);
+    if (object != nullptr && object->instance == 0U) {
+        return absent_class(*object, out);
+    }
     const gi::GiObject* registered = object == nullptr ? nullptr : system_->object(object->object);
     if (registered == nullptr) {
         return abi::report(CY_RESULT_NOT_FOUND,
@@ -345,15 +383,15 @@ CyResult IlluminationAdapter::apply_emission(Array<Emission>& next) noexcept {
         rule.mode = emission.mode;
         if (emission.entity != CY_ENTITY_NULL) {
             const BoundObject* object = bound(emission.entity);
-            if (object == nullptr) {
-                continue;  // unbound since: the rule has nothing left to match
+            if (object == nullptr || object->instance == 0U) {
+                continue;  // unbound since, or not in the GI now: the rule has nothing to match
             }
             rule.instance_id = object->instance;
         }
         if (emission.material != 0U) {
             const Material* entry = material(emission.material);
-            if (entry == nullptr) {
-                continue;
+            if (entry == nullptr || entry->id == 0U) {
+                continue;  // Nothing in the GI is made of it.
             }
             rule.material_id = entry->id;
         }
@@ -361,8 +399,17 @@ CyResult IlluminationAdapter::apply_emission(Array<Emission>& next) noexcept {
             return out_of_memory();
         }
     }
-    if (Status set = system_->set_emitter_rules(rules.span(), frame_); !set) {
-        return refused(set.error());
+    const auto same = [](const gi::EmitterRule& a, const gi::EmitterRule& b) {
+        return a.instance_id == b.instance_id && a.material_id == b.material_id && a.mode == b.mode;
+    };
+    const Span<const gi::EmitterRule> held = system_->emitter_rules();
+    // Setting them classifies every emitter again, and gathers again the light of each.
+    const bool stand =
+        held.size() == rules.size() && std::equal(held.begin(), held.end(), rules.begin(), same);
+    if (!stand) {
+        if (Status set = system_->set_emitter_rules(rules.span(), frame_); !set) {
+            return refused(set.error());
+        }
     }
     emissions_ = std::move(next);
     return CY_RESULT_OK;

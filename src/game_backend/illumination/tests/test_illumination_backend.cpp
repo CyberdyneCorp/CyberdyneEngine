@@ -302,6 +302,61 @@ CY_TEST_CASE(
                 CY_RESULT_NOT_FOUND);
 }
 
+CY_TEST_CASE("what a script says of an object the GI does not hold is kept until it does") {
+    // REGRESSION. An object that the picture left out was NOT_FOUND, and one that came back had
+    // lost its class and its rules.
+    Scene scene;
+    CY_REQUIRE_EQ(table().gi_object_set_class(scene.engine(), kCrateEntity, CY_GI_CLASS_STATIC),
+                  CY_RESULT_OK);
+    CY_REQUIRE_EQ(table().gi_emission_set(scene.engine(), kLampEntity, 0, CY_GI_EMISSION_OFF),
+                  CY_RESULT_OK);
+    gi::IlluminationSystem& system = scene.room.system;
+    const auto name = [&](bool drawn) {
+        scene.adapter->rebind(system);
+        const auto left_out = [&](CyEntity entity, gi::IlluminationClass klass) {
+            CY_REQUIRE(scene.adapter->bind_absent(entity, klass).has_value());
+        };
+        if (drawn) {
+            CY_REQUIRE(
+                scene.adapter->bind_object(kLampEntity, kLampObject, kLampInstance).has_value());
+            CY_REQUIRE(scene.adapter->bind_object(kCrateEntity, kCrateObject, 88).has_value());
+        } else {
+            left_out(kLampEntity, gi::IlluminationClass::Static);
+            left_out(kCrateEntity, gi::IlluminationClass::FastDynamic);
+        }
+        CY_REQUIRE(
+            scene.adapter->add_material("lamp-glass", drawn ? kLampMaterial : 0U).has_value());
+        CY_REQUIRE(scene.adapter->renew().has_value());
+    };
+    name(false);
+    CY_CHECK(system.emitter_rules().empty());
+    u32 klass = 99;
+    CY_REQUIRE_EQ(table().gi_object_class(scene.engine(), kCrateEntity, &klass), CY_RESULT_OK);
+    CY_CHECK_EQ(klass, CY_GI_CLASS_STATIC);  // What the script gave it.
+    CY_REQUIRE_EQ(table().gi_object_set_class(scene.engine(), kCrateEntity, CY_GI_CLASS_AUTOMATIC),
+                  CY_RESULT_OK);
+    CY_REQUIRE_EQ(table().gi_object_class(scene.engine(), kCrateEntity, &klass), CY_RESULT_OK);
+    CY_CHECK_EQ(klass, CY_GI_CLASS_FAST_DYNAMIC);
+    CY_REQUIRE_EQ(
+        table().gi_object_set_class(scene.engine(), kCrateEntity, CY_GI_CLASS_SLOW_DYNAMIC),
+        CY_RESULT_OK);
+    CY_REQUIRE_EQ(table().gi_emission_set(scene.engine(), CY_ENTITY_NULL,
+                                          abi::game::name_hash("lamp-glass"), CY_GI_EMISSION_OFF),
+                  CY_RESULT_OK);
+    CY_CHECK_EQ(table().gi_object_class(scene.engine(), 0x5'0000'0001ULL, &klass),
+                CY_RESULT_NOT_FOUND);
+
+    // Back: the crate as another object, as one that was made anew is.
+    CY_REQUIRE(
+        system.set_object_class(kCrateObject, false, gi::IlluminationClass::Static, scene.frame)
+            .has_value());
+    name(true);
+    CY_REQUIRE_EQ(table().gi_object_class(scene.engine(), kCrateEntity, &klass), CY_RESULT_OK);
+    CY_CHECK_EQ(klass, CY_GI_CLASS_SLOW_DYNAMIC);
+    CY_REQUIRE_EQ(system.emitter_rules().size(), 2U);
+    CY_CHECK_EQ(scene.status().promoted_lights, 0U);
+}
+
 CY_TEST_CASE("the irradiance a script samples is the resolve's own answer") {
     Scene scene;
     for (const Vec3 at : {kUnderLamp, Vec3{-2.0F, -1.5F, -2.0F}, Vec3{0.0F, 0.0F, 0.0F}}) {

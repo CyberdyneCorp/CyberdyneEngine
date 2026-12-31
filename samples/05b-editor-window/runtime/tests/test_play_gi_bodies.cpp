@@ -34,10 +34,12 @@
 
 #include <unistd.h>
 
+#include <algorithm>
 #include <cmath>
 #include <filesystem>
 #include <memory>
 #include <string>
+#include <vector>
 
 #include "gi_runtime.h"
 
@@ -319,4 +321,51 @@ CY_TEST_CASE("an edit during Play that rebuilds the GI keeps the volumes the gam
     editor.gi_source.world_changed();
     CY_CHECK_EQ(editor.system().volumes_of(gi::GiVolumeOwner::Game).size(), 0U);
     CY_CHECK_EQ(editor.system().volumes().size(), 1U);
+}
+
+CY_TEST_CASE("what a game says of an object out of the player's sight is answered, and kept") {
+    // REGRESSION. Whatever the picture left out was NOT_FOUND to the game, which told it what the
+    // player sees; and what came back had lost the class and the rule that the game had given it.
+    const Project project;
+    Editor editor(project);
+    Playing play(editor);
+    const u64 crate = editor.identity("Crate");
+    const u64 lamp = editor.identity("Lamp");
+    const CyEntity crate_entity = play.session.entity_for(crate).bits();
+    const CyEntity lamp_entity = play.session.entity_for(lamp).bits();
+    CyGiSettings tuned{};
+    tuned.struct_size = sizeof(tuned);
+    CY_REQUIRE_EQ(play.adapter->settings(tuned), CY_RESULT_OK);
+    tuned.budget_ms = 0.75F;
+    CY_REQUIRE_EQ(play.adapter->set_settings(tuned), CY_RESULT_OK);
+    CY_REQUIRE_EQ(play.adapter->set_object_class(crate_entity, CY_GI_CLASS_STATIC), CY_RESULT_OK);
+
+    // As main.cpp's prepare_gi does, each frame.
+    const auto frame = [&](std::vector<u64> hidden) {
+        std::ranges::sort(hidden);
+        (void)editor.gi_source.follow({hidden.data(), hidden.size()});
+        CY_REQUIRE(editor.gi_source.name_play(*play.adapter, play.session).has_value());
+        return &editor.gi_source.preview()->system();
+    };
+    const gi::IlluminationSystem* system = frame({crate, lamp});
+    CY_REQUIRE(system->object(cy::editor::illumination_object_id(crate)) == nullptr);
+    u32 klass = 99;
+    CY_CHECK_EQ(play.adapter->object_class(crate_entity, klass), CY_RESULT_OK);
+    CY_CHECK_EQ(klass, CY_GI_CLASS_STATIC);
+    CY_CHECK_EQ(play.adapter->set_emission(lamp_entity, 0, CY_GI_EMISSION_OFF), CY_RESULT_OK);
+
+    system = frame({});
+    CY_REQUIRE(system->object(cy::editor::illumination_object_id(crate)) != nullptr);
+    CY_CHECK_EQ(system->object(cy::editor::illumination_object_id(crate))->klass,
+                gi::IlluminationClass::Static);
+    const u32 instance = editor.gi_source.preview()->instance_of(lamp);
+    CY_REQUIRE(instance != 0U);
+    const Span<const gi::EmitterRule> rules = system->emitter_rules();
+    CY_CHECK_EQ(std::ranges::count_if(rules,
+                                      [&](const gi::EmitterRule& rule) {
+                                          return rule.instance_id == instance &&
+                                                 rule.mode == gi::EmitterOverride::Off;
+                                      }),
+                1);
+    CY_CHECK_EQ(system->runtime_settings().budget_ms, 0.75F);
 }

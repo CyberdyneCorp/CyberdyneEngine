@@ -15,6 +15,7 @@
 //   * A WORLD THAT RUNS IS FOLLOWED (`follow`): what came, what went and what moved is added, taken
 //     away and moved in the GI that there is. What is not in the scene it is handed leaves no trace
 //     in it, not in a number either: every slot is given out in the order in which things appear.
+//     What a running game tuned through that ABI stays, until the scene itself says otherwise.
 //
 // The editor's `IlluminationPreview` is this with the debug views and the report over it.
 
@@ -103,10 +104,17 @@ public:
     [[nodiscard]] Status sync(const IlluminationScene& scene) noexcept;
 
     /// Bring the GI to `scene`, the world that `sync` was given or its successor, as it runs:
-    /// objects and lights are added, removed and moved in place, and nothing is rebuilt. The meshes
-    /// and materials are those `sync` saw, in their order, with any new ones behind them. An
-    /// object that moves is movable from then on. Built as `sync` builds it when there is no GI
-    /// yet.
+    /// objects and lights are added, removed and moved in place. The meshes and materials are those
+    /// `sync` saw, in their order, with any new ones behind them. An object that moves is movable
+    /// from then on. Built as `sync` builds it when there is no GI yet.
+    ///
+    /// Of the settings, classes and emitter rules only what the scene changed is applied: the rest
+    /// is as `sync` left it or as a game has set it since. `sync` puts all of them back.
+    ///
+    /// HOW FAR LIGHT GOES IS MEASURED ON THE WORLD THERE IS. One that has come to want a quarter
+    /// more than it was built for is built again, as `sync` would (`rebuilds`), so that a world of
+    /// which little was seen at first is not lit by short rays for good. The run-time settings go
+    /// over to it; volumes and rules that a game placed are its owner's to place again.
     [[nodiscard]] Status follow(const IlluminationScene& scene) noexcept;
 
     /// Read what is slow to read of the scene's meshes, so that one of their objects appearing
@@ -125,10 +133,14 @@ public:
     [[nodiscard]] const Aabb& bounds() const noexcept { return bounds_; }
     /// The objects the GI holds, in `IlluminationScene::objects` order after a rebuild and then in
     /// the order they appeared, with 0 for one that went: object `index` carries
-    /// `Surfel::instance_id` `index + 1` and the GI object id `illumination_object_id(node)`.
+    /// `Surfel::instance_id` `index + 1` and the GI object id `illumination_object_id(node)`. An
+    /// object that comes back is a new entry, so the list grows, by some hundred bytes each time,
+    /// until the next rebuild.
     [[nodiscard]] Span<const u64> object_nodes() const noexcept {
         return {object_nodes_.data(), object_nodes_.size()};
     }
+    /// The `Surfel::instance_id` of a node's object, or 0 for one the GI does not hold.
+    [[nodiscard]] u32 instance_of(u64 node) const noexcept;
     /// The materials by name, in `IlluminationScene::materials` order: material `index` carries
     /// `Surfel::material_id` `index + 1`.
     [[nodiscard]] Span<const std::string> material_names() const noexcept {
@@ -159,12 +171,24 @@ private:
         u32 mesh = 0;
         u32 material = 0;
         bool movable = false;
+        /// The class the scene last gave it.
+        bool has_class = false;
+        gi::IlluminationClass klass = gi::IlluminationClass::Static;
         /// The `follow` that last found it in the scene.
         u64 seen = 0;
     };
 
-    [[nodiscard]] Status rebuild(const IlluminationScene& scene) noexcept;
+    /// Built anew, for a world as large as `bounds`.
+    [[nodiscard]] Status rebuild(const IlluminationScene& scene, const Aabb& bounds,
+                                 u64 digest) noexcept;
+    [[nodiscard]] Status build(const IlluminationScene& scene, const Aabb& bounds) noexcept;
+    [[nodiscard]] Status grow(const IlluminationScene& scene) noexcept;
+    /// All that the scene says of its settings, sky, volumes, classes and rules.
     [[nodiscard]] Status apply(const IlluminationScene& scene) noexcept;
+    /// What the scene says otherwise than it did.
+    [[nodiscard]] Status apply_changes(const IlluminationScene& scene) noexcept;
+    [[nodiscard]] Status apply_surroundings(const IlluminationScene& scene) noexcept;
+    [[nodiscard]] Status apply_rules(const IlluminationScene& scene, bool over_the_game) noexcept;
     [[nodiscard]] static Status check(const IlluminationScene& scene) noexcept;
     [[nodiscard]] Expected<gi::MeshDistanceField*, Error> field_of(
         const IlluminationMesh& mesh) noexcept;
@@ -177,6 +201,9 @@ private:
     [[nodiscard]] Status add_object(const IlluminationScene& scene,
                                     const IlluminationObject& object) noexcept;
     void remove_object(u32 slot) noexcept;
+    /// The scene's objects and lights.
+    [[nodiscard]] Status follow_scene(const IlluminationScene& scene) noexcept;
+    [[nodiscard]] Status follow_class(Placed& placed, const IlluminationObject& object) noexcept;
     [[nodiscard]] Status follow_object(const IlluminationScene& scene,
                                        const IlluminationObject& object) noexcept;
     void follow_lights(Span<const gi::GiLight> lights) noexcept;
@@ -203,6 +230,9 @@ private:
     u64 rebuilds_ = 0;
     u64 applications_ = 0;
     Aabb bounds_{};
+    /// The settings and the emitter rules that the scene last gave.
+    gi::GiRuntimeSettings settings_{};
+    std::vector<gi::EmitterRule> rules_;
     bool ready_ = false;
 };
 

@@ -63,6 +63,17 @@ struct GiVolumeBox {
     Aabb bounds{};
 };
 
+/// An object of the world, for whoever names it by something else.
+struct NamedObject {
+    /// Its row in the world.
+    u32 row = 0;
+    u64 node = 0;
+    /// The number the GI has it under, or 0 while the picture leaves it out.
+    u32 instance = 0;
+    /// The class it has by its author's word or its size.
+    rendering::gi::IlluminationClass klass = rendering::gi::IlluminationClass::Static;
+};
+
 class AuthoredGiWorld {
 public:
     /// `project` holds the meshes and the cooked materials that the world names.
@@ -108,7 +119,10 @@ public:
     /// Every GI volume's box, from the document.
     [[nodiscard]] Status volumes(std::vector<GiVolumeBox>& out) const noexcept;
 
-    /// The scene `lit()` last read, for a test.
+    /// Every object of the world as it stands, drawn or left out.
+    [[nodiscard]] std::vector<NamedObject> named_objects() const;
+
+    /// The scene `lit()` last read.
     [[nodiscard]] const rendering::gi_world::IlluminationScene& scene() const noexcept {
         return scene_;
     }
@@ -153,6 +167,9 @@ private:
     void read_row(const scene::serialization::WorldNode& node, Row& out) noexcept;
     /// The scene, of the rows that are drawn.
     [[nodiscard]] Status arrange() noexcept;
+    /// The class of a solid row, as the GI would derive it.
+    [[nodiscard]] rendering::gi::IlluminationClass class_of(const Row& row,
+                                                            const Mat4& matrix) const noexcept;
     void arrange_light(const scene::serialization::WorldNode& node, const Mat4& matrix) noexcept;
     void arrange_rules(const scene::serialization::WorldNode& node, const Mat4& matrix) noexcept;
     [[nodiscard]] LoadedMesh* mesh(const std::string& reference) noexcept;
@@ -172,6 +189,8 @@ private:
     std::map<std::string, u32> mesh_index_;
     std::map<std::string, u32> material_index_;
     std::vector<rendering::gi_world::IlluminationMesh> scene_meshes_;
+    /// Theirs, in their own space.
+    std::vector<Aabb> mesh_boxes_;
     std::vector<rendering::gi_world::IlluminationMaterial> scene_materials_;
     std::map<std::string, std::optional<import::StandardMaterial>> cooked_;
     std::vector<rendering::gi_world::IlluminationObject> scene_objects_;
@@ -182,6 +201,9 @@ private:
     u32 mesh_failures_ = 0;
     bool stale_ = true;
     std::vector<Row> rows_;
+    /// The objects there are, hidden ones too, in one number, and how often it has changed.
+    u64 standing_ = 0;
+    u64 arrivals_ = 0;
     /// The emitter rules met by the last `arrange`, by their material's name.
     std::vector<std::pair<std::string, rendering::gi::EmitterOverride>> named_emission_;
     /// What the picture leaves out.

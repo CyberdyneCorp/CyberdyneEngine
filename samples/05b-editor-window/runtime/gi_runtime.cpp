@@ -102,23 +102,30 @@ Status AuthoredIllumination::render_view(render::DebugViewMode mode, const rende
 
 namespace {
 
-/// Every object the GI holds by its Play entity and every material by its authored name.
+/// Every object of the world by its Play entity, those the picture leaves out included, and every
+/// material by its authored name.
 void bind_names(game_backend::IlluminationAdapter& adapter, const editor::IlluminationPreview& lit,
+                const std::vector<NamedObject>& objects,
+                Span<const rendering::gi_world::IlluminationMaterial> materials,
                 const gameplay::PlaySession& play) noexcept {
-    const Span<const u64> nodes = lit.object_nodes();
-    for (u32 index = 0; index < nodes.size(); ++index) {
-        if (nodes[index] == 0) {
-            continue;  // It went.
+    for (const NamedObject& object : objects) {
+        const ecs::Entity entity = play.entity_at(object.row);
+        if (!entity.valid()) {
+            continue;
         }
-        const ecs::Entity entity = play.entity_for(nodes[index]);
-        if (entity.valid()) {
-            (void)adapter.bind_object(entity.bits(), editor::illumination_object_id(nodes[index]),
-                                      index + 1U);
+        if (object.instance == 0U) {
+            (void)adapter.bind_absent(entity.bits(), object.klass);
+        } else {
+            (void)adapter.bind_object(entity.bits(), editor::illumination_object_id(object.node),
+                                      object.instance);
         }
     }
-    const Span<const std::string> materials = lit.material_names();
-    for (u32 index = 0; index < materials.size(); ++index) {
-        (void)adapter.add_material(materials[index].c_str(), index + 1U);
+    const Span<const std::string> drawn = lit.material_names();
+    for (u32 index = 0; index < drawn.size(); ++index) {
+        (void)adapter.add_material(drawn[index].c_str(), index + 1U);
+    }
+    for (const auto& material : materials) {
+        (void)adapter.add_material(material.name.c_str(), 0U);  // Refused for one named above.
     }
 }
 
@@ -131,7 +138,7 @@ std::unique_ptr<game_backend::IlluminationAdapter> AuthoredIllumination::bind_pl
         return nullptr;
     }
     auto adapter = std::make_unique<game_backend::IlluminationAdapter>(allocator(), lit->system());
-    bind_names(*adapter, *lit, play);
+    bind_names(*adapter, *lit, named_objects(), scene().materials, play);
     adapter->begin_frame(lit->frame());
     return adapter;
 }
@@ -143,18 +150,21 @@ Status AuthoredIllumination::rebind_play(game_backend::IlluminationAdapter& adap
         return fail(ErrorCode::Unavailable, "the world has nothing for the GI to light");
     }
     adapter.rebind(lit->system());
-    bind_names(adapter, *lit, play);
+    bind_names(adapter, *lit, named_objects(), scene().materials, play);
     adapter.begin_frame(lit->frame());
     return adapter.restore();
 }
 
-void AuthoredIllumination::name_play(game_backend::IlluminationAdapter& adapter,
-                                     const gameplay::PlaySession& play) noexcept {
-    if (editor::IlluminationPreview* lit = preview(); lit != nullptr) {
-        adapter.rebind(lit->system());
-        bind_names(adapter, *lit, play);
-        adapter.begin_frame(lit->frame());
+Status AuthoredIllumination::name_play(game_backend::IlluminationAdapter& adapter,
+                                       const gameplay::PlaySession& play) noexcept {
+    editor::IlluminationPreview* lit = preview();
+    if (lit == nullptr) {
+        return ok();
     }
+    adapter.rebind(lit->system());
+    bind_names(adapter, *lit, named_objects(), scene().materials, play);
+    adapter.begin_frame(lit->frame());
+    return adapter.renew();
 }
 
 void draw_gi_volumes(const Canvas& canvas, const render::View& view, Vec3 eye,

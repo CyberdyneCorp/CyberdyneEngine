@@ -31,6 +31,8 @@ constexpr f32 kConvergedThreshold = 0.95F;
 constexpr f32 kMinimumExtent = 8.0F;
 constexpr u32 kFieldResolution = 64;
 constexpr u32 kProbeHalfExtent = 4;
+/// A world that is followed is built again once it wants this many times the reach it was given.
+constexpr f32 kOutgrown = 1.25F;
 
 /// FNV-1a over bytes, folded field by field so padding never enters it.
 class Digest {
@@ -122,12 +124,17 @@ private:
     return bounds;
 }
 
+/// How far the light of a world of `bounds` is followed, in metres.
+[[nodiscard]] f32 reach_over(const Aabb& bounds) noexcept {
+    const Vec3 size = bounds.size();
+    return std::max({size.x, size.y, size.z, kMinimumExtent}) * 1.25F;
+}
+
 /// The settings a world of `bounds` is lit with: one field level over it, probes a sixteenth of
 /// it apart, the cards' own bounce as the frame's resolve uses.
 [[nodiscard]] gi::IlluminationSettings settings_for(const Aabb& bounds, const gi::SkyTerm& sky,
                                                     bool hardware) noexcept {
-    const Vec3 size = bounds.size();
-    const f32 extent = std::max({size.x, size.y, size.z, kMinimumExtent}) * 1.25F;
+    const f32 extent = reach_over(bounds);
     gi::IlluminationSettings settings;
     settings.field.levels = 2;
     settings.field.resolution = kFieldResolution;
@@ -174,6 +181,21 @@ private:
         }
     }
     return true;
+}
+
+[[nodiscard]] bool same(const gi::GiRuntimeSettings& a, const gi::GiRuntimeSettings& b) noexcept {
+    return a.mode == b.mode && a.quality == b.quality && a.tier == b.tier &&
+           a.hardware_ray_tracing == b.hardware_ray_tracing &&
+           a.half_resolution == b.half_resolution && a.budget_ms == b.budget_ms;
+}
+
+[[nodiscard]] bool same(Span<const gi::EmitterRule> a, Span<const gi::EmitterRule> b) noexcept {
+    return a.size() == b.size() &&
+           std::equal(a.begin(), a.end(), b.begin(),
+                      [](const gi::EmitterRule& left, const gi::EmitterRule& right) {
+                          return left.instance_id == right.instance_id &&
+                                 left.material_id == right.material_id && left.mode == right.mode;
+                      });
 }
 
 /// Whether two lights throw the same light from about the same place: what a lamp in a walking
@@ -263,16 +285,10 @@ Status IlluminationWorld::sync(const IlluminationScene& scene) noexcept {
     if (ready_ && digest == geometry_digest_) {
         // As it was built, or as it was before it was followed.
         applications_ += 1;
-        return follow(scene);
+        const Status followed = follow_scene(scene);
+        return followed ? apply(scene) : followed;
     }
-    if (Status rebuilt = rebuild(scene); !rebuilt) {
-        ready_ = false;
-        return rebuilt;
-    }
-    geometry_digest_ = digest;
-    ready_ = true;
-    rebuilds_ += 1;
-    return ok();
+    return rebuild(scene, scene_bounds(scene), digest);
 }
 
 Status IlluminationWorld::follow(const IlluminationScene& scene) noexcept {
@@ -282,6 +298,29 @@ Status IlluminationWorld::follow(const IlluminationScene& scene) noexcept {
     if (Status valid = check(scene); !valid) {
         return valid;
     }
+    if (Status followed = follow_scene(scene); !followed) {
+        return followed;
+    }
+    if (reach_over(bounds_) > kOutgrown * system_->settings().field.base_extent_metres) {
+        return grow(scene);
+    }
+    return apply_changes(scene);
+}
+
+Status IlluminationWorld::grow(const IlluminationScene& scene) noexcept {
+    // Rays, probes and the field were laid out for less than there is to light by now. All there
+    // has been counts, not what is there at the moment: two things that take turns at being seen
+    // would have it built each time.
+    const gi::GiRuntimeSettings tuned = system_->runtime_settings();
+    if (Status rebuilt =
+            rebuild(scene, merge(bounds_, scene_bounds(scene)), geometry_digest(scene));
+        !rebuilt) {
+        return rebuilt;
+    }
+    return system_->set_runtime_settings(tuned);
+}
+
+Status IlluminationWorld::follow_scene(const IlluminationScene& scene) noexcept {
     follows_ += 1;
     moved_ = 0;
     for (const IlluminationObject& object : scene.objects) {
@@ -297,7 +336,7 @@ Status IlluminationWorld::follow(const IlluminationScene& scene) noexcept {
         return gone;
     });
     follow_lights(scene.lights);
-    return apply(scene);
+    return ok();
 }
 
 Status IlluminationWorld::follow_object(const IlluminationScene& scene,
@@ -314,6 +353,9 @@ Status IlluminationWorld::follow_object(const IlluminationScene& scene,
         return add_object(scene, object);
     }
     placed.seen = follows_;
+    if (Status classed = follow_class(placed, object); !classed) {
+        return classed;
+    }
     if (same(placed.transform, object.transform)) {
         return ok();
     }
@@ -328,6 +370,17 @@ Status IlluminationWorld::follow_object(const IlluminationScene& scene,
     placed.transform = object.transform;
     moved_ += 1;
     return system_->move_object(id, object.transform, frame_);
+}
+
+Status IlluminationWorld::follow_class(Placed& placed, const IlluminationObject& object) noexcept {
+    if (placed.has_class == object.has_class &&
+        (!object.has_class || placed.klass == object.klass)) {
+        return ok();  // The world says what it said. A game may have said otherwise since.
+    }
+    placed.has_class = object.has_class;
+    placed.klass = object.klass;
+    return system_->set_object_class(object_id(object.node), object.has_class, object.klass,
+                                     ++frame_);
 }
 
 void IlluminationWorld::follow_lights(Span<const gi::GiLight> lights) noexcept {
@@ -488,7 +541,13 @@ Status IlluminationWorld::add_object(const IlluminationScene& scene,
         return added;
     }
     object_nodes_.push_back(object.node);
-    placed_.push_back({object.transform, object.mesh, object.material, object.movable, follows_});
+    placed_.push_back({.transform = object.transform,
+                       .mesh = object.mesh,
+                       .material = object.material,
+                       .movable = object.movable,
+                       .has_class = object.has_class,
+                       .klass = object.klass,
+                       .seen = follows_});
     standing_.push_back(slot);
     slot_of_[object.node] = slot;
     bounds_ = merge(bounds_, transformed(desc.local_bounds, object.transform));
@@ -503,7 +562,24 @@ void IlluminationWorld::remove_object(u32 slot) noexcept {
     roster_ += 1;
 }
 
-Status IlluminationWorld::rebuild(const IlluminationScene& scene) noexcept {
+u32 IlluminationWorld::instance_of(u64 node) const noexcept {
+    const auto found = slot_of_.find(node);
+    return found != slot_of_.end() ? found->second + 1U : 0U;
+}
+
+Status IlluminationWorld::rebuild(const IlluminationScene& scene, const Aabb& bounds,
+                                  u64 digest) noexcept {
+    ready_ = false;
+    if (Status built = build(scene, bounds); !built) {
+        return built;
+    }
+    geometry_digest_ = digest;
+    ready_ = true;
+    rebuilds_ += 1;
+    return ok();
+}
+
+Status IlluminationWorld::build(const IlluminationScene& scene, const Aabb& bounds) noexcept {
     if (scene.objects.empty()) {
         return fail(ErrorCode::InvalidArgument, "the world has no mesh for the GI to light");
     }
@@ -519,7 +595,6 @@ Status IlluminationWorld::rebuild(const IlluminationScene& scene) noexcept {
     materials_.clear();
     material_names_.clear();
     geometry_count_ = 0;
-    const Aabb bounds = scene_bounds(scene);
     bounds_ = bounds;
     if (Status configured = system_->configure(settings_for(bounds, scene.sky, true));
         !configured) {
@@ -544,35 +619,55 @@ Status IlluminationWorld::rebuild(const IlluminationScene& scene) noexcept {
     return ok();
 }
 
-Status IlluminationWorld::apply(const IlluminationScene& scene) noexcept {
-    if (Status set = system_->set_runtime_settings(scene.settings); !set) {
-        return set;
-    }
+Status IlluminationWorld::apply_surroundings(const IlluminationScene& scene) noexcept {
     const gi::SkyTerm& sky = system_->sky_term();
     if (!same(sky.zenith, scene.sky.zenith) || !same(sky.horizon, scene.sky.horizon) ||
         !same(sky.ground, scene.sky.ground) || sky.intensity != scene.sky.intensity) {
         system_->set_sky_term(scene.sky);
     }
-    if (Status placed = system_->set_volumes(scene.volumes); !placed) {
-        return placed;
-    }
+    return system_->set_volumes(scene.volumes);
+}
+
+Status IlluminationWorld::apply_rules(const IlluminationScene& scene, bool over_the_game) noexcept {
     std::vector<gi::EmitterRule> rules;
     if (Status built = emitter_rules(scene, materials_, rules); !built) {
         return built;
     }
-    const Span<const gi::EmitterRule> current = system_->emitter_rules();
-    const bool same_rules = current.size() == rules.size() &&
-                            std::equal(rules.begin(), rules.end(), current.begin(),
-                                       [](const gi::EmitterRule& a, const gi::EmitterRule& b) {
-                                           return a.instance_id == b.instance_id &&
-                                                  a.material_id == b.material_id &&
-                                                  a.mode == b.mode;
-                                       });
-    if (!same_rules) {
-        if (Status ruled = system_->set_emitter_rules({rules.data(), rules.size()}, ++frame_);
-            !ruled) {
-            return ruled;
+    const Span<const gi::EmitterRule> next{rules.data(), rules.size()};
+    const Span<const gi::EmitterRule> told{rules_.data(), rules_.size()};
+    // A game's rules take the place of the world's.
+    const bool ours = over_the_game || same(system_->emitter_rules(), told);
+    const bool wanted = ours && !same(system_->emitter_rules(), next);
+    const Status ruled = wanted ? system_->set_emitter_rules(next, ++frame_) : ok();
+    if (ruled) {
+        rules_ = std::move(rules);
+    }
+    return ruled;
+}
+
+Status IlluminationWorld::apply_changes(const IlluminationScene& scene) noexcept {
+    if (!same(settings_, scene.settings)) {
+        if (Status set = system_->set_runtime_settings(scene.settings); !set) {
+            return set;
         }
+        settings_ = scene.settings;
+    }
+    if (Status applied = apply_surroundings(scene); !applied) {
+        return applied;
+    }
+    return apply_rules(scene, false);
+}
+
+Status IlluminationWorld::apply(const IlluminationScene& scene) noexcept {
+    if (Status set = system_->set_runtime_settings(scene.settings); !set) {
+        return set;
+    }
+    settings_ = scene.settings;
+    if (Status applied = apply_surroundings(scene); !applied) {
+        return applied;
+    }
+    if (Status ruled = apply_rules(scene, true); !ruled) {
+        return ruled;
     }
     for (const IlluminationObject& object : scene.objects) {
         const gi::GiObject* registered = system_->object(object_id(object.node));

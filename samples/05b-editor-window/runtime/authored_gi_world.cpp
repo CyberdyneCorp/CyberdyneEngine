@@ -6,6 +6,7 @@
 #include <cy/core/assets/cooked.h>
 #include <cy/core/assets/file.h>
 #include <cy/core/math/matrix.h>
+#include <cy/core/memory/hash.h>
 #include <cy/import/model.h>
 #include <cy/rendering/gi/resolve.h>
 #include <cy/rendering/gi_gpu/frame_lights.h>
@@ -326,6 +327,8 @@ std::optional<AuthoredGiWorld::Solid> AuthoredGiWorld::solid_part(
     }
     scene_meshes_.push_back(
         gi_world::IlluminationMesh{name, loaded->data.positions.span(), indices});
+    const auto box = loaded->data.bounds();
+    mesh_boxes_.push_back(Aabb::from_min_max(box.min, box.max));
     return solid;
 }
 
@@ -350,6 +353,7 @@ void AuthoredGiWorld::read_row(const ser::WorldNode& node, Row& out) noexcept {
 
 void AuthoredGiWorld::gather() noexcept {
     scene_meshes_.clear();
+    mesh_boxes_.clear();
     scene_materials_.clear();
     cooked_.clear();
     mesh_index_.clear();
@@ -402,17 +406,24 @@ Status AuthoredGiWorld::arrange() noexcept {
     if (Status built = ser::world_transforms(*world_, stands); !built) {
         return built;
     }
+    u64 standing = 0;
     const Span<const ser::WorldNode> nodes = world_->nodes().span();
     // Play makes copies of what there is, in rows of their own or in those of copies that went.
     rows_.resize(nodes.size());
     for (usize row = 0; row < nodes.size(); ++row) {
         const ser::WorldNode& node = nodes[row];
-        if (!node.shown() || std::ranges::binary_search(hidden_, node.identity)) {
+        if (!node.shown()) {
             continue;
         }
         Row& known = rows_[row];
         if (known.node != node.identity) {
             read_row(node, known);
+        }
+        if (known.solid) {
+            standing = hash_combine(standing, node.identity);
+        }
+        if (std::ranges::binary_search(hidden_, node.identity)) {
+            continue;
         }
         if (!known.solid && !known.light && !known.rules) {
             continue;
@@ -434,6 +445,8 @@ Status AuthoredGiWorld::arrange() noexcept {
                                       .klass = known.klass});
         }
     }
+    arrivals_ += standing != standing_ ? 1U : 0U;
+    standing_ = standing;
     for (const auto& [name, mode] : named_emission_) {
         const auto found =
             material_index_.find(name.empty() ? std::string(kDefaultMaterial) : name);
@@ -555,11 +568,45 @@ bool AuthoredGiWorld::current(AuthoredGi& out) noexcept {
     }
     out.system = &found->system();
     out.generation = found->rebuilds();
-    out.roster = found->roster();
+    out.roster = found->roster() + arrivals_;
     out.frame = found->frame();
     out.field_slice_height = found->bounds().center().y;
     out.bounds = found->bounds();
     return true;
+}
+
+gi::IlluminationClass AuthoredGiWorld::class_of(const Row& row, const Mat4& matrix) const noexcept {
+    if (row.has_class) {
+        return row.klass;
+    }
+    if (!row.movable) {
+        return gi::IlluminationClass::Static;
+    }
+    return gi::classify_illumination(gi::ObjectMobility::Movable,
+                                     gi::object_size_metres(mesh_boxes_[row.solid->mesh], matrix),
+                                     gi_->system().settings().classification);
+}
+
+std::vector<NamedObject> AuthoredGiWorld::named_objects() const {
+    std::vector<NamedObject> out;
+    Array<Transform> stands(*allocator_);
+    if (world_ == nullptr || !ser::world_transforms(*world_, stands)) {
+        return out;
+    }
+    const Span<const ser::WorldNode> nodes = world_->nodes().span();
+    for (u32 row = 0; row < rows_.size() && row < nodes.size(); ++row) {
+        const Row& known = rows_[row];
+        if (!nodes[row].shown() || !known.solid || known.node != nodes[row].identity) {
+            continue;
+        }
+        NamedObject object{
+            .row = row, .node = known.node, .instance = gi_->instance_of(known.node)};
+        if (object.instance == 0U) {
+            object.klass = class_of(known, stands[row].to_matrix());
+        }
+        out.push_back(object);
+    }
+    return out;
 }
 
 Status AuthoredGiWorld::volumes(std::vector<GiVolumeBox>& out) const noexcept {

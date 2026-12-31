@@ -1045,7 +1045,9 @@ void keep_play_illumination(Host& host, const AuthoredGi* gi) noexcept {
         host.gi_play_generation = gi->generation;
         host.gi_play_roster = gi->roster;
     } else if (host.gi_play_roster != gi->roster) {
-        host.gi_source->name_play(*host.gi_play, *host.play);
+        if (Status named = host.gi_source->name_play(*host.gi_play, *host.play); !named) {
+            report("gi", named.error());
+        }
         host.gi_play_roster = gi->roster;
     }
     if (host.gi_play != nullptr) {
@@ -1900,6 +1902,10 @@ void prepare_gi(Host& host) noexcept {
         host.play->state() != gameplay::PlayState::Editing) {
         // What is drawn of the world that plays is what lights it, in the same frame.
         (void)host.gi_source->follow(host.authored_frame->hidden_nodes());
+        // And what the game has said of it holds before it is lit.
+        if (AuthoredGi now; host.gi_play != nullptr && host.gi_source->current(now)) {
+            keep_play_illumination(host, &now);
+        }
     }
     AuthoredGi gi;
     bool device = (gi_view || lit) && host.authored_frame->global_illumination_supported() &&

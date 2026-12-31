@@ -179,6 +179,109 @@ CY_TEST_CASE("the GI follows what a picture draws: what goes leaves nothing, and
     CY_CHECK_EQ(preview.rebuilds(), 1U);
 }
 
+CY_TEST_CASE("what a running game tuned stays while its world is followed") {
+    // REGRESSION. Each frame of a followed world laid the document's settings, emitter rules and
+    // classes over the game's.
+    World world;
+    world.emission.push_back({2, gi::EmitterOverride::CacheOnly});
+    world.objects[0] = world.objects[2];  // Without the floor, which is most of the cost.
+    world.objects[2] = world.objects[3];
+    world.objects.pop_back();
+    IlluminationPreview preview(allocator());
+    CY_REQUIRE(preview.sync(world.scene()).has_value());
+    gi::IlluminationSystem& system = preview.system();
+    gi::GiRuntimeSettings tuned = system.runtime_settings();
+    tuned.quality = gi::GiQuality::Low;
+    tuned.budget_ms = 0.75F;
+    CY_REQUIRE(system.set_runtime_settings(tuned).has_value());
+    const gi::EmitterRule off{gi::kAnyEmitter, 1U, gi::EmitterOverride::Off};
+    CY_REQUIRE(system.set_emitter_rules({&off, 1}, preview.frame()).has_value());
+    const u64 cart = editor::illumination_object_id(kCart);
+    CY_REQUIRE(system.set_object_class(cart, true, gi::IlluminationClass::Static, preview.frame())
+                   .has_value());
+    const auto as_tuned = [&] {
+        return system.runtime_settings().quality == gi::GiQuality::Low &&
+               system.runtime_settings().budget_ms == 0.75F &&
+               system.emitter_rules().size() == 1U &&
+               system.emitter_rules()[0].mode == gi::EmitterOverride::Off &&
+               class_of(preview.report(nullptr), kCart) == gi::IlluminationClass::Static;
+    };
+    const u64 frame = preview.frame();
+    CY_REQUIRE(preview.follow(world.scene()).has_value());
+    CY_CHECK(as_tuned());
+    // Nothing happened, so no frame of the GI's went by either.
+    CY_CHECK_EQ(preview.frame(), frame);
+    world.objects[2].transform = Mat4::from_translation(Vec3{-1.0F, 0.4F, 1.0F});
+    CY_REQUIRE(preview.follow(world.scene()).has_value());
+    CY_CHECK(as_tuned());
+
+    // What the world itself says anew is heard.
+    world.settings.quality = gi::GiQuality::High;
+    world.objects[1].has_class = true;
+    world.objects[1].klass = gi::IlluminationClass::SlowDynamic;
+    CY_REQUIRE(preview.follow(world.scene()).has_value());
+    CY_CHECK_EQ(system.runtime_settings().quality, gi::GiQuality::High);
+    CY_CHECK_EQ(class_of(preview.report(nullptr), kCrate), gi::IlluminationClass::SlowDynamic);
+    CY_CHECK_EQ(preview.rebuilds(), 1U);
+}
+
+CY_TEST_CASE("a followed world that has outgrown its light is lit as one built whole") {
+    // REGRESSION. How far light is followed, and how densely, was for good that of the first
+    // picture: a camp seen later, beyond it, was lit by nothing.
+    World world;
+    world.objects[0] = world.objects[3];
+    world.objects.resize(2);  // The cart and the crate.
+    const auto crate_at = [&world](u64 node, f32 along) {
+        auto crate = world.objects[1];
+        crate.node = node;
+        crate.transform = Mat4::from_translation(Vec3{along, 0.5F, 0.0F});
+        return crate;
+    };
+    IlluminationPreview followed(allocator());
+    CY_REQUIRE(followed.sync(world.scene()).has_value());
+    gi::GiRuntimeSettings tuned = followed.system().runtime_settings();
+    tuned.budget_ms = 0.75F;
+    CY_REQUIRE(followed.system().set_runtime_settings(tuned).has_value());
+
+    // A little further than the first picture: not worth another start.
+    world.objects.push_back(crate_at(301, 5.0F));
+    CY_REQUIRE(followed.follow(world.scene()).has_value());
+    CY_CHECK_EQ(followed.rebuilds(), 1U);
+    world.objects.push_back(crate_at(302, 40.0F));
+    CY_REQUIRE(followed.follow(world.scene()).has_value());
+    CY_CHECK_EQ(followed.rebuilds(), 2U);
+
+    IlluminationPreview whole(allocator());
+    CY_REQUIRE(whole.sync(world.scene()).has_value());
+    const gi::IlluminationSettings& reached = followed.system().settings();
+    const gi::IlluminationSettings& wanted = whole.system().settings();
+    CY_CHECK_EQ(reached.field.base_extent_metres, wanted.field.base_extent_metres);
+    CY_CHECK_EQ(reached.probes.base_spacing_metres, wanted.probes.base_spacing_metres);
+    CY_CHECK_EQ(reached.max_ray_distance_metres, wanted.max_ray_distance_metres);
+    CY_CHECK_EQ(reached.card_gather.max_distance_metres, wanted.card_gather.max_distance_metres);
+    const auto lit = [](const IlluminationPreview& preview, f32 along) {
+        return preview.system()
+            .indirect_diffuse(Vec3{along, 0.5F, 0.0F}, Vec3{1.0F, 0.0F, 0.0F},
+                              gi::SurfaceProperties{})
+            .radiance;
+    };
+    for (const f32 along : {2.2F, 40.7F}) {
+        CY_CHECK_NEAR(lit(followed, along).x, lit(whole, along).x, 1.0e-4F);
+        CY_CHECK_NEAR(lit(followed, along).z, lit(whole, along).z, 1.0e-4F);
+    }
+    CY_CHECK_EQ(followed.system().runtime_settings().budget_ms, 0.75F);
+
+    // Out of sight and in it again: it does not start over for that.
+    const auto far = world.objects.back();
+    for (u32 turn = 0; turn < 3U; ++turn) {
+        world.objects.pop_back();
+        CY_REQUIRE(followed.follow(world.scene()).has_value());
+        world.objects.push_back(far);
+        CY_REQUIRE(followed.follow(world.scene()).has_value());
+    }
+    CY_CHECK_EQ(followed.rebuilds(), 2U);
+}
+
 CY_TEST_CASE("the sky is applied in place, as the settings are: nothing is rebuilt") {
     // A viewport lit by the GI sets the sky to its own flat ambient, which moves with the frame's
     // sun; before, the sky was part of the geometry's digest and each move rebuilt and converged
