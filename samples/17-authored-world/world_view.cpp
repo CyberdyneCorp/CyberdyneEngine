@@ -2,6 +2,7 @@
 #include "world_view.h"
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 
@@ -115,11 +116,16 @@ Status WorldView::draw(const Eye& eye, cy::f32 seconds, WorldPresence& presence)
     // Whatever moves the view of a game, it is the view of the world's camera.
     frame_.see_as(0);
     if (gi_ != nullptr) {
+        const auto began = std::chrono::steady_clock::now();
         // What this picture draws of the world is what lights it.
         (void)gi_->follow(frame_.hidden_nodes());
+        const auto followed = std::chrono::steady_clock::now();
         if (Status lit = light_by(frame_, gi_.get(), eye.position, studio_light_); !lit) {
             return lit;
         }
+        using Milliseconds = std::chrono::duration<cy::f64, std::milli>;
+        gi_follow_ms_ = Milliseconds(followed - began).count();
+        gi_update_ms_ = Milliseconds(std::chrono::steady_clock::now() - followed).count();
     }
     const Status drawn =
         frame_.render(world_->world, camera, studio_light_, nullptr, seconds, presence.effects());

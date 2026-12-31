@@ -339,6 +339,10 @@ public:
     /// resolve, the card shading and the probe gather.
     [[nodiscard]] f64 last_frame_ms() const noexcept { return last_frame_ms_; }
     [[nodiscard]] f64 gi_device_ms() const noexcept;
+    /// The device's half of the GI, for what its stages take; null where nothing is lit by it.
+    [[nodiscard]] const rendering::gi_gpu::GpuGiFrame* gi_frame() const noexcept {
+        return gi_frame_.get();
+    }
     /// The last frame's opaque pass on the device, or zero without timestamps.
     [[nodiscard]] f64 opaque_device_ms() const noexcept;
     /// Time every pass of the frames from here on, together. Off, no frame has a pass for it.

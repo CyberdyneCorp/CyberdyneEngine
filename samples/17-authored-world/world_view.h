@@ -61,6 +61,10 @@ public:
     /// See `AuthoredFrame::time_frames`.
     void time_frames(bool timed) noexcept { frame_.time_frames(timed); }
 
+    /// What the last `draw` took to give the GI what it draws, and to bring the GI up to date.
+    [[nodiscard]] cy::f64 gi_follow_ms() const noexcept { return gi_follow_ms_; }
+    [[nodiscard]] cy::f64 gi_update_ms() const noexcept { return gi_update_ms_; }
+
     /// The next `draw` shows what `game` does beyond the world's nodes.
     void show(cy::game_backend::AuthoredPlay& game) { played_.show(game, frame_, true); }
     /// What the next `draw` outlines, by node.
@@ -90,6 +94,8 @@ private:
     const AuthoredWorld* world_ = nullptr;
     std::string project_;
     cy::usize unshadowed_spots_named_ = 0;
+    cy::f64 gi_follow_ms_ = 0.0;
+    cy::f64 gi_update_ms_ = 0.0;
     /// The editor's light, for a world that has none of its own.
     bool studio_light_ = false;
 };

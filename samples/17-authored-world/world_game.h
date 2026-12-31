@@ -15,7 +15,7 @@
 
 namespace sample::authored {
 
-class WorldGame final : public cy::play::PlayGame {
+class WorldGame : public cy::play::PlayGame {
 public:
     /// `view` draws `width` by `height`, or is null in a run with no picture.
     /// `device` is where it is heard, or null. `ui` is what its interface is made of, or null.
