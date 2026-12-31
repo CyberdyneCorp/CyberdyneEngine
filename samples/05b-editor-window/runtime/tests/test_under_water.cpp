@@ -8,6 +8,7 @@
 #include <cy/core/math/transform.h>
 #include <cy/test/test.h>
 
+#include <algorithm>
 #include <cmath>
 #include <optional>
 #include <vector>
@@ -146,6 +147,46 @@ CY_TEST_CASE("of the waters over an eye it is in the highest") {
     }
 }
 
+CY_TEST_CASE("an eye goes little by little from a river into the lake that it becomes") {
+    AuthoredLake clear;
+    clear.ellipse = true;
+    clear.centre = {100.0F, 5.0F, 0.0F};
+    clear.half_along = clear.half_across = 40.0F;
+    clear.clarity_metres = 30.0F;
+    AuthoredRiver murky;
+    murky.clarity_metres = 0.5F;
+    murky.points = river_points("50 6 0 4 1 1; 62 5 0 4 1 1; 76 5 0 4 1 1");
+    const std::vector<RiverStation> course = river_course(murky, {clear}, {});
+    const std::vector<WaterBody> both{lake_body(clear), river_body(murky, course)};
+    const Glass glass = glass_towards({1.0F, 0.0F, 0.0F});
+
+    // From where the river comes into the lake, its loss of light goes down to the lake's.
+    f32 lost = both[1].optics.absorption.y;
+    f32 most = 0.0F;
+    bool left = false;
+    for (f32 x = 61.0F; x < 75.0F; x += 0.5F) {
+        const WaterAround in = had(water_around(both, {x, 4.0F, 0.0F}, glass));
+        CY_CHECK_LE(in.optics.absorption.y, lost + 1.0e-5F);
+        most = std::max(most, lost - in.optics.absorption.y);
+        lost = in.optics.absorption.y;
+        // Once in the lake it stays in it.
+        CY_CHECK((in.body == 0U || !left));
+        left = in.body == 0U;
+    }
+    CY_CHECK(left);
+    CY_CHECK_LT(most, both[1].optics.absorption.y * 0.1F);
+    // Where nothing of the river is left it is the lake alone, across all of its bed.
+    for (const f32 z : {0.0F, 1.9F, 2.1F}) {
+        const WaterAround in = had(water_around(both, {72.0F, 4.0F, z}, glass));
+        CY_CHECK_EQ(in.body, 0U);
+        CY_CHECK_FALSE(in.mixed);
+        CY_CHECK(in.optics.absorption == both[0].optics.absorption);
+    }
+    // And by itself it is no water there.
+    CY_CHECK_FALSE(water_around({both[1]}, {72.0F, 4.0F, 0.0F}, glass).has_value());
+    CY_CHECK_EQ(share_at(both[1], {57.0F, 0.0F, 0.0F}), 1.0F);
+}
+
 CY_TEST_CASE("only the triangles about the eye are kept, and no more than there is room for") {
     SurfaceNear about;
     keep_near({-1.0F, 0.0F, -1.0F}, {1.0F, 0.0F, -1.0F}, {0.0F, 0.0F, 2.0F}, 0.1F, about);
@@ -163,15 +204,15 @@ CY_TEST_CASE("only the triangles about the eye are kept, and no more than there 
 CY_TEST_CASE("less comes through more water, and of what is over it no more is lost than in it") {
     const water::WaterOptics optics = inland_optics(8.0F, 0.0F);
     const SurfaceThere surface{.height = 2.0F};
-    const Vec3 close = seen_through_water(optics, surface, {0.0F, 0.0F, -2.0F});
-    const Vec3 distant = seen_through_water(optics, surface, {0.0F, 0.0F, -8.0F});
+    const Vec3 close = seen_through_water(optics, surface, surface, {0.0F, 0.0F, -2.0F});
+    const Vec3 distant = seen_through_water(optics, surface, surface, {0.0F, 0.0F, -8.0F});
     CY_CHECK_NEAR(distant.y, 0.05F, 1.0e-4F);  // As far as one sees.
     CY_CHECK_LT(distant.y, close.y);
     CY_CHECK_LT(distant.x, distant.z);  // Red goes first.
-    const Vec3 up = seen_through_water(optics, surface, {0.0F, 2.0F, 0.0F});
-    const Vec3 over = seen_through_water(optics, surface, {0.0F, 50.0F, 0.0F});
+    const Vec3 up = seen_through_water(optics, surface, surface, {0.0F, 2.0F, 0.0F});
+    const Vec3 over = seen_through_water(optics, surface, surface, {0.0F, 50.0F, 0.0F});
     CY_CHECK_NEAR(over.y, up.y, 1.0e-4F);
-    CY_CHECK_EQ(seen_through_water(optics, {.height = -1.0F}, {0.0F, -5.0F, 0.0F}).y, 1.0F);
+    CY_CHECK_EQ(seen_through_water(optics, {.height = -1.0F}, surface, {0.0F, -5.0F, 0.0F}).y, 1.0F);
     const Vec3 loss = loss_with_depth(optics);
     CY_CHECK(loss.x > loss.y);
     CY_CHECK_LT(loss.y, (optics.absorption + optics.scattering).y);
@@ -181,14 +222,35 @@ CY_TEST_CASE("particles in the water lose colour and cover less, and those by th
     InWater in;
     in.optics = inland_optics(8.0F, 0.0F);
     in.surface.height = 5.0F;
+    in.beyond = in.surface;
     std::vector<Spark> sparks{{{0.0F, 0.0F, 0.0F}, {2.0F, 2.0F, 2.0F, 0.5F}},
                               {{0.0F, 0.0F, -4.0F}, {2.0F, 2.0F, 2.0F, 0.5F}}};
     sink_particles(in, Span<Spark>(sparks.data(), sparks.size()));
     CY_CHECK_EQ(sparks[0].color[0], 2.0F);
     CY_CHECK_EQ(sparks[0].color[3], 0.5F);
-    const Vec3 left = seen_through_water(in.optics, in.surface, {0.0F, 0.0F, -4.0F});
+    const Vec3 left = seen_through_water(in.optics, in.surface, in.beyond, {0.0F, 0.0F, -4.0F});
     // What the blend adds is the colour by the cover.
     CY_CHECK_NEAR(sparks[1].color[0] * sparks[1].color[3], left.x, 1.0e-4F);
     CY_CHECK_NEAR(sparks[1].color[2] * sparks[1].color[3], left.z, 1.0e-4F);
     CY_CHECK_LT(sparks[1].color[3], 0.5F);
+}
+
+CY_TEST_CASE("a particle is in the sea by the sea's level and the eye by its waves") {
+    InWater in;
+    in.ocean = true;
+    in.optics = inland_optics(8.0F, 0.0F);
+    const auto shown = [&in](Vec3 at) {
+        Spark spark{{at.x, at.y, at.z}, {1.0F, 1.0F, 1.0F, 1.0F}};
+        sink_particles(in, Span<Spark>(&spark, 1));
+        return spark.color[3];
+    };
+    // In a trough under the sea's level one is dry.
+    in.beyond.height = 1.0F;
+    in.surface.height = -0.2F;
+    CY_CHECK_EQ(shown({0.0F, 0.0F, -9.0F}), 1.0F);
+    // In a crest over it one is not, and what flies over the level is seen through that crest.
+    in.beyond.height = -1.0F;
+    in.surface = {.height = 0.5F, .along_x = 0.3F, .along_z = -0.3F};
+    CY_CHECK_LT(shown({0.0F, -3.0F, -9.0F}), 0.5F);
+    CY_CHECK(shown({0.0F, 2.0F, -9.0F}) > shown({0.0F, -3.0F, -9.0F}) * 2.0F);
 }

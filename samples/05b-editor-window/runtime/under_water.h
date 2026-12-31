@@ -74,6 +74,16 @@ enum class Sunk { Not, Partly, Wholly };
 /// The same by all of the surface that is about the eye.
 [[nodiscard]] Sunk how_sunk(const SurfaceNear& about, const Glass& glass) noexcept;
 
+/// How much of what is seen in one water is as in another that it is mixed with: `share` of `one`.
+[[nodiscard]] water::WaterOptics mix_waters(const water::WaterOptics& other,
+                                            const water::WaterOptics& one, f32 share) noexcept;
+
+/// How much of a water there is over or under `eye`, 0 to 1: a river becomes little by little the
+/// water that it runs into.
+[[nodiscard]] f32 share_at(const WaterBody& body, Vec3 eye) noexcept;
+/// Of so much of a water one is in it, and of less in the water below it.
+inline constexpr f32 kMostlyThere = 0.5F;
+
 /// The water among `bodies` that an eye with `glass` before it is in.
 struct WaterAround {
     usize body = 0;
@@ -81,6 +91,11 @@ struct WaterAround {
     SurfaceThere surface;
     std::vector<Vec3> about;
     Sunk sunk = Sunk::Not;
+    /// Those of the body, with those of the waters that it is becoming, or that become it.
+    water::WaterOptics optics;
+    bool mixed = false;
+    /// How much of what is seen is not what is below all of these.
+    f32 share = 1.0F;
 };
 /// As far from the eye as the glass is.
 [[nodiscard]] f32 reach_of(const Glass& glass) noexcept;
@@ -94,11 +109,15 @@ struct InWater {
     usize body = 0;
     /// From the eye. The ocean's is its level until its waves are known.
     SurfaceThere surface;
+    /// The same away from the eye: of an ocean its level, for its waves lean only where they are.
+    SurfaceThere beyond;
     /// Its triangles about the eye: `SurfaceNear::corners`.
     std::vector<Vec3> about;
     /// Whether nothing of the picture can begin above it.
     bool wholly = false;
     water::WaterOptics optics;
+    /// Whether those are not only `body`'s, or the ocean's.
+    bool mixed = false;
     Glass glass{};
 };
 
@@ -106,17 +125,18 @@ struct InWater {
 /// little of what is scattered that goes back up.
 [[nodiscard]] Vec3 loss_with_depth(const water::WaterOptics& optics) noexcept;
 
-/// How much of what is `offset` from an eye in the water comes to it, `surface` from the eye.
+/// How much of what is `offset` from an eye in the water comes to it, `surface` from the eye, and
+/// `beyond` where it is.
 [[nodiscard]] Vec3 seen_through_water(const water::WaterOptics& optics, const SurfaceThere& surface,
-                                      Vec3 offset) noexcept;
+                                      const SurfaceThere& beyond, Vec3 offset) noexcept;
 
-/// Particles are lit as in air. Those that the camera sees through water lose the light and the
+/// Particles are lit as in air. To be asked once the frame's waves are known. Those that the camera sees through water lose the light and the
 /// colour that the water takes, and more of the water shows through them.
 template <class Particle>
 void sink_particles(const InWater& in_water, Span<Particle> particles) noexcept {
     for (Particle& particle : particles) {
         const Vec3 at{particle.position[0], particle.position[1], particle.position[2]};
-        const Vec3 left = seen_through_water(in_water.optics, in_water.surface, at);
+        const Vec3 left = seen_through_water(in_water.optics, in_water.surface, in_water.beyond, at);
         const f32 shown = std::max({left.x, left.y, left.z, 1.0e-6F});
         for (usize channel = 0; channel < 3; ++channel) {
             particle.color[channel] *= left[channel] / shown;

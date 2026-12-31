@@ -496,8 +496,10 @@ private:
     [[nodiscard]] Status copy_pixels() noexcept;
     [[nodiscard]] Status copy_motion_readback(const Readback& motion) noexcept;
 #if defined(CY_EDITOR_WINDOW_HAS_VFX)
-    [[nodiscard]] Status prepare_vfx(u32 slot, const vfx::SimulationWorld* preview,
+    [[nodiscard]] Status prepare_vfx(const vfx::SimulationWorld* preview,
                                      const vfx::SimulationWorld* scene_vfx, Vec3 eye) noexcept;
+    /// Once the waves are known, for the water that the camera is in dims them.
+    [[nodiscard]] Status upload_vfx(u32 slot) noexcept;
 #endif
     [[nodiscard]] Status update_ocean(const scene::serialization::World& world, Vec3 eye) noexcept;
     void read_waters(const scene::serialization::World& world, f64 seconds);
@@ -634,6 +636,7 @@ private:
     rendering::particles::ParticleRenderer vfx_renderer_;
     Array<rendering::particles::ParticleInstance> vfx_records_;
     vfx::PublishReport vfx_published_;
+    bool vfx_drawn_ = false;
 #endif
     render::RenderServer texture_server_;
     rendering::pipeline::MaterialTextureTable texture_table_;

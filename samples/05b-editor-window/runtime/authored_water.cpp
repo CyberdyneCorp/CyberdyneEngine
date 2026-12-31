@@ -8,6 +8,7 @@
 #include "water_bodies.h"
 
 #include <cy/scene/serialization/component_reader.h>
+#include <cy/water/shading.h>
 
 #include <algorithm>
 #include <utility>
@@ -25,6 +26,17 @@ constexpr f32 kGroundShare = 0.25F;
         return node.live && scene::serialization::ComponentReader(world, node, "Ocean")
                                 .flag("underwater_view", false);
     });
+}
+
+/// Give `params` other water than they were made of.
+void fill_with(world::WaterParams& params, const water::WaterOptics& optics) noexcept {
+    const auto put = [](f32(&out)[4], Vec3 of) {
+        out[0] = of.x;
+        out[1] = of.y;
+        out[2] = of.z;
+    };
+    put(params.extinction, optics.absorption + optics.scattering);
+    put(params.in_scatter, water::water_in_scatter(optics, 1.0e6F));
 }
 
 }  // namespace
@@ -59,14 +71,19 @@ Status AuthoredFrame::enter_water(const scene::serialization::World& world,
     const Glass glass = glass_of(look_at(Vec3{}, camera.forward, camera.up), fov_y_radians,
                                  static_cast<f32>(width_) / static_cast<f32>(height_),
                                  camera.near_plane > 0.0F ? camera.near_plane : 0.1F);
+    // How much of what is seen is in lakes and rivers, and not in the ocean under them.
+    f32 inland = 0.0F;
     if (waters_ != nullptr) {
         if (auto around = water_around(waters_->bodies(), eye, glass)) {
             in_water_ = InWater{.body = around->body,
                                 .surface = around->surface,
+                                .beyond = around->surface,
                                 .about = std::move(around->about),
                                 .wholly = around->sunk == Sunk::Wholly,
-                                .optics = waters_->bodies()[around->body].optics,
+                                .optics = around->optics,
+                                .mixed = around->mixed,
                                 .glass = glass};
+            inland = around->share;
         }
     }
     if (!ocean_enabled_ || !sees_under_ocean(world)) {
@@ -74,7 +91,15 @@ Status AuthoredFrame::enter_water(const scene::serialization::World& world,
     }
     const SurfaceThere level{
         .height = static_cast<f32>(ocean_->actor.params.sea_level - camera.position[1])};
-    if (in_water_ && in_water_->surface.height > level.height) {
+    const water::WaterOptics sea = ocean_->actor.material.optics();
+    if (in_water_ && in_water_->surface.height <= level.height) {
+        inland = 0.0F;
+    }
+    if (inland >= kMostlyThere) {
+        if (inland < 1.0F && level.height > 0.0F) {
+            in_water_->optics = mix_waters(sea, in_water_->optics, inland);
+            in_water_->mixed = true;
+        }
         return ok();
     }
     // Its waves are made with the frame. Until then: the most that they can be.
@@ -85,11 +110,15 @@ Status AuthoredFrame::enter_water(const scene::serialization::World& world,
     const SurfaceThere highest{.height = level.height + *waves};
     const SurfaceThere lowest{.height = level.height - *waves};
     if (how_sunk(highest, glass) != Sunk::Not) {
+        const water::WaterOptics optics =
+            inland > 0.0F ? mix_waters(sea, in_water_->optics, inland) : sea;
         in_water_.emplace();
         in_water_->ocean = true;
         in_water_->surface = level;
+        in_water_->beyond = level;
         in_water_->wholly = how_sunk(lowest, glass) == Sunk::Wholly;
-        in_water_->optics = ocean_->actor.material.optics();
+        in_water_->optics = optics;
+        in_water_->mixed = inland > 0.0F;
         in_water_->glass = glass;
     }
     return ok();
@@ -176,6 +205,9 @@ Status AuthoredFrame::prepare_under_water(InWater& in, const rendering::pipeline
         ocean_->covered = in.wholly;
         in.about = std::move(about.corners);
         water.params = ocean_->drawn_with();
+        if (in.mixed) {
+            fill_with(water.params, in.optics);
+        }
         reflect_sky(water.params, sky);
         water.mesh = ocean_->mesh();
         water.wholly = in.wholly;
@@ -193,6 +225,9 @@ Status AuthoredFrame::prepare_under_water(InWater& in, const rendering::pipeline
         return make_unexpected(mesh.error());
     }
     water.params = *params;
+    if (in.mixed) {
+        fill_with(water.params, in.optics);
+    }
     water.mesh = *mesh;
     water.wholly = in.wholly;
     return under_water_->prepare(water, in.about);

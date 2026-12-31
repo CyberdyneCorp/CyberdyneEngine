@@ -114,28 +114,89 @@ Sunk how_sunk(const SurfaceNear& about, const Glass& glass) noexcept {
     return over ? Sunk::Wholly : Sunk::Partly;
 }
 
+water::WaterOptics mix_waters(const water::WaterOptics& other, const water::WaterOptics& one,
+                              f32 share) noexcept {
+    water::WaterOptics out = one;
+    out.absorption = lerp(other.absorption, one.absorption, share);
+    out.scattering = lerp(other.scattering, one.scattering, share);
+    out.scatter_colour = lerp(other.scatter_colour, one.scatter_colour, share);
+    return out;
+}
+
+f32 share_at(const WaterBody& body, Vec3 eye) noexcept {
+    for (usize first = 0; first + 2 < body.triangles.size(); first += 3) {
+        // The share over the ground as if it were a height.
+        const auto corner = [&body, eye, first](usize of) {
+            const WaterCorner& at = body.corners[body.triangles[first + of]];
+            return Vec3{at.at.x - eye.x, at.shape[3], at.at.z - eye.z};
+        };
+        if (const auto there = triangle_there(corner(0), corner(1), corner(2), 0.0F, 0.0F)) {
+            return math::saturate(there->height);
+        }
+    }
+    return 0.0F;
+}
+
+namespace {
+
+/// Whether `eye` is in `body`, were all of it there, and how.
+std::optional<WaterAround> in_body(const WaterBody& body, usize index, Vec3 eye,
+                                   const Glass& glass) {
+    const f32 reach = reach_of(glass);
+    const bool beside = eye.x < body.bounds.min.x || eye.x > body.bounds.max.x ||
+                        eye.z < body.bounds.min.z || eye.z > body.bounds.max.z;
+    if (body.triangles.empty() || beside || eye.y > body.bounds.max.y + reach + kUneven) {
+        return std::nullopt;
+    }
+    const auto corner = [&body, eye](u32 of) { return body.corners[of].at - eye; };
+    SurfaceNear about = surface_near(Span<const u32>(body.triangles), corner, reach);
+    if (!about.there || about.there->height > body.depth_metres) {
+        return std::nullopt;
+    }
+    const Sunk sunk = how_sunk(about, glass);
+    if (sunk == Sunk::Not) {
+        return std::nullopt;
+    }
+    return WaterAround{.body = index,
+                       .surface = *about.there,
+                       .about = std::move(about.corners),
+                       .sunk = sunk,
+                       .optics = body.optics,
+                       .share = share_at(body, eye)};
+}
+
+}  // namespace
+
 std::optional<WaterAround> water_around(const std::vector<WaterBody>& bodies, Vec3 eye,
                                         const Glass& glass) {
-    const f32 reach = reach_of(glass);
-    std::optional<WaterAround> around;
+    std::vector<WaterAround> waters;
     for (usize index = 0; index < bodies.size(); ++index) {
-        const WaterBody& body = bodies[index];
-        const bool beside = eye.x < body.bounds.min.x || eye.x > body.bounds.max.x ||
-                            eye.z < body.bounds.min.z || eye.z > body.bounds.max.z;
-        if (body.triangles.empty() || beside || eye.y > body.bounds.max.y + reach + kUneven) {
-            continue;
+        // Of a river that has become all of another water nothing is left to be in.
+        if (auto in = in_body(bodies[index], index, eye, glass); in && in->share > 0.0F) {
+            waters.push_back(std::move(*in));
         }
-        const auto corner = [&body, eye](u32 of) { return body.corners[of].at - eye; };
-        SurfaceNear about = surface_near(Span<const u32>(body.triangles), corner, reach);
-        if (!about.there || about.there->height > body.depth_metres) {
-            continue;
-        }
-        const Sunk sunk = how_sunk(about, glass);
-        if (sunk == Sunk::Not || (around && around->surface.height >= about.there->height)) {
-            continue;
-        }
-        around = WaterAround{index, *about.there, std::move(about.corners), sunk};
     }
+    if (waters.empty()) {
+        return std::nullopt;
+    }
+    // The highest first, and of two as high the first of the world.
+    std::ranges::stable_sort(waters, std::ranges::greater{},
+                             [](const WaterAround& one) { return one.surface.height; });
+    water::WaterOptics optics = waters.back().optics;
+    f32 uncovered = 1.0F - waters.back().share;
+    bool mixed = false;
+    for (usize over = waters.size() - 1; over-- > 0;) {
+        const WaterAround& one = waters[over];
+        mixed = one.share < 1.0F;
+        optics = mixed ? mix_waters(optics, one.optics, one.share) : one.optics;
+        uncovered *= 1.0F - one.share;
+    }
+    const auto mostly = std::ranges::find_if(
+        waters, [](const WaterAround& one) { return one.share >= kMostlyThere; });
+    WaterAround around = std::move(mostly == waters.end() ? waters.front() : *mostly);
+    around.mixed = mixed;
+    around.optics = optics;
+    around.share = 1.0F - uncovered;
     return around;
 }
 
@@ -144,9 +205,9 @@ Vec3 loss_with_depth(const water::WaterOptics& optics) noexcept {
 }
 
 Vec3 seen_through_water(const water::WaterOptics& optics, const SurfaceThere& surface,
-                        Vec3 offset) noexcept {
+                        const SurfaceThere& beyond, Vec3 offset) noexcept {
     const f32 eye = surface.over(Vec3{});
-    const f32 there = surface.over(offset);
+    const f32 there = beyond.over(offset);
     if (eye <= 0.0F) {
         return {1.0F, 1.0F, 1.0F};
     }

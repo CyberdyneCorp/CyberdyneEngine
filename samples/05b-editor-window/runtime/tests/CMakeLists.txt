@@ -972,6 +972,14 @@ function(cy_editor_window_runtime_declare_tests)
         if(TARGET cy::rendering-sky-gpu)
             target_link_libraries(cy_test_smoke_editor_ocean PRIVATE cy::rendering-sky-gpu)
         endif()
+        # Particles seen through the water.
+        if(CY_VFX)
+            target_sources(cy_test_smoke_editor_ocean PRIVATE
+                           "${tests_dir}/../scene_effect_compile.cpp"
+                           "${tests_dir}/../scene_vfx_runtime.cpp")
+            target_link_libraries(cy_test_smoke_editor_ocean PRIVATE cy::vfx cy::rendering-particles)
+            target_compile_definitions(cy_test_smoke_editor_ocean PRIVATE CY_EDITOR_WINDOW_HAS_VFX=1)
+        endif()
         set_tests_properties(smoke.editor_ocean PROPERTIES
             SKIP_REGULAR_EXPRESSION "no requested graphics device on this machine")
     endif()

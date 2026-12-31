@@ -3336,7 +3336,7 @@ Status AuthoredFrame::render(const ser::World& world, const first_light::Camera&
         return prepared;
     }
 #if defined(CY_EDITOR_WINDOW_HAS_VFX)
-    if (Status prepared = prepare_vfx(*begun, preview, scene_vfx, eye); !prepared) {
+    if (Status prepared = prepare_vfx(preview, scene_vfx, eye); !prepared) {
         (void)device_->end_frame();
         return prepared;
     }
@@ -3363,9 +3363,10 @@ Status AuthoredFrame::render(const ser::World& world, const first_light::Camera&
 }
 
 #if defined(CY_EDITOR_WINDOW_HAS_VFX)
-Status AuthoredFrame::prepare_vfx(u32 slot, const vfx::SimulationWorld* preview,
+Status AuthoredFrame::prepare_vfx(const vfx::SimulationWorld* preview,
                                   const vfx::SimulationWorld* scene_vfx, Vec3 eye) noexcept {
     vfx_renderer_.reset_report();
+    vfx_drawn_ = false;
     if (preview == nullptr && scene_vfx == nullptr) {
         return ok();
     }
@@ -3394,13 +3395,18 @@ Status AuthoredFrame::prepare_vfx(u32 slot, const vfx::SimulationWorld* preview,
         vfx_published_.emitters += preview_report.emitters;
         vfx_published_.dropped += preview_report.dropped;
     }
+    vfx_drawn_ = true;
+    return recorder_.add_extension(vfx_renderer_.extension());
+}
+
+Status AuthoredFrame::upload_vfx(u32 slot) noexcept {
+    if (!vfx_drawn_) {
+        return ok();
+    }
     if (in_water_) {
         sink_particles(*in_water_, vfx_records_.span());
     }
-    if (Status uploaded = vfx_renderer_.upload(slot, vfx_records_.span()); !uploaded) {
-        return uploaded;
-    }
-    return recorder_.add_extension(vfx_renderer_.extension());
+    return vfx_renderer_.upload(slot, vfx_records_.span());
 }
 #endif
 
@@ -3825,6 +3831,11 @@ Status AuthoredFrame::capture(u32 slot, const ser::World& world, const first_lig
     if (Status status = prepare_waters(data, forward, editor_lighting); !status) {
         return status;
     }
+#if defined(CY_EDITOR_WINDOW_HAS_VFX)
+    if (Status status = upload_vfx(slot); !status) {
+        return status;
+    }
+#endif
     if (Status status = bindings_.upload(slot, data); !status) {
         return status;
     }

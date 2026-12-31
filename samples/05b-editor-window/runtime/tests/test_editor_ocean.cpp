@@ -3,6 +3,7 @@
 #include "authored_frame.h"
 #include "golden.h"
 #include "motion_pixels.h"
+#include "scene_vfx_runtime.h"
 #include "transaction_bytes.h"
 #include "water_bodies.h"
 
@@ -24,6 +25,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -72,8 +74,9 @@ cy::sample::first_light::Camera level_at(f64 height) {
 }
 
 Pixels capture(AuthoredFrame& frame, const ser::World& world, const char* label, f32 seconds = 3.0F,
-               const cy::sample::first_light::Camera& camera = from_the_pier()) {
-    const auto rendered = frame.render(world, camera, true, nullptr, seconds);
+               const cy::sample::first_light::Camera& camera = from_the_pier(),
+               const vfx::SimulationWorld* sparks = nullptr) {
+    const auto rendered = frame.render(world, camera, true, nullptr, seconds, sparks);
     if (!rendered) {
         std::fprintf(stderr, "ocean %s: %s\n", label, rendered.error().message);
     }
@@ -278,7 +281,8 @@ node 1 - "test" "Pier"
 /// The pier's bed and pillar, and `more` than them.
 Pixels pier_and(AuthoredFrame& frame, Allocator& alloc, const std::string& more, const char* label,
                 f32 seconds = 3.0F,
-                const cy::sample::first_light::Camera& camera = from_the_pier()) {
+                const cy::sample::first_light::Camera& camera = from_the_pier(),
+                const vfx::SimulationWorld* sparks = nullptr) {
     reflect::TypeRegistry types;
     CY_REQUIRE(reflect::register_scene_types(types));
     ser::AuthoringSchema schema(alloc);
@@ -286,7 +290,7 @@ Pixels pier_and(AuthoredFrame& frame, Allocator& alloc, const std::string& more,
     ser::World world(alloc);
     CY_REQUIRE(ser::read_world(kPierAnd + more, kPath, world));
     CY_REQUIRE(ser::resolve_against(world, schema));
-    return capture(frame, world, label, seconds, camera);
+    return capture(frame, world, label, seconds, camera, sparks);
 }
 
 std::string lake(int index, const char* at, const char* fields = "    field 10 true\n") {
@@ -563,6 +567,165 @@ void inland_waters_are_seen_from_below(AuthoredFrame& frame, Allocator& alloc) {
     CY_CHECK_EQ(changed(over, pier_and(frame, alloc, "", "half-dry-again", 3.0F, half)), 0U);
 }
 
+/// A river that has become the sea on all of its way is nothing that one could be in.
+void a_river_in_the_sea_is_the_sea(AuthoredFrame& frame, Allocator& alloc) {
+    const std::string stream =
+        "node 3 - \"test\" \"River\"\n  component 6\n    field 14 true\n"
+        "    field 15 \"-9 0 8 5 2 0.6; 0 0 8 5 2 0.6; 9 0 8 5 2 0.6\"\n";
+    const auto under = level_at(-1.5);
+    const auto alone = pier_and(frame, alloc, sea("0", "true"), "mouth-sea", 3.0F, under);
+    CY_CHECK(water_of(frame).ocean);
+    const auto both = pier_and(frame, alloc, sea("0", "true") + stream, "mouth", 3.0F, under);
+    CY_CHECK(water_of(frame).ocean);
+    CY_CHECK_EQ(changed(alone, both), 0U);
+
+    // One that comes to it from the land becomes it on the way.
+    const water::WaterOptics salt = water_of(frame).optics;
+    const std::string comes =
+        "node 3 - \"test\" \"River\"\n  component 6\n    field 14 true\n"
+        "    field 15 \"-20 6 8 5 2 0.6; -8 0 8 5 2 0.6; 9 0 8 5 2 0.6\"\n";
+    bool fresh = false;
+    bool brackish = false;
+    f32 lost = 0.0F;
+    for (const f64 x : {-9.0, -7.0, -5.0, -3.0, 3.0}) {
+        auto there = under;
+        there.position[0] = x;
+        (void)pier_and(frame, alloc, sea("0", "true") + comes, "mouth-way", 3.0F, there);
+        const InWater in = water_of(frame);
+        const f32 now = std::abs(in.optics.absorption.y - salt.absorption.y);
+        CY_CHECK((lost == 0.0F || now <= lost));
+        lost = now;
+        fresh = fresh || !in.ocean;
+        brackish = brackish || (in.ocean && in.mixed && now > 0.0F);
+    }
+    CY_CHECK(fresh);
+    CY_CHECK(brackish);
+    CY_CHECK_EQ(lost, 0.0F);
+}
+
+#if defined(CY_EDITOR_WINDOW_HAS_VFX)
+/// Sparks that stand at one place, `above` the middle of the world and before the camera.
+class Sparks {
+public:
+    Sparks(Allocator& alloc, const std::string& above)
+        : scene_(alloc),
+          effects_(alloc, std::string(CY_TEST_PROJECT) + "/samples/05b-editor-window/project",
+                   &compile_effect_system) {
+        const std::string text = R"(cyworld 1
+type 1 runtime "Transform"
+  field 1 quat "rotation" ""
+  field 2 vec3 "translation" ""
+  field 3 vec3 "scale" ""
+type 2 runtime "cy::vfx::Effect"
+  field 4 text "asset" ""
+  field 5 bool "enabled" ""
+node 0 - "fx" "Sparks"
+  component 1
+    field 1 0 0 0 1
+    field 2 0.6 )" + above + R"( 5
+    field 3 1 1 1
+  component 2
+    field 4 "effects/issue15_two_emitters.cyvfxdoc"
+    field 5 true
+)";
+        CY_REQUIRE(ser::read_world(text, kPath, scene_));
+        reflect::TypeRegistry types;
+        CY_REQUIRE(reflect::register_scene_types(types));
+        ser::AuthoringSchema schema(alloc);
+        CY_REQUIRE(ser::build_authoring_schema(types, schema));
+        CY_REQUIRE(ser::resolve_against(scene_, schema));
+        CY_REQUIRE(effects_.initialize());
+        CY_REQUIRE(effects_.load(scene_));
+        for (u32 step = 0; step < 4; ++step) {
+            CY_REQUIRE(effects_.step(scene_, 1.0F / 30.0F));
+        }
+    }
+    [[nodiscard]] const vfx::SimulationWorld* world() const { return effects_.world(); }
+
+private:
+    ser::World scene_;
+    SceneVfxRuntime effects_;
+};
+
+/// How much of the first spark the last frame drew.
+f32 cover(const AuthoredFrame& frame) {
+    CY_REQUIRE(frame.vfx_records().size() > 0U);
+    return frame.vfx_records()[0].color[3];
+}
+
+/// How much brighter than `without` it is, in red and in blue.
+Tint added(const Pixels& with, const Pixels& without) {
+    Tint tint;
+    for (usize at = 0; at < with.size(); ++at) {
+        for (const auto& [sum, shift] : {std::pair{&tint.red, 0U}, std::pair{&tint.blue, 16U}}) {
+            *sum += static_cast<f64>((with[at] >> shift) & 0xffU) -
+                    static_cast<f64>((without[at] >> shift) & 0xffU);
+        }
+    }
+    return tint;
+}
+
+/// Sparks in a lake lose their light and their red on their way to the eye.
+void sparks_are_seen_through_a_lake(AuthoredFrame& frame, Allocator& alloc) {
+    const Sparks sparks(alloc, "-0.6");
+    const auto under = level_at(-0.6);
+    const auto air = pier_and(frame, alloc, "", "spark-none", 3.0F, under);
+    const auto lit = pier_and(frame, alloc, "", "spark-air", 3.0F, under, sparks.world());
+    const f32 whole = cover(frame);
+    const std::string pond = lake(2, "0 0 7", "    field 10 true\n    field 13 4\n");
+    const auto dark = pier_and(frame, alloc, pond, "spark-lake-none", 3.0F, under);
+    const auto wet = pier_and(frame, alloc, pond, "spark-lake", 3.0F, under, sparks.world());
+    CY_CHECK_LT(cover(frame), whole * 0.8F);
+    CY_CHECK(cover(frame) > 0.0F);
+    const Tint in_air = added(lit, air);
+    const Tint in_lake = added(wet, dark);
+    std::printf("sparks add red %.0f blue %.0f in air and %.0f %.0f in a lake\n", in_air.red,
+                in_air.blue, in_lake.red, in_lake.blue);
+    CY_CHECK(in_air.red > 1000.0);
+    CY_CHECK(changed(wet, dark) > 100U);
+    CY_CHECK_LT(in_lake.red, in_air.red * 0.8);
+}
+
+/// It is the waves over the eye that say whether it is in the sea, and not the sea's level.
+void sparks_know_the_waves(AuthoredFrame& frame, Allocator& alloc) {
+    const Sparks sparks(alloc, "0.6");
+    bool in_trough = false;
+    bool in_crest = false;
+    f32 whole = 0.0F;
+    for (u32 moment = 0; moment < 24 && !(in_trough && in_crest); ++moment) {
+        const f32 seconds = 3.0F + (0.5F * static_cast<f32>(moment));
+        const auto seen = [&](f64 height, const char* looks, const char* label) {
+            return pier_and(frame, alloc, sea("0", looks), label, seconds, level_at(height),
+                            sparks.world());
+        };
+        (void)seen(-1.5, "true", "wave");
+        if (!frame.in_water().has_value()) {
+            continue;
+        }
+        const f64 top = static_cast<f64>(water_of(frame).surface.height) - 1.5;
+        if (top < -0.3 && !in_trough) {
+            in_trough = true;
+            const auto dry = seen(top + 0.18, "false", "trough-unasked");
+            whole = cover(frame);
+            const auto asked = seen(top + 0.18, "true", "trough");
+            CY_CHECK_FALSE(frame.in_water().has_value());
+            CY_CHECK_EQ(cover(frame), whole);
+            CY_CHECK_EQ(changed(dry, asked), 0U);
+        }
+        if (top > 0.5 && !in_crest) {
+            in_crest = true;
+            (void)seen(top - 0.2, "true", "crest");
+            CY_CHECK(water_of(frame).ocean);
+            const f32 through = cover(frame);
+            (void)seen(top - 0.2, "false", "crest-unasked");
+            CY_CHECK_LT(through, cover(frame));
+        }
+    }
+    CY_CHECK(in_trough);
+    CY_CHECK(in_crest);
+}
+#endif
+
 void count_errors(rhi::ValidationSeverity severity, const char* message, void* user) noexcept {
     if (severity == rhi::ValidationSeverity::Error) {
         ++*static_cast<u32*>(user);
@@ -706,6 +869,11 @@ CY_TEST_CASE("the authored editor viewport renders Ocean edits from the world") 
         water_is_in_the_shade(frame, alloc);
         the_sea_is_seen_from_below(frame, alloc);
         inland_waters_are_seen_from_below(frame, alloc);
+        a_river_in_the_sea_is_the_sea(frame, alloc);
+#if defined(CY_EDITOR_WINDOW_HAS_VFX)
+        sparks_are_seen_through_a_lake(frame, alloc);
+        sparks_know_the_waves(frame, alloc);
+#endif
     }
     CY_CHECK_EQ(errors, 0U);
     rhi::destroy_device(alloc, device);
