@@ -41,6 +41,9 @@ public:
     void look_through(std::optional<u64> camera) noexcept { lens_.look_through(camera); }
     /// The decals a game has placed, until it says otherwise.
     void place_decals(Span<const PlacedDecal> placed) { decals_.place(placed); }
+    /// The world's objects that the next frames do not draw, and so nothing of theirs: identities
+    /// in ascending order.
+    void hide(Span<const u64> hidden) { decals_.hide(hidden); }
     /// What changes the picture when it changes. Nothing for a world that asks for nothing.
     [[nodiscard]] Span<const f32> said() const noexcept { return {said_.data(), said_.size()}; }
     /// Put what the forward pass reads into the frame's texture table; how many it then has.

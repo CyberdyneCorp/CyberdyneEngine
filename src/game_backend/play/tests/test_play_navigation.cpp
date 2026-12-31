@@ -626,6 +626,53 @@ CY_TEST_CASE("a health bar is over the hurt whom the player may see, and nobody 
     yard_.game->set_interface(nullptr);
 }
 
+CY_TEST_CASE("a mark made in the fog shows once its place has been seen, and then stays") {
+    // REGRESSION. A mark was in the picture from the step it was made, wherever that was.
+    std::string text = siege();
+    text.insert(text.find("node 0 "),
+                "type 12 runtime \"Decal\"\n  field 40 bool \"enabled\" \"\"\n");
+    Yard yard_(text + node(9, "Scorch", "0 0 0", "  component 12\n    field 40 false\n"));
+    CY_REQUIRE(yard_.start().has_value());
+    yard_.run(3);
+    const CyInterface& table = *cy_get_interface(CY_ABI_MAJOR, CY_ABI_MINOR);
+    CyDecalDesc mark{};
+    mark.struct_size = sizeof(mark);
+    mark.half_extent[0] = mark.half_extent[1] = mark.half_extent[2] = 0.5F;
+    CY_REQUIRE_EQ(table.decal_find_material(&yard_.game->host(), "Scorch", &mark.material),
+                  CY_RESULT_OK);
+    for (const f32 along : {4.0F, 16.0F}) {
+        mark.pose.position[0] = along;
+        mark.pose.position[2] = along;
+        CyDecal made = CY_DECAL_NULL;
+        CY_REQUIRE_EQ(table.decal_spawn(&yard_.game->host(), &mark, &made), CY_RESULT_OK);
+    }
+    const auto shown = [&yard_] {
+        cy::game_backend::PlayPicture picture;
+        yard_.game->gather_picture(picture);
+        std::vector<f32> places;
+        for (const auto& each : picture.marks) {
+            places.push_back(each.placed.center.x);
+        }
+        return places;
+    };
+    CY_CHECK(shown() == std::vector<f32>{4.0F});
+    const auto see = [&](cy::i64 metres) {
+        CyFogVision vision{};
+        vision.struct_size = sizeof(vision);
+        vision.team = 1;
+        vision.reveal_radius = metres * (cy::i64{1} << 32);
+        const CyEntity whole =
+            cy::abi::to_abi(yard_.session->entity_for(yard_.world.nodes()[1].identity));
+        CY_REQUIRE_EQ(table.fog_set_vision(&yard_.game->host(), whole, &vision), CY_RESULT_OK);
+        yard_.run(1);
+    };
+    see(30);
+    CY_CHECK(shown() == (std::vector<f32>{4.0F, 16.0F}));
+    see(6);
+    CY_CHECK(shown() == (std::vector<f32>{4.0F, 16.0F}));
+    yard_.game->stop();
+}
+
 // --- A play that is gone on with -----------------------------------------------------------------
 
 namespace {

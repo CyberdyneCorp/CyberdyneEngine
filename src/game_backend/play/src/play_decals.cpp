@@ -3,6 +3,7 @@
 
 #include <cy/scene/serialization/component_reader.h>
 
+#include <algorithm>
 #include <string>
 
 namespace cy::game_backend {
@@ -36,10 +37,22 @@ void PlayDecals::begin_frame(u64 tick) noexcept {
     budget_.clear_evictions();
 }
 
-void PlayDecals::gather(const scene::serialization::World& authored, PlayPicture& out) const {
+void PlayDecals::gather(const scene::serialization::World& authored, const PlayFog& fog,
+                        PlayPicture& out) {
+    const u32 team = out.fog != nullptr ? 1U << (out.team - 1U) : 0U;
+    next_.clear();
     for (const rendering::DecalInstance& decal : budget_.decals()) {
-        out.marks.push_back({authored.nodes()[decal.material_index].identity, decal});
+        const auto known = std::ranges::find(seen_, decal.id, &Seen::mark);
+        Seen mark{decal.id, known != seen_.end() ? known->teams : 0U};
+        if (team != 0U && !fog.covers(decal.center)) {
+            mark.teams |= team;
+        }
+        if (team == 0U || (mark.teams & team) != 0U) {
+            out.marks.push_back({authored.nodes()[decal.material_index].identity, decal});
+        }
+        next_.push_back(mark);
     }
+    seen_.swap(next_);
 }
 
 }  // namespace cy::game_backend

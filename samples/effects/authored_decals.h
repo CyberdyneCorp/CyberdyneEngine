@@ -66,6 +66,9 @@ struct PlacedDecal {
 
 /// Every decal of a world, in the order of its objects. Past `kMostDecals` none is shown.
 [[nodiscard]] std::vector<AuthoredDecal> read_decals(const scene::serialization::World& world);
+/// The same, with none shown of an object in `hidden`, identities in ascending order.
+[[nodiscard]] std::vector<AuthoredDecal> read_drawn_decals(const scene::serialization::World& world,
+                                                           Span<const u64> hidden);
 
 /// The twelve edges of a decal's box, two ends each, and the arrow it is painted along.
 void outline_decal(const AuthoredDecal& decal, std::vector<Vec3>& ends);
@@ -82,6 +85,8 @@ public:
         : allocator_(&allocator), device_(&device), order_(allocator), words_(allocator) {}
 
     void read(const scene::serialization::World& world);
+    /// The objects whose own decals the next frames leave out, identities in ascending order.
+    void hide(Span<const u64> hidden) { hidden_.assign(hidden.begin(), hidden.end()); }
     /// The game's, for the next frames.
     void place(Span<const PlacedDecal> placed) { placed_.assign(placed.begin(), placed.end()); }
     /// Outside a frame.
@@ -119,6 +124,7 @@ private:
     rhi::Device* device_;
     std::vector<AuthoredDecal> authored_;
     std::vector<PlacedDecal> placed_;
+    std::vector<u64> hidden_;
     std::vector<u64> without_image_;
     std::vector<rendering::DecalInstance> instances_;
     std::vector<rendering::DecalInstance> near_;

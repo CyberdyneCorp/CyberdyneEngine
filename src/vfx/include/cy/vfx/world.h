@@ -142,6 +142,8 @@ struct EffectSpawn {
     /// shower of sparks, which with `release_on_completion` then releases itself with nothing left
     /// to stop. Zero spawns until `stop`, as every effect did before. Appended.
     f32 spawn_seconds = 0.0F;
+    /// Whose effect it is, for whoever draws only some of them: a node's identity, or 0. Appended.
+    u64 owner = 0;
 };
 
 /// One playing effect. One per system instance, not one per emitter: the emitters of a system share
@@ -174,6 +176,8 @@ struct EffectInstance {
     f32 spawn_seconds = 0.0F;
     /// Sub-steps simulated since the instance was played. Appended.
     u32 steps = 0;
+    /// `EffectSpawn::owner`. Appended.
+    u64 owner = 0;
 };
 
 /// Current typed value of one exposed parameter on a playing effect.

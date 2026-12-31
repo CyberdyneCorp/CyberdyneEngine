@@ -805,7 +805,7 @@ void AuthoredPlay::gather_picture(PlayPicture& out) {
         return;
     }
     running_->fog.gather(*running_->authored, out);
-    running_->decals.gather(*running_->authored, out);
+    running_->decals.gather(*running_->authored, running_->fog, out);
     if (const CombatAdapter* combat = running_->navigation.combat(); combat != nullptr) {
         gather_shots(*combat, *running_->play, *running_->authored, running_->fog, out.flown);
     }

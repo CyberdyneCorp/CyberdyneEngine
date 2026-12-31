@@ -81,6 +81,10 @@ void append_identity(const AssetId& image, std::vector<f32>& said) {
 }  // namespace
 
 std::vector<AuthoredDecal> read_decals(const World& world) {
+    return read_drawn_decals(world, {});
+}
+
+std::vector<AuthoredDecal> read_drawn_decals(const World& world, Span<const u64> hidden) {
     std::vector<AuthoredDecal> out;
     if (!declares(world, "Decal")) {
         return out;
@@ -92,8 +96,9 @@ std::vector<AuthoredDecal> read_decals(const World& world) {
             continue;
         }
         AuthoredDecal decal = read_decal(node, from);
-        decal.shown = node.shown() && from.flag("enabled", true) &&
-                      decal.placed.weights.albedo > 0.0F && shown < kMostDecals;
+        decal.shown = node.shown() && !std::ranges::binary_search(hidden, node.identity) &&
+                      from.flag("enabled", true) && decal.placed.weights.albedo > 0.0F &&
+                      shown < kMostDecals;
         shown += decal.shown ? 1U : 0U;
         Transform stands;
         (void)scene::serialization::world_transform_of(world, node, stands);
@@ -126,7 +131,7 @@ void outline_decal(const AuthoredDecal& decal, std::vector<Vec3>& ends) {
 }
 
 void AuthoredDecals::read(const World& world) {
-    authored_ = read_decals(world);
+    authored_ = read_drawn_decals(world, {hidden_.data(), hidden_.size()});
 }
 
 void AuthoredDecals::add(const AuthoredDecal& look, DecalInstance placed,

@@ -19,6 +19,10 @@
 #include <cy/game_backend/play_picture.h>
 #include <cy/scene/serialization/worldfile.h>
 
+#include <vector>
+
+#include "play_fog.h"
+
 namespace cy::game_backend {
 
 inline constexpr u32 kMostPlacedDecals = 256;
@@ -32,11 +36,22 @@ public:
                                const scene::serialization::World& authored) noexcept;
     /// Before the frame's behaviours: the step it follows, which is what a mark's age counts in.
     void begin_frame(u64 tick) noexcept;
-    void gather(const scene::serialization::World& authored, PlayPicture& out) const;
+    /// The marks that the shown team has seen: one made where it does not see is there for it once
+    /// it does, and stays, as the ground it is on does.
+    void gather(const scene::serialization::World& authored, const PlayFog& fog, PlayPicture& out);
 
 private:
+    /// Which teams have seen a mark, a bit each.
+    struct Seen {
+        u64 mark = 0;
+        u32 teams = 0;
+    };
+
     rendering::DecalBudget budget_;
     DecalsAdapter adapter_;
+    /// In the budget's order, as of the last picture, and room for the next one's.
+    std::vector<Seen> seen_;
+    std::vector<Seen> next_;
 };
 
 }  // namespace cy::game_backend
