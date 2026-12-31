@@ -329,6 +329,10 @@ function(cy_editor_window_runtime_declare_tests)
                                    "${tests_dir}/.." "${CMAKE_SOURCE_DIR}/tests/render")
         set_tests_properties(smoke.editor_spot_shadows PROPERTIES
             SKIP_REGULAR_EXPRESSION "no requested graphics device on this machine")
+        # A wood that throws a lamp's shadow.
+        if(TARGET cy_cooked_plants)
+            add_dependencies(cy_test_smoke_editor_spot_shadows cy_cooked_plants)
+        endif()
 
         # The sun's shadow maps in a small world and a large one, in the same frame.
         cy_add_test(
