@@ -632,6 +632,28 @@ groupshared float4 spLaneValue[kSpLanes];
 /// The ray's direction; before that, the age of the oldest probe of the part.
 groupshared float3 spLaneDirection[kSpLanes];
 
+/// `spStandIn` for the probe's rays, by the whole workgroup: a cell a lane, and as many rounds as the
+/// cells take. Lane 0 adds them in the order one thread visits them, so that not a bit of the sum
+/// depends on the lanes.
+void spGatherStandIn(SpProbe probe, uint cacheFrame, uint lane) {
+    GrTracedSum sum = grTracedNone();
+    const uint cells = grTracedCount(probe.position);
+    for (uint first = 0u; first < cells; first += kSpLanes) {
+        float age;
+        spLaneValue[lane] =
+            grSampleTracedCell(probe.position, probe.normal, cacheFrame, first + lane, age);
+        spLaneDirection[lane] = float3(age, 0.0f, 0.0f);
+        GroupMemoryBarrierWithGroupSync();
+        for (uint each = 0u; lane == 0u && each < kSpLanes; ++each) {
+            grTracedAdd(sum, spLaneValue[each].xyz, spLaneValue[each].w, spLaneDirection[each].x);
+        }
+        GroupMemoryBarrierWithGroupSync();
+    }
+    if (lane == 0u) {
+        spStandIn = grFinish(sum.total, sum.weight, sum.oldest);
+    }
+}
+
 /// One probe record by one workgroup: lane 0 finds the stand-in and the history, sixteen lanes the
 /// guide, a lane a ray, and lane 0 sums the rays in order and blends.
 void spTrace<T : IGiWorldTier>(uint record, uint lane) {
@@ -690,10 +712,7 @@ void spTrace<T : IGiWorldTier>(uint record, uint lane) {
         return;
     }
 
-    const GrTracedSum part =
-        grSampleTracedPart(probe.position, probe.normal, cacheFrame, lane, kSpLanes);
-    spLaneValue[lane] = float4(part.total, part.weight);
-    spLaneDirection[lane] = float3(part.oldest, 0.0f, 0.0f);
+    spGatherStandIn(probe, cacheFrame, lane);
     if (lane < kSpGuideCells) {
         const float z = (float(lane / kSpGuideEdge) + 0.5f) / float(kSpGuideEdge);
         const float turn = (float(lane % kSpGuideEdge) + 0.5f) / float(kSpGuideEdge);
@@ -709,18 +728,6 @@ void spTrace<T : IGiWorldTier>(uint record, uint lane) {
             radiance = gpSample(probe.position, direction, cacheFrame).xyz;
         }
         spWeights[lane] = max(spLuminance(radiance), 0.0f) * z;
-    }
-    GroupMemoryBarrierWithGroupSync();
-
-    if (lane == 0u) {
-        // In the lanes' order, so the same on every run.
-        GrTracedSum sum = grTracedNone();
-        for (uint each = 0u; each < kSpLanes; ++each) {
-            sum.total = sum.total + spLaneValue[each].xyz;
-            sum.weight += spLaneValue[each].w;
-            sum.oldest = max(sum.oldest, spLaneDirection[each].x);
-        }
-        spStandIn = grFinish(sum.total, sum.weight, sum.oldest);
     }
     GroupMemoryBarrierWithGroupSync();
 

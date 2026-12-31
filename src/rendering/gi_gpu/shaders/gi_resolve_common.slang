@@ -340,23 +340,38 @@ void grTracedCells(uint level, float3 position, out int3 lo, out int3 cells) {
     cells = hi - lo + int3(1, 1, 1);
 }
 
-/// What the probe of one cell adds to both signals, traced to from the lifted surface.
-void grTracedProbe(uint level, int3 cell, float3 position, float3 normal, float3 reflection,
-                   uint frame, inout GrTracedSum diffuse, inout GrTracedSum specular) {
+/// What one probe answers to both signals, and its share in each; a share of zero is no answer.
+struct GrTracedAnswer {
+    float3 diffuse;
+    float diffuseShare;
+    float3 specular;
+    float specularShare;
+    float age;
+};
+
+/// The probe of one cell, traced to from the lifted surface.
+GrTracedAnswer grTracedProbe(uint level, int3 cell, float3 position, float3 normal,
+                             float3 reflection, uint frame) {
+    GrTracedAnswer answer;
+    answer.diffuse = float3(0.0f, 0.0f, 0.0f);
+    answer.diffuseShare = 0.0f;
+    answer.specular = float3(0.0f, 0.0f, 0.0f);
+    answer.specularShare = 0.0f;
+    answer.age = 0.0f;
     const uint probe = gpLayoutProbe(level, cell);
     if (probe == kGpNoProbe) {
-        return;
+        return answer;
     }
     const float4 record = giProbes.probes[(probe * 4u) + 1u];
     if (record.y == 0.0f || record.z == 0.0f) {
-        return;
+        return answer;
     }
     const float spacing = grTracedSpacing(level);
     const float3 at = giProbes.probes[probe * 4u].xyz;
     const float3 offset = position - at;
     const float span = length(offset);
     if (span > spacing) {
-        return;
+        return answer;
     }
     const float falloff =
         (1.0f - gpClamp(span / spacing, 0.0f, 1.0f)) * gpVisibilityWeight(probe, at, position);
@@ -366,22 +381,30 @@ void grTracedProbe(uint level, int3 cell, float3 position, float3 normal, float3
     const float specularShare = apart ? falloff * grFacing(toward, reflection) : falloff;
     const float3 lifted = position + (normal * asfloat(giProbes.constants[kGpGather].y));
     if ((diffuseShare <= 0.0f && specularShare <= 0.0f) || grProbeOccluded(lifted, at)) {
-        return;
+        return answer;
     }
     const uint encoding = giProbes.constants[kGpCounts].x;
     float data[kGpMaxPayload];
     gpLoadPayload(probe, giProbes.constants[kGpCounts].y, data);
     const uint last = asuint(record.x);
-    const float age = frame > last ? float(frame - last) : 0.0f;
+    answer.age = frame > last ? float(frame - last) : 0.0f;
     if (diffuseShare > 0.0f) {
-        diffuse.total = diffuse.total + (gpDecode(encoding, data, normal) * diffuseShare);
-        diffuse.weight += diffuseShare;
-        diffuse.oldest = max(diffuse.oldest, age);
+        answer.diffuse = gpDecode(encoding, data, normal);
+        answer.diffuseShare = diffuseShare;
     }
     if (specularShare > 0.0f) {
-        specular.total = specular.total + (gpDecode(encoding, data, reflection) * specularShare);
-        specular.weight += specularShare;
-        specular.oldest = max(specular.oldest, age);
+        answer.specular = gpDecode(encoding, data, reflection);
+        answer.specularShare = specularShare;
+    }
+    return answer;
+}
+
+/// One answer into a sum.
+void grTracedAdd(inout GrTracedSum sum, float3 value, float share, float age) {
+    if (share > 0.0f) {
+        sum.total = sum.total + (value * share);
+        sum.weight += share;
+        sum.oldest = max(sum.oldest, age);
     }
 }
 
@@ -401,8 +424,10 @@ void grSampleTraced(float3 position, float3 normal, float3 reflection, uint fram
         for (int z = 0; z < cells.z; ++z) {
             for (int y = 0; y < cells.y; ++y) {
                 for (int x = 0; x < cells.x; ++x) {
-                    grTracedProbe(level, lo + int3(x, y, z), position, normal, reflection, frame,
-                                  diffuseSum, specularSum);
+                    const GrTracedAnswer answer = grTracedProbe(
+                        level, lo + int3(x, y, z), position, normal, reflection, frame);
+                    grTracedAdd(diffuseSum, answer.diffuse, answer.diffuseShare, answer.age);
+                    grTracedAdd(specularSum, answer.specular, answer.specularShare, answer.age);
                 }
             }
         }
@@ -411,28 +436,43 @@ void grSampleTraced(float3 position, float3 normal, float3 reflection, uint fram
     specular = grFinish(specularSum.total, specularSum.weight, specularSum.oldest);
 }
 
-/// Lane `lane` of `lanes`' part of what `grSampleTraced` sums for a diffuse surface: every
-/// `lanes`th cell from its own. A probe's stand-in is its workgroup's work rather than one lane's,
-/// which the others would wait for.
-GrTracedSum grSampleTracedPart(float3 position, float3 normal, uint frame, uint lane, uint lanes) {
+/// How many cells `grSampleTraced` visits for a surface at `position`, over every level.
+uint grTracedCount(float3 position) {
     const uint levels = asuint(giProbes.constants[kGpGather].z);
-    GrTracedSum sum = grTracedNone();
-    uint next = lane;
+    uint count = 0u;
+    for (uint level = 0u; level < levels; ++level) {
+        int3 lo;
+        int3 cells;
+        grTracedCells(level, position, lo, cells);
+        count += uint(cells.x * cells.y * cells.z);
+    }
+    return count;
+}
+
+/// The answer of the `index`th cell `grSampleTraced` visits to a diffuse surface: its value, and its
+/// share in the fourth. Nothing past the last. A workgroup's lanes take a cell each, and one of them
+/// adds them up as one thread would.
+float4 grSampleTracedCell(float3 position, float3 normal, uint frame, uint index, out float age) {
+    const uint levels = asuint(giProbes.constants[kGpGather].z);
+    age = 0.0f;
+    uint next = index;
     for (uint level = 0u; level < levels; ++level) {
         int3 lo;
         int3 cells;
         grTracedCells(level, position, lo, cells);
         const uint count = uint(cells.x * cells.y * cells.z);
-        for (; next < count; next += lanes) {
+        if (next < count) {
             const uint row = next / uint(cells.x);
             const int3 cell = lo + int3(int(next % uint(cells.x)), int(row % uint(cells.y)),
                                         int(row / uint(cells.y)));
-            GrTracedSum unused = grTracedNone();
-            grTracedProbe(level, cell, position, normal, normal, frame, sum, unused);
+            const GrTracedAnswer answer =
+                grTracedProbe(level, cell, position, normal, normal, frame);
+            age = answer.age;
+            return float4(answer.diffuse, answer.diffuseShare);
         }
         next -= count;
     }
-    return sum;
+    return float4(0.0f, 0.0f, 0.0f, 0.0f);
 }
 
 // --- One pixel: `resolve_screen_pixel` -----------------------------------------------------------

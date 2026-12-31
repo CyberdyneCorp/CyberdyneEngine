@@ -14468,7 +14468,7 @@ struct KernelContext_0
 
 )cy_msl";
 
-/// cyGiResolve.metal, 60001 bytes.
+/// cyGiResolve.metal, 60760 bytes.
 inline constexpr auto kGiResolveMslText = detail::join_msl(
     R"cy_msl(#include <metal_stdlib>
 #include <metal_math>
@@ -15860,7 +15860,7 @@ float3 grCombineEnd_0(const GrCombine_0 thread* state_2)
 }
 
 
-#line 479
+#line 519
 float3 grResolveSpecular_0(uint pixel_2, float3 position_5, float3 normal_5, float roughness_2, float3 reflection_1, float4 cached_0, uint frame_2, KernelContext_0 thread* kernelContext_13)
 {
 
@@ -15872,31 +15872,31 @@ float3 grResolveSpecular_0(uint pixel_2, float3 position_5, float3 normal_5, flo
     GrSample_0 _S74 = grSample_0(float3(0.0, 0.0, 0.0), 0.0, 0U);
     float _S75 = cached_0.w;
 
-#line 488
+#line 528
     GrSample_0 cache_0;
 
-#line 488
+#line 528
     if(_S75 > 0.0)
     {
 
-#line 488
+#line 528
         cache_0 = grSample_0(cached_0.xyz, _S75 * gpClamp_0(roughness_2, 0.15000000596046448, 1.0), 3U);
 
-#line 488
+#line 528
     }
     else
     {
 
-#line 488
+#line 528
         cache_0 = _S74;
 
-#line 488
+#line 528
     }
 
-#line 488
+#line 528
     uint _S76 = grReflectionRays_0(roughness_2, kernelContext_13);
 
-#line 488
+#line 528
     bool _S77;
 
 
@@ -15904,64 +15904,64 @@ float3 grResolveSpecular_0(uint pixel_2, float3 position_5, float3 normal_5, flo
     if(_S76 > 0U)
     {
 
-#line 492
+#line 532
         _S77 = grTraces_0(pixel_2, frame_2, density_1);
 
-#line 492
+#line 532
     }
     else
     {
 
-#line 492
+#line 532
         _S77 = false;
 
-#line 492
+#line 532
     }
 
-#line 492
+#line 532
     if(_S77)
     {
 
         uint _S78 = grHash_0(pixel_2, frame_2, 7U) % _S76;
 
-#line 495
+#line 535
         GrSample_0 _S79 = grWorldRay_0(position_5, normal_5, giNormalisedOr_0(grLobeDirection_0(reflection_1, normal_5, roughness_2, _S78, _S76, frame_2), float3(0.0, 0.0, -1.0)), rays_1.y, rays_1.x, kernelContext_13);
 
-#line 495
+#line 535
         thread GrSample_0 _S80 = _S79;
 
-#line 495
+#line 535
         thread GrSample_0 _S81 = cache_0;
 
-#line 495
+#line 535
         GrSample_0 _S82 = grGatherSample_0(&_S80, &_S81, 0U);
 
-#line 495
+#line 535
         thread GrSample_0 _S83 = _S82;
 
-#line 495
+#line 535
         grCombineAdd_0(&state_3, &_S83, 0U);
 
-#line 492
+#line 532
     }
 
-#line 502
+#line 542
     if((cache_0.confidence_0) > 0.0)
     {
 
-#line 502
+#line 542
         thread GrSample_0 _S84 = cache_0;
 
-#line 502
+#line 542
         grCombineAdd_0(&state_3, &_S84, 0U);
 
-#line 502
+#line 542
     }
 
-#line 502
+#line 542
     thread GrCombine_0 _S85 = state_3;
 
-#line 502
+#line 542
     float3 _S86 = grCombineEnd_0(&_S85);
 
 
@@ -16160,7 +16160,7 @@ float grSkyVisibilityRay_0(float3 position_6, float3 normal_9, uint index_2, uin
 }
 
 
-#line 441
+#line 481
 float3 grResolveDiffuse_0(uint pixel_3, float3 position_7, float3 normal_10, float distance_1, float4 cached_1, uint frame_3, KernelContext_0 thread* kernelContext_16)
 {
     float4 rays_2 = (as_type<float4>((kernelContext_16->giResolve_0->constants_2[2U])));
@@ -16170,98 +16170,98 @@ float3 grResolveDiffuse_0(uint pixel_3, float3 position_7, float3 normal_10, flo
 
     GrSample_0 cache_1 = grSample_0(cached_1.xyz, cached_1.w, 3U);
 
-#line 448
+#line 488
     thread GrSample_0 _S96 = cache_1;
 
-#line 448
+#line 488
     grCombineAdd_0(&state_4, &_S96, excluded_2);
 
 
     if(grTraces_0(pixel_3, frame_3, density_2))
     {
 
-#line 452
+#line 492
         uint hash_3 = grHash_0(pixel_3, frame_3, 6U);
 
-#line 452
+#line 492
         GrSample_0 _S97 = grWorldRay_0(position_7, normal_10, giNormalisedOr_0(grCosineDirection_0(normal_10, grUnit_0(hash_3), grUnit_0(hash_3 * 656542357U)), float3(0.0, 0.0, -1.0)), rays_2.y, rays_2.x, kernelContext_16);
 
-#line 452
+#line 492
         thread GrSample_0 _S98 = _S97;
 
-#line 452
+#line 492
         thread GrSample_0 _S99 = cache_1;
 
-#line 452
+#line 492
         GrSample_0 _S100 = grGatherSample_0(&_S98, &_S99, excluded_2);
 
-#line 452
+#line 492
         thread GrSample_0 _S101 = _S100;
 
-#line 452
+#line 492
         grCombineAdd_0(&state_4, &_S101, excluded_2);
 
-#line 451
+#line 491
     }
 
-#line 463
+#line 503
     thread GrSample_0 sky_0 = grSample_0(float3(0.0, 0.0, 0.0), 0.0, 9U);
 
-#line 463
+#line 503
     float _S102 = grFarFieldWeight_0(distance_1, kernelContext_16);
 
     if(_S102 > 0.0)
     {
         uint count_3 = (as_type<uint>((rays_2.z)));
 
-#line 467
+#line 507
         float openness_0;
         if(count_3 > 0U)
         {
 
-#line 469
+#line 509
             uint _S103 = (frame_3 + pixel_3) % count_3;
 
-#line 469
+#line 509
             float _S104 = grSkyVisibilityRay_0(position_7, normal_10, _S103, count_3, kernelContext_16);
 
-#line 469
+#line 509
             openness_0 = _S104;
 
-#line 468
+#line 508
         }
         else
         {
 
-#line 468
+#line 508
             openness_0 = 1.0;
 
-#line 468
+#line 508
         }
 
-#line 468
+#line 508
         float3 _S105 = gpSky_0(normal_10, kernelContext_16);
 
 
         (&sky_0)->radiance_0 = _S105 * float3(openness_0) ;
         (&sky_0)->confidence_0 = gpClamp_0(_S102 * openness_0, 0.0, 1.0);
 
-#line 465
+#line 505
     }
 
-#line 465
+#line 505
     thread GrSample_0 _S106 = sky_0;
 
-#line 465
+#line 505
     grCombineAdd_0(&state_4, &_S106, excluded_2);
 
-#line 465
+#line 505
     thread GrCombine_0 _S107 = state_4;
 
-#line 465
+#line 505
     float3 _S108 = grCombineEnd_0(&_S107);
 
-#line 475
+#line 515
     return _S108 * float3((as_type<float>((kernelContext_16->giResolve_0->constants_2[5U].x)))) ;
 }
 
@@ -16327,6 +16327,15 @@ void grTracedCells_0(uint level_4, float3 position_8, int3 thread* lo_1, int3 th
     *cells_0 = int3(gpFloorDiv_0(_S110 + _S109, _S109), gpFloorDiv_0(_S111 + _S109, _S109), gpFloorDiv_0(_S112 + _S109, _S109)) - _S113 + int3(int(1), int(1), int(1));
     return;
 }
+
+struct GrTracedAnswer_0
+{
+    float3 diffuse_0;
+    float diffuseShare_0;
+    float3 specular_0;
+    float specularShare_0;
+    float age_1;
+};
 
 
 #line 489 "src/rendering/gi_gpu/shaders/gi_probe_common.slang"
@@ -16967,14 +16976,14 @@ void gpOctahedralUv_0(float3 direction_5, float thread* u_0, float thread* v_2)
 
 
 #line 220
-float3 gpDecode_0(uint encoding_0, const array<float, int(48)> thread* payload_1, float3 direction_6)
+)cy_msl",
+    R"cy_msl(float3 gpDecode_0(uint encoding_0, const array<float, int(48)> thread* payload_1, float3 direction_6)
 {
 
 #line 220
     uint c_0;
     if(encoding_0 == 0U)
-)cy_msl",
-    R"cy_msl(    {
+    {
 
 
 
@@ -17127,237 +17136,269 @@ float3 gpDecode_0(uint encoding_0, const array<float, int(48)> thread* payload_1
 }
 
 
-#line 344 "src/rendering/gi_gpu/shaders/gi_resolve_common.slang"
-void grTracedProbe_0(uint level_9, int3 cell_3, float3 position_11, float3 normal_12, float3 reflection_2, uint frame_4, GrTracedSum_0 thread* diffuse_0, GrTracedSum_0 thread* specular_0, KernelContext_0 thread* kernelContext_27)
+#line 353 "src/rendering/gi_gpu/shaders/gi_resolve_common.slang"
+GrTracedAnswer_0 grTracedProbe_0(uint level_9, int3 cell_3, float3 position_11, float3 normal_12, float3 reflection_2, uint frame_4, KernelContext_0 thread* kernelContext_27)
 {
+    thread GrTracedAnswer_0 answer_2;
+    float3 _S172 = float3(0.0, 0.0, 0.0);
 
-#line 345
-    uint _S172 = gpLayoutProbe_0(level_9, cell_3, kernelContext_27);
+#line 356
+    (&answer_2)->diffuse_0 = _S172;
+    (&answer_2)->diffuseShare_0 = 0.0;
+    (&answer_2)->specular_0 = _S172;
+    (&answer_2)->specularShare_0 = 0.0;
+    (&answer_2)->age_1 = 0.0;
 
-    if(_S172 == 4294967295U)
+#line 360
+    uint _S173 = gpLayoutProbe_0(level_9, cell_3, kernelContext_27);
+
+    if(_S173 == 4294967295U)
     {
 
-#line 348
-        return;
+#line 363
+        return answer_2;
     }
-    uint _S173 = _S172 * 4U;
+    uint _S174 = _S173 * 4U;
 
-#line 350
-    float4 device* _S174 = kernelContext_27->giProbes_0->probes_0+(_S173 + 1U);
+#line 365
+    float4 device* _S175 = kernelContext_27->giProbes_0->probes_0+(_S174 + 1U);
 
-#line 350
-    float4 record_0 = *_S174;
+#line 365
+    float4 record_0 = *_S175;
 
-#line 350
-    bool _S175;
-    if(((*_S174).y) == 0.0)
+#line 365
+    bool _S176;
+    if(((*_S175).y) == 0.0)
     {
 
-#line 351
-        _S175 = true;
+#line 366
+        _S176 = true;
 
-#line 351
+#line 366
     }
     else
     {
 
-#line 351
-        _S175 = (record_0.z) == 0.0;
+#line 366
+        _S176 = (record_0.z) == 0.0;
 
-#line 351
+#line 366
     }
 
-#line 351
-    if(_S175)
+#line 366
+    if(_S176)
     {
 
-#line 352
-        return;
+#line 367
+        return answer_2;
     }
 
-#line 352
-    float _S176 = grTracedSpacing_1(level_9, kernelContext_27);
+#line 367
+    float _S177 = grTracedSpacing_1(level_9, kernelContext_27);
 
 
-    float3 at_0 = (*(kernelContext_27->giProbes_0->probes_0+_S173)).xyz;
+    float3 at_0 = (*(kernelContext_27->giProbes_0->probes_0+_S174)).xyz;
     float3 offset_3 = position_11 - at_0;
     float span_2 = length(offset_3);
-    if(span_2 > _S176)
+    if(span_2 > _S177)
     {
 
-#line 359
-        return;
+#line 374
+        return answer_2;
     }
 
-    float _S177 = 1.0 - gpClamp_0(span_2 / _S176, 0.0, 1.0);
+    float _S178 = 1.0 - gpClamp_0(span_2 / _S177, 0.0, 1.0);
 
-#line 362
-    float _S178 = gpVisibilityWeight_0(_S172, at_0, position_11, kernelContext_27);
+#line 377
+    float _S179 = gpVisibilityWeight_0(_S173, at_0, position_11, kernelContext_27);
 
-#line 362
-    float falloff_0 = _S177 * _S178;
+#line 377
+    float falloff_0 = _S178 * _S179;
     bool apart_0 = span_2 > 0.00009999999747379;
 
-#line 363
+#line 378
     float3 toward_1;
     if(apart_0)
     {
 
-#line 364
+#line 379
         toward_1 = - offset_3 / float3(span_2) ;
 
-#line 364
+#line 379
     }
     else
     {
 
-#line 364
+#line 379
         toward_1 = normal_12;
 
-#line 364
+#line 379
     }
 
-#line 364
-    float diffuseShare_0;
+#line 379
+    float diffuseShare_1;
     if(apart_0)
     {
 
-#line 365
-        diffuseShare_0 = falloff_0 * grFacing_0(toward_1, normal_12);
+#line 380
+        diffuseShare_1 = falloff_0 * grFacing_0(toward_1, normal_12);
 
-#line 365
+#line 380
     }
     else
     {
 
-#line 365
-        diffuseShare_0 = falloff_0;
+#line 380
+        diffuseShare_1 = falloff_0;
 
-#line 365
+#line 380
     }
 
-#line 365
-    float specularShare_0;
+#line 380
+    float specularShare_1;
     if(apart_0)
     {
 
-#line 366
-        specularShare_0 = falloff_0 * grFacing_0(toward_1, reflection_2);
+#line 381
+        specularShare_1 = falloff_0 * grFacing_0(toward_1, reflection_2);
 
-#line 366
+#line 381
     }
     else
     {
 
-#line 366
-        specularShare_0 = falloff_0;
+#line 381
+        specularShare_1 = falloff_0;
 
-#line 366
+#line 381
     }
     float3 lifted_0 = position_11 + normal_12 * float3((as_type<float>((kernelContext_27->giProbes_0->constants_0[1U].y)))) ;
-    if(diffuseShare_0 <= 0.0)
+    if(diffuseShare_1 <= 0.0)
     {
 
-#line 368
-        _S175 = specularShare_0 <= 0.0;
+#line 383
+        _S176 = specularShare_1 <= 0.0;
 
-#line 368
+#line 383
     }
     else
     {
 
-#line 368
-        _S175 = false;
+#line 383
+        _S176 = false;
 
-#line 368
+#line 383
     }
 
-#line 368
-    if(_S175)
+#line 383
+    if(_S176)
     {
 
-#line 368
-        _S175 = true;
+#line 383
+        _S176 = true;
 
-#line 368
+#line 383
     }
     else
     {
 
-#line 368
-        bool _S179 = grProbeOccluded_0(lifted_0, at_0, kernelContext_27);
+#line 383
+        bool _S180 = grProbeOccluded_0(lifted_0, at_0, kernelContext_27);
 
-#line 368
-        _S175 = _S179;
+#line 383
+        _S176 = _S180;
 
-#line 368
+#line 383
     }
 
-#line 368
-    if(_S175)
+#line 383
+    if(_S176)
     {
 
-#line 369
-        return;
+#line 384
+        return answer_2;
     }
     uint encoding_1 = kernelContext_27->giProbes_0->constants_0[0U].x;
     thread array<float, int(48)> data_0;
 
-#line 372
-    gpLoadPayload_0(_S172, kernelContext_27->giProbes_0->constants_0[0U].y, &data_0, kernelContext_27);
+#line 387
+    gpLoadPayload_0(_S173, kernelContext_27->giProbes_0->constants_0[0U].y, &data_0, kernelContext_27);
 
     uint last_1 = (as_type<uint>((record_0.x)));
 
-#line 374
-    float age_1;
+#line 389
+    float _S181;
     if(frame_4 > last_1)
     {
 
-#line 375
-        age_1 = float(frame_4 - last_1);
+#line 390
+        _S181 = float(frame_4 - last_1);
 
-#line 375
+#line 390
     }
     else
     {
 
-#line 375
-        age_1 = 0.0;
+#line 390
+        _S181 = 0.0;
 
-#line 375
-    }
-    if(diffuseShare_0 > 0.0)
-    {
-
-#line 376
-        thread array<float, int(48)> _S180 = data_0;
-
-#line 376
-        float3 _S181 = gpDecode_0(encoding_1, &_S180, normal_12);
-        diffuse_0->total_1 = diffuse_0->total_1 + _S181 * float3(diffuseShare_0) ;
-        diffuse_0->weight_1 = diffuse_0->weight_1 + diffuseShare_0;
-        diffuse_0->oldest_0 = max(diffuse_0->oldest_0, age_1);
-
-#line 376
+#line 390
     }
 
-#line 381
-    if(specularShare_0 > 0.0)
+#line 390
+    (&answer_2)->age_1 = _S181;
+    if(diffuseShare_1 > 0.0)
     {
 
-#line 381
+#line 391
         thread array<float, int(48)> _S182 = data_0;
 
-#line 381
-        float3 _S183 = gpDecode_0(encoding_1, &_S182, reflection_2);
-        specular_0->total_1 = specular_0->total_1 + _S183 * float3(specularShare_0) ;
-        specular_0->weight_1 = specular_0->weight_1 + specularShare_0;
-        specular_0->oldest_0 = max(specular_0->oldest_0, age_1);
+#line 391
+        float3 _S183 = gpDecode_0(encoding_1, &_S182, normal_12);
+        (&answer_2)->diffuse_0 = _S183;
+        (&answer_2)->diffuseShare_0 = diffuseShare_1;
 
-#line 381
+#line 391
     }
 
-#line 386
+
+
+    if(specularShare_1 > 0.0)
+    {
+
+#line 395
+        thread array<float, int(48)> _S184 = data_0;
+
+#line 395
+        float3 _S185 = gpDecode_0(encoding_1, &_S184, reflection_2);
+        (&answer_2)->specular_0 = _S185;
+        (&answer_2)->specularShare_0 = specularShare_1;
+
+#line 395
+    }
+
+
+
+    return answer_2;
+}
+
+
+void grTracedAdd_0(GrTracedSum_0 thread* sum_2, float3 value_4, float share_0, float age_2)
+{
+
+#line 404
+    if(share_0 > 0.0)
+    {
+
+#line 405
+        sum_2->total_1 = sum_2->total_1 + value_4 * float3(share_0) ;
+        sum_2->weight_1 = sum_2->weight_1 + share_0;
+        sum_2->oldest_0 = max(sum_2->oldest_0, age_2);
+
+#line 404
+    }
+
+#line 409
     return;
 }
 
@@ -17378,152 +17419,156 @@ float4 grFinish_0(float3 total_4, float weight_4, float oldest_1)
 }
 
 
-#line 392
+#line 415
 void grSampleTraced_0(float3 position_12, float3 normal_13, float3 reflection_3, uint frame_5, float4 thread* diffuse_1, float4 thread* specular_1, KernelContext_0 thread* kernelContext_28)
 {
-    uint _S184 = kernelContext_28->giProbes_0->constants_0[1U].z;
-    GrTracedSum_0 _S185 = grTracedNone_0();
+    uint _S186 = kernelContext_28->giProbes_0->constants_0[1U].z;
+    GrTracedSum_0 _S187 = grTracedNone_0();
 
-#line 395
-    thread GrTracedSum_0 diffuseSum_0 = _S185;
-    thread GrTracedSum_0 specularSum_0 = _S185;
+#line 418
+    thread GrTracedSum_0 diffuseSum_0 = _S187;
+    thread GrTracedSum_0 specularSum_0 = _S187;
 
-#line 396
+#line 419
     uint level_10 = 0U;
     for(;;)
     {
 
-#line 397
-        if(level_10 < _S184)
+#line 420
+        if(level_10 < _S186)
         {
         }
         else
         {
 
-#line 397
+#line 420
             break;
         }
 
-#line 398
+#line 421
         thread int3 lo_2;
         thread int3 cells_2;
 
-#line 399
+#line 422
         grTracedCells_0(level_10, position_12, &lo_2, &cells_2, kernelContext_28);
 
-#line 399
+#line 422
         int z_2 = int(0);
 
         for(;;)
         {
 
-#line 401
+#line 424
             if(z_2 < (cells_2.z))
             {
             }
             else
             {
 
-#line 401
+#line 424
                 break;
             }
 
-#line 401
+#line 424
             int y_2 = int(0);
             for(;;)
             {
 
-#line 402
+#line 425
                 if(y_2 < (cells_2.y))
                 {
                 }
                 else
                 {
 
-#line 402
+#line 425
                     break;
                 }
 
-#line 402
+#line 425
                 int x_2 = int(0);
                 for(;;)
                 {
 
-#line 403
+#line 426
                     if(x_2 < (cells_2.x))
                     {
                     }
                     else
                     {
 
-#line 403
+#line 426
                         break;
                     }
 
-#line 403
-                    grTracedProbe_0(level_10, lo_2 + int3(x_2, y_2, z_2), position_12, normal_13, reflection_3, frame_5, &diffuseSum_0, &specularSum_0, kernelContext_28);
+#line 426
+                    GrTracedAnswer_0 _S188 = grTracedProbe_0(level_10, lo_2 + int3(x_2, y_2, z_2), position_12, normal_13, reflection_3, frame_5, kernelContext_28);
 
-#line 403
+
+                    grTracedAdd_0(&diffuseSum_0, _S188.diffuse_0, _S188.diffuseShare_0, _S188.age_1);
+                    grTracedAdd_0(&specularSum_0, _S188.specular_0, _S188.specularShare_0, _S188.age_1);
+
+#line 426
                     x_2 = x_2 + int(1);
 
-#line 403
+#line 426
                 }
 
-#line 402
+#line 425
                 y_2 = y_2 + int(1);
 
-#line 402
+#line 425
             }
 
-#line 401
+#line 424
             z_2 = z_2 + int(1);
 
-#line 401
+#line 424
         }
 
-#line 397
+#line 420
         level_10 = level_10 + 1U;
 
-#line 397
+#line 420
     }
 
-#line 410
+#line 435
     *diffuse_1 = grFinish_0((&diffuseSum_0)->total_1, (&diffuseSum_0)->weight_1, (&diffuseSum_0)->oldest_0);
     *specular_1 = grFinish_0((&specularSum_0)->total_1, (&specularSum_0)->weight_1, (&specularSum_0)->oldest_0);
     return;
 }
 
 
-#line 509
+#line 549
 void grResolvePixel_0(uint pixel_4, KernelContext_0 thread* kernelContext_29)
 {
 
-#line 510
+#line 550
     uint4 counts_0 = kernelContext_29->giResolve_0->constants_2[0U];
-    uint _S186 = counts_0.z;
+    uint _S189 = counts_0.z;
 
-#line 511
-    if(pixel_4 >= _S186)
+#line 551
+    if(pixel_4 >= _S189)
     {
 
-#line 512
+#line 552
         return;
     }
-    uint record_1 = (counts_0.w * _S186 + pixel_4) * 2U;
+    uint record_1 = (counts_0.w * _S189 + pixel_4) * 2U;
     float4 at_1 = kernelContext_29->giResolve_0->surfaces_0[record_1];
     float4 facing_0 = kernelContext_29->giResolve_0->surfaces_0[record_1 + 1U];
     if((at_1.w) <= 0.0)
     {
 
-#line 518
-        uint _S187 = pixel_4 * 2U;
+#line 558
+        uint _S190 = pixel_4 * 2U;
 
-#line 518
-        float4 _S188 = float4(0.0, 0.0, 0.0, 0.0);
+#line 558
+        float4 _S191 = float4(0.0, 0.0, 0.0, 0.0);
 
-#line 518
-        *(kernelContext_29->giResolve_0->noisy_0+_S187) = _S188;
-        *(kernelContext_29->giResolve_0->noisy_0+(_S187 + 1U)) = _S188;
+#line 558
+        *(kernelContext_29->giResolve_0->noisy_0+_S190) = _S191;
+        *(kernelContext_29->giResolve_0->noisy_0+(_S190 + 1U)) = _S191;
         return;
     }
     uint frame_6 = kernelContext_29->giResolve_0->constants_2[18U].x;
@@ -17538,21 +17583,21 @@ void grResolvePixel_0(uint pixel_4, KernelContext_0 thread* kernelContext_29)
     thread float4 cachedDiffuse_0;
     thread float4 cachedSpecular_0;
 
-#line 532
+#line 572
     grSampleTraced_0(position_13, normal_14, reflection_4, kernelContext_29->giResolve_0->constants_2[4U].w, &cachedDiffuse_0, &cachedSpecular_0, kernelContext_29);
 
-#line 532
-    float3 _S189 = grResolveDiffuse_0(pixel_4, position_13, normal_14, length(offset_4), cachedDiffuse_0, frame_6, kernelContext_29);
+#line 572
+    float3 _S192 = grResolveDiffuse_0(pixel_4, position_13, normal_14, length(offset_4), cachedDiffuse_0, frame_6, kernelContext_29);
 
-#line 532
-    float3 _S190 = grResolveSpecular_0(pixel_4, position_13, normal_14, facing_0.w, reflection_4, cachedSpecular_0, frame_6, kernelContext_29);
+#line 572
+    float3 _S193 = grResolveSpecular_0(pixel_4, position_13, normal_14, facing_0.w, reflection_4, cachedSpecular_0, frame_6, kernelContext_29);
 
-#line 538
-    uint _S191 = pixel_4 * 2U;
+#line 578
+    uint _S194 = pixel_4 * 2U;
 
-#line 538
-    *(kernelContext_29->giResolve_0->noisy_0+_S191) = float4(_S189, 1.0);
-    *(kernelContext_29->giResolve_0->noisy_0+(_S191 + 1U)) = float4(_S190, 1.0);
+#line 578
+    *(kernelContext_29->giResolve_0->noisy_0+_S194) = float4(_S192, 1.0);
+    *(kernelContext_29->giResolve_0->noisy_0+(_S194 + 1U)) = float4(_S193, 1.0);
     return;
 }
 
@@ -17582,7 +17627,7 @@ void grResolvePixel_0(uint pixel_4, KernelContext_0 thread* kernelContext_29)
 )cy_msl");
 inline constexpr const auto& kGiResolveMsl = kGiResolveMslText.text;
 
-/// cyGiResolveHardware.metal, 65339 bytes.
+/// cyGiResolveHardware.metal, 66098 bytes.
 inline constexpr auto kGiResolveHardwareMslText = detail::join_msl(
     R"cy_msl(#include <metal_stdlib>
 #include <metal_math>
@@ -18668,7 +18713,7 @@ float3 grCombineEnd_0(const GrCombine_0 thread* state_2)
 }
 
 
-#line 479
+#line 519
 float3 grResolveSpecular_0(uint pixel_2, float3 position_3, float3 normal_6, float roughness_2, float3 reflection_1, float4 cached_0, uint frame_2, KernelContext_0 thread* kernelContext_8)
 {
 
@@ -18680,31 +18725,31 @@ float3 grResolveSpecular_0(uint pixel_2, float3 position_3, float3 normal_6, flo
     GrSample_0 _S38 = grSample_0(float3(0.0, 0.0, 0.0), 0.0, 0U);
     float _S39 = cached_0.w;
 
-#line 488
+#line 528
     GrSample_0 cache_0;
 
-#line 488
+#line 528
     if(_S39 > 0.0)
     {
 
-#line 488
+#line 528
         cache_0 = grSample_0(cached_0.xyz, _S39 * gpClamp_0(roughness_2, 0.15000000596046448, 1.0), 3U);
 
-#line 488
+#line 528
     }
     else
     {
 
-#line 488
+#line 528
         cache_0 = _S38;
 
-#line 488
+#line 528
     }
 
-#line 488
+#line 528
     uint _S40 = grReflectionRays_0(roughness_2, kernelContext_8);
 
-#line 488
+#line 528
     bool _S41;
 
 
@@ -18712,64 +18757,64 @@ float3 grResolveSpecular_0(uint pixel_2, float3 position_3, float3 normal_6, flo
     if(_S40 > 0U)
     {
 
-#line 492
+#line 532
         _S41 = grTraces_0(pixel_2, frame_2, density_1);
 
-#line 492
+#line 532
     }
     else
     {
 
-#line 492
+#line 532
         _S41 = false;
 
-#line 492
+#line 532
     }
 
-#line 492
+#line 532
     if(_S41)
     {
 
         uint _S42 = grHash_0(pixel_2, frame_2, 7U) % _S40;
 
-#line 495
+#line 535
         GrSample_0 _S43 = grWorldRay_0(position_3, normal_6, giNormalisedOr_0(grLobeDirection_0(reflection_1, normal_6, roughness_2, _S42, _S40, frame_2), float3(0.0, 0.0, -1.0)), rays_1.y, rays_1.x, kernelContext_8);
 
-#line 495
+#line 535
         thread GrSample_0 _S44 = _S43;
 
-#line 495
+#line 535
         thread GrSample_0 _S45 = cache_0;
 
-#line 495
+#line 535
         GrSample_0 _S46 = grGatherSample_0(&_S44, &_S45, 0U);
 
-#line 495
+#line 535
         thread GrSample_0 _S47 = _S46;
 
-#line 495
+#line 535
         grCombineAdd_0(&state_3, &_S47, 0U);
 
-#line 492
+#line 532
     }
 
-#line 502
+#line 542
     if((cache_0.confidence_0) > 0.0)
     {
 
-#line 502
+#line 542
         thread GrSample_0 _S48 = cache_0;
 
-#line 502
+#line 542
         grCombineAdd_0(&state_3, &_S48, 0U);
 
-#line 502
+#line 542
     }
 
-#line 502
+#line 542
     thread GrCombine_0 _S49 = state_3;
 
-#line 502
+#line 542
     float3 _S50 = grCombineEnd_0(&_S49);
 
 
@@ -19419,7 +19464,7 @@ float grSkyVisibilityRay_0(float3 position_6, float3 normal_11, uint index_2, ui
 }
 
 
-#line 441
+#line 481
 float3 grResolveDiffuse_0(uint pixel_3, float3 position_7, float3 normal_12, float distance_1, float4 cached_1, uint frame_3, KernelContext_0 thread* kernelContext_17)
 {
     float4 rays_2 = (as_type<float4>((kernelContext_17->giResolve_0->constants_2[2U])));
@@ -19429,98 +19474,98 @@ float3 grResolveDiffuse_0(uint pixel_3, float3 position_7, float3 normal_12, flo
 
     GrSample_0 cache_1 = grSample_0(cached_1.xyz, cached_1.w, 3U);
 
-#line 448
+#line 488
     thread GrSample_0 _S103 = cache_1;
 
-#line 448
+#line 488
     grCombineAdd_0(&state_4, &_S103, excluded_2);
 
 
     if(grTraces_0(pixel_3, frame_3, density_2))
     {
 
-#line 452
+#line 492
         uint hash_3 = grHash_0(pixel_3, frame_3, 6U);
 
-#line 452
+#line 492
         GrSample_0 _S104 = grWorldRay_0(position_7, normal_12, giNormalisedOr_0(grCosineDirection_0(normal_12, grUnit_0(hash_3), grUnit_0(hash_3 * 656542357U)), float3(0.0, 0.0, -1.0)), rays_2.y, rays_2.x, kernelContext_17);
 
-#line 452
+#line 492
         thread GrSample_0 _S105 = _S104;
 
-#line 452
+#line 492
         thread GrSample_0 _S106 = cache_1;
 
-#line 452
+#line 492
         GrSample_0 _S107 = grGatherSample_0(&_S105, &_S106, excluded_2);
 
-#line 452
+#line 492
         thread GrSample_0 _S108 = _S107;
 
-#line 452
+#line 492
         grCombineAdd_0(&state_4, &_S108, excluded_2);
 
-#line 451
+#line 491
     }
 
-#line 463
+#line 503
     thread GrSample_0 sky_0 = grSample_0(float3(0.0, 0.0, 0.0), 0.0, 9U);
 
-#line 463
+#line 503
     float _S109 = grFarFieldWeight_0(distance_1, kernelContext_17);
 
     if(_S109 > 0.0)
     {
         uint count_3 = (as_type<uint>((rays_2.z)));
 
-#line 467
+#line 507
         float openness_0;
         if(count_3 > 0U)
         {
 
-#line 469
+#line 509
             uint _S110 = (frame_3 + pixel_3) % count_3;
 
-#line 469
+#line 509
             float _S111 = grSkyVisibilityRay_0(position_7, normal_12, _S110, count_3, kernelContext_17);
 
-#line 469
+#line 509
             openness_0 = _S111;
 
-#line 468
+#line 508
         }
         else
         {
 
-#line 468
+#line 508
             openness_0 = 1.0;
 
-#line 468
+#line 508
         }
 
-#line 468
+#line 508
         float3 _S112 = gpSky_0(normal_12, kernelContext_17);
 
 
         (&sky_0)->radiance_0 = _S112 * float3(openness_0) ;
         (&sky_0)->confidence_0 = gpClamp_0(_S109 * openness_0, 0.0, 1.0);
 
-#line 465
+#line 505
     }
 
-#line 465
+#line 505
     thread GrSample_0 _S113 = sky_0;
 
-#line 465
+#line 505
     grCombineAdd_0(&state_4, &_S113, excluded_2);
 
-#line 465
+#line 505
     thread GrCombine_0 _S114 = state_4;
 
-#line 465
+#line 505
     float3 _S115 = grCombineEnd_0(&_S114);
 
-#line 475
+#line 515
     return _S115 * float3((as_type<float>((kernelContext_17->giResolve_0->constants_2[5U].x)))) ;
 }
 
@@ -19586,6 +19631,15 @@ void grTracedCells_0(uint level_4, float3 position_8, int3 thread* lo_1, int3 th
     *cells_0 = int3(gpFloorDiv_0(_S117 + _S116, _S116), gpFloorDiv_0(_S118 + _S116, _S116), gpFloorDiv_0(_S119 + _S116, _S116)) - _S120 + int3(int(1), int(1), int(1));
     return;
 }
+
+struct GrTracedAnswer_0
+{
+    float3 diffuse_0;
+    float diffuseShare_0;
+    float3 specular_0;
+    float specularShare_0;
+    float age_1;
+};
 
 
 #line 489 "src/rendering/gi_gpu/shaders/gi_probe_common.slang"
@@ -19934,11 +19988,11 @@ GiTraceHit_0 giSphereTrace_1(float3 origin_3, float3 direction_4, float maxDista
 #line 243
         if(t_7 > maxDistance_2)
         {
-            (&result_1)->closest_0 = min(closest_2, min(recent_1[int(0)], min(recent_1[int(1)], recent_1[int(2)])));
+)cy_msl",
+    R"cy_msl(            (&result_1)->closest_0 = min(closest_2, min(recent_1[int(0)], min(recent_1[int(1)], recent_1[int(2)])));
             return result_1;
         }
-)cy_msl",
-    R"cy_msl(        float3 position_10 = origin_3 + direction_4 * float3(t_7) ;
+        float3 position_10 = origin_3 + direction_4 * float3(t_7) ;
 
 #line 248
         float _S143 = giDistance_0(position_10, kernelContext_25);
@@ -20386,237 +20440,269 @@ float3 gpDecode_0(uint encoding_0, const array<float, int(48)> thread* payload_1
 }
 
 
-#line 344 "src/rendering/gi_gpu/shaders/gi_resolve_common.slang"
-void grTracedProbe_0(uint level_9, int3 cell_3, float3 position_11, float3 normal_14, float3 reflection_2, uint frame_4, GrTracedSum_0 thread* diffuse_0, GrTracedSum_0 thread* specular_0, KernelContext_0 thread* kernelContext_28)
+#line 353 "src/rendering/gi_gpu/shaders/gi_resolve_common.slang"
+GrTracedAnswer_0 grTracedProbe_0(uint level_9, int3 cell_3, float3 position_11, float3 normal_14, float3 reflection_2, uint frame_4, KernelContext_0 thread* kernelContext_28)
 {
+    thread GrTracedAnswer_0 answer_2;
+    float3 _S179 = float3(0.0, 0.0, 0.0);
 
-#line 345
-    uint _S179 = gpLayoutProbe_0(level_9, cell_3, kernelContext_28);
+#line 356
+    (&answer_2)->diffuse_0 = _S179;
+    (&answer_2)->diffuseShare_0 = 0.0;
+    (&answer_2)->specular_0 = _S179;
+    (&answer_2)->specularShare_0 = 0.0;
+    (&answer_2)->age_1 = 0.0;
 
-    if(_S179 == 4294967295U)
+#line 360
+    uint _S180 = gpLayoutProbe_0(level_9, cell_3, kernelContext_28);
+
+    if(_S180 == 4294967295U)
     {
 
-#line 348
-        return;
+#line 363
+        return answer_2;
     }
-    uint _S180 = _S179 * 4U;
+    uint _S181 = _S180 * 4U;
 
-#line 350
-    float4 device* _S181 = kernelContext_28->giProbes_0->probes_0+(_S180 + 1U);
+#line 365
+    float4 device* _S182 = kernelContext_28->giProbes_0->probes_0+(_S181 + 1U);
 
-#line 350
-    float4 record_1 = *_S181;
+#line 365
+    float4 record_1 = *_S182;
 
-#line 350
-    bool _S182;
-    if(((*_S181).y) == 0.0)
+#line 365
+    bool _S183;
+    if(((*_S182).y) == 0.0)
     {
 
-#line 351
-        _S182 = true;
+#line 366
+        _S183 = true;
 
-#line 351
+#line 366
     }
     else
     {
 
-#line 351
-        _S182 = (record_1.z) == 0.0;
+#line 366
+        _S183 = (record_1.z) == 0.0;
 
-#line 351
+#line 366
     }
 
-#line 351
-    if(_S182)
+#line 366
+    if(_S183)
     {
 
-#line 352
-        return;
+#line 367
+        return answer_2;
     }
 
-#line 352
-    float _S183 = grTracedSpacing_1(level_9, kernelContext_28);
+#line 367
+    float _S184 = grTracedSpacing_1(level_9, kernelContext_28);
 
 
-    float3 at_0 = (*(kernelContext_28->giProbes_0->probes_0+_S180)).xyz;
+    float3 at_0 = (*(kernelContext_28->giProbes_0->probes_0+_S181)).xyz;
     float3 offset_3 = position_11 - at_0;
     float span_2 = length(offset_3);
-    if(span_2 > _S183)
+    if(span_2 > _S184)
     {
 
-#line 359
-        return;
+#line 374
+        return answer_2;
     }
 
-    float _S184 = 1.0 - gpClamp_0(span_2 / _S183, 0.0, 1.0);
+    float _S185 = 1.0 - gpClamp_0(span_2 / _S184, 0.0, 1.0);
 
-#line 362
-    float _S185 = gpVisibilityWeight_0(_S179, at_0, position_11, kernelContext_28);
+#line 377
+    float _S186 = gpVisibilityWeight_0(_S180, at_0, position_11, kernelContext_28);
 
-#line 362
-    float falloff_0 = _S184 * _S185;
+#line 377
+    float falloff_0 = _S185 * _S186;
     bool apart_0 = span_2 > 0.00009999999747379;
 
-#line 363
+#line 378
     float3 toward_1;
     if(apart_0)
     {
 
-#line 364
+#line 379
         toward_1 = - offset_3 / float3(span_2) ;
 
-#line 364
+#line 379
     }
     else
     {
 
-#line 364
+#line 379
         toward_1 = normal_14;
 
-#line 364
+#line 379
     }
 
-#line 364
-    float diffuseShare_0;
+#line 379
+    float diffuseShare_1;
     if(apart_0)
     {
 
-#line 365
-        diffuseShare_0 = falloff_0 * grFacing_0(toward_1, normal_14);
+#line 380
+        diffuseShare_1 = falloff_0 * grFacing_0(toward_1, normal_14);
 
-#line 365
+#line 380
     }
     else
     {
 
-#line 365
-        diffuseShare_0 = falloff_0;
+#line 380
+        diffuseShare_1 = falloff_0;
 
-#line 365
+#line 380
     }
 
-#line 365
-    float specularShare_0;
+#line 380
+    float specularShare_1;
     if(apart_0)
     {
 
-#line 366
-        specularShare_0 = falloff_0 * grFacing_0(toward_1, reflection_2);
+#line 381
+        specularShare_1 = falloff_0 * grFacing_0(toward_1, reflection_2);
 
-#line 366
+#line 381
     }
     else
     {
 
-#line 366
-        specularShare_0 = falloff_0;
+#line 381
+        specularShare_1 = falloff_0;
 
-#line 366
+#line 381
     }
     float3 lifted_0 = position_11 + normal_14 * float3((as_type<float>((kernelContext_28->giProbes_0->constants_0[1U].y)))) ;
-    if(diffuseShare_0 <= 0.0)
+    if(diffuseShare_1 <= 0.0)
     {
 
-#line 368
-        _S182 = specularShare_0 <= 0.0;
+#line 383
+        _S183 = specularShare_1 <= 0.0;
 
-#line 368
+#line 383
     }
     else
     {
 
-#line 368
-        _S182 = false;
+#line 383
+        _S183 = false;
 
-#line 368
+#line 383
     }
 
-#line 368
-    if(_S182)
+#line 383
+    if(_S183)
     {
 
-#line 368
-        _S182 = true;
+#line 383
+        _S183 = true;
 
-#line 368
+#line 383
     }
     else
     {
 
-#line 368
-        bool _S186 = grProbeOccluded_0(lifted_0, at_0, kernelContext_28);
+#line 383
+        bool _S187 = grProbeOccluded_0(lifted_0, at_0, kernelContext_28);
 
-#line 368
-        _S182 = _S186;
+#line 383
+        _S183 = _S187;
 
-#line 368
+#line 383
     }
 
-#line 368
-    if(_S182)
+#line 383
+    if(_S183)
     {
 
-#line 369
-        return;
+#line 384
+        return answer_2;
     }
     uint encoding_1 = kernelContext_28->giProbes_0->constants_0[0U].x;
     thread array<float, int(48)> data_0;
 
-#line 372
-    gpLoadPayload_0(_S179, kernelContext_28->giProbes_0->constants_0[0U].y, &data_0, kernelContext_28);
+#line 387
+    gpLoadPayload_0(_S180, kernelContext_28->giProbes_0->constants_0[0U].y, &data_0, kernelContext_28);
 
     uint last_1 = (as_type<uint>((record_1.x)));
 
-#line 374
-    float age_1;
+#line 389
+    float _S188;
     if(frame_4 > last_1)
     {
 
-#line 375
-        age_1 = float(frame_4 - last_1);
+#line 390
+        _S188 = float(frame_4 - last_1);
 
-#line 375
+#line 390
     }
     else
     {
 
-#line 375
-        age_1 = 0.0;
+#line 390
+        _S188 = 0.0;
 
-#line 375
-    }
-    if(diffuseShare_0 > 0.0)
-    {
-
-#line 376
-        thread array<float, int(48)> _S187 = data_0;
-
-#line 376
-        float3 _S188 = gpDecode_0(encoding_1, &_S187, normal_14);
-        diffuse_0->total_1 = diffuse_0->total_1 + _S188 * float3(diffuseShare_0) ;
-        diffuse_0->weight_1 = diffuse_0->weight_1 + diffuseShare_0;
-        diffuse_0->oldest_0 = max(diffuse_0->oldest_0, age_1);
-
-#line 376
+#line 390
     }
 
-#line 381
-    if(specularShare_0 > 0.0)
+#line 390
+    (&answer_2)->age_1 = _S188;
+    if(diffuseShare_1 > 0.0)
     {
 
-#line 381
+#line 391
         thread array<float, int(48)> _S189 = data_0;
 
-#line 381
-        float3 _S190 = gpDecode_0(encoding_1, &_S189, reflection_2);
-        specular_0->total_1 = specular_0->total_1 + _S190 * float3(specularShare_0) ;
-        specular_0->weight_1 = specular_0->weight_1 + specularShare_0;
-        specular_0->oldest_0 = max(specular_0->oldest_0, age_1);
+#line 391
+        float3 _S190 = gpDecode_0(encoding_1, &_S189, normal_14);
+        (&answer_2)->diffuse_0 = _S190;
+        (&answer_2)->diffuseShare_0 = diffuseShare_1;
 
-#line 381
+#line 391
     }
 
-#line 386
+
+
+    if(specularShare_1 > 0.0)
+    {
+
+#line 395
+        thread array<float, int(48)> _S191 = data_0;
+
+#line 395
+        float3 _S192 = gpDecode_0(encoding_1, &_S191, reflection_2);
+        (&answer_2)->specular_0 = _S192;
+        (&answer_2)->specularShare_0 = specularShare_1;
+
+#line 395
+    }
+
+
+
+    return answer_2;
+}
+
+
+void grTracedAdd_0(GrTracedSum_0 thread* sum_2, float3 value_4, float share_0, float age_2)
+{
+
+#line 404
+    if(share_0 > 0.0)
+    {
+
+#line 405
+        sum_2->total_1 = sum_2->total_1 + value_4 * float3(share_0) ;
+        sum_2->weight_1 = sum_2->weight_1 + share_0;
+        sum_2->oldest_0 = max(sum_2->oldest_0, age_2);
+
+#line 404
+    }
+
+#line 409
     return;
 }
 
@@ -20637,152 +20723,157 @@ float4 grFinish_0(float3 total_4, float weight_4, float oldest_1)
 }
 
 
-#line 392
+#line 415
 void grSampleTraced_0(float3 position_12, float3 normal_15, float3 reflection_3, uint frame_5, float4 thread* diffuse_1, float4 thread* specular_1, KernelContext_0 thread* kernelContext_29)
 {
-    uint _S191 = kernelContext_29->giProbes_0->constants_0[1U].z;
-    GrTracedSum_0 _S192 = grTracedNone_0();
+    uint _S193 = kernelContext_29->giProbes_0->constants_0[1U].z;
+    GrTracedSum_0 _S194 = grTracedNone_0();
 
-#line 395
-    thread GrTracedSum_0 diffuseSum_0 = _S192;
-    thread GrTracedSum_0 specularSum_0 = _S192;
+#line 418
+    thread GrTracedSum_0 diffuseSum_0 = _S194;
+    thread GrTracedSum_0 specularSum_0 = _S194;
 
-#line 396
+#line 419
     uint level_10 = 0U;
     for(;;)
     {
 
-#line 397
-        if(level_10 < _S191)
+#line 420
+        if(level_10 < _S193)
         {
         }
         else
         {
 
-#line 397
+#line 420
             break;
         }
 
-#line 398
+#line 421
         thread int3 lo_2;
         thread int3 cells_2;
 
-#line 399
+#line 422
         grTracedCells_0(level_10, position_12, &lo_2, &cells_2, kernelContext_29);
 
-#line 399
+#line 422
         int z_2 = int(0);
 
         for(;;)
         {
 
-#line 401
+#line 424
             if(z_2 < (cells_2.z))
             {
             }
             else
             {
 
-#line 401
+#line 424
                 break;
             }
 
-#line 401
+#line 424
             int y_2 = int(0);
             for(;;)
             {
 
-#line 402
+#line 425
                 if(y_2 < (cells_2.y))
                 {
                 }
                 else
                 {
 
-#line 402
+#line 425
                     break;
                 }
 
-#line 402
+#line 425
                 int x_2 = int(0);
                 for(;;)
                 {
 
-#line 403
+#line 426
                     if(x_2 < (cells_2.x))
                     {
                     }
                     else
                     {
 
-#line 403
+#line 426
                         break;
                     }
 
-#line 403
-                    grTracedProbe_0(level_10, lo_2 + int3(x_2, y_2, z_2), position_12, normal_15, reflection_3, frame_5, &diffuseSum_0, &specularSum_0, kernelContext_29);
+#line 426
+                    GrTracedAnswer_0 _S195 = grTracedProbe_0(level_10, lo_2 + int3(x_2, y_2, z_2), position_12, normal_15, reflection_3, frame_5, kernelContext_29);
 
-#line 403
+
+                    grTracedAdd_0(&diffuseSum_0, _S195.diffuse_0, _S195.diffuseShare_0, _S195.age_1);
+                    grTracedAdd_0(&specularSum_0, _S195.specular_0, _S195.specularShare_0, _S195.age_1);
+
+#line 426
                     x_2 = x_2 + int(1);
 
-#line 403
+#line 426
                 }
 
-#line 402
+#line 425
                 y_2 = y_2 + int(1);
 
-#line 402
+#line 425
             }
 
-#line 401
+#line 424
             z_2 = z_2 + int(1);
 
-#line 401
+#line 424
         }
 
-#line 397
+#line 420
         level_10 = level_10 + 1U;
 
-#line 397
+#line 420
     }
 
-#line 410
+#line 435
     *diffuse_1 = grFinish_0((&diffuseSum_0)->total_1, (&diffuseSum_0)->weight_1, (&diffuseSum_0)->oldest_0);
     *specular_1 = grFinish_0((&specularSum_0)->total_1, (&specularSum_0)->weight_1, (&specularSum_0)->oldest_0);
     return;
 }
 
 
-#line 509
+#line 549
 void grResolvePixel_0(uint pixel_4, KernelContext_0 thread* kernelContext_30)
 {
 
-#line 510
+#line 550
     uint4 counts_0 = kernelContext_30->giResolve_0->constants_2[0U];
-    uint _S193 = counts_0.z;
+    uint _S196 = counts_0.z;
 
-#line 511
-    if(pixel_4 >= _S193)
+#line 551
+    if(pixel_4 >= _S196)
     {
 
-#line 512
+#line 552
         return;
     }
-    uint record_2 = (counts_0.w * _S193 + pixel_4) * 2U;
+    uint record_2 = (counts_0.w * _S196 + pixel_4) * 2U;
     float4 at_1 = kernelContext_30->giResolve_0->surfaces_0[record_2];
     float4 facing_0 = kernelContext_30->giResolve_0->surfaces_0[record_2 + 1U];
     if((at_1.w) <= 0.0)
     {
 
-#line 518
-        uint _S194 = pixel_4 * 2U;
+#line 558
+        uint _S197 = pixel_4 * 2U;
 
-#line 518
-        float4 _S195 = float4(0.0, 0.0, 0.0, 0.0);
+#line 558
+)cy_msl",
+    R"cy_msl(        float4 _S198 = float4(0.0, 0.0, 0.0, 0.0);
 
-#line 518
-        *(kernelContext_30->giResolve_0->noisy_0+_S194) = _S195;
-        *(kernelContext_30->giResolve_0->noisy_0+(_S194 + 1U)) = _S195;
+#line 558
+        *(kernelContext_30->giResolve_0->noisy_0+_S197) = _S198;
+        *(kernelContext_30->giResolve_0->noisy_0+(_S197 + 1U)) = _S198;
         return;
     }
     uint frame_6 = kernelContext_30->giResolve_0->constants_2[18U].x;
@@ -20797,22 +20888,21 @@ void grResolvePixel_0(uint pixel_4, KernelContext_0 thread* kernelContext_30)
     thread float4 cachedDiffuse_0;
     thread float4 cachedSpecular_0;
 
-#line 532
-)cy_msl",
-    R"cy_msl(    grSampleTraced_0(position_13, normal_16, reflection_4, kernelContext_30->giResolve_0->constants_2[4U].w, &cachedDiffuse_0, &cachedSpecular_0, kernelContext_30);
+#line 572
+    grSampleTraced_0(position_13, normal_16, reflection_4, kernelContext_30->giResolve_0->constants_2[4U].w, &cachedDiffuse_0, &cachedSpecular_0, kernelContext_30);
 
-#line 532
-    float3 _S196 = grResolveDiffuse_0(pixel_4, position_13, normal_16, length(offset_4), cachedDiffuse_0, frame_6, kernelContext_30);
+#line 572
+    float3 _S199 = grResolveDiffuse_0(pixel_4, position_13, normal_16, length(offset_4), cachedDiffuse_0, frame_6, kernelContext_30);
 
-#line 532
-    float3 _S197 = grResolveSpecular_0(pixel_4, position_13, normal_16, facing_0.w, reflection_4, cachedSpecular_0, frame_6, kernelContext_30);
+#line 572
+    float3 _S200 = grResolveSpecular_0(pixel_4, position_13, normal_16, facing_0.w, reflection_4, cachedSpecular_0, frame_6, kernelContext_30);
 
-#line 538
-    uint _S198 = pixel_4 * 2U;
+#line 578
+    uint _S201 = pixel_4 * 2U;
 
-#line 538
-    *(kernelContext_30->giResolve_0->noisy_0+_S198) = float4(_S196, 1.0);
-    *(kernelContext_30->giResolve_0->noisy_0+(_S198 + 1U)) = float4(_S197, 1.0);
+#line 578
+    *(kernelContext_30->giResolve_0->noisy_0+_S201) = float4(_S199, 1.0);
+    *(kernelContext_30->giResolve_0->noisy_0+(_S201 + 1U)) = float4(_S200, 1.0);
     return;
 }
 
@@ -25411,7 +25501,7 @@ void spSettle_0(uint cell_3, uint group_1, uint lane_1, KernelContext_0 thread* 
 
 )cy_msl";
 
-/// cyGiProbeTrace.metal, 99649 bytes.
+/// cyGiProbeTrace.metal, 101557 bytes.
 inline constexpr auto kGiProbeTraceMslText = detail::join_msl(
     R"cy_msl(#include <metal_stdlib>
 #include <metal_math>
@@ -25478,7 +25568,7 @@ struct GiResolveSet_default_0
 };
 
 
-#line 711 "src/rendering/gi_gpu/shaders/gi_screen_probes_common.slang"
+#line 730 "src/rendering/gi_gpu/shaders/gi_screen_probes_common.slang"
 struct KernelContext_0
 {
     GiProbeSet_default_0 constant* giProbes_0;
@@ -25491,8 +25581,8 @@ struct KernelContext_0
     float3 threadgroup* spOrigin_0;
     array<float4, int(64)> threadgroup* spLaneValue_0;
     array<float3, int(64)> threadgroup* spLaneDirection_0;
-    array<float, int(16)> threadgroup* spWeights_0;
     float4 threadgroup* spStandIn_0;
+    array<float, int(16)> threadgroup* spWeights_0;
 };
 
 
@@ -27917,24 +28007,85 @@ void grTracedCells_0(uint level_4, float3 position_7, int3 thread* lo_2, int3 th
 }
 
 
+#line 440
+uint grTracedCount_0(float3 position_8, KernelContext_0 thread* kernelContext_43)
+{
+
+#line 441
+    uint _S145 = kernelContext_43->giProbes_0->constants_0[1U].z;
+
+#line 441
+    uint level_5 = 0U;
+
+#line 441
+    uint count_2 = 0U;
+
+    for(;;)
+    {
+
+#line 443
+        if(level_5 < _S145)
+        {
+        }
+        else
+        {
+
+#line 443
+            break;
+        }
+
+#line 444
+        thread int3 lo_3;
+        thread int3 cells_1;
+
+#line 445
+        grTracedCells_0(level_5, position_8, &lo_3, &cells_1, kernelContext_43);
+
+        uint count_3 = count_2 + uint(cells_1.x * cells_1.y * cells_1.z);
+
+#line 443
+        level_5 = level_5 + 1U;
+
+#line 443
+        count_2 = count_3;
+
+#line 443
+    }
+
+#line 449
+    return count_2;
+}
+
+
+#line 344
+struct GrTracedAnswer_0
+{
+    float3 diffuse_0;
+    float diffuseShare_0;
+    float3 specular_0;
+    float specularShare_0;
+    float age_1;
+};
+
+
 #line 489 "src/rendering/gi_gpu/shaders/gi_probe_common.slang"
-uint gpLayoutProbe_0(uint level_5, int3 cell_3, KernelContext_0 thread* kernelContext_43)
+uint gpLayoutProbe_0(uint level_6, int3 cell_3, KernelContext_0 thread* kernelContext_44)
 {
 
 #line 490
-    int3 centre_0 = (as_type<int3>((kernelContext_43->giProbes_0->constants_0[6U + level_5].xyz)));
-    int half_0 = int(kernelContext_43->giProbes_0->constants_0[1U].w);
-    int3 _S145 = int3(half_0, half_0, half_0);
+    int3 centre_0 = (as_type<int3>((kernelContext_44->giProbes_0->constants_0[6U + level_6].xyz)));
+    int half_0 = int(kernelContext_44->giProbes_0->constants_0[1U].w);
+    int3 _S146 = int3(half_0, half_0, half_0);
 
 #line 492
-    bool _S146;
+    bool _S147;
 
 #line 492
-    if(any(cell_3 < (centre_0 - _S145)))
+    if(any(cell_3 < (centre_0 - _S146)))
     {
 
 #line 492
-        _S146 = true;
+        _S147 = true;
 
 #line 492
     }
@@ -27942,45 +28093,45 @@ uint gpLayoutProbe_0(uint level_5, int3 cell_3, KernelContext_0 thread* kernelCo
     {
 
 #line 492
-        _S146 = any(cell_3 > (centre_0 + _S145));
+        _S147 = any(cell_3 > (centre_0 + _S146));
 
 #line 492
     }
 
 #line 492
-    if(_S146)
+    if(_S147)
     {
 
 #line 493
         return 4294967295U;
     }
-    int edge_0 = int(kernelContext_43->giProbes_0->constants_0[5U].z);
-    uint cells_1 = uint(edge_0 * edge_0 * edge_0);
-    int _S147 = giWrap_0(cell_3.z, edge_0);
+    int edge_0 = int(kernelContext_44->giProbes_0->constants_0[5U].z);
+    uint cells_2 = uint(edge_0 * edge_0 * edge_0);
+    int _S148 = giWrap_0(cell_3.z, edge_0);
 
 #line 497
-    uint _S148 = uint(edge_0);
+    uint _S149 = uint(edge_0);
 
 #line 497
-    uint _S149 = uint(_S147) * _S148;
+    uint _S150 = uint(_S148) * _S149;
 
 #line 497
-    int _S150 = giWrap_0(cell_3.y, edge_0);
+    int _S151 = giWrap_0(cell_3.y, edge_0);
 
 #line 497
-    uint _S151 = (_S149 + uint(_S150)) * _S148;
+    uint _S152 = (_S150 + uint(_S151)) * _S149;
 
-    int _S152 = giWrap_0(cell_3.x, edge_0);
-    return kernelContext_43->giProbes_0->layout_0[level_5 * cells_1 + (_S151 + uint(_S152))];
+    int _S153 = giWrap_0(cell_3.x, edge_0);
+    return kernelContext_44->giProbes_0->layout_0[level_6 * cells_2 + (_S152 + uint(_S153))];
 }
 
 
 #line 328 "src/rendering/gi_gpu/shaders/gi_resolve_common.slang"
-float grTracedSpacing_1(uint level_6, KernelContext_0 thread* kernelContext_44)
+float grTracedSpacing_1(uint level_7, KernelContext_0 thread* kernelContext_45)
 {
 
 #line 329
-    return (as_type<float>((kernelContext_44->giProbes_0->constants_0[5U].x))) * float(1U << level_6);
+    return (as_type<float>((kernelContext_45->giProbes_0->constants_0[5U].x))) * float(1U << level_7);
 }
 
 
@@ -27988,11 +28139,11 @@ float grTracedSpacing_1(uint level_6, KernelContext_0 thread* kernelContext_44)
 constant array<float3, int(6)> kGpAxes_0 = { float3(1.0, 0.0, 0.0), float3(-1.0, 0.0, 0.0), float3(0.0, 1.0, 0.0), float3(0.0, -1.0, 0.0), float3(0.0, 0.0, 1.0), float3(0.0, 0.0, -1.0) };
 
 #line 447
-float gpVisibilityWeight_0(uint probe_3, float3 position_8, float3 query_0, KernelContext_0 thread* kernelContext_45)
+float gpVisibilityWeight_0(uint probe_3, float3 position_9, float3 query_0, KernelContext_0 thread* kernelContext_46)
 {
 
 #line 448
-    float3 offset_1 = query_0 - position_8;
+    float3 offset_1 = query_0 - position_9;
     float span_0 = length(offset_1);
     if(span_0 <= 0.00009999999747379)
     {
@@ -28000,13 +28151,14 @@ float gpVisibilityWeight_0(uint probe_3, float3 position_8, float3 query_0, Kern
 #line 451
         return 1.0;
     }
-    float3 _S153 = offset_1 / float3(span_0) ;
-    uint _S154 = probe_3 * 4U;
+)cy_msl",
+    R"cy_msl(    float3 _S154 = offset_1 / float3(span_0) ;
+    uint _S155 = probe_3 * 4U;
 
 #line 454
-    float4 device* _S155 = kernelContext_45->giProbes_0->probes_0+(_S154 + 2U);
-    float4 device* _S156 = kernelContext_45->giProbes_0->probes_0+(_S154 + 3U);
-    array<float, int(6)> _S157 = { (*_S155).x, (*_S155).y, (*_S155).z, (*_S155).w, (*_S156).x, (*_S156).y };
+    float4 device* _S156 = kernelContext_46->giProbes_0->probes_0+(_S155 + 2U);
+    float4 device* _S157 = kernelContext_46->giProbes_0->probes_0+(_S155 + 3U);
+    array<float, int(6)> _S158 = { (*_S156).x, (*_S156).y, (*_S156).z, (*_S156).w, (*_S157).x, (*_S157).y };
 
 #line 456
     uint axis_0 = 0U;
@@ -28033,9 +28185,9 @@ float gpVisibilityWeight_0(uint probe_3, float3 position_8, float3 query_0, Kern
         }
 
 #line 460
-        float _S158 = max(0.0, dot(kGpAxes_0[axis_0], _S153));
-        float expected_1 = expected_0 + _S157[axis_0] * _S158;
-        float weight_5 = weight_4 + _S158;
+        float _S159 = max(0.0, dot(kGpAxes_0[axis_0], _S154));
+        float expected_1 = expected_0 + _S158[axis_0] * _S159;
+        float weight_5 = weight_4 + _S159;
 
 #line 459
         axis_0 = axis_0 + 1U;
@@ -28050,8 +28202,7 @@ float gpVisibilityWeight_0(uint probe_3, float3 position_8, float3 query_0, Kern
     }
 
 #line 464
-)cy_msl",
-    R"cy_msl(    if(weight_4 <= 0.0)
+    if(weight_4 <= 0.0)
     {
 
 #line 465
@@ -28060,20 +28211,20 @@ float gpVisibilityWeight_0(uint probe_3, float3 position_8, float3 query_0, Kern
 
 
 
-    float slack_0 = (as_type<float>((kernelContext_45->giProbes_0->constants_0[1U].y)));
-    float _S159 = expected_0 / weight_4 + slack_0;
+    float slack_0 = (as_type<float>((kernelContext_46->giProbes_0->constants_0[1U].y)));
+    float _S160 = expected_0 / weight_4 + slack_0;
 
 #line 471
-    if(span_0 > _S159)
+    if(span_0 > _S160)
     {
 
 #line 472
         return 0.0;
     }
-    float _S160 = max(slack_0, 0.00009999999747379);
+    float _S161 = max(slack_0, 0.00009999999747379);
 
 #line 474
-    float visible_0 = gpClamp_0((_S159 - span_0) / _S160, 0.0, 1.0);
+    float visible_0 = gpClamp_0((_S160 - span_0) / _S161, 0.0, 1.0);
 
 #line 474
     axis_0 = 0U;
@@ -28093,7 +28244,7 @@ float gpVisibilityWeight_0(uint probe_3, float3 position_8, float3 query_0, Kern
         }
 
 #line 477
-        float cosine_0 = dot(kGpAxes_0[axis_0], _S153);
+        float cosine_0 = dot(kGpAxes_0[axis_0], _S154);
         if(cosine_0 < 0.5)
         {
 
@@ -28105,7 +28256,7 @@ float gpVisibilityWeight_0(uint probe_3, float3 position_8, float3 query_0, Kern
         }
 
 #line 476
-        visible_0 = min(visible_0, gpClamp_0((_S157[axis_0] + slack_0 - span_0 * cosine_0) / _S160, 0.0, 1.0));
+        visible_0 = min(visible_0, gpClamp_0((_S158[axis_0] + slack_0 - span_0 * cosine_0) / _S161, 0.0, 1.0));
 
 #line 476
         axis_0 = axis_0 + 1U;
@@ -28128,33 +28279,33 @@ float grFacing_0(float3 toward_0, float3 normal_5)
 
 
 #line 123 "src/rendering/gi_gpu/shaders/gi_gpu_common.slang"
-float giFinestVoxel_1(KernelContext_0 thread* kernelContext_46)
+float giFinestVoxel_1(KernelContext_0 thread* kernelContext_47)
 {
 
 #line 124
-    return (as_type<float>((kernelContext_46->giScene_0->constants_1[9U].y)));
+    return (as_type<float>((kernelContext_47->giScene_0->constants_1[9U].y)));
 }
 
 
 #line 201
-float giDistance_1(float3 p_2, KernelContext_0 thread* kernelContext_47)
+float giDistance_1(float3 p_2, KernelContext_0 thread* kernelContext_48)
 {
 
 #line 201
-    uint _S161 = giLevelCount_0(kernelContext_47);
+    uint _S162 = giLevelCount_0(kernelContext_48);
 
 #line 201
     float answer_1 = 1.0e+06;
 
 #line 201
-    uint level_7 = 0U;
+    uint level_8 = 0U;
 
 
     for(;;)
     {
 
 #line 204
-        if(level_7 < _S161)
+        if(level_8 < _S162)
         {
         }
         else
@@ -28168,24 +28319,24 @@ float giDistance_1(float3 p_2, KernelContext_0 thread* kernelContext_47)
         thread float farDistance_2 = 0.0;
 
 #line 205
-        float _S162 = giSampleLevel_0(level_7, p_2, &farDistance_2, kernelContext_47);
+        float _S163 = giSampleLevel_0(level_8, p_2, &farDistance_2, kernelContext_48);
 
-        float _S163 = min(answer_1, _S162);
-        if(_S162 < farDistance_2)
+        float _S164 = min(answer_1, _S163);
+        if(_S163 < farDistance_2)
         {
 
 #line 209
-            return _S162;
+            return _S163;
         }
 
 #line 204
-        uint level_8 = level_7 + 1U;
+        uint level_9 = level_8 + 1U;
 
 #line 204
-        answer_1 = _S163;
+        answer_1 = _S164;
 
 #line 204
-        level_7 = level_8;
+        level_8 = level_9;
 
 #line 204
     }
@@ -28196,7 +28347,7 @@ float giDistance_1(float3 p_2, KernelContext_0 thread* kernelContext_47)
 
 
 #line 225
-GiTraceHit_0 giSphereTrace_1(float3 origin_6, float3 direction_4, float maxDistance_2, float tMin_1, KernelContext_0 thread* kernelContext_48)
+GiTraceHit_0 giSphereTrace_1(float3 origin_6, float3 direction_4, float maxDistance_2, float tMin_1, KernelContext_0 thread* kernelContext_49)
 {
 
 #line 226
@@ -28209,8 +28360,8 @@ GiTraceHit_0 giSphereTrace_1(float3 origin_6, float3 direction_4, float maxDista
     (&result_1)->normal_1 = float3(0.0, 1.0, 0.0);
 
 #line 232
-    uint _S164 = giLevelCount_0(kernelContext_48);
-    if(_S164 == 0U)
+    uint _S165 = giLevelCount_0(kernelContext_49);
+    if(_S165 == 0U)
     {
 
 #line 234
@@ -28218,11 +28369,11 @@ GiTraceHit_0 giSphereTrace_1(float3 origin_6, float3 direction_4, float maxDista
     }
 
 #line 234
-    float _S165 = giFinestVoxel_0(kernelContext_48);
+    float _S166 = giFinestVoxel_0(kernelContext_49);
 
 
-    float surface_1 = _S165 * 0.5;
-    float _S166 = max(tMin_1, surface_1);
+    float surface_1 = _S166 * 0.5;
+    float _S167 = max(tMin_1, surface_1);
     thread array<float, int(3)> recent_1;
 
 #line 239
@@ -28244,7 +28395,7 @@ GiTraceHit_0 giSphereTrace_1(float3 origin_6, float3 direction_4, float maxDista
     uint step_6 = 0U;
 
 #line 239
-    float t_6 = _S166;
+    float t_6 = _S167;
 
 
     for(;;)
@@ -28267,67 +28418,67 @@ GiTraceHit_0 giSphereTrace_1(float3 origin_6, float3 direction_4, float maxDista
             (&result_1)->closest_0 = min(closest_2, min(recent_1[int(0)], min(recent_1[int(1)], recent_1[int(2)])));
             return result_1;
         }
-        float3 position_9 = origin_6 + direction_4 * float3(t_6) ;
+        float3 position_10 = origin_6 + direction_4 * float3(t_6) ;
 
 #line 248
-        float _S167 = giDistance_0(position_9, kernelContext_48);
+        float _S168 = giDistance_0(position_10, kernelContext_49);
 
-        if(_S167 < surface_1)
+        if(_S168 < surface_1)
         {
 
 #line 251
             (&result_1)->hit_1 = true;
             (&result_1)->t_1 = t_6;
-            (&result_1)->position_1 = position_9;
+            (&result_1)->position_1 = position_10;
 
 
-            float3 _S168 = float3(_S165, 0.0, 0.0);
-
-#line 256
-            float _S169 = giDistance_0(position_9 + _S168, kernelContext_48);
+            float3 _S169 = float3(_S166, 0.0, 0.0);
 
 #line 256
-            float _S170 = giDistance_0(position_9 - _S168, kernelContext_48);
+            float _S170 = giDistance_0(position_10 + _S169, kernelContext_49);
 
 #line 256
-            float _S171 = _S169 - _S170;
+            float _S171 = giDistance_0(position_10 - _S169, kernelContext_49);
 
-            float3 _S172 = float3(0.0, _S165, 0.0);
+#line 256
+            float _S172 = _S170 - _S171;
 
-#line 258
-            float _S173 = giDistance_0(position_9 + _S172, kernelContext_48);
-
-#line 258
-            float _S174 = giDistance_0(position_9 - _S172, kernelContext_48);
+            float3 _S173 = float3(0.0, _S166, 0.0);
 
 #line 258
-            float _S175 = _S173 - _S174;
+            float _S174 = giDistance_0(position_10 + _S173, kernelContext_49);
 
-            float3 _S176 = float3(0.0, 0.0, _S165);
+#line 258
+            float _S175 = giDistance_0(position_10 - _S173, kernelContext_49);
+
+#line 258
+            float _S176 = _S174 - _S175;
+
+            float3 _S177 = float3(0.0, 0.0, _S166);
 
 #line 260
-            float _S177 = giDistance_0(position_9 + _S176, kernelContext_48);
+            float _S178 = giDistance_0(position_10 + _S177, kernelContext_49);
 
 #line 260
-            float _S178 = giDistance_0(position_9 - _S176, kernelContext_48);
+            float _S179 = giDistance_0(position_10 - _S177, kernelContext_49);
 
-            (&result_1)->normal_1 = giNormalisedOr_0(float3(_S171, _S175, _S177 - _S178), - direction_4);
+            (&result_1)->normal_1 = giNormalisedOr_0(float3(_S172, _S176, _S178 - _S179), - direction_4);
             (&result_1)->closest_0 = closest_2;
             return result_1;
         }
-        float _S179 = min(closest_2, recent_1[recentSlot_1]);
-        recent_1[recentSlot_1] = _S167;
-        uint _S180 = (recentSlot_1 + 1U) % 3U;
-        float t_7 = t_6 + max(_S167, surface_1);
+        float _S180 = min(closest_2, recent_1[recentSlot_1]);
+        recent_1[recentSlot_1] = _S168;
+        uint _S181 = (recentSlot_1 + 1U) % 3U;
+        float t_7 = t_6 + max(_S168, surface_1);
 
 #line 242
         uint step_7 = step_6 + 1U;
 
 #line 242
-        closest_2 = _S179;
+        closest_2 = _S180;
 
 #line 242
-        recentSlot_1 = _S180;
+        recentSlot_1 = _S181;
 
 #line 242
         step_6 = step_7;
@@ -28347,7 +28498,7 @@ GiTraceHit_0 giSphereTrace_1(float3 origin_6, float3 direction_4, float maxDista
 
 
 #line 286 "src/rendering/gi_gpu/shaders/gi_resolve_common.slang"
-bool grProbeOccluded_0(float3 from_0, float3 to_0, KernelContext_0 thread* kernelContext_49)
+bool grProbeOccluded_0(float3 from_0, float3 to_0, KernelContext_0 thread* kernelContext_50)
 {
 
 #line 287
@@ -28355,9 +28506,9 @@ bool grProbeOccluded_0(float3 from_0, float3 to_0, KernelContext_0 thread* kerne
     float span_1 = length(offset_2);
 
 #line 288
-    float _S181 = giFinestVoxel_1(kernelContext_49);
+    float _S182 = giFinestVoxel_1(kernelContext_50);
 
-    if(span_1 <= (_S181 * 2.0))
+    if(span_1 <= (_S182 * 2.0))
     {
 
 #line 291
@@ -28365,12 +28516,12 @@ bool grProbeOccluded_0(float3 from_0, float3 to_0, KernelContext_0 thread* kerne
     }
 
 #line 291
-    float _S182 = giDistance_1(from_0, kernelContext_49);
+    float _S183 = giDistance_1(from_0, kernelContext_50);
 
 #line 291
-    float _S183 = giDistance_1(to_0, kernelContext_49);
+    float _S184 = giDistance_1(to_0, kernelContext_50);
 
-    if((_S182 + _S183) >= span_1)
+    if((_S183 + _S184) >= span_1)
     {
 
 #line 294
@@ -28378,14 +28529,14 @@ bool grProbeOccluded_0(float3 from_0, float3 to_0, KernelContext_0 thread* kerne
     }
 
 #line 294
-    GiTraceHit_0 _S184 = giSphereTrace_1(from_0, offset_2 / float3(span_1) , span_1 - _S181, 0.0, kernelContext_49);
+    GiTraceHit_0 _S185 = giSphereTrace_1(from_0, offset_2 / float3(span_1) , span_1 - _S182, 0.0, kernelContext_50);
 
-    return _S184.hit_1;
+    return _S185.hit_1;
 }
 
 
 #line 273 "src/rendering/gi_gpu/shaders/gi_probe_common.slang"
-void gpLoadPayload_0(uint probe_4, uint floats_0, array<float, int(48)> thread* payload_0, KernelContext_0 thread* kernelContext_50)
+void gpLoadPayload_0(uint probe_4, uint floats_0, array<float, int(48)> thread* payload_0, KernelContext_0 thread* kernelContext_51)
 {
 
 #line 273
@@ -28405,12 +28556,12 @@ void gpLoadPayload_0(uint probe_4, uint floats_0, array<float, int(48)> thread* 
         }
 
 #line 274
-        float _S185;
+        float _S186;
         if(index_1 < floats_0)
         {
 
 #line 275
-            _S185 = *(kernelContext_50->giProbes_0->payloads_0+(probe_4 * floats_0 + index_1));
+            _S186 = *(kernelContext_51->giProbes_0->payloads_0+(probe_4 * floats_0 + index_1));
 
 #line 275
         }
@@ -28418,13 +28569,13 @@ void gpLoadPayload_0(uint probe_4, uint floats_0, array<float, int(48)> thread* 
         {
 
 #line 275
-            _S185 = 0.0;
+            _S186 = 0.0;
 
 #line 275
         }
 
 #line 275
-        (*payload_0)[index_1] = _S185;
+        (*payload_0)[index_1] = _S186;
 
 #line 274
         index_1 = index_1 + 1U;
@@ -28471,8 +28622,8 @@ void gpOctahedralUv_0(float3 direction_5, float thread* u_0, float thread* v_4)
 
 #line 156
     }
-    float _S186 = p_3.x;
-    float _S187 = p_3.y;
+    float _S187 = p_3.x;
+    float _S188 = p_3.y;
 
 #line 158
     float px_0;
@@ -28483,34 +28634,34 @@ void gpOctahedralUv_0(float3 direction_5, float thread* u_0, float thread* v_4)
     {
 
 #line 160
-        float _S188 = 1.0 - abs(_S187);
+        float _S189 = 1.0 - abs(_S188);
 
 #line 160
-        if(_S186 >= 0.0)
-        {
-
-#line 160
-            px_0 = 1.0;
-
-#line 160
-        }
-        else
-        {
-
-#line 160
-            px_0 = -1.0;
-
-#line 160
-        }
-
-#line 160
-        float fx_3 = _S188 * px_0;
-        float _S189 = 1.0 - abs(_S186);
-
-#line 161
         if(_S187 >= 0.0)
         {
 
+#line 160
+            px_0 = 1.0;
+
+#line 160
+        }
+        else
+        {
+
+#line 160
+            px_0 = -1.0;
+
+#line 160
+        }
+
+#line 160
+        float fx_3 = _S189 * px_0;
+        float _S190 = 1.0 - abs(_S187);
+
+#line 161
+        if(_S188 >= 0.0)
+        {
+
 #line 161
             px_0 = 1.0;
 
@@ -28526,7 +28677,7 @@ void gpOctahedralUv_0(float3 direction_5, float thread* u_0, float thread* v_4)
         }
 
 #line 161
-        float fy_3 = _S189 * px_0;
+        float fy_3 = _S190 * px_0;
 
 #line 161
         px_0 = fx_3;
@@ -28540,10 +28691,10 @@ void gpOctahedralUv_0(float3 direction_5, float thread* u_0, float thread* v_4)
     {
 
 #line 159
-        px_0 = _S186;
+        px_0 = _S187;
 
 #line 159
-        py_0 = _S187;
+        py_0 = _S188;
 
 #line 159
     }
@@ -28566,7 +28717,7 @@ float3 gpDecode_0(uint encoding_0, const array<float, int(48)> thread* payload_1
 
 
 
-        array<float, int(4)> _S190 = { 0.28209498524665833, 0.32573533058166504 * direction_6.y, 0.32573533058166504 * direction_6.z, 0.32573533058166504 * direction_6.x };
+        array<float, int(4)> _S191 = { 0.28209498524665833, 0.32573533058166504 * direction_6.y, 0.32573533058166504 * direction_6.z, 0.32573533058166504 * direction_6.x };
 
         thread float3 result_2 = float3(0.0, 0.0, 0.0);
 
@@ -28587,12 +28738,12 @@ float3 gpDecode_0(uint encoding_0, const array<float, int(48)> thread* payload_1
             }
 
 #line 230
-            uint _S191 = c_0 * 3U;
+            uint _S192 = c_0 * 3U;
 
 #line 230
-            result_2.x = result_2.x + (*payload_1)[_S191] * _S190[c_0];
-            result_2.y = result_2.y + (*payload_1)[_S191 + 1U] * _S190[c_0];
-            result_2.z = result_2.z + (*payload_1)[_S191 + 2U] * _S190[c_0];
+            result_2.x = result_2.x + (*payload_1)[_S192] * _S191[c_0];
+            result_2.y = result_2.y + (*payload_1)[_S192 + 1U] * _S191[c_0];
+            result_2.z = result_2.z + (*payload_1)[_S192 + 2U] * _S191[c_0];
 
 #line 229
             c_0 = c_0 + 1U;
@@ -28612,35 +28763,35 @@ float3 gpDecode_0(uint encoding_0, const array<float, int(48)> thread* payload_1
         gpOctahedralUv_0(direction_6, &u_1, &v_5);
         uint x0_1 = uint(u_1);
         uint y0_1 = uint(v_5);
-        uint _S192 = min(x0_1 + 1U, 3U);
+        uint _S193 = min(x0_1 + 1U, 3U);
 
 
 
-        uint _S193 = y0_1 * 4U;
+        uint _S194 = y0_1 * 4U;
 
-        uint _S194 = min(y0_1 + 1U, 3U) * 4U;
+        uint _S195 = min(y0_1 + 1U, 3U) * 4U;
 
-        uint _S195 = (_S193 + x0_1) * 3U;
+        uint _S196 = (_S194 + x0_1) * 3U;
 
 #line 250
-        float3 f00_0 = float3((*payload_1)[_S195], (*payload_1)[_S195 + 1U], (*payload_1)[_S195 + 2U]);
-        uint _S196 = (_S193 + _S192) * 3U;
-        uint _S197 = (_S194 + x0_1) * 3U;
+        float3 f00_0 = float3((*payload_1)[_S196], (*payload_1)[_S196 + 1U], (*payload_1)[_S196 + 2U]);
+        uint _S197 = (_S194 + _S193) * 3U;
+        uint _S198 = (_S195 + x0_1) * 3U;
 
 #line 252
-        float3 f01_0 = float3((*payload_1)[_S197], (*payload_1)[_S197 + 1U], (*payload_1)[_S197 + 2U]);
-        uint _S198 = (_S194 + _S192) * 3U;
+        float3 f01_0 = float3((*payload_1)[_S198], (*payload_1)[_S198 + 1U], (*payload_1)[_S198 + 2U]);
+        uint _S199 = (_S195 + _S193) * 3U;
 
 #line 253
-        float3 _S199 = float3((u_1 - float(x0_1))) ;
-        float3 top_0 = f00_0 + (float3((*payload_1)[_S196], (*payload_1)[_S196 + 1U], (*payload_1)[_S196 + 2U]) - f00_0) * _S199;
+        float3 _S200 = float3((u_1 - float(x0_1))) ;
+        float3 top_0 = f00_0 + (float3((*payload_1)[_S197], (*payload_1)[_S197 + 1U], (*payload_1)[_S197 + 2U]) - f00_0) * _S200;
 
-        return top_0 + (f01_0 + (float3((*payload_1)[_S198], (*payload_1)[_S198 + 1U], (*payload_1)[_S198 + 2U]) - f01_0) * _S199 - top_0) * float3((v_5 - float(y0_1))) ;
+        return top_0 + (f01_0 + (float3((*payload_1)[_S199], (*payload_1)[_S199 + 1U], (*payload_1)[_S199 + 2U]) - f01_0) * _S200 - top_0) * float3((v_5 - float(y0_1))) ;
     }
-    float3 _S200 = float3(0.0, 0.0, 0.0);
+    float3 _S201 = float3(0.0, 0.0, 0.0);
 
 #line 258
-    float3 result_3 = _S200;
+    float3 result_3 = _S201;
 
 #line 258
     c_0 = 0U;
@@ -28663,8 +28814,8 @@ float3 gpDecode_0(uint encoding_0, const array<float, int(48)> thread* payload_1
         }
 
 #line 261
-        float _S201 = max(0.0, dot(kGpAxes_0[c_0], direction_6));
-        if(_S201 <= 0.0)
+        float _S202 = max(0.0, dot(kGpAxes_0[c_0], direction_6));
+        if(_S202 <= 0.0)
         {
 
 #line 263
@@ -28676,12 +28827,12 @@ float3 gpDecode_0(uint encoding_0, const array<float, int(48)> thread* payload_1
 
 
 
-        uint _S202 = c_0 * 3U;
+        uint _S203 = c_0 * 3U;
 
-        float total_2 = total_1 + _S201;
+        float total_2 = total_1 + _S202;
 
 #line 267
-        result_3 = result_3 + float3((*payload_1)[_S202], (*payload_1)[_S202 + 1U], (*payload_1)[_S202 + 2U]) * float3(_S201) ;
+        result_3 = result_3 + float3((*payload_1)[_S203], (*payload_1)[_S203 + 1U], (*payload_1)[_S203 + 2U]) * float3(_S202) ;
 
 #line 267
         total_1 = total_2;
@@ -28705,7 +28856,7 @@ float3 gpDecode_0(uint encoding_0, const array<float, int(48)> thread* payload_1
     {
 
 #line 269
-        result_3 = _S200;
+        result_3 = _S201;
 
 #line 269
     }
@@ -28715,358 +28866,492 @@ float3 gpDecode_0(uint encoding_0, const array<float, int(48)> thread* payload_1
 }
 
 
-#line 344 "src/rendering/gi_gpu/shaders/gi_resolve_common.slang"
-void grTracedProbe_0(uint level_9, int3 cell_4, float3 position_10, float3 normal_6, float3 reflection_0, uint frame_2, GrTracedSum_0 thread* diffuse_0, GrTracedSum_0 thread* specular_0, KernelContext_0 thread* kernelContext_51)
+#line 353 "src/rendering/gi_gpu/shaders/gi_resolve_common.slang"
+GrTracedAnswer_0 grTracedProbe_0(uint level_10, int3 cell_4, float3 position_11, float3 normal_6, float3 reflection_0, uint frame_2, KernelContext_0 thread* kernelContext_52)
 {
+    thread GrTracedAnswer_0 answer_2;
+    float3 _S204 = float3(0.0, 0.0, 0.0);
 
-#line 345
-    uint _S203 = gpLayoutProbe_0(level_9, cell_4, kernelContext_51);
+#line 356
+    (&answer_2)->diffuse_0 = _S204;
+    (&answer_2)->diffuseShare_0 = 0.0;
+    (&answer_2)->specular_0 = _S204;
+    (&answer_2)->specularShare_0 = 0.0;
+    (&answer_2)->age_1 = 0.0;
 
-    if(_S203 == 4294967295U)
+#line 360
+    uint _S205 = gpLayoutProbe_0(level_10, cell_4, kernelContext_52);
+
+    if(_S205 == 4294967295U)
     {
 
-#line 348
-        return;
+#line 363
+        return answer_2;
     }
-    uint _S204 = _S203 * 4U;
+    uint _S206 = _S205 * 4U;
 
-#line 350
-    float4 device* _S205 = kernelContext_51->giProbes_0->probes_0+(_S204 + 1U);
+#line 365
+    float4 device* _S207 = kernelContext_52->giProbes_0->probes_0+(_S206 + 1U);
 
-#line 350
-    float4 record_7 = *_S205;
+#line 365
+    float4 record_7 = *_S207;
 
-#line 350
-    bool _S206;
-    if(((*_S205).y) == 0.0)
+#line 365
+    bool _S208;
+    if(((*_S207).y) == 0.0)
     {
 
-#line 351
-        _S206 = true;
+#line 366
+        _S208 = true;
 
-#line 351
+#line 366
     }
     else
     {
 
-#line 351
-        _S206 = (record_7.z) == 0.0;
+#line 366
+        _S208 = (record_7.z) == 0.0;
 
-#line 351
+#line 366
     }
 
-#line 351
-    if(_S206)
+#line 366
+    if(_S208)
     {
 
-#line 352
-        return;
+#line 367
+        return answer_2;
     }
 
-#line 352
-    float _S207 = grTracedSpacing_1(level_9, kernelContext_51);
+#line 367
+    float _S209 = grTracedSpacing_1(level_10, kernelContext_52);
 
 
-    float3 at_0 = (*(kernelContext_51->giProbes_0->probes_0+_S204)).xyz;
-    float3 offset_3 = position_10 - at_0;
+    float3 at_0 = (*(kernelContext_52->giProbes_0->probes_0+_S206)).xyz;
+    float3 offset_3 = position_11 - at_0;
     float span_2 = length(offset_3);
-    if(span_2 > _S207)
+    if(span_2 > _S209)
     {
 
-#line 359
-        return;
+#line 374
+        return answer_2;
     }
 
-    float _S208 = 1.0 - gpClamp_0(span_2 / _S207, 0.0, 1.0);
+    float _S210 = 1.0 - gpClamp_0(span_2 / _S209, 0.0, 1.0);
 
-#line 362
-    float _S209 = gpVisibilityWeight_0(_S203, at_0, position_10, kernelContext_51);
+#line 377
+    float _S211 = gpVisibilityWeight_0(_S205, at_0, position_11, kernelContext_52);
 
-#line 362
-    float falloff_0 = _S208 * _S209;
+#line 377
+    float falloff_0 = _S210 * _S211;
     bool apart_0 = span_2 > 0.00009999999747379;
 
-#line 363
+#line 378
     float3 toward_1;
     if(apart_0)
     {
 
-#line 364
+#line 379
         toward_1 = - offset_3 / float3(span_2) ;
 
-#line 364
+#line 379
     }
     else
     {
 
-#line 364
+#line 379
         toward_1 = normal_6;
 
-#line 364
+#line 379
     }
 
-#line 364
-    float diffuseShare_0;
+#line 379
+    float diffuseShare_1;
     if(apart_0)
     {
 
-#line 365
-        diffuseShare_0 = falloff_0 * grFacing_0(toward_1, normal_6);
+#line 380
+        diffuseShare_1 = falloff_0 * grFacing_0(toward_1, normal_6);
 
-#line 365
+#line 380
     }
     else
     {
 
-#line 365
-        diffuseShare_0 = falloff_0;
+#line 380
+        diffuseShare_1 = falloff_0;
 
-#line 365
+#line 380
     }
 
-#line 365
-    float specularShare_0;
+#line 380
+    float specularShare_1;
     if(apart_0)
     {
 
-#line 366
-        specularShare_0 = falloff_0 * grFacing_0(toward_1, reflection_0);
+#line 381
+        specularShare_1 = falloff_0 * grFacing_0(toward_1, reflection_0);
 
-#line 366
+#line 381
     }
     else
     {
 
-#line 366
-        specularShare_0 = falloff_0;
+#line 381
+        specularShare_1 = falloff_0;
 
-#line 366
+#line 381
     }
-    float3 lifted_0 = position_10 + normal_6 * float3((as_type<float>((kernelContext_51->giProbes_0->constants_0[1U].y)))) ;
-    if(diffuseShare_0 <= 0.0)
+    float3 lifted_0 = position_11 + normal_6 * float3((as_type<float>((kernelContext_52->giProbes_0->constants_0[1U].y)))) ;
+    if(diffuseShare_1 <= 0.0)
     {
 
-#line 368
-        _S206 = specularShare_0 <= 0.0;
+#line 383
+        _S208 = specularShare_1 <= 0.0;
 
-#line 368
+#line 383
     }
     else
     {
 
-#line 368
-        _S206 = false;
+#line 383
+        _S208 = false;
 
-#line 368
+#line 383
     }
 
-#line 368
-    if(_S206)
+#line 383
+    if(_S208)
     {
 
-#line 368
-        _S206 = true;
+#line 383
+        _S208 = true;
 
-#line 368
+#line 383
     }
     else
     {
 
-#line 368
-        bool _S210 = grProbeOccluded_0(lifted_0, at_0, kernelContext_51);
+#line 383
+        bool _S212 = grProbeOccluded_0(lifted_0, at_0, kernelContext_52);
 
-#line 368
-        _S206 = _S210;
+#line 383
+        _S208 = _S212;
 
-#line 368
+#line 383
     }
 
-#line 368
-    if(_S206)
+#line 383
+    if(_S208)
     {
 
-#line 369
-        return;
+#line 384
+        return answer_2;
     }
-    uint encoding_1 = kernelContext_51->giProbes_0->constants_0[0U].x;
+    uint encoding_1 = kernelContext_52->giProbes_0->constants_0[0U].x;
     thread array<float, int(48)> data_0;
 
-#line 372
-    gpLoadPayload_0(_S203, kernelContext_51->giProbes_0->constants_0[0U].y, &data_0, kernelContext_51);
+#line 387
+    gpLoadPayload_0(_S205, kernelContext_52->giProbes_0->constants_0[0U].y, &data_0, kernelContext_52);
 
     uint last_3 = (as_type<uint>((record_7.x)));
 
-#line 374
-    float age_1;
+#line 389
+    float _S213;
     if(frame_2 > last_3)
     {
 
-#line 375
-        age_1 = float(frame_2 - last_3);
+#line 390
+        _S213 = float(frame_2 - last_3);
 
-#line 375
+#line 390
     }
     else
     {
 
-#line 375
-        age_1 = 0.0;
+#line 390
+)cy_msl",
+    R"cy_msl(        _S213 = 0.0;
 
-#line 375
+#line 390
     }
-    if(diffuseShare_0 > 0.0)
+
+#line 390
+    (&answer_2)->age_1 = _S213;
+    if(diffuseShare_1 > 0.0)
     {
 
-#line 376
-        thread array<float, int(48)> _S211 = data_0;
+#line 391
+        thread array<float, int(48)> _S214 = data_0;
 
-#line 376
-        float3 _S212 = gpDecode_0(encoding_1, &_S211, normal_6);
-        diffuse_0->total_0 = diffuse_0->total_0 + _S212 * float3(diffuseShare_0) ;
-        diffuse_0->weight_3 = diffuse_0->weight_3 + diffuseShare_0;
-        diffuse_0->oldest_0 = max(diffuse_0->oldest_0, age_1);
+#line 391
+        float3 _S215 = gpDecode_0(encoding_1, &_S214, normal_6);
+        (&answer_2)->diffuse_0 = _S215;
+        (&answer_2)->diffuseShare_0 = diffuseShare_1;
 
-#line 376
+#line 391
     }
 
-#line 381
-    if(specularShare_0 > 0.0)
+
+
+    if(specularShare_1 > 0.0)
     {
 
-#line 381
-        thread array<float, int(48)> _S213 = data_0;
+#line 395
+        thread array<float, int(48)> _S216 = data_0;
 
-#line 381
-        float3 _S214 = gpDecode_0(encoding_1, &_S213, reflection_0);
-        specular_0->total_0 = specular_0->total_0 + _S214 * float3(specularShare_0) ;
-        specular_0->weight_3 = specular_0->weight_3 + specularShare_0;
-        specular_0->oldest_0 = max(specular_0->oldest_0, age_1);
+#line 395
+        float3 _S217 = gpDecode_0(encoding_1, &_S216, reflection_0);
+        (&answer_2)->specular_0 = _S217;
+        (&answer_2)->specularShare_0 = specularShare_1;
 
-#line 381
+#line 395
     }
 
-#line 386
-    return;
+
+
+    return answer_2;
 }
 
 
-#line 417
-GrTracedSum_0 grSampleTracedPart_0(float3 position_11, float3 normal_7, uint frame_3, uint lane_0, uint lanes_0, KernelContext_0 thread* kernelContext_52)
+#line 455
+float4 grSampleTracedCell_0(float3 position_12, float3 normal_7, uint frame_3, uint index_2, float thread* age_2, KernelContext_0 thread* kernelContext_53)
 {
 
-#line 418
-    uint _S215 = kernelContext_52->giProbes_0->constants_0[1U].z;
-    GrTracedSum_0 _S216 = grTracedNone_0();
+#line 456
+    uint _S218 = kernelContext_53->giProbes_0->constants_0[1U].z;
+    *age_2 = 0.0;
 
-#line 419
-)cy_msl",
-    R"cy_msl(    thread GrTracedSum_0 sum_2 = _S216;
+#line 457
+    uint level_11 = 0U;
 
-#line 419
-    uint level_10 = 0U;
-
-#line 419
-    uint next_0 = lane_0;
+#line 457
+    uint next_0 = index_2;
 
     for(;;)
     {
 
-#line 421
-        if(level_10 < _S215)
+#line 459
+        if(level_11 < _S218)
         {
         }
         else
         {
 
-#line 421
+#line 459
             break;
         }
 
-#line 422
-        thread int3 lo_3;
-        thread int3 cells_2;
+#line 460
+        thread int3 lo_4;
+        thread int3 cells_3;
 
-#line 423
-        grTracedCells_0(level_10, position_11, &lo_3, &cells_2, kernelContext_52);
+#line 461
+        grTracedCells_0(level_11, position_12, &lo_4, &cells_3, kernelContext_53);
 
-        uint count_2 = uint(cells_2.x * cells_2.y * cells_2.z);
+        uint count_4 = uint(cells_3.x * cells_3.y * cells_3.z);
+        if(next_0 < count_4)
+        {
 
-#line 425
-        uint next_1 = next_0;
+#line 465
+            uint row_0 = next_0 / uint(cells_3.x);
+            int3 _S219 = lo_4;
+
+#line 466
+            uint _S220 = next_0 % uint(cells_3.x);
+
+#line 466
+            int _S221 = int(_S220);
+
+#line 466
+            uint _S222 = row_0 % uint(cells_3.y);
+
+#line 466
+            int _S223 = int(_S222);
+            uint _S224 = row_0 / uint(cells_3.y);
+
+#line 467
+            GrTracedAnswer_0 _S225 = grTracedProbe_0(level_11, _S219 + int3(_S221, _S223, int(_S224)), position_12, normal_7, normal_7, frame_3, kernelContext_53);
+
+
+            *age_2 = _S225.age_1;
+            return float4(_S225.diffuse_0, _S225.diffuseShare_0);
+        }
+        uint next_1 = next_0 - count_4;
+
+#line 459
+        level_11 = level_11 + 1U;
+
+#line 459
+        next_0 = next_1;
+
+#line 459
+    }
+
+#line 475
+    return float4(0.0, 0.0, 0.0, 0.0);
+}
+
+
+#line 403
+void grTracedAdd_0(GrTracedSum_0 thread* sum_2, float3 value_4, float share_0, float age_3)
+{
+
+#line 404
+    if(share_0 > 0.0)
+    {
+
+#line 405
+        sum_2->total_0 = sum_2->total_0 + value_4 * float3(share_0) ;
+        sum_2->weight_3 = sum_2->weight_3 + share_0;
+        sum_2->oldest_0 = max(sum_2->oldest_0, age_3);
+
+#line 404
+    }
+
+#line 409
+    return;
+}
+
+
+#line 305
+float4 grFinish_0(float3 total_3, float weight_6, float oldest_1)
+{
+
+#line 306
+    if(weight_6 <= 0.0)
+    {
+
+#line 307
+        return float4(0.0, 0.0, 0.0, 0.0);
+    }
+
+    return float4(total_3 / float3(weight_6) , gpClamp_0(1.0 - gpClamp_0(oldest_1 / 240.0, 0.0, 1.0) * 0.75, 0.0, 1.0));
+}
+
+
+#line 638 "src/rendering/gi_gpu/shaders/gi_screen_probes_common.slang"
+void spGatherStandIn_0(const SpProbe_0 thread* probe_5, uint cacheFrame_2, uint lane_0, KernelContext_0 thread* kernelContext_54)
+{
+
+#line 639
+    thread GrTracedSum_0 sum_3 = grTracedNone_0();
+
+#line 639
+    float3 _S226 = probe_5->position_4;
+
+#line 639
+    uint _S227 = grTracedCount_0(probe_5->position_4, kernelContext_54);
+
+#line 639
+    uint first_1 = 0U;
+
+    for(;;)
+    {
+
+#line 641
+        if(first_1 < _S227)
+        {
+        }
+        else
+        {
+
+#line 641
+            break;
+        }
+
+#line 642
+        thread float age_4;
+
+#line 642
+        float4 _S228 = grSampleTracedCell_0(_S226, probe_5->normal_3, cacheFrame_2, first_1 + lane_0, &age_4, kernelContext_54);
+        (*kernelContext_54->spLaneValue_0)[lane_0] = _S228;
+
+        (*kernelContext_54->spLaneDirection_0)[lane_0] = float3(age_4, 0.0, 0.0);
+        threadgroup_barrier(mem_flags::mem_threadgroup);
+
+#line 646
+        uint each_0 = 0U;
         for(;;)
         {
 
-#line 426
-            if(next_1 < count_2)
+#line 647
+            bool _S229;
+
+#line 647
+            if(lane_0 == 0U)
+            {
+
+#line 647
+                _S229 = each_0 < 64U;
+
+#line 647
+            }
+            else
+            {
+
+#line 647
+                _S229 = false;
+
+#line 647
+            }
+
+#line 647
+            if(_S229)
             {
             }
             else
             {
 
-#line 426
+#line 647
                 break;
             }
 
-#line 427
-            uint row_0 = next_1 / uint(cells_2.x);
-            int3 _S217 = lo_3;
+#line 648
+            grTracedAdd_0(&sum_3, (*kernelContext_54->spLaneValue_0)[each_0].xyz, (*kernelContext_54->spLaneValue_0)[each_0].w, (*kernelContext_54->spLaneDirection_0)[each_0].x);
 
-#line 428
-            uint _S218 = next_1 % uint(cells_2.x);
+#line 647
+            each_0 = each_0 + 1U;
 
-#line 428
-            int _S219 = int(_S218);
-
-#line 428
-            uint _S220 = row_0 % uint(cells_2.y);
-
-#line 428
-            int _S221 = int(_S220);
-            uint _S222 = row_0 / uint(cells_2.y);
-
-#line 428
-            int3 cell_5 = _S217 + int3(_S219, _S221, int(_S222));
-
-            thread GrTracedSum_0 unused_0 = _S216;
-
-#line 430
-            grTracedProbe_0(level_10, cell_5, position_11, normal_7, normal_7, frame_3, &sum_2, &unused_0, kernelContext_52);
-
-#line 426
-            next_1 = next_1 + lanes_0;
-
-#line 426
+#line 647
         }
 
-#line 433
-        uint next_2 = next_1 - count_2;
 
-#line 421
-        level_10 = level_10 + 1U;
+        threadgroup_barrier(mem_flags::mem_threadgroup);
 
-#line 421
-        next_0 = next_2;
+#line 641
+        first_1 = first_1 + 64U;
 
-#line 421
+#line 641
     }
 
-#line 435
-    return sum_2;
+#line 652
+    if(lane_0 == 0U)
+    {
+
+#line 653
+        *kernelContext_54->spStandIn_0 = grFinish_0((&sum_3)->total_0, (&sum_3)->weight_3, (&sum_3)->oldest_0);
+
+#line 652
+    }
+
+
+    return;
 }
 
 
-#line 88
+#line 88 "src/rendering/gi_gpu/shaders/gi_resolve_common.slang"
 void grBasis_0(float3 normal_8, float3 thread* tangent_0, float3 thread* bitangent_0)
 {
 
 #line 89
-    float _S223 = normal_8.z;
+    float _S230 = normal_8.z;
 
 #line 89
     float sign_0;
 
 #line 89
-    if(_S223 >= 0.0)
+    if(_S230 >= 0.0)
     {
 
 #line 89
@@ -29082,16 +29367,16 @@ void grBasis_0(float3 normal_8, float3 thread* tangent_0, float3 thread* bitange
 
 #line 89
     }
-    float a_1 = -1.0 / (sign_0 + _S223);
-    float _S224 = normal_8.x;
+    float a_1 = -1.0 / (sign_0 + _S230);
+    float _S231 = normal_8.x;
 
 #line 91
-    float _S225 = normal_8.y;
+    float _S232 = normal_8.y;
 
 #line 91
-    float b_1 = _S224 * _S225 * a_1;
-    *tangent_0 = float3(1.0 + sign_0 * _S224 * _S224 * a_1, sign_0 * b_1, - sign_0 * _S224);
-    *bitangent_0 = float3(b_1, sign_0 + _S225 * _S225 * a_1, - _S225);
+    float b_1 = _S231 * _S232 * a_1;
+    *tangent_0 = float3(1.0 + sign_0 * _S231 * _S231 * a_1, sign_0 * b_1, - sign_0 * _S231);
+    *bitangent_0 = float3(b_1, sign_0 + _S232 * _S232 * a_1, - _S232);
     return;
 }
 
@@ -29116,23 +29401,23 @@ void spBasis_0(float3 d_0, array<float, int(9)> thread* basis_0)
 
 #line 95
     (*basis_0)[int(0)] = 0.28209498524665833;
-    float _S226 = d_0.y;
+    float _S233 = d_0.y;
 
 #line 96
-    (*basis_0)[int(1)] = 0.48860299587249756 * _S226;
-    float _S227 = d_0.z;
+    (*basis_0)[int(1)] = 0.48860299587249756 * _S233;
+    float _S234 = d_0.z;
 
 #line 97
-    (*basis_0)[int(2)] = 0.48860299587249756 * _S227;
-    float _S228 = d_0.x;
+    (*basis_0)[int(2)] = 0.48860299587249756 * _S234;
+    float _S235 = d_0.x;
 
 #line 98
-    (*basis_0)[int(3)] = 0.48860299587249756 * _S228;
-    (*basis_0)[int(4)] = 1.09254801273345947 * (_S228 * _S226);
-    (*basis_0)[int(5)] = 1.09254801273345947 * (_S226 * _S227);
-    (*basis_0)[int(6)] = 0.31539198756217957 * (3.0 * (_S227 * _S227) - 1.0);
-    (*basis_0)[int(7)] = 1.09254801273345947 * (_S228 * _S227);
-    (*basis_0)[int(8)] = 0.54627400636672974 * (_S228 * _S228 - _S226 * _S226);
+    (*basis_0)[int(3)] = 0.48860299587249756 * _S235;
+    (*basis_0)[int(4)] = 1.09254801273345947 * (_S235 * _S233);
+    (*basis_0)[int(5)] = 1.09254801273345947 * (_S233 * _S234);
+    (*basis_0)[int(6)] = 0.31539198756217957 * (3.0 * (_S234 * _S234) - 1.0);
+    (*basis_0)[int(7)] = 1.09254801273345947 * (_S235 * _S234);
+    (*basis_0)[int(8)] = 0.54627400636672974 * (_S235 * _S235 - _S233 * _S233);
     return;
 }
 
@@ -29142,12 +29427,12 @@ uint spBandOf_0(uint k_3)
 {
 
 #line 106
-    uint _S229;
+    uint _S236;
     if(k_3 == 0U)
     {
 
 #line 107
-        _S229 = 0U;
+        _S236 = 0U;
 
 #line 107
     }
@@ -29159,7 +29444,7 @@ uint spBandOf_0(uint k_3)
         {
 
 #line 107
-            _S229 = 1U;
+            _S236 = 1U;
 
 #line 107
         }
@@ -29167,7 +29452,7 @@ uint spBandOf_0(uint k_3)
         {
 
 #line 107
-            _S229 = 2U;
+            _S236 = 2U;
 
 #line 107
         }
@@ -29176,7 +29461,7 @@ uint spBandOf_0(uint k_3)
     }
 
 #line 107
-    return _S229;
+    return _S236;
 }
 
 float3 spEvaluate_0(const array<float3, int(9)> thread* coefficients_6, float3 direction_7, float3 band_0)
@@ -29187,7 +29472,7 @@ float3 spEvaluate_0(const array<float3, int(9)> thread* coefficients_6, float3 d
     spBasis_0(direction_7, &basis_1);
 
 #line 112
-    float3 sum_3 = float3(0.0, 0.0, 0.0);
+    float3 sum_4 = float3(0.0, 0.0, 0.0);
 
 #line 112
     uint k_4 = 0U;
@@ -29242,13 +29527,13 @@ float3 spEvaluate_0(const array<float3, int(9)> thread* coefficients_6, float3 d
 
 #line 116
         }
-        float3 _S230 = sum_3 + (*coefficients_6)[k_4] * float3((basis_1[k_4] * scale_0)) ;
+        float3 _S237 = sum_4 + (*coefficients_6)[k_4] * float3((basis_1[k_4] * scale_0)) ;
 
 #line 114
         uint k_5 = k_4 + 1U;
 
 #line 114
-        sum_3 = _S230;
+        sum_4 = _S237;
 
 #line 114
         k_4 = k_5;
@@ -29257,29 +29542,29 @@ float3 spEvaluate_0(const array<float3, int(9)> thread* coefficients_6, float3 d
     }
 
 #line 119
-    return float3(max(sum_3.x, 0.0), max(sum_3.y, 0.0), max(sum_3.z, 0.0));
+    return float3(max(sum_4.x, 0.0), max(sum_4.y, 0.0), max(sum_4.z, 0.0));
 }
 
 
 #line 508 "src/rendering/gi_gpu/shaders/gi_probe_common.slang"
-float4 gpSample_0(float3 position_12, float3 normal_10, uint frame_4, KernelContext_0 thread* kernelContext_53)
+float4 gpSample_0(float3 position_13, float3 normal_10, uint frame_4, KernelContext_0 thread* kernelContext_55)
 {
 
 #line 509
-    uint4 counts_0 = kernelContext_53->giProbes_0->constants_0[0U];
-    uint _S231 = counts_0.x;
-    uint _S232 = counts_0.y;
-    uint _S233 = kernelContext_53->giProbes_0->constants_0[1U].z;
-    float _S234 = (as_type<float>((kernelContext_53->giProbes_0->constants_0[5U].x)));
+    uint4 counts_0 = kernelContext_55->giProbes_0->constants_0[0U];
+    uint _S238 = counts_0.x;
+    uint _S239 = counts_0.y;
+    uint _S240 = kernelContext_55->giProbes_0->constants_0[1U].z;
+    float _S241 = (as_type<float>((kernelContext_55->giProbes_0->constants_0[5U].x)));
 
 #line 513
-    float3 total_3 = float3(0.0, 0.0, 0.0);
+    float3 total_4 = float3(0.0, 0.0, 0.0);
 
 #line 513
-    float oldest_1 = 0.0;
+    float oldest_2 = 0.0;
 
 #line 513
-    uint level_11 = 0U;
+    uint level_12 = 0U;
 
 #line 513
     float totalWeight_0 = 0.0;
@@ -29290,7 +29575,7 @@ float4 gpSample_0(float3 position_12, float3 normal_10, uint frame_4, KernelCont
     {
 
 #line 517
-        if(level_11 < _S233)
+        if(level_12 < _S240)
         {
         }
         else
@@ -29301,28 +29586,28 @@ float4 gpSample_0(float3 position_12, float3 normal_10, uint frame_4, KernelCont
         }
 
 #line 518
-        float spacing_0 = _S234 * float(1U << level_11);
+        float spacing_0 = _S241 * float(1U << level_12);
         float radius_2 = spacing_0 * 1.5;
-        float _S235 = position_12.x;
+        float _S242 = position_13.x;
 
 #line 520
-        int _S236 = gpFloorDiv_0(_S235 - radius_2, spacing_0);
-        float _S237 = position_12.y;
+        int _S243 = gpFloorDiv_0(_S242 - radius_2, spacing_0);
+        float _S244 = position_13.y;
 
 #line 521
-        int _S238 = gpFloorDiv_0(_S237 - radius_2, spacing_0);
-        float _S239 = position_12.z;
-        int _S240 = gpFloorDiv_0(_S235 + radius_2, spacing_0);
-        int _S241 = gpFloorDiv_0(_S237 + radius_2, spacing_0);
-        int _S242 = gpFloorDiv_0(_S239 + radius_2, spacing_0);
+        int _S245 = gpFloorDiv_0(_S244 - radius_2, spacing_0);
+        float _S246 = position_13.z;
+        int _S247 = gpFloorDiv_0(_S242 + radius_2, spacing_0);
+        int _S248 = gpFloorDiv_0(_S244 + radius_2, spacing_0);
+        int _S249 = gpFloorDiv_0(_S246 + radius_2, spacing_0);
 
 #line 525
-        int z_2 = gpFloorDiv_0(_S239 - radius_2, spacing_0);
+        int z_2 = gpFloorDiv_0(_S246 - radius_2, spacing_0);
         for(;;)
         {
 
 #line 526
-            if(z_2 <= _S242)
+            if(z_2 <= _S249)
             {
             }
             else
@@ -29333,13 +29618,13 @@ float4 gpSample_0(float3 position_12, float3 normal_10, uint frame_4, KernelCont
             }
 
 #line 526
-            float3 total_4 = total_3;
+            float3 total_5 = total_4;
 
 #line 526
-            float oldest_2 = oldest_1;
+            float oldest_3 = oldest_2;
 
 #line 526
-            int y_4 = _S238;
+            int y_4 = _S245;
 
 #line 526
             float totalWeight_1 = totalWeight_0;
@@ -29347,7 +29632,7 @@ float4 gpSample_0(float3 position_12, float3 normal_10, uint frame_4, KernelCont
             {
 
 #line 527
-                if(y_4 <= _S241)
+                if(y_4 <= _S248)
                 {
                 }
                 else
@@ -29358,13 +29643,13 @@ float4 gpSample_0(float3 position_12, float3 normal_10, uint frame_4, KernelCont
                 }
 
 #line 527
-                float3 total_5 = total_4;
+                float3 total_6 = total_5;
 
 #line 527
-                float oldest_3 = oldest_2;
+                float oldest_4 = oldest_3;
 
 #line 527
-                int x_4 = _S236;
+                int x_4 = _S243;
 
 #line 527
                 float totalWeight_2 = totalWeight_1;
@@ -29372,7 +29657,7 @@ float4 gpSample_0(float3 position_12, float3 normal_10, uint frame_4, KernelCont
                 {
 
 #line 528
-                    if(x_4 <= _S240)
+                    if(x_4 <= _S247)
                     {
                     }
                     else
@@ -29383,9 +29668,9 @@ float4 gpSample_0(float3 position_12, float3 normal_10, uint frame_4, KernelCont
                     }
 
 #line 528
-                    uint _S243 = gpLayoutProbe_0(level_11, int3(x_4, y_4, z_2), kernelContext_53);
+                    uint _S250 = gpLayoutProbe_0(level_12, int3(x_4, y_4, z_2), kernelContext_55);
 
-                    if(_S243 == 4294967295U)
+                    if(_S250 == 4294967295U)
                     {
 
 #line 531
@@ -29397,21 +29682,21 @@ float4 gpSample_0(float3 position_12, float3 normal_10, uint frame_4, KernelCont
 
 
 
-                    uint _S244 = _S243 * 4U;
+                    uint _S251 = _S250 * 4U;
 
 #line 533
-                    float4 device* _S245 = kernelContext_53->giProbes_0->probes_0+(_S244 + 1U);
+                    float4 device* _S252 = kernelContext_55->giProbes_0->probes_0+(_S251 + 1U);
 
 #line 533
-                    float4 record_8 = *_S245;
+                    float4 record_8 = *_S252;
 
 #line 533
-                    bool _S246;
-                    if(((*_S245).y) == 0.0)
+                    bool _S253;
+                    if(((*_S252).y) == 0.0)
                     {
 
 #line 534
-                        _S246 = true;
+                        _S253 = true;
 
 #line 534
                     }
@@ -29419,13 +29704,13 @@ float4 gpSample_0(float3 position_12, float3 normal_10, uint frame_4, KernelCont
                     {
 
 #line 534
-                        _S246 = (record_8.z) == 0.0;
+                        _S253 = (record_8.z) == 0.0;
 
 #line 534
                     }
 
 #line 534
-                    if(_S246)
+                    if(_S253)
                     {
 
 #line 535
@@ -29436,8 +29721,8 @@ float4 gpSample_0(float3 position_12, float3 normal_10, uint frame_4, KernelCont
                     }
 
 #line 537
-                    float3 at_1 = (*(kernelContext_53->giProbes_0->probes_0+_S244)).xyz;
-                    float3 offset_4 = position_12 - at_1;
+                    float3 at_1 = (*(kernelContext_55->giProbes_0->probes_0+_S251)).xyz;
+                    float3 offset_4 = position_13 - at_1;
                     float span_3 = length(offset_4);
                     if(span_3 > radius_2)
                     {
@@ -29450,15 +29735,15 @@ float4 gpSample_0(float3 position_12, float3 normal_10, uint frame_4, KernelCont
                     }
 
 #line 543
-                    float weight_6 = 1.0 - gpClamp_0(span_3 / radius_2, 0.0, 1.0);
+                    float weight_7 = 1.0 - gpClamp_0(span_3 / radius_2, 0.0, 1.0);
 
 #line 543
-                    float weight_7;
+                    float weight_8;
                     if(span_3 > 0.00009999999747379)
                     {
 
 #line 544
-                        weight_7 = weight_6 * gpClamp_0((dot(normal_10, - offset_4 / float3(span_3) ) + 1.0) * 0.5, 0.0, 1.0);
+                        weight_8 = weight_7 * gpClamp_0((dot(normal_10, - offset_4 / float3(span_3) ) + 1.0) * 0.5, 0.0, 1.0);
 
 #line 544
                     }
@@ -29466,18 +29751,18 @@ float4 gpSample_0(float3 position_12, float3 normal_10, uint frame_4, KernelCont
                     {
 
 #line 544
-                        weight_7 = weight_6;
+                        weight_8 = weight_7;
 
 #line 544
                     }
 
 #line 544
-                    float _S247 = gpVisibilityWeight_0(_S243, at_1, position_12, kernelContext_53);
+                    float _S254 = gpVisibilityWeight_0(_S250, at_1, position_13, kernelContext_55);
 
 
 
-                    float weight_8 = weight_7 * _S247;
-                    if(weight_8 <= 0.0)
+                    float weight_9 = weight_8 * _S254;
+                    if(weight_9 <= 0.0)
                     {
 
 #line 550
@@ -29491,25 +29776,25 @@ float4 gpSample_0(float3 position_12, float3 normal_10, uint frame_4, KernelCont
                     thread array<float, int(48)> data_1;
 
 #line 552
-                    gpLoadPayload_0(_S243, _S232, &data_1, kernelContext_53);
+                    gpLoadPayload_0(_S250, _S239, &data_1, kernelContext_55);
 
 #line 552
-                    thread array<float, int(48)> _S248 = data_1;
+                    thread array<float, int(48)> _S255 = data_1;
 
 #line 552
-                    float3 _S249 = gpDecode_0(_S231, &_S248, normal_10);
+                    float3 _S256 = gpDecode_0(_S238, &_S255, normal_10);
 
-                    float3 _S250 = total_5 + _S249 * float3(weight_8) ;
-                    float totalWeight_3 = totalWeight_2 + weight_8;
+                    float3 _S257 = total_6 + _S256 * float3(weight_9) ;
+                    float totalWeight_3 = totalWeight_2 + weight_9;
                     uint last_4 = (as_type<uint>((record_8.x)));
 
 #line 556
-                    float age_2;
+                    float age_5;
                     if(frame_4 > last_4)
                     {
 
 #line 557
-                        age_2 = float(frame_4 - last_4);
+                        age_5 = float(frame_4 - last_4);
 
 #line 557
                     }
@@ -29517,17 +29802,17 @@ float4 gpSample_0(float3 position_12, float3 normal_10, uint frame_4, KernelCont
                     {
 
 #line 557
-                        age_2 = 0.0;
+                        age_5 = 0.0;
 
 #line 557
                     }
-                    float _S251 = max(oldest_3, age_2);
+                    float _S258 = max(oldest_4, age_5);
 
 #line 558
-                    total_5 = _S250;
+                    total_6 = _S257;
 
 #line 558
-                    oldest_3 = _S251;
+                    oldest_4 = _S258;
 
 #line 558
                     totalWeight_2 = totalWeight_3;
@@ -29542,10 +29827,10 @@ float4 gpSample_0(float3 position_12, float3 normal_10, uint frame_4, KernelCont
                 int y_5 = y_4 + int(1);
 
 #line 527
-                total_4 = total_5;
+                total_5 = total_6;
 
 #line 527
-                oldest_2 = oldest_3;
+                oldest_3 = oldest_4;
 
 #line 527
                 y_4 = y_5;
@@ -29560,10 +29845,10 @@ float4 gpSample_0(float3 position_12, float3 normal_10, uint frame_4, KernelCont
             int z_3 = z_2 + int(1);
 
 #line 526
-            total_3 = total_4;
+            total_4 = total_5;
 
 #line 526
-            oldest_1 = oldest_2;
+            oldest_2 = oldest_3;
 
 #line 526
             z_2 = z_3;
@@ -29575,7 +29860,7 @@ float4 gpSample_0(float3 position_12, float3 normal_10, uint frame_4, KernelCont
         }
 
 #line 517
-        level_11 = level_11 + 1U;
+        level_12 = level_12 + 1U;
 
 #line 517
     }
@@ -29590,7 +29875,7 @@ float4 gpSample_0(float3 position_12, float3 normal_10, uint frame_4, KernelCont
 
 
 
-    return float4(total_3 / float3(totalWeight_0) , gpClamp_0(1.0 - gpClamp_0(oldest_1 / 240.0, 0.0, 1.0) * 0.75, 0.0, 1.0));
+    return float4(total_4 / float3(totalWeight_0) , gpClamp_0(1.0 - gpClamp_0(oldest_2 / 240.0, 0.0, 1.0) * 0.75, 0.0, 1.0));
 }
 
 
@@ -29603,23 +29888,7 @@ float spLuminance_0(float3 c_1)
 }
 
 
-#line 305 "src/rendering/gi_gpu/shaders/gi_resolve_common.slang"
-float4 grFinish_0(float3 total_6, float weight_9, float oldest_4)
-{
-
-#line 306
-    if(weight_9 <= 0.0)
-    {
-
-#line 307
-        return float4(0.0, 0.0, 0.0, 0.0);
-    }
-
-    return float4(total_6 / float3(weight_9) , gpClamp_0(1.0 - gpClamp_0(oldest_4 / 240.0, 0.0, 1.0) * 0.75, 0.0, 1.0));
-}
-
-
-#line 203 "src/rendering/gi_gpu/shaders/gi_screen_probes_common.slang"
+#line 203
 uint spGuideCell_0(float z_4, float turn_1)
 {
 
@@ -29632,7 +29901,7 @@ GrSample_0 grGatherSample_0(const GrSample_0 thread* ray_0, const GrSample_0 thr
 {
 
 #line 263
-    uint _S252 = standIn_0->source_0;
+    uint _S259 = standIn_0->source_0;
 
 #line 263
     bool hasStandIn_0;
@@ -29648,7 +29917,8 @@ GrSample_0 grGatherSample_0(const GrSample_0 thread* ray_0, const GrSample_0 thr
     {
 
 #line 264
-        hasStandIn_0 = false;
+)cy_msl",
+    R"cy_msl(        hasStandIn_0 = false;
 
 #line 264
     }
@@ -29658,7 +29928,7 @@ GrSample_0 grGatherSample_0(const GrSample_0 thread* ray_0, const GrSample_0 thr
     {
 
 #line 264
-        hasStandIn_0 = (excluded_0 & (1U << _S252)) == 0U;
+        hasStandIn_0 = (excluded_0 & (1U << _S259)) == 0U;
 
 #line 264
     }
@@ -29682,7 +29952,7 @@ GrSample_0 grGatherSample_0(const GrSample_0 thread* ray_0, const GrSample_0 thr
 #line 269
             return *ray_0;
         }
-        (&sample_3)->source_0 = _S252;
+        (&sample_3)->source_0 = _S259;
         (&sample_3)->radiance_0 = standIn_0->radiance_0;
 
 #line 267
@@ -29709,11 +29979,11 @@ GrSample_0 grGatherSample_0(const GrSample_0 thread* ray_0, const GrSample_0 thr
 
 
 #line 168
-float grFarFieldWeight_0(float distance_0, KernelContext_0 thread* kernelContext_54)
+float grFarFieldWeight_0(float distance_0, KernelContext_0 thread* kernelContext_56)
 {
 
 #line 169
-    float4 far_0 = (as_type<float4>((kernelContext_54->giResolve_0->constants_2[3U])));
+    float4 far_0 = (as_type<float4>((kernelContext_56->giResolve_0->constants_2[3U])));
     float begin_0 = far_0.x;
     if(begin_0 <= 0.0)
     {
@@ -29721,17 +29991,17 @@ float grFarFieldWeight_0(float distance_0, KernelContext_0 thread* kernelContext
 #line 172
         return 1.0;
     }
-    float _S253 = far_0.y;
+    float _S260 = far_0.y;
 
 #line 174
     float ratio_0;
 
 #line 174
-    if(_S253 > 0.0)
+    if(_S260 > 0.0)
     {
 
 #line 174
-        ratio_0 = far_0.z / _S253;
+        ratio_0 = far_0.z / _S260;
 
 #line 174
     }
@@ -29756,11 +30026,11 @@ float grFarFieldWeight_0(float distance_0, KernelContext_0 thread* kernelContext
 
 
 #line 278 "src/rendering/gi_gpu/shaders/gi_gpu_common.slang"
-float3 giHemisphereDirection_0(float3 normal_11, uint index_2, uint count_3)
+float3 giHemisphereDirection_0(float3 normal_11, uint index_3, uint count_5)
 {
-    float _S254 = float(index_2);
-    float radius_3 = sqrt((_S254 + 0.5) / float(count_3));
-    float angle_1 = 2.3999631404876709 * _S254;
+    float _S261 = float(index_3);
+    float radius_3 = sqrt((_S261 + 0.5) / float(count_5));
+    float angle_1 = 2.3999631404876709 * _S261;
     float x_5 = radius_3 * cos(angle_1);
     float y_6 = radius_3 * sin(angle_1);
     float z_5 = sqrt(max(0.0, 1.0 - x_5 * x_5 - y_6 * y_6));
@@ -29791,16 +30061,16 @@ float3 giHemisphereDirection_0(float3 normal_11, uint index_2, uint count_3)
 
 
 #line 184 "src/rendering/gi_gpu/shaders/gi_resolve_common.slang"
-float grSkyVisibilityRay_0(float3 position_13, float3 normal_12, uint index_3, uint count_4, KernelContext_0 thread* kernelContext_55)
+float grSkyVisibilityRay_0(float3 position_14, float3 normal_12, uint index_4, uint count_6, KernelContext_0 thread* kernelContext_57)
 {
 
 #line 184
-    bool _S255;
-    if(count_4 == 0U)
+    bool _S262;
+    if(count_6 == 0U)
     {
 
 #line 185
-        _S255 = true;
+        _S262 = true;
 
 #line 185
     }
@@ -29808,557 +30078,518 @@ float grSkyVisibilityRay_0(float3 position_13, float3 normal_12, uint index_3, u
     {
 
 #line 185
-        uint _S256 = giLevelCount_0(kernelContext_55);
+        uint _S263 = giLevelCount_0(kernelContext_57);
 
 #line 185
-        _S255 = _S256 == 0U;
+        _S262 = _S263 == 0U;
 
 #line 185
     }
 
-)cy_msl",
-    R"cy_msl(#line 185
-    if(_S255)
+#line 185
+    if(_S262)
     {
 
 #line 186
         return 1.0;
     }
-    float reach_2 = (as_type<float>((kernelContext_55->giResolve_0->constants_2[3U].w)));
+    float reach_2 = (as_type<float>((kernelContext_57->giResolve_0->constants_2[3U].w)));
 
 #line 188
-    float _S257 = giFinestVoxel_0(kernelContext_55);
+    float _S264 = giFinestVoxel_0(kernelContext_57);
 
 #line 188
-    GiTraceHit_0 _S258 = giSphereTrace_0(position_13 + normal_12 * float3((_S257 * 2.0)) , giHemisphereDirection_0(normal_12, index_3, count_4), reach_2, 0.0, kernelContext_55);
+    GiTraceHit_0 _S265 = giSphereTrace_0(position_14 + normal_12 * float3((_S264 * 2.0)) , giHemisphereDirection_0(normal_12, index_4, count_6), reach_2, 0.0, kernelContext_57);
 
 #line 193
-    if(_S258.hit_1)
+    if(_S265.hit_1)
     {
 
 #line 194
         return 0.0;
     }
-    return gpClamp_0(_S258.closest_0 / (_S257 * 4.0), 0.0, 1.0);
+    return gpClamp_0(_S265.closest_0 / (_S264 * 4.0), 0.0, 1.0);
 }
 
 
-#line 637 "src/rendering/gi_gpu/shaders/gi_screen_probes_common.slang"
-void spTrace_0(uint record_9, uint lane_1, KernelContext_0 thread* kernelContext_56)
+#line 659 "src/rendering/gi_gpu/shaders/gi_screen_probes_common.slang"
+void spTrace_0(uint record_9, uint lane_1, KernelContext_0 thread* kernelContext_58)
 {
 
-#line 637
-    uint _S259 = spSlot_0(kernelContext_56);
+#line 659
+    uint _S266 = spSlot_0(kernelContext_58);
 
-#line 637
+#line 659
     bool allowed_0;
 
 
     if(record_9 == 0U)
     {
 
-#line 640
+#line 662
         allowed_0 = lane_1 == 0U;
 
-#line 640
+#line 662
     }
     else
     {
 
-#line 640
+#line 662
         allowed_0 = false;
 
-#line 640
+#line 662
     }
 
-#line 640
+#line 662
     if(allowed_0)
     {
 
-#line 641
-        *(kernelContext_56->giResolve_0->slots_0+spCounter_0(1U - _S259)) = 0U;
+#line 663
+        *(kernelContext_58->giResolve_0->slots_0+spCounter_0(1U - _S266)) = 0U;
 
-#line 640
+#line 662
     }
 
-#line 640
-    uint _S260 = spUniformCount_0(kernelContext_56);
+#line 662
+    uint _S267 = spUniformCount_0(kernelContext_58);
 
 
 
-    if(record_9 >= _S260)
+    if(record_9 >= _S267)
     {
 
-#line 645
-        uint _S261 = record_9 - _S260;
+#line 667
+        uint _S268 = record_9 - _S267;
 
-#line 645
-        uint _S262 = *(kernelContext_56->giResolve_0->slots_0+spCounter_0(_S259));
+#line 667
+        uint _S269 = *(kernelContext_58->giResolve_0->slots_0+spCounter_0(_S266));
 
-#line 645
-        uint _S263 = spCapacity_0(kernelContext_56);
+#line 667
+        uint _S270 = spCapacity_0(kernelContext_58);
 
-#line 645
-        allowed_0 = _S261 >= (min(_S262, _S263));
+#line 667
+        allowed_0 = _S268 >= (min(_S269, _S270));
 
-#line 644
+#line 666
     }
     else
     {
 
-#line 644
+#line 666
         allowed_0 = false;
 
-#line 644
+#line 666
     }
 
-#line 644
+#line 666
     if(allowed_0)
     {
         return;
     }
 
-#line 646
-    SpProbe_0 _S264 = spLoadProbe_0(_S259, record_9, kernelContext_56);
+#line 668
+    SpProbe_0 _S271 = spLoadProbe_0(_S266, record_9, kernelContext_58);
 
 
-    if((_S264.depth_0) <= 0.0)
+    if((_S271.depth_0) <= 0.0)
     {
 
-#line 650
+#line 672
         return;
     }
-    uint4 shape_1 = kernelContext_56->giResolve_0->constants_2[42U];
-    float4 weights_0 = (as_type<float4>((kernelContext_56->giResolve_0->constants_2[43U])));
-    uint frame_5 = kernelContext_56->giResolve_0->constants_2[18U].x;
-    uint cacheFrame_2 = kernelContext_56->giResolve_0->constants_2[4U].w;
+    uint4 shape_1 = kernelContext_58->giResolve_0->constants_2[42U];
+    float4 weights_0 = (as_type<float4>((kernelContext_58->giResolve_0->constants_2[43U])));
+    uint frame_5 = kernelContext_58->giResolve_0->constants_2[18U].x;
+    uint cacheFrame_3 = kernelContext_58->giResolve_0->constants_2[4U].w;
 
-    bool _S265 = lane_1 == 0U;
+    bool _S272 = lane_1 == 0U;
 
-#line 657
-    uint cell_6;
+#line 679
+    uint cell_5;
 
-#line 657
-    if(_S265)
+#line 679
+    if(_S272)
     {
 
-#line 658
+#line 680
         thread array<float3, int(9)> previous_1;
         thread float history_3 = 0.0;
         thread uint matched_1 = 4294967295U;
         if(((shape_1.w) & 2U) != 0U)
         {
 
-#line 661
-            allowed_0 = (kernelContext_56->giResolve_0->constants_2[5U].w) != 0U;
+#line 683
+            allowed_0 = (kernelContext_58->giResolve_0->constants_2[5U].w) != 0U;
 
-#line 661
+#line 683
         }
         else
         {
 
-#line 661
+#line 683
             allowed_0 = false;
 
-#line 661
+#line 683
         }
 
-#line 661
+#line 683
         bool found_0;
         if(allowed_0)
         {
 
-#line 662
-            float _S266 = weights_0.y;
+#line 684
+            float _S273 = weights_0.y;
 
-#line 662
-            thread SpProbe_0 _S267 = _S264;
+#line 684
+            thread SpProbe_0 _S274 = _S271;
 
-#line 662
-            bool _S268 = spReproject_0(&_S267, _S266, &previous_1, &history_3, &matched_1, kernelContext_56);
+#line 684
+            bool _S275 = spReproject_0(&_S274, _S273, &previous_1, &history_3, &matched_1, kernelContext_58);
 
-#line 662
-            found_0 = _S268;
+#line 684
+            found_0 = _S275;
 
-#line 662
+#line 684
         }
         else
         {
 
-#line 662
+#line 684
             found_0 = false;
 
-#line 662
+#line 684
         }
 
-#line 662
-        cell_6 = 0U;
+#line 684
+        cell_5 = 0U;
         for(;;)
         {
 
-#line 663
-            if(cell_6 < 9U)
+#line 685
+            if(cell_5 < 9U)
             {
             }
             else
             {
 
-#line 663
+#line 685
                 break;
             }
 
-#line 664
-            (*kernelContext_56->spHistory_0)[cell_6] = previous_1[cell_6];
+#line 686
+            (*kernelContext_58->spHistory_0)[cell_5] = previous_1[cell_5];
 
-#line 663
-            cell_6 = cell_6 + 1U;
+#line 685
+            cell_5 = cell_5 + 1U;
 
-#line 663
+#line 685
         }
 
 
-        *kernelContext_56->spHistoryCount_0 = history_3;
+        *kernelContext_58->spHistoryCount_0 = history_3;
         if(found_0)
         {
 
-#line 667
-            cell_6 = 1U;
+#line 689
+            cell_5 = 1U;
 
-#line 667
+#line 689
         }
         else
         {
 
-#line 667
-            cell_6 = 0U;
+#line 689
+            cell_5 = 0U;
 
-#line 667
+#line 689
         }
 
-#line 667
-        *kernelContext_56->spReprojected_0 = cell_6;
-        float density_1 = (as_type<float>((kernelContext_56->giResolve_0->constants_2[1U].w)));
+#line 689
+        *kernelContext_58->spReprojected_0 = cell_5;
+        float density_1 = (as_type<float>((kernelContext_58->giResolve_0->constants_2[1U].w)));
         if(found_0)
         {
 
-#line 669
-            allowed_0 = !spProbeTraces_0(_S264.id_0, frame_5, density_1);
+#line 691
+            allowed_0 = !spProbeTraces_0(_S271.id_0, frame_5, density_1);
 
-#line 669
+#line 691
         }
         else
         {
 
-#line 669
+#line 691
             allowed_0 = false;
 
-#line 669
+#line 691
         }
 
-#line 669
+#line 691
         if(allowed_0)
         {
 
-#line 669
-            cell_6 = matched_1;
+#line 691
+            cell_5 = matched_1;
 
-#line 669
+#line 691
         }
         else
         {
 
-#line 669
-            cell_6 = 4294967295U;
+#line 691
+            cell_5 = 4294967295U;
 
-#line 669
+#line 691
         }
 
-#line 669
-        *kernelContext_56->spCarried_0 = cell_6;
-        if(cell_6 == 4294967295U)
+#line 691
+        *kernelContext_58->spCarried_0 = cell_5;
+        if(cell_5 == 4294967295U)
         {
 
-#line 671
-            float _S269 = (as_type<float>((kernelContext_56->giResolve_0->constants_2[2U].y)));
+#line 693
+            float _S276 = (as_type<float>((kernelContext_58->giResolve_0->constants_2[2U].y)));
 
-#line 671
-            thread SpProbe_0 _S270 = _S264;
+#line 693
+            thread SpProbe_0 _S277 = _S271;
 
-#line 671
-            float3 _S271 = spProbeOrigin_0(&_S270, _S269, kernelContext_56);
+#line 693
+            float3 _S278 = spProbeOrigin_0(&_S277, _S276, kernelContext_58);
 
-#line 671
-            *kernelContext_56->spOrigin_0 = _S271;
+#line 693
+            *kernelContext_58->spOrigin_0 = _S278;
 
-#line 670
+#line 692
         }
 
-#line 657
+#line 679
     }
 
-#line 674
+#line 696
     threadgroup_barrier(mem_flags::mem_threadgroup);
 
-#line 674
+#line 696
     uint k_6;
-    if((*kernelContext_56->spCarried_0) != 4294967295U)
+    if((*kernelContext_58->spCarried_0) != 4294967295U)
     {
 
-        if(_S265)
+        if(_S272)
         {
 
-#line 679
+#line 701
             thread array<float3, int(9)> kept_0;
 
-#line 679
+#line 701
             k_6 = 0U;
             for(;;)
             {
 
-#line 680
+#line 702
                 if(k_6 < 9U)
                 {
                 }
                 else
                 {
 
-#line 680
+#line 702
                     break;
                 }
 
-#line 681
-                kept_0[k_6] = (*kernelContext_56->spHistory_0)[k_6];
+#line 703
+                kept_0[k_6] = (*kernelContext_58->spHistory_0)[k_6];
 
-#line 680
+#line 702
                 k_6 = k_6 + 1U;
 
-#line 680
+#line 702
             }
 
 
-            float _S272 = *kernelContext_56->spHistoryCount_0;
+            float _S279 = *kernelContext_58->spHistoryCount_0;
 
-#line 683
-            thread array<float3, int(9)> _S273 = kept_0;
+#line 705
+            thread array<float3, int(9)> _S280 = kept_0;
 
-#line 683
-            spStoreCoefficients_0(_S259, record_9, &_S273, _S272, kernelContext_56);
+#line 705
+            spStoreCoefficients_0(_S266, record_9, &_S280, _S279, kernelContext_58);
 
-#line 683
-            thread array<float3, int(9)> _S274 = kept_0;
+#line 705
+            thread array<float3, int(9)> _S281 = kept_0;
 
-#line 683
-            spStoreFiltered_0(_S259, record_9, &_S274, kernelContext_56);
+#line 705
+            spStoreFiltered_0(_S266, record_9, &_S281, kernelContext_58);
 
-#line 683
-            uint _S275 = spRecordBase_0(1U - _S259, *kernelContext_56->spCarried_0, kernelContext_56);
+#line 705
+            uint _S282 = spRecordBase_0(1U - _S266, *kernelContext_58->spCarried_0, kernelContext_58);
 
-#line 683
-            uint _S276 = spRecordBase_0(_S259, record_9, kernelContext_56);
+#line 705
+            uint _S283 = spRecordBase_0(_S266, record_9, kernelContext_58);
 
 
 
-            *(kernelContext_56->giResolve_0->probes_1+(_S276 + 9U)) = *(kernelContext_56->giResolve_0->probes_1+(_S275 + 9U));
-            *(kernelContext_56->giResolve_0->probes_1+(_S276 + 10U)) = *(kernelContext_56->giResolve_0->probes_1+(_S275 + 10U));
+            *(kernelContext_58->giResolve_0->probes_1+(_S283 + 9U)) = *(kernelContext_58->giResolve_0->probes_1+(_S282 + 9U));
+            *(kernelContext_58->giResolve_0->probes_1+(_S283 + 10U)) = *(kernelContext_58->giResolve_0->probes_1+(_S282 + 10U));
 
-#line 678
+#line 700
         }
 
-#line 690
+#line 712
         return;
     }
 
-#line 690
-    GrTracedSum_0 _S277 = grSampleTracedPart_0(_S264.position_4, _S264.normal_3, cacheFrame_2, lane_1, 64U, kernelContext_56);
+#line 712
+    thread SpProbe_0 _S284 = _S271;
 
-#line 695
-    (*kernelContext_56->spLaneValue_0)[lane_1] = float4(_S277.total_0, _S277.weight_3);
-    (*kernelContext_56->spLaneDirection_0)[lane_1] = float3(_S277.oldest_0, 0.0, 0.0);
+#line 712
+    spGatherStandIn_0(&_S284, cacheFrame_3, lane_1, kernelContext_58);
 
-#line 696
-    float3 value_4;
+#line 712
+    float3 value_5;
+
+
+
     if(lane_1 < 16U)
     {
 
-#line 698
+#line 717
         float z_6 = (float(lane_1 / 4U) + 0.5) / 4.0;
 
-        float3 direction_8 = spHemisphereDirection_0(_S264.normal_3, z_6, (float(lane_1 % 4U) + 0.5) / 4.0);
+        float3 direction_8 = spHemisphereDirection_0(_S271.normal_3, z_6, (float(lane_1 % 4U) + 0.5) / 4.0);
 
-        if((*kernelContext_56->spReprojected_0) != 0U)
+        if((*kernelContext_58->spReprojected_0) != 0U)
         {
 
-#line 703
+#line 722
             thread array<float3, int(9)> previous_2;
 
-#line 703
-            cell_6 = 0U;
+#line 722
+            cell_5 = 0U;
             for(;;)
             {
 
-#line 704
-                if(cell_6 < 9U)
+#line 723
+                if(cell_5 < 9U)
                 {
                 }
                 else
                 {
 
-#line 704
+#line 723
                     break;
                 }
 
-#line 705
-                previous_2[cell_6] = (*kernelContext_56->spHistory_0)[cell_6];
+#line 724
+                previous_2[cell_5] = (*kernelContext_58->spHistory_0)[cell_5];
 
-#line 704
-                cell_6 = cell_6 + 1U;
+#line 723
+                cell_5 = cell_5 + 1U;
 
-#line 704
+#line 723
             }
 
 
-            float3 _S278 = float3(1.0, 1.0, 1.0);
+            float3 _S285 = float3(1.0, 1.0, 1.0);
 
-#line 707
-            thread array<float3, int(9)> _S279 = previous_2;
+#line 726
+            thread array<float3, int(9)> _S286 = previous_2;
 
-#line 707
-            float3 _S280 = spEvaluate_0(&_S279, direction_8, _S278);
+#line 726
+            float3 _S287 = spEvaluate_0(&_S286, direction_8, _S285);
 
-#line 707
-            value_4 = _S280;
+#line 726
+            value_5 = _S287;
 
-#line 702
+#line 721
         }
         else
         {
 
-#line 702
-            float4 _S281 = gpSample_0(_S264.position_4, direction_8, cacheFrame_2, kernelContext_56);
+#line 721
+            float4 _S288 = gpSample_0(_S271.position_4, direction_8, cacheFrame_3, kernelContext_58);
 
-#line 702
-            value_4 = _S281.xyz;
+#line 721
+            value_5 = _S288.xyz;
 
-#line 702
+#line 721
         }
 
-#line 711
-        (*kernelContext_56->spWeights_0)[lane_1] = max(spLuminance_0(value_4), 0.0) * z_6;
+#line 730
+        (*kernelContext_58->spWeights_0)[lane_1] = max(spLuminance_0(value_5), 0.0) * z_6;
 
-#line 697
+#line 716
     }
 
-#line 713
+#line 732
     threadgroup_barrier(mem_flags::mem_threadgroup);
 
-    if(_S265)
-    {
-        thread GrTracedSum_0 sum_4 = grTracedNone_0();
+#line 732
+    cell_5 = 0U;
 
-#line 717
-        cell_6 = 0U;
-        for(;;)
-        {
-
-#line 718
-            if(cell_6 < 64U)
-            {
-            }
-            else
-            {
-
-#line 718
-                break;
-            }
-
-#line 719
-            (&sum_4)->total_0 = (&sum_4)->total_0 + (*kernelContext_56->spLaneValue_0)[cell_6].xyz;
-            (&sum_4)->weight_3 = (&sum_4)->weight_3 + (*kernelContext_56->spLaneValue_0)[cell_6].w;
-            (&sum_4)->oldest_0 = max((&sum_4)->oldest_0, (*kernelContext_56->spLaneDirection_0)[cell_6].x);
-
-#line 718
-            cell_6 = cell_6 + 1U;
-
-#line 718
-        }
-
-#line 723
-        *kernelContext_56->spStandIn_0 = grFinish_0((&sum_4)->total_0, (&sum_4)->weight_3, (&sum_4)->oldest_0);
-
-#line 715
-    }
-
-#line 725
-    threadgroup_barrier(mem_flags::mem_threadgroup);
-
-#line 725
-    cell_6 = 0U;
-
-#line 725
+#line 732
     float guideTotal_0 = 0.0;
 
 
     for(;;)
     {
 
-#line 728
-        if(cell_6 < 16U)
+#line 735
+        if(cell_5 < 16U)
         {
         }
         else
         {
 
-#line 728
+#line 735
             break;
         }
 
-#line 729
-        float guideTotal_1 = guideTotal_0 + (*kernelContext_56->spWeights_0)[cell_6];
+#line 736
+        float guideTotal_1 = guideTotal_0 + (*kernelContext_58->spWeights_0)[cell_5];
 
-#line 728
-        cell_6 = cell_6 + 1U;
+#line 735
+        cell_5 = cell_5 + 1U;
 
-#line 728
+#line 735
         guideTotal_0 = guideTotal_1;
 
-#line 728
+#line 735
     }
 
-#line 728
+#line 735
     float guided_0;
 
 
     if(guideTotal_0 > 0.0)
     {
 
-#line 731
+#line 738
         guided_0 = gpClamp_0(weights_0.z, 0.0, 0.89999997615814209);
 
-#line 731
+#line 738
     }
     else
     {
 
-#line 731
+#line 738
         guided_0 = 0.0;
 
-#line 731
+#line 738
     }
     float uniformShare_0 = (1.0 - guided_0) * 0.5;
 
-    uint _S282 = min(max(shape_1.x, 1U), 64U);
+    uint _S289 = min(max(shape_1.x, 1U), 64U);
 
-#line 734
+#line 741
     float history_4;
 
-#line 734
+#line 741
     float openness_0;
 
-    if(lane_1 < _S282)
+    if(lane_1 < _S289)
     {
 
-#line 737
-        uint hash_3 = grHash_0(_S264.id_0 * 64U + lane_1, frame_5, 8U);
+#line 744
+        uint hash_3 = grHash_0(_S271.id_0 * 64U + lane_1, frame_5, 8U);
         float u0_0 = grUnit_0(hash_3);
         float u1_0 = grUnit_0(hash_3 * 656542357U);
         float u2_0 = grUnit_0(hash_3 * 2654435769U);
@@ -30367,473 +30598,473 @@ void spTrace_0(uint record_9, uint lane_1, KernelContext_0 thread* kernelContext
         if(u0_0 >= uniformShare_0)
         {
 
-#line 743
+#line 750
             allowed_0 = u0_0 < (uniformShare_0 + uniformShare_0);
 
-#line 743
+#line 750
         }
         else
         {
 
-#line 743
+#line 750
             allowed_0 = false;
 
-#line 743
+#line 750
         }
 
-#line 743
+#line 750
         if(allowed_0)
         {
 
-#line 743
+#line 750
             history_4 = sqrt(u1_0);
 
-#line 743
+#line 750
             openness_0 = u2_0;
 
-#line 743
+#line 750
         }
         else
         {
 
-#line 745
+#line 752
             if(u0_0 >= (uniformShare_0 + uniformShare_0))
             {
 
-#line 746
-                float _S283 = (u0_0 - uniformShare_0 - uniformShare_0) / guided_0 * guideTotal_0;
+#line 753
+                float _S290 = (u0_0 - uniformShare_0 - uniformShare_0) / guided_0 * guideTotal_0;
 
-#line 746
-                cell_6 = 0U;
+#line 753
+                cell_5 = 0U;
 
-#line 746
+#line 753
                 history_4 = 0.0;
 
 
                 for(;;)
                 {
 
-#line 749
-                    if(cell_6 < 16U)
+#line 756
+                    if(cell_5 < 16U)
                     {
                     }
                     else
                     {
 
-#line 749
+#line 756
                         k_6 = 15U;
 
-#line 749
+#line 756
                         break;
                     }
 
-#line 750
-                    float running_0 = history_4 + (*kernelContext_56->spWeights_0)[cell_6];
-                    if(((*kernelContext_56->spWeights_0)[cell_6]) > 0.0)
+#line 757
+                    float running_0 = history_4 + (*kernelContext_58->spWeights_0)[cell_5];
+                    if(((*kernelContext_58->spWeights_0)[cell_5]) > 0.0)
                     {
 
-#line 751
-                        allowed_0 = _S283 < running_0;
+#line 758
+                        allowed_0 = _S290 < running_0;
 
-#line 751
+#line 758
                     }
                     else
                     {
 
-#line 751
+#line 758
                         allowed_0 = false;
 
-#line 751
+#line 758
                     }
 
-#line 751
+#line 758
                     if(allowed_0)
                     {
 
-#line 751
-                        k_6 = cell_6;
+#line 758
+                        k_6 = cell_5;
 
                         break;
                     }
 
-#line 749
-                    cell_6 = cell_6 + 1U;
+#line 756
+                    cell_5 = cell_5 + 1U;
 
-#line 749
+#line 756
                     history_4 = running_0;
 
-#line 749
+#line 756
                 }
 
-#line 757
-                float _S284 = (float(k_6 % 4U) + u2_0) / 4.0;
+#line 764
+                float _S291 = (float(k_6 % 4U) + u2_0) / 4.0;
 
-#line 757
+#line 764
                 history_4 = (float(k_6 / 4U) + u1_0) / 4.0;
 
-#line 757
-                openness_0 = _S284;
+#line 764
+                openness_0 = _S291;
 
-#line 745
+#line 752
             }
             else
             {
 
-#line 745
+#line 752
                 history_4 = u1_0;
 
-#line 745
+#line 752
                 openness_0 = u2_0;
 
-#line 745
+#line 752
             }
 
-#line 743
+#line 750
         }
 
-#line 759
+#line 766
         float density_2 = uniformShare_0 / 6.28318548202514648 + uniformShare_0 * history_4 / 3.14159274101257324;
 
-#line 759
+#line 766
         float density_3;
 
         if(guided_0 > 0.0)
         {
 
-#line 761
-            density_3 = density_2 + guided_0 * ((*kernelContext_56->spWeights_0)[spGuideCell_0(history_4, openness_0)] / guideTotal_0) * 2.5464789867401123;
+#line 768
+            density_3 = density_2 + guided_0 * ((*kernelContext_58->spWeights_0)[spGuideCell_0(history_4, openness_0)] / guideTotal_0) * 2.5464789867401123;
 
-#line 761
+#line 768
         }
         else
         {
 
-#line 761
+#line 768
             density_3 = density_2;
 
-#line 761
+#line 768
         }
 
 
 
-        float3 _S285 = float3(0.0, 0.0, 0.0);
-        float3 direction_9 = spHemisphereDirection_0(_S264.normal_3, history_4, openness_0);
+        float3 _S292 = float3(0.0, 0.0, 0.0);
+        float3 direction_9 = spHemisphereDirection_0(_S271.normal_3, history_4, openness_0);
 
-#line 766
+#line 773
         float weight_10;
         if(density_3 > 0.0)
         {
-            uint excluded_1 = kernelContext_56->giResolve_0->constants_2[2U].w;
+            uint excluded_1 = kernelContext_58->giResolve_0->constants_2[2U].w;
 
-            float4 standIn_1 = *kernelContext_56->spStandIn_0;
+            float4 standIn_1 = *kernelContext_58->spStandIn_0;
 
-#line 771
-            GrSample_0 _S286 = spProbeRay_0(*kernelContext_56->spOrigin_0, giNormalisedOr_0(direction_9, float3(0.0, 0.0, -1.0)), (as_type<float4>((kernelContext_56->giResolve_0->constants_2[2U]))).x, kernelContext_56);
+#line 778
+            GrSample_0 _S293 = spProbeRay_0(*kernelContext_58->spOrigin_0, giNormalisedOr_0(direction_9, float3(0.0, 0.0, -1.0)), (as_type<float4>((kernelContext_58->giResolve_0->constants_2[2U]))).x, kernelContext_58);
 
 
-            GrSample_0 _S287 = grSample_0(standIn_1.xyz, standIn_1.w, 3U);
+            GrSample_0 _S294 = grSample_0(standIn_1.xyz, standIn_1.w, 3U);
 
-#line 774
-            thread GrSample_0 _S288 = _S286;
+#line 781
+            thread GrSample_0 _S295 = _S293;
 
-#line 774
-            thread GrSample_0 _S289 = _S287;
+#line 781
+            thread GrSample_0 _S296 = _S294;
 
-#line 774
-            GrSample_0 _S290 = grGatherSample_0(&_S288, &_S289, excluded_1);
-            if((_S290.source_0) != 0U)
+#line 781
+            GrSample_0 _S297 = grGatherSample_0(&_S295, &_S296, excluded_1);
+            if((_S297.source_0) != 0U)
             {
 
-#line 776
-                float _S291 = 1.0 / (density_3 * float(_S282));
+#line 783
+                float _S298 = 1.0 / (density_3 * float(_S289));
 
-#line 776
-                value_4 = _S290.radiance_0;
+#line 783
+                value_5 = _S297.radiance_0;
 
-#line 776
-                weight_10 = _S291;
+#line 783
+                weight_10 = _S298;
 
-#line 775
+#line 782
             }
             else
             {
 
-#line 775
-                value_4 = _S285;
+#line 782
+                value_5 = _S292;
 
-#line 775
+#line 782
                 weight_10 = 0.0;
 
-#line 775
+#line 782
             }
 
-#line 767
+#line 774
         }
         else
         {
 
-#line 767
-            value_4 = _S285;
+#line 774
+            value_5 = _S292;
 
-#line 767
+#line 774
             weight_10 = 0.0;
 
-#line 767
+#line 774
         }
 
-#line 780
-        (*kernelContext_56->spLaneValue_0)[lane_1] = float4(value_4, weight_10);
-        (*kernelContext_56->spLaneDirection_0)[lane_1] = direction_9;
+#line 787
+        (*kernelContext_58->spLaneValue_0)[lane_1] = float4(value_5, weight_10);
+        (*kernelContext_58->spLaneDirection_0)[lane_1] = direction_9;
 
-#line 736
+#line 743
     }
 
-#line 783
+#line 790
     threadgroup_barrier(mem_flags::mem_threadgroup);
-    if(lane_1 != 0U)
+)cy_msl",
+    R"cy_msl(    if(lane_1 != 0U)
     {
 
-#line 785
+#line 792
         return;
     }
 
     thread array<float3, int(9)> sum_5;
 
-#line 788
+#line 795
     k_6 = 0U;
     for(;;)
     {
 
-#line 789
+#line 796
         if(k_6 < 9U)
         {
         }
         else
         {
 
-#line 789
+#line 796
             break;
         }
 
-#line 790
+#line 797
         sum_5[k_6] = float3(0.0, 0.0, 0.0);
 
-#line 789
+#line 796
         k_6 = k_6 + 1U;
 
-#line 789
+#line 796
     }
 
-#line 789
+#line 796
     uint ray_1 = 0U;
 
 
     for(;;)
     {
 
-#line 792
-        if(ray_1 < _S282)
+#line 799
+        if(ray_1 < _S289)
         {
         }
         else
         {
 
-#line 792
+#line 799
             break;
         }
 
-#line 793
-        float4 lit_0 = (*kernelContext_56->spLaneValue_0)[ray_1];
-        float _S292 = (*kernelContext_56->spLaneValue_0)[ray_1].w;
+#line 800
+        float4 lit_0 = (*kernelContext_58->spLaneValue_0)[ray_1];
+        float _S299 = (*kernelContext_58->spLaneValue_0)[ray_1].w;
 
-#line 794
-        if(_S292 <= 0.0)
+#line 801
+        if(_S299 <= 0.0)
         {
 
-#line 795
+#line 802
             ray_1 = ray_1 + 1U;
 
-#line 792
+#line 799
             continue;
         }
 
 
 
         thread array<float, int(9)> basis_2;
-        spBasis_0((*kernelContext_56->spLaneDirection_0)[ray_1], &basis_2);
+        spBasis_0((*kernelContext_58->spLaneDirection_0)[ray_1], &basis_2);
 
-#line 798
+#line 805
         k_6 = 0U;
         for(;;)
         {
 
-#line 799
+#line 806
             if(k_6 < 9U)
             {
             }
             else
             {
 
-#line 799
+#line 806
                 break;
             }
 
-#line 800
-            sum_5[k_6] = sum_5[k_6] + lit_0.xyz * float3((basis_2[k_6] * _S292)) ;
+#line 807
+            sum_5[k_6] = sum_5[k_6] + lit_0.xyz * float3((basis_2[k_6] * _S299)) ;
 
-#line 799
+#line 806
             k_6 = k_6 + 1U;
 
-#line 799
+#line 806
         }
 
-#line 792
+#line 799
         ray_1 = ray_1 + 1U;
 
-#line 792
+#line 799
     }
 
-#line 804
+#line 811
     float frames_0 = float(max(shape_1.y, 1U));
     thread array<float3, int(9)> blended_0;
 
-    if((*kernelContext_56->spReprojected_0) != 0U)
+    if((*kernelContext_58->spReprojected_0) != 0U)
     {
-
-#line 808
-        float _S293 = max(1.0 / (*kernelContext_56->spHistoryCount_0 + 1.0), 1.0 / frames_0);
-
-#line 808
-        k_6 = 0U;
-        for(;;)
-        {
-
-#line 809
-            if(k_6 < 9U)
-            {
-            }
-            else
-            {
-
-#line 809
-                break;
-            }
-
-#line 810
-            blended_0[k_6] = (*kernelContext_56->spHistory_0)[k_6] + (sum_5[k_6] - (*kernelContext_56->spHistory_0)[k_6]) * float3(_S293) ;
-
-)cy_msl",
-    R"cy_msl(#line 809
-            k_6 = k_6 + 1U;
-
-#line 809
-        }
-
-#line 809
-        history_4 = min(*kernelContext_56->spHistoryCount_0 + 1.0, frames_0);
-
-#line 807
-    }
-    else
-    {
-
-#line 807
-        k_6 = 0U;
-
-#line 814
-        for(;;)
-        {
-
-#line 814
-            if(k_6 < 9U)
-            {
-            }
-            else
-            {
-
-#line 814
-                break;
-            }
 
 #line 815
-            blended_0[k_6] = sum_5[k_6];
+        float _S300 = max(1.0 / (*kernelContext_58->spHistoryCount_0 + 1.0), 1.0 / frames_0);
 
-#line 814
+#line 815
+        k_6 = 0U;
+        for(;;)
+        {
+
+#line 816
+            if(k_6 < 9U)
+            {
+            }
+            else
+            {
+
+#line 816
+                break;
+            }
+
+#line 817
+            blended_0[k_6] = (*kernelContext_58->spHistory_0)[k_6] + (sum_5[k_6] - (*kernelContext_58->spHistory_0)[k_6]) * float3(_S300) ;
+
+#line 816
             k_6 = k_6 + 1U;
 
-#line 814
+#line 816
         }
 
+#line 816
+        history_4 = min(*kernelContext_58->spHistoryCount_0 + 1.0, frames_0);
+
 #line 814
-        history_4 = 1.0;
-
-#line 807
-    }
-
-#line 807
-    thread array<float3, int(9)> _S294 = blended_0;
-
-#line 807
-    spStoreCoefficients_0(_S259, record_9, &_S294, history_4, kernelContext_56);
-
-#line 807
-    thread array<float3, int(9)> _S295 = blended_0;
-
-#line 807
-    spStoreFiltered_0(_S259, record_9, &_S295, kernelContext_56);
-
-#line 807
-    float _S296 = grFarFieldWeight_0(length(_S264.position_4 - (as_type<float3>((kernelContext_56->giResolve_0->constants_2[1U].xyz)))), kernelContext_56);
-
-#line 824
-    uint skyRays_0 = kernelContext_56->giResolve_0->constants_2[2U].z;
-    if(_S296 > 0.0)
-    {
-
-#line 825
-        allowed_0 = skyRays_0 > 0U;
-
-#line 825
     }
     else
     {
 
-#line 825
-        allowed_0 = false;
+#line 814
+        k_6 = 0U;
 
-#line 825
+#line 821
+        for(;;)
+        {
+
+#line 821
+            if(k_6 < 9U)
+            {
+            }
+            else
+            {
+
+#line 821
+                break;
+            }
+
+#line 822
+            blended_0[k_6] = sum_5[k_6];
+
+#line 821
+            k_6 = k_6 + 1U;
+
+#line 821
+        }
+
+#line 821
+        history_4 = 1.0;
+
+#line 814
     }
 
-#line 825
+#line 814
+    thread array<float3, int(9)> _S301 = blended_0;
+
+#line 814
+    spStoreCoefficients_0(_S266, record_9, &_S301, history_4, kernelContext_58);
+
+#line 814
+    thread array<float3, int(9)> _S302 = blended_0;
+
+#line 814
+    spStoreFiltered_0(_S266, record_9, &_S302, kernelContext_58);
+
+#line 814
+    float _S303 = grFarFieldWeight_0(length(_S271.position_4 - (as_type<float3>((kernelContext_58->giResolve_0->constants_2[1U].xyz)))), kernelContext_58);
+
+#line 831
+    uint skyRays_0 = kernelContext_58->giResolve_0->constants_2[2U].z;
+    if(_S303 > 0.0)
+    {
+
+#line 832
+        allowed_0 = skyRays_0 > 0U;
+
+#line 832
+    }
+    else
+    {
+
+#line 832
+        allowed_0 = false;
+
+#line 832
+    }
+
+#line 832
     if(allowed_0)
     {
 
-#line 826
-        uint _S297 = (frame_5 + _S264.id_0) % skyRays_0;
+#line 833
+        uint _S304 = (frame_5 + _S271.id_0) % skyRays_0;
 
-#line 826
-        float _S298 = grSkyVisibilityRay_0(_S264.position_4, _S264.normal_3, _S297, skyRays_0, kernelContext_56);
+#line 833
+        float _S305 = grSkyVisibilityRay_0(_S271.position_4, _S271.normal_3, _S304, skyRays_0, kernelContext_58);
 
-#line 826
-        openness_0 = _S298;
+#line 833
+        openness_0 = _S305;
 
-#line 825
+#line 832
     }
     else
     {
 
-#line 825
+#line 832
         openness_0 = 1.0;
 
-#line 825
+#line 832
     }
 
-#line 825
-    uint _S299 = spRecordBase_0(_S259, record_9, kernelContext_56);
+#line 832
+    uint _S306 = spRecordBase_0(_S266, record_9, kernelContext_58);
 
-#line 830
-    *(kernelContext_56->giResolve_0->probes_1+(_S299 + 9U)) = *kernelContext_56->spStandIn_0;
-    *(kernelContext_56->giResolve_0->probes_1+(_S299 + 10U)) = float4(openness_0, 0.0, 0.0, 0.0);
+#line 837
+    *(kernelContext_58->giResolve_0->probes_1+(_S306 + 9U)) = *kernelContext_58->spStandIn_0;
+    *(kernelContext_58->giResolve_0->probes_1+(_S306 + 10U)) = float4(openness_0, 0.0, 0.0, 0.0);
     return;
 }
 
@@ -30843,73 +31074,73 @@ void spTrace_0(uint record_9, uint lane_1, KernelContext_0 thread* kernelContext
 {
 
 #line 45
-    thread KernelContext_0 kernelContext_57;
+    thread KernelContext_0 kernelContext_59;
 
 #line 45
-    (&kernelContext_57)->giProbes_0 = giProbes_1;
+    (&kernelContext_59)->giProbes_0 = giProbes_1;
 
 #line 45
-    (&kernelContext_57)->giScene_0 = giScene_1;
+    (&kernelContext_59)->giScene_0 = giScene_1;
 
 #line 45
-    (&kernelContext_57)->giResolve_0 = giResolve_1;
+    (&kernelContext_59)->giResolve_0 = giResolve_1;
 
 #line 45
     threadgroup array<float3, int(9)> spHistory_1;
 
 #line 45
-    (&kernelContext_57)->spHistory_0 = &spHistory_1;
+    (&kernelContext_59)->spHistory_0 = &spHistory_1;
 
 #line 45
     threadgroup float spHistoryCount_1;
 
 #line 45
-    (&kernelContext_57)->spHistoryCount_0 = &spHistoryCount_1;
+    (&kernelContext_59)->spHistoryCount_0 = &spHistoryCount_1;
 
 #line 45
     threadgroup uint spReprojected_1;
 
 #line 45
-    (&kernelContext_57)->spReprojected_0 = &spReprojected_1;
+    (&kernelContext_59)->spReprojected_0 = &spReprojected_1;
 
 #line 45
     threadgroup uint spCarried_1;
 
 #line 45
-    (&kernelContext_57)->spCarried_0 = &spCarried_1;
+    (&kernelContext_59)->spCarried_0 = &spCarried_1;
 
 #line 45
     threadgroup float3 spOrigin_1;
 
 #line 45
-    (&kernelContext_57)->spOrigin_0 = &spOrigin_1;
+    (&kernelContext_59)->spOrigin_0 = &spOrigin_1;
 
 #line 45
     threadgroup array<float4, int(64)> spLaneValue_1;
 
 #line 45
-    (&kernelContext_57)->spLaneValue_0 = &spLaneValue_1;
+    (&kernelContext_59)->spLaneValue_0 = &spLaneValue_1;
 
 #line 45
     threadgroup array<float3, int(64)> spLaneDirection_1;
 
 #line 45
-    (&kernelContext_57)->spLaneDirection_0 = &spLaneDirection_1;
-
-#line 45
-    threadgroup array<float, int(16)> spWeights_1;
-
-#line 45
-    (&kernelContext_57)->spWeights_0 = &spWeights_1;
+    (&kernelContext_59)->spLaneDirection_0 = &spLaneDirection_1;
 
 #line 45
     threadgroup float4 spStandIn_1;
 
 #line 45
-    (&kernelContext_57)->spStandIn_0 = &spStandIn_1;
+    (&kernelContext_59)->spStandIn_0 = &spStandIn_1;
 
 #line 45
-    spTrace_0(group_0.x, lane_2.x, &kernelContext_57);
+    threadgroup array<float, int(16)> spWeights_1;
+
+#line 45
+    (&kernelContext_59)->spWeights_0 = &spWeights_1;
+
+#line 45
+    spTrace_0(group_0.x, lane_2.x, &kernelContext_59);
 
     return;
 }
@@ -31361,27 +31592,27 @@ uint spTilesY_0(KernelContext_0 thread* kernelContext_23)
 }
 
 
-#line 837
+#line 844
 float spFilterTent_0(int offset_0, uint reach_0)
 {
 
-#line 837
+#line 844
     int _S48;
     if(offset_0 < int(0))
     {
 
-#line 838
+#line 845
         _S48 = - offset_0;
 
-#line 838
+#line 845
     }
     else
     {
 
-#line 838
+#line 845
         _S48 = offset_0;
 
-#line 838
+#line 845
     }
     return 1.0 - float(_S48) / float(reach_0 + 1U);
 }
@@ -31495,283 +31726,283 @@ void spStoreFiltered_0(uint slot_5, uint record_4, const array<float3, int(9)> t
 }
 
 
-#line 845
+#line 852
 void spFilter_0(uint record_5, KernelContext_0 thread* kernelContext_26)
 {
 
-#line 845
+#line 852
     uint k_2;
 
-#line 845
+#line 852
     uint _S53 = spSlot_0(kernelContext_26);
 
-#line 845
+#line 852
     uint _S54 = spUniformCount_0(kernelContext_26);
 
 
     uint reach_2 = kernelContext_26->giResolve_0->constants_0[44U].y;
 
-#line 848
+#line 855
     bool _S55;
     if(reach_2 == 0U)
     {
 
-#line 849
+#line 856
         _S55 = true;
 
-#line 849
+#line 856
     }
     else
     {
 
 )cy_msl"
-    R"cy_msl(#line 849
+    R"cy_msl(#line 856
         uint _S56 = spRecords_0(kernelContext_26);
 
-#line 849
+#line 856
         _S55 = record_5 >= _S56;
 
-#line 849
+#line 856
     }
 
-#line 849
+#line 856
     if(_S55)
     {
 
-#line 850
+#line 857
         return;
     }
     if(record_5 >= _S54)
     {
 
-#line 852
+#line 859
         uint _S57 = record_5 - _S54;
 
-#line 852
+#line 859
         uint _S58 = *(kernelContext_26->giResolve_0->slots_0+spCounter_0(_S53));
 
-#line 852
+#line 859
         uint _S59 = spCapacity_0(kernelContext_26);
 
-#line 852
+#line 859
         _S55 = _S57 >= (min(_S58, _S59));
 
-#line 852
+#line 859
     }
     else
     {
 
-#line 852
+#line 859
         _S55 = false;
 
-#line 852
+#line 859
     }
 
-#line 852
+#line 859
     if(_S55)
     {
 
-#line 853
+#line 860
         return;
     }
 
-#line 853
+#line 860
     SpProbe_0 _S60 = spLoadProbe_0(_S53, record_5, kernelContext_26);
 
 
     if((_S60.depth_0) <= 0.0)
     {
 
-#line 857
+#line 864
         return;
     }
     thread array<float3, int(9)> sum_0;
     thread float history_1;
 
-#line 860
+#line 867
     spLoadCoefficients_0(_S53, record_5, &sum_0, &history_1, kernelContext_26);
 
-#line 860
+#line 867
     uint pixel_0;
 
-#line 865
+#line 872
     if((_S60.id_0) < _S54)
     {
 
-#line 865
+#line 872
         uint _S61 = spUniformPixel_0(_S60.id_0, kernelContext_26);
 
-#line 865
+#line 872
         pixel_0 = _S61;
 
-#line 865
+#line 872
     }
     else
     {
 
-#line 865
+#line 872
         uint _S62 = spAdaptivePixel_0(_S60.id_0 - _S54, kernelContext_26);
 
-#line 865
+#line 872
         pixel_0 = _S62;
 
-#line 865
+#line 872
     }
 
-#line 865
+#line 872
     uint _S63 = spWidth_0(kernelContext_26);
     uint _S64 = pixel_0 % _S63;
 
-#line 866
+#line 873
     uint _S65 = spSpacing_0(kernelContext_26);
 
-#line 866
+#line 873
     uint _S66 = _S64 / _S65;
 
-#line 866
+#line 873
     uint _S67 = spTilesX_0(kernelContext_26);
 
-#line 866
+#line 873
     int _S68 = int(min(_S66, _S67 - 1U));
 
-#line 866
+#line 873
     uint _S69 = spWidth_0(kernelContext_26);
     uint _S70 = pixel_0 / _S69;
 
-#line 867
+#line 874
     uint _S71 = spSpacing_0(kernelContext_26);
 
-#line 867
+#line 874
     uint _S72 = _S70 / _S71;
 
-#line 867
+#line 874
     uint _S73 = spTilesY_0(kernelContext_26);
 
-#line 867
+#line 874
     int _S74 = int(min(_S72, _S73 - 1U));
     float _S75 = (as_type<float>((kernelContext_26->giResolve_0->constants_0[43U].y)));
     float _S76 = (as_type<float>((kernelContext_26->giResolve_0->constants_0[44U].z)));
     int span_0 = int(reach_2);
     int _S77 = - span_0;
 
-#line 871
+#line 878
     int dy_0 = _S77;
 
-#line 871
+#line 878
     float total_0 = 1.0;
 
-#line 871
+#line 878
     for(;;)
     {
 
-#line 871
+#line 878
         if(dy_0 <= span_0)
         {
         }
         else
         {
 
-#line 871
+#line 878
             break;
         }
 
-#line 872
+#line 879
         int _S78 = _S74 + dy_0;
 
-#line 872
+#line 879
         int dx_0 = _S77;
 
-#line 872
+#line 879
         float total_1 = total_0;
         for(;;)
         {
 
-#line 873
+#line 880
             if(dx_0 <= span_0)
             {
             }
             else
             {
 
-#line 873
+#line 880
                 break;
             }
 
-#line 874
+#line 881
             int x_0 = _S68 + dx_0;
             if(x_0 < int(0))
             {
 
-#line 875
+#line 882
                 _S55 = true;
 
-#line 875
+#line 882
             }
             else
             {
 
-#line 875
+#line 882
                 _S55 = _S78 < int(0);
 
-#line 875
+#line 882
             }
 
-#line 875
+#line 882
             bool _S79;
 
-#line 875
+#line 882
             if(_S55)
             {
 
-#line 875
+#line 882
                 _S79 = true;
 
-#line 875
+#line 882
             }
             else
             {
 
-#line 875
+#line 882
                 uint _S80 = spTilesX_0(kernelContext_26);
 
-#line 875
+#line 882
                 _S79 = x_0 >= int(_S80);
 
-#line 875
+#line 882
             }
 
-#line 875
+#line 882
             bool _S81;
 
-#line 875
+#line 882
             if(_S79)
             {
 
-#line 875
+#line 882
                 _S81 = true;
 
-#line 875
+#line 882
             }
             else
             {
 
-#line 875
+#line 882
                 uint _S82 = spTilesY_0(kernelContext_26);
 
-#line 875
+#line 882
                 _S81 = _S78 >= int(_S82);
 
-#line 875
+#line 882
             }
 
-#line 875
+#line 882
             if(_S81)
             {
 
-#line 876
+#line 883
                 dx_0 = dx_0 + int(1);
 
-#line 873
+#line 880
                 continue;
             }
 
@@ -31779,47 +32010,47 @@ void spFilter_0(uint record_5, KernelContext_0 thread* kernelContext_26)
 
             uint _S83 = uint(_S78);
 
-#line 878
+#line 885
             uint _S84 = spTilesX_0(kernelContext_26);
 
-#line 878
+#line 885
             uint tile_1 = _S83 * _S84 + uint(x_0);
 
-#line 878
+#line 885
             SpProbe_0 _S85 = spLoadProbe_0(_S53, tile_1, kernelContext_26);
 
-#line 878
+#line 885
             bool _S86;
 
             if(tile_1 == (_S60.id_0))
             {
 
-#line 880
+#line 887
                 _S86 = true;
 
-#line 880
+#line 887
             }
             else
             {
 
-#line 880
+#line 887
                 _S86 = (_S85.depth_0) <= 0.0;
 
-#line 880
+#line 887
             }
 
-#line 880
+#line 887
             if(_S86)
             {
 
-#line 881
+#line 888
                 dx_0 = dx_0 + int(1);
 
-#line 873
+#line 880
                 continue;
             }
 
-#line 886
+#line 893
             float weight_0 = spFilterTent_0(dx_0, reach_2) * spFilterTent_0(dy_0, reach_2) * max(1.0 - length(_S85.position_0 - _S60.position_0) / (_S76 * _S60.depth_0), 0.0) * spGeometryWeight_0(_S85.position_0, _S85.normal_0, _S60.position_0, _S60.normal_0, _S60.depth_0, _S75);
 
 
@@ -31828,95 +32059,95 @@ void spFilter_0(uint record_5, KernelContext_0 thread* kernelContext_26)
             {
 
 )cy_msl"
-    R"cy_msl(#line 891
+    R"cy_msl(#line 898
                 dx_0 = dx_0 + int(1);
 
-#line 873
+#line 880
                 continue;
             }
 
-#line 893
+#line 900
             thread array<float3, int(9)> coefficients_4;
             thread float count_0;
 
-#line 894
+#line 901
             spLoadCoefficients_0(_S53, tile_1, &coefficients_4, &count_0, kernelContext_26);
 
-#line 894
+#line 901
             k_2 = 0U;
 
             for(;;)
             {
 
-#line 896
+#line 903
                 if(k_2 < 9U)
                 {
                 }
                 else
                 {
 
-#line 896
+#line 903
                     break;
                 }
 
-#line 897
+#line 904
                 sum_0[k_2] = sum_0[k_2] + coefficients_4[k_2] * float3(weight_0) ;
 
-#line 896
+#line 903
                 k_2 = k_2 + 1U;
 
-#line 896
+#line 903
             }
 
-#line 896
+#line 903
             total_1 = total_1 + weight_0;
 
-#line 873
+#line 880
             dx_0 = dx_0 + int(1);
 
-#line 873
+#line 880
         }
 
-#line 871
+#line 878
         dy_0 = dy_0 + int(1);
 
-#line 871
+#line 878
         total_0 = total_1;
 
-#line 871
+#line 878
     }
 
-#line 871
+#line 878
     k_2 = 0U;
 
-#line 902
+#line 909
     for(;;)
     {
 
-#line 902
+#line 909
         if(k_2 < 9U)
         {
         }
         else
         {
 
-#line 902
+#line 909
             break;
         }
 
-#line 903
+#line 910
         sum_0[k_2] = sum_0[k_2] / float3(total_0) ;
 
-#line 902
+#line 909
         k_2 = k_2 + 1U;
 
-#line 902
+#line 909
     }
 
-#line 902
+#line 909
     thread array<float3, int(9)> _S87 = sum_0;
 
-#line 902
+#line 909
     spStoreFiltered_0(_S53, record_5, &_S87, kernelContext_26);
 
 
@@ -31943,7 +32174,7 @@ void spFilter_0(uint record_5, KernelContext_0 thread* kernelContext_26)
 
 )cy_msl";
 
-/// cyGiProbeIntegrate.metal, 51313 bytes.
+/// cyGiProbeIntegrate.metal, 51319 bytes.
 inline constexpr char kGiProbeIntegrateMsl[] =
     R"cy_msl(#include <metal_stdlib>
 #include <metal_math>
@@ -34021,40 +34252,40 @@ GrSample_0 grGatherSample_0(const GrSample_0 thread* ray_0, const GrSample_0 thr
 }
 
 
-#line 911 "src/rendering/gi_gpu/shaders/gi_screen_probes_common.slang"
+#line 918 "src/rendering/gi_gpu/shaders/gi_screen_probes_common.slang"
 void spIntegrate_0(uint pixel_2, KernelContext_0 thread* kernelContext_32)
 {
 
-#line 912
+#line 919
     uint4 counts_0 = kernelContext_32->giResolve_0->constants_2[0U];
     uint _S97 = counts_0.z;
 
-#line 913
+#line 920
     if(pixel_2 >= _S97)
     {
 
-#line 914
+#line 921
         return;
     }
     uint _S98 = counts_0.w;
 
-#line 916
+#line 923
     uint record_3 = (_S98 * _S97 + pixel_2) * 2U;
     float4 at_0 = kernelContext_32->giResolve_0->surfaces_0[record_3];
     float4 facing_2 = kernelContext_32->giResolve_0->surfaces_0[record_3 + 1U];
     float _S99 = at_0.w;
 
-#line 919
+#line 926
     if(_S99 <= 0.0)
     {
 
-#line 920
+#line 927
         uint _S100 = pixel_2 * 2U;
 
-#line 920
+#line 927
         float4 _S101 = float4(0.0, 0.0, 0.0, 0.0);
 
-#line 920
+#line 927
         *(kernelContext_32->giResolve_0->noisy_0+_S100) = _S101;
         *(kernelContext_32->giResolve_0->noisy_0+(_S100 + 1U)) = _S101;
         return;
@@ -34067,7 +34298,7 @@ void spIntegrate_0(uint pixel_2, KernelContext_0 thread* kernelContext_32)
     float3 offset_1 = position_7 - (as_type<float3>((kernelContext_32->giResolve_0->constants_2[1U].xyz)));
     float3 _S102 = float3(0.0, 0.0, -1.0);
 
-#line 930
+#line 937
     float3 incident_0 = giNormalisedOr_0(offset_1, _S102);
 
     float3 reflection_1 = giNormalisedOr_0(incident_0 - normal_7 * float3((2.0 * dot(incident_0, normal_7))) , normal_7);
@@ -34077,269 +34308,269 @@ void spIntegrate_0(uint pixel_2, KernelContext_0 thread* kernelContext_32)
     float3 irradianceBand_0 = float3(1.0, 0.66666668653488159, 0.25);
     float4 _S103 = (as_type<float4>((kernelContext_32->giResolve_0->constants_2[43U])));
 
-#line 937
+#line 944
     uint _S104 = spWidth_0(kernelContext_32);
     uint _S105 = pixel_2 % _S104;
 
 )cy_msl"
-    R"cy_msl(#line 938
+    R"cy_msl(#line 945
     uint _S106 = spWidth_0(kernelContext_32);
     uint _S107 = pixel_2 / _S106;
 
     float3 _S108 = float3(0.0, 0.0, 0.0);
 
-#line 941
+#line 948
     float nearestPlane_0 = 1.00000001504746622e+30;
 
-#line 941
+#line 948
     float3 irradiance_0 = _S108;
 
-#line 941
+#line 948
     float3 glossy_0 = _S108;
 
-#line 941
+#line 948
     float3 cache_0 = _S108;
 
-#line 941
+#line 948
     uint nearest_0 = 4294967295U;
 
-#line 941
+#line 948
     uint pass_0 = 0U;
 
-#line 941
+#line 948
     float cacheConfidence_0 = 0.0;
 
-#line 941
+#line 948
     float openness_0 = 0.0;
 
-#line 941
+#line 948
     float total_1 = 0.0;
 
-#line 949
+#line 956
     for(;;)
     {
 
-#line 949
+#line 956
         if(pass_0 < 2U)
         {
         }
         else
         {
 
-#line 949
+#line 956
             break;
         }
 
-#line 949
+#line 956
         SpTaps_0 _S109;
 
         if(pass_0 == 0U)
         {
 
-#line 951
+#line 958
             uint _S110 = spSpacing_0(kernelContext_32);
 
-#line 951
+#line 958
             uint _S111 = spTilesX_0(kernelContext_32);
 
-#line 951
+#line 958
             uint _S112 = spTilesY_0(kernelContext_32);
 
-#line 951
+#line 958
             _S109 = spBilinearTaps_0(_S105, _S107, _S110, _S111, _S112);
 
-#line 951
+#line 958
         }
         else
         {
 
-#line 951
+#line 958
             uint _S113 = spCell_0(kernelContext_32);
 
-#line 951
+#line 958
             uint _S114 = spCellsX_0(kernelContext_32);
 
-#line 951
+#line 958
             uint _S115 = spCellsY_0(kernelContext_32);
 
-#line 951
+#line 958
             _S109 = spBilinearTaps_0(_S105, _S107, _S113, _S114, _S115);
 
-#line 951
+#line 958
         }
 
-#line 951
+#line 958
         float nearestPlane_1 = nearestPlane_0;
 
-#line 951
+#line 958
         float3 irradiance_1 = irradiance_0;
 
-#line 951
+#line 958
         float3 glossy_1 = glossy_0;
 
-#line 951
+#line 958
         float3 cache_1 = cache_0;
 
-#line 951
+#line 958
         uint nearest_1 = nearest_0;
 
-#line 951
+#line 958
         uint tap_0 = 0U;
 
-#line 951
+#line 958
         float cacheConfidence_1 = cacheConfidence_0;
 
-#line 951
+#line 958
         float openness_1 = openness_0;
 
-#line 951
+#line 958
         float total_2 = total_1;
 
         for(;;)
         {
 
-#line 953
+#line 960
             if(tap_0 < (_S109.count_0))
             {
             }
             else
             {
 
-#line 953
+#line 960
                 break;
             }
 
-#line 951
+#line 958
             SpTaps_0 _S116 = _S109;
 
             uint _S117 = tap_0;
 
-#line 953
+#line 960
             uint index_2;
 
             if(pass_0 == 1U)
             {
 
-#line 955
+#line 962
                 uint _S118 = spTableIndex_0(_S98, _S116.index_0[_S117], kernelContext_32);
                 uint device* _S119 = kernelContext_32->giResolve_0->slots_0+_S118;
 
-#line 956
+#line 963
                 uint taken_0 = *_S119;
                 if((*_S119) == 4294967295U)
                 {
 
-#line 958
+#line 965
                     tap_0 = tap_0 + 1U;
 
-#line 953
+#line 960
                     continue;
                 }
 
-#line 953
+#line 960
                 uint _S120 = spUniformCount_0(kernelContext_32);
 
-#line 953
+#line 960
                 index_2 = _S120 + taken_0;
 
             }
             else
             {
 
-#line 955
+#line 962
                 index_2 = _S116.index_0[_S117];
 
-#line 955
+#line 962
             }
 
-#line 955
+#line 962
             SpProbe_0 _S121 = spLoadProbe_0(_S98, index_2, kernelContext_32);
 
-#line 963
+#line 970
             if((_S121.depth_0) <= 0.0)
             {
 
-#line 964
+#line 971
                 tap_0 = tap_0 + 1U;
 
-#line 953
+#line 960
                 continue;
             }
 
-#line 966
+#line 973
             float plane_1 = abs(dot(_S121.normal_4, position_7 - _S121.position_5));
 
-#line 966
+#line 973
             float nearestPlane_2;
 
-#line 966
+#line 973
             uint nearest_2;
             if(plane_1 < nearestPlane_1)
             {
 
-#line 967
+#line 974
                 nearestPlane_2 = plane_1;
 
-#line 967
+#line 974
                 nearest_2 = index_2;
 
-#line 967
+#line 974
             }
             else
             {
 
-#line 967
+#line 974
                 nearestPlane_2 = nearestPlane_1;
 
-#line 967
+#line 974
                 nearest_2 = nearest_1;
 
-#line 967
+#line 974
             }
 
-#line 972
+#line 979
             float weight_3 = _S109.weight_0[tap_0] * spGeometryWeight_0(_S121.position_5, _S121.normal_4, position_7, normal_7, _S99, _S103.y);
 
             if(weight_3 <= 0.0)
             {
 
-#line 974
+#line 981
                 nearestPlane_1 = nearestPlane_2;
 
-#line 974
+#line 981
                 nearest_1 = nearest_2;
                 tap_0 = tap_0 + 1U;
 
-#line 953
+#line 960
                 continue;
             }
 
-#line 977
+#line 984
             thread array<float3, int(9)> coefficients_3;
 
-#line 977
+#line 984
             spLoadFiltered_0(_S98, index_2, &coefficients_3, kernelContext_32);
 
-#line 977
+#line 984
             uint _S122 = spRecordBase_0(_S98, index_2, kernelContext_32);
 
 
             float4 device* _S123 = kernelContext_32->giResolve_0->probes_1+(_S122 + 9U);
 
-#line 980
+#line 987
             thread array<float3, int(9)> _S124 = coefficients_3;
 
-#line 980
+#line 987
             float3 _S125 = spEvaluate_0(&_S124, normal_7, irradianceBand_0);
 
-#line 980
+#line 987
             float3 _S126 = float3(weight_3) ;
             float3 _S127 = irradiance_1 + _S125 * _S126;
 
-#line 981
+#line 988
             thread array<float3, int(9)> _S128 = coefficients_3;
 
-#line 981
+#line 988
             float3 _S129 = spEvaluate_0(&_S128, reflection_1, specularBand_0);
             float3 _S130 = glossy_1 + _S129 * _S126;
             float3 _S131 = cache_1 + (*_S123).xyz * _S126;
@@ -34347,291 +34578,291 @@ void spIntegrate_0(uint pixel_2, KernelContext_0 thread* kernelContext_32)
             float openness_2 = openness_1 + (*(kernelContext_32->giResolve_0->probes_1+(_S122 + 10U))).x * weight_3;
             float total_3 = total_2 + weight_3;
 
-#line 986
+#line 993
             nearestPlane_1 = nearestPlane_2;
 
-#line 986
+#line 993
             irradiance_1 = _S127;
 
-#line 986
+#line 993
             glossy_1 = _S130;
 
-#line 986
+#line 993
             cache_1 = _S131;
 
-#line 986
+#line 993
             nearest_1 = nearest_2;
 
-#line 986
+#line 993
             cacheConfidence_1 = cacheConfidence_2;
 
-#line 986
+#line 993
             openness_1 = openness_2;
 
-#line 986
+#line 993
             total_2 = total_3;
 
-#line 953
+#line 960
             tap_0 = tap_0 + 1U;
 
-#line 953
+#line 960
         }
 
-#line 949
+#line 956
         uint pass_1 = pass_0 + 1U;
 
-#line 949
+#line 956
         nearestPlane_0 = nearestPlane_1;
 
 )cy_msl"
-    R"cy_msl(#line 949
+    R"cy_msl(#line 956
         irradiance_0 = irradiance_1;
 
-#line 949
+#line 956
         glossy_0 = glossy_1;
 
-#line 949
+#line 956
         cache_0 = cache_1;
 
-#line 949
+#line 956
         nearest_0 = nearest_1;
 
-#line 949
+#line 956
         pass_0 = pass_1;
 
-#line 949
+#line 956
         cacheConfidence_0 = cacheConfidence_1;
 
-#line 949
+#line 956
         openness_0 = openness_1;
 
-#line 949
+#line 956
         total_1 = total_2;
 
-#line 949
+#line 956
     }
 
-#line 989
+#line 996
     if(total_1 < 0.00009999999747379)
     {
 
-#line 990
+#line 997
         if(nearest_0 == 4294967295U)
         {
             uint _S132 = pixel_2 * 2U;
 
-#line 992
+#line 999
             float4 _S133 = float4(0.0, 0.0, 0.0, (as_type<float>((kernelContext_32->giResolve_0->constants_2[44U].x))));
 
-#line 992
+#line 999
             *(kernelContext_32->giResolve_0->noisy_0+_S132) = _S133;
             *(kernelContext_32->giResolve_0->noisy_0+(_S132 + 1U)) = _S133;
             return;
         }
         thread array<float3, int(9)> coefficients_4;
 
-#line 996
+#line 1003
         spLoadFiltered_0(_S98, nearest_0, &coefficients_4, kernelContext_32);
 
-#line 996
+#line 1003
         uint _S134 = spRecordBase_0(_S98, nearest_0, kernelContext_32);
 
-#line 996
+#line 1003
         thread array<float3, int(9)> _S135 = coefficients_4;
 
-#line 996
+#line 1003
         float3 _S136 = spEvaluate_0(&_S135, normal_7, irradianceBand_0);
 
-#line 996
+#line 1003
         thread array<float3, int(9)> _S137 = coefficients_4;
 
-#line 996
+#line 1003
         float3 _S138 = spEvaluate_0(&_S137, reflection_1, specularBand_0);
 
-#line 1001
+#line 1008
         uint _S139 = _S134 + 9U;
         float _S140 = (*(kernelContext_32->giResolve_0->probes_1+_S139)).w;
         float _S141 = (*(kernelContext_32->giResolve_0->probes_1+(_S134 + 10U))).x;
 
-#line 1003
+#line 1010
         cache_0 = (*(kernelContext_32->giResolve_0->probes_1+_S139)).xyz;
 
-#line 1003
+#line 1010
         irradiance_0 = _S136;
 
-#line 1003
+#line 1010
         glossy_0 = _S138;
 
-#line 1003
+#line 1010
         cacheConfidence_0 = _S140;
 
-#line 1003
+#line 1010
         openness_0 = _S141;
 
-#line 989
+#line 996
     }
     else
     {
 
-#line 1005
+#line 1012
         float3 _S142 = irradiance_0 / float3(total_1) ;
         float3 _S143 = glossy_0 / float3(total_1) ;
 
         float cacheConfidence_3 = cacheConfidence_0 / total_1;
         float openness_3 = openness_0 / total_1;
 
-#line 1009
+#line 1016
         cache_0 = cache_0 / float3(total_1) ;
 
-#line 1009
+#line 1016
         irradiance_0 = _S142;
 
-#line 1009
+#line 1016
         glossy_0 = _S143;
 
-#line 1009
+#line 1016
         cacheConfidence_0 = cacheConfidence_3;
 
-#line 1009
+#line 1016
         openness_0 = openness_3;
 
-#line 989
+#line 996
     }
 
-#line 1012
+#line 1019
     uint4 shape_1 = kernelContext_32->giResolve_0->constants_2[42U];
     uint excluded_2 = kernelContext_32->giResolve_0->constants_2[2U].w;
     GrCombine_0 _S144 = grCombineBegin_0();
 
-#line 1014
+#line 1021
     thread GrCombine_0 state_3 = _S144;
     if(((shape_1.w) & 1U) != 0U)
     {
 
-#line 1015
+#line 1022
         thread GrSample_0 _S145 = grSample_0(cache_0, cacheConfidence_0, 3U);
 
-#line 1015
+#line 1022
         grCombineAdd_0(&state_3, &_S145, excluded_2);
 
-#line 1015
+#line 1022
     }
 
 
     uint _S146 = GiSoftwareTier_source_0();
 
-#line 1018
+#line 1025
     thread GrSample_0 _S147 = grSample_0(irradiance_0, 1.0, _S146);
 
-#line 1018
+#line 1025
     grCombineAdd_0(&state_3, &_S147, excluded_2);
     thread GrSample_0 sky_0 = grSample_0(_S108, 0.0, 9U);
 
-#line 1019
+#line 1026
     float _S148 = grFarFieldWeight_0(length(offset_1), kernelContext_32);
 
     if(_S148 > 0.0)
     {
 
-#line 1021
+#line 1028
         float3 _S149 = gpSky_0(normal_7, kernelContext_32);
         (&sky_0)->radiance_0 = _S149 * float3(openness_0) ;
         (&sky_0)->confidence_0 = gpClamp_0(_S148 * openness_0, 0.0, 1.0);
 
-#line 1021
+#line 1028
     }
 
-#line 1021
+#line 1028
     thread GrSample_0 _S150 = sky_0;
 
-#line 1021
+#line 1028
     grCombineAdd_0(&state_3, &_S150, excluded_2);
 
-#line 1021
+#line 1028
     thread GrCombine_0 _S151 = state_3;
 
-#line 1021
+#line 1028
     float3 _S152 = grCombineEnd_0(&_S151);
 
-#line 1026
+#line 1033
     float3 diffuse_0 = _S152 * float3((as_type<float>((kernelContext_32->giResolve_0->constants_2[5U].x)))) ;
 
     GrSample_0 probeSpecular_0 = grSample_0(glossy_0, gpClamp_0(roughness_2, 0.15000000596046448, 1.0), _S146);
     thread GrCombine_0 reflected_0 = _S144;
 
-#line 1029
+#line 1036
     uint _S153 = grReflectionRays_0(roughness_2, kernelContext_32);
 
     float density_1 = (as_type<float>((kernelContext_32->giResolve_0->constants_2[1U].w)));
 
-#line 1031
+#line 1038
     bool _S154;
     if(_S153 > 0U)
     {
 
-#line 1032
+#line 1039
         _S154 = grTraces_0(pixel_2, frame_2, density_1);
 
-#line 1032
+#line 1039
     }
     else
     {
 
-#line 1032
+#line 1039
         _S154 = false;
 
-#line 1032
+#line 1039
     }
 
-#line 1032
+#line 1039
     if(_S154)
     {
 
-#line 1033
+#line 1040
         float4 rays_1 = (as_type<float4>((kernelContext_32->giResolve_0->constants_2[2U])));
 
 
         uint _S155 = grHash_0(pixel_2, frame_2, 7U) % _S153;
 
-#line 1036
+#line 1043
         GrSample_0 _S156 = grWorldRay_0(position_7, normal_7, giNormalisedOr_0(grLobeDirection_0(reflection_1, normal_7, roughness_2, _S155, _S153, frame_2), _S102), rays_1.y, rays_1.x, kernelContext_32);
 
-#line 1036
+#line 1043
         thread GrSample_0 _S157 = _S156;
 
-#line 1036
+#line 1043
         thread GrSample_0 _S158 = probeSpecular_0;
 
-#line 1036
+#line 1043
         GrSample_0 _S159 = grGatherSample_0(&_S157, &_S158, 0U);
 
-#line 1036
+#line 1043
         thread GrSample_0 _S160 = _S159;
 
-#line 1036
+#line 1043
         grCombineAdd_0(&reflected_0, &_S160, 0U);
 
-#line 1032
+#line 1039
     }
 
-#line 1032
+#line 1039
     thread GrSample_0 _S161 = probeSpecular_0;
 
-#line 1032
+#line 1039
     grCombineAdd_0(&reflected_0, &_S161, 0U);
 
-#line 1032
+#line 1039
     thread GrCombine_0 _S162 = reflected_0;
 
-#line 1032
+#line 1039
     float3 _S163 = grCombineEnd_0(&_S162);
 
-#line 1044
+#line 1051
     float3 specular_0 = _S163 * float3((as_type<float>((kernelContext_32->giResolve_0->constants_2[5U].y)))) ;
     float samples_1 = (as_type<float>((kernelContext_32->giResolve_0->constants_2[44U].x)));
     uint _S164 = pixel_2 * 2U;
 
-#line 1046
+#line 1053
     *(kernelContext_32->giResolve_0->noisy_0+_S164) = float4(diffuse_0, samples_1);
     *(kernelContext_32->giResolve_0->noisy_0+(_S164 + 1U)) = float4(specular_0, samples_1);
     return;
@@ -34662,7 +34893,7 @@ void spIntegrate_0(uint pixel_2, KernelContext_0 thread* kernelContext_32)
 
 )cy_msl";
 
-/// cyGiProbeTraceNarrow.metal, 99662 bytes.
+/// cyGiProbeTraceNarrow.metal, 101570 bytes.
 inline constexpr auto kGiProbeTraceNarrowMslText = detail::join_msl(
     R"cy_msl(#include <metal_stdlib>
 #include <metal_math>
@@ -34729,7 +34960,7 @@ struct GiResolveSet_default_0
 };
 
 
-#line 711 "src/rendering/gi_gpu/shaders/gi_screen_probes_common.slang"
+#line 730 "src/rendering/gi_gpu/shaders/gi_screen_probes_common.slang"
 struct KernelContext_0
 {
     GiProbeSet_default_0 constant* giProbes_0;
@@ -34742,8 +34973,8 @@ struct KernelContext_0
     float3 threadgroup* spOrigin_0;
     array<float4, int(32)> threadgroup* spLaneValue_0;
     array<float3, int(32)> threadgroup* spLaneDirection_0;
-    array<float, int(16)> threadgroup* spWeights_0;
     float4 threadgroup* spStandIn_0;
+    array<float, int(16)> threadgroup* spWeights_0;
 };
 
 
@@ -37168,24 +37399,85 @@ void grTracedCells_0(uint level_4, float3 position_7, int3 thread* lo_2, int3 th
 }
 
 
+#line 440
+uint grTracedCount_0(float3 position_8, KernelContext_0 thread* kernelContext_43)
+{
+
+#line 441
+    uint _S145 = kernelContext_43->giProbes_0->constants_0[1U].z;
+
+#line 441
+    uint level_5 = 0U;
+
+#line 441
+    uint count_2 = 0U;
+
+    for(;;)
+    {
+
+#line 443
+        if(level_5 < _S145)
+        {
+        }
+        else
+        {
+
+#line 443
+            break;
+        }
+
+#line 444
+        thread int3 lo_3;
+        thread int3 cells_1;
+
+#line 445
+        grTracedCells_0(level_5, position_8, &lo_3, &cells_1, kernelContext_43);
+
+        uint count_3 = count_2 + uint(cells_1.x * cells_1.y * cells_1.z);
+
+#line 443
+        level_5 = level_5 + 1U;
+
+#line 443
+        count_2 = count_3;
+
+#line 443
+    }
+
+#line 449
+    return count_2;
+}
+
+
+#line 344
+struct GrTracedAnswer_0
+{
+    float3 diffuse_0;
+    float diffuseShare_0;
+    float3 specular_0;
+    float specularShare_0;
+    float age_1;
+};
+
+
 #line 489 "src/rendering/gi_gpu/shaders/gi_probe_common.slang"
-uint gpLayoutProbe_0(uint level_5, int3 cell_3, KernelContext_0 thread* kernelContext_43)
+uint gpLayoutProbe_0(uint level_6, int3 cell_3, KernelContext_0 thread* kernelContext_44)
 {
 
 #line 490
-    int3 centre_0 = (as_type<int3>((kernelContext_43->giProbes_0->constants_0[6U + level_5].xyz)));
-    int half_0 = int(kernelContext_43->giProbes_0->constants_0[1U].w);
-    int3 _S145 = int3(half_0, half_0, half_0);
+    int3 centre_0 = (as_type<int3>((kernelContext_44->giProbes_0->constants_0[6U + level_6].xyz)));
+    int half_0 = int(kernelContext_44->giProbes_0->constants_0[1U].w);
+    int3 _S146 = int3(half_0, half_0, half_0);
 
 #line 492
-    bool _S146;
+    bool _S147;
 
 #line 492
-    if(any(cell_3 < (centre_0 - _S145)))
+    if(any(cell_3 < (centre_0 - _S146)))
     {
 
 #line 492
-        _S146 = true;
+        _S147 = true;
 
 #line 492
     }
@@ -37193,45 +37485,45 @@ uint gpLayoutProbe_0(uint level_5, int3 cell_3, KernelContext_0 thread* kernelCo
     {
 
 #line 492
-        _S146 = any(cell_3 > (centre_0 + _S145));
+        _S147 = any(cell_3 > (centre_0 + _S146));
 
 #line 492
     }
 
 #line 492
-    if(_S146)
+    if(_S147)
     {
 
 #line 493
         return 4294967295U;
     }
-    int edge_0 = int(kernelContext_43->giProbes_0->constants_0[5U].z);
-    uint cells_1 = uint(edge_0 * edge_0 * edge_0);
-    int _S147 = giWrap_0(cell_3.z, edge_0);
+    int edge_0 = int(kernelContext_44->giProbes_0->constants_0[5U].z);
+    uint cells_2 = uint(edge_0 * edge_0 * edge_0);
+    int _S148 = giWrap_0(cell_3.z, edge_0);
 
 #line 497
-    uint _S148 = uint(edge_0);
+    uint _S149 = uint(edge_0);
 
 #line 497
-    uint _S149 = uint(_S147) * _S148;
+    uint _S150 = uint(_S148) * _S149;
 
 #line 497
-    int _S150 = giWrap_0(cell_3.y, edge_0);
+    int _S151 = giWrap_0(cell_3.y, edge_0);
 
 #line 497
-    uint _S151 = (_S149 + uint(_S150)) * _S148;
+    uint _S152 = (_S150 + uint(_S151)) * _S149;
 
-    int _S152 = giWrap_0(cell_3.x, edge_0);
-    return kernelContext_43->giProbes_0->layout_0[level_5 * cells_1 + (_S151 + uint(_S152))];
+    int _S153 = giWrap_0(cell_3.x, edge_0);
+    return kernelContext_44->giProbes_0->layout_0[level_6 * cells_2 + (_S152 + uint(_S153))];
 }
 
 
 #line 328 "src/rendering/gi_gpu/shaders/gi_resolve_common.slang"
-float grTracedSpacing_1(uint level_6, KernelContext_0 thread* kernelContext_44)
+float grTracedSpacing_1(uint level_7, KernelContext_0 thread* kernelContext_45)
 {
 
 #line 329
-    return (as_type<float>((kernelContext_44->giProbes_0->constants_0[5U].x))) * float(1U << level_6);
+    return (as_type<float>((kernelContext_45->giProbes_0->constants_0[5U].x))) * float(1U << level_7);
 }
 
 
@@ -37239,11 +37531,11 @@ float grTracedSpacing_1(uint level_6, KernelContext_0 thread* kernelContext_44)
 constant array<float3, int(6)> kGpAxes_0 = { float3(1.0, 0.0, 0.0), float3(-1.0, 0.0, 0.0), float3(0.0, 1.0, 0.0), float3(0.0, -1.0, 0.0), float3(0.0, 0.0, 1.0), float3(0.0, 0.0, -1.0) };
 
 #line 447
-float gpVisibilityWeight_0(uint probe_3, float3 position_8, float3 query_0, KernelContext_0 thread* kernelContext_45)
+float gpVisibilityWeight_0(uint probe_3, float3 position_9, float3 query_0, KernelContext_0 thread* kernelContext_46)
 {
 
 #line 448
-    float3 offset_1 = query_0 - position_8;
+    float3 offset_1 = query_0 - position_9;
     float span_0 = length(offset_1);
     if(span_0 <= 0.00009999999747379)
     {
@@ -37251,13 +37543,14 @@ float gpVisibilityWeight_0(uint probe_3, float3 position_8, float3 query_0, Kern
 #line 451
         return 1.0;
     }
-    float3 _S153 = offset_1 / float3(span_0) ;
-    uint _S154 = probe_3 * 4U;
+)cy_msl",
+    R"cy_msl(    float3 _S154 = offset_1 / float3(span_0) ;
+    uint _S155 = probe_3 * 4U;
 
 #line 454
-    float4 device* _S155 = kernelContext_45->giProbes_0->probes_0+(_S154 + 2U);
-    float4 device* _S156 = kernelContext_45->giProbes_0->probes_0+(_S154 + 3U);
-    array<float, int(6)> _S157 = { (*_S155).x, (*_S155).y, (*_S155).z, (*_S155).w, (*_S156).x, (*_S156).y };
+    float4 device* _S156 = kernelContext_46->giProbes_0->probes_0+(_S155 + 2U);
+    float4 device* _S157 = kernelContext_46->giProbes_0->probes_0+(_S155 + 3U);
+    array<float, int(6)> _S158 = { (*_S156).x, (*_S156).y, (*_S156).z, (*_S156).w, (*_S157).x, (*_S157).y };
 
 #line 456
     uint axis_0 = 0U;
@@ -37284,9 +37577,9 @@ float gpVisibilityWeight_0(uint probe_3, float3 position_8, float3 query_0, Kern
         }
 
 #line 460
-        float _S158 = max(0.0, dot(kGpAxes_0[axis_0], _S153));
-        float expected_1 = expected_0 + _S157[axis_0] * _S158;
-        float weight_5 = weight_4 + _S158;
+        float _S159 = max(0.0, dot(kGpAxes_0[axis_0], _S154));
+        float expected_1 = expected_0 + _S158[axis_0] * _S159;
+        float weight_5 = weight_4 + _S159;
 
 #line 459
         axis_0 = axis_0 + 1U;
@@ -37301,8 +37594,7 @@ float gpVisibilityWeight_0(uint probe_3, float3 position_8, float3 query_0, Kern
     }
 
 #line 464
-)cy_msl",
-    R"cy_msl(    if(weight_4 <= 0.0)
+    if(weight_4 <= 0.0)
     {
 
 #line 465
@@ -37311,20 +37603,20 @@ float gpVisibilityWeight_0(uint probe_3, float3 position_8, float3 query_0, Kern
 
 
 
-    float slack_0 = (as_type<float>((kernelContext_45->giProbes_0->constants_0[1U].y)));
-    float _S159 = expected_0 / weight_4 + slack_0;
+    float slack_0 = (as_type<float>((kernelContext_46->giProbes_0->constants_0[1U].y)));
+    float _S160 = expected_0 / weight_4 + slack_0;
 
 #line 471
-    if(span_0 > _S159)
+    if(span_0 > _S160)
     {
 
 #line 472
         return 0.0;
     }
-    float _S160 = max(slack_0, 0.00009999999747379);
+    float _S161 = max(slack_0, 0.00009999999747379);
 
 #line 474
-    float visible_0 = gpClamp_0((_S159 - span_0) / _S160, 0.0, 1.0);
+    float visible_0 = gpClamp_0((_S160 - span_0) / _S161, 0.0, 1.0);
 
 #line 474
     axis_0 = 0U;
@@ -37344,7 +37636,7 @@ float gpVisibilityWeight_0(uint probe_3, float3 position_8, float3 query_0, Kern
         }
 
 #line 477
-        float cosine_0 = dot(kGpAxes_0[axis_0], _S153);
+        float cosine_0 = dot(kGpAxes_0[axis_0], _S154);
         if(cosine_0 < 0.5)
         {
 
@@ -37356,7 +37648,7 @@ float gpVisibilityWeight_0(uint probe_3, float3 position_8, float3 query_0, Kern
         }
 
 #line 476
-        visible_0 = min(visible_0, gpClamp_0((_S157[axis_0] + slack_0 - span_0 * cosine_0) / _S160, 0.0, 1.0));
+        visible_0 = min(visible_0, gpClamp_0((_S158[axis_0] + slack_0 - span_0 * cosine_0) / _S161, 0.0, 1.0));
 
 #line 476
         axis_0 = axis_0 + 1U;
@@ -37379,33 +37671,33 @@ float grFacing_0(float3 toward_0, float3 normal_5)
 
 
 #line 123 "src/rendering/gi_gpu/shaders/gi_gpu_common.slang"
-float giFinestVoxel_1(KernelContext_0 thread* kernelContext_46)
+float giFinestVoxel_1(KernelContext_0 thread* kernelContext_47)
 {
 
 #line 124
-    return (as_type<float>((kernelContext_46->giScene_0->constants_1[9U].y)));
+    return (as_type<float>((kernelContext_47->giScene_0->constants_1[9U].y)));
 }
 
 
 #line 201
-float giDistance_1(float3 p_2, KernelContext_0 thread* kernelContext_47)
+float giDistance_1(float3 p_2, KernelContext_0 thread* kernelContext_48)
 {
 
 #line 201
-    uint _S161 = giLevelCount_0(kernelContext_47);
+    uint _S162 = giLevelCount_0(kernelContext_48);
 
 #line 201
     float answer_1 = 1.0e+06;
 
 #line 201
-    uint level_7 = 0U;
+    uint level_8 = 0U;
 
 
     for(;;)
     {
 
 #line 204
-        if(level_7 < _S161)
+        if(level_8 < _S162)
         {
         }
         else
@@ -37419,24 +37711,24 @@ float giDistance_1(float3 p_2, KernelContext_0 thread* kernelContext_47)
         thread float farDistance_2 = 0.0;
 
 #line 205
-        float _S162 = giSampleLevel_0(level_7, p_2, &farDistance_2, kernelContext_47);
+        float _S163 = giSampleLevel_0(level_8, p_2, &farDistance_2, kernelContext_48);
 
-        float _S163 = min(answer_1, _S162);
-        if(_S162 < farDistance_2)
+        float _S164 = min(answer_1, _S163);
+        if(_S163 < farDistance_2)
         {
 
 #line 209
-            return _S162;
+            return _S163;
         }
 
 #line 204
-        uint level_8 = level_7 + 1U;
+        uint level_9 = level_8 + 1U;
 
 #line 204
-        answer_1 = _S163;
+        answer_1 = _S164;
 
 #line 204
-        level_7 = level_8;
+        level_8 = level_9;
 
 #line 204
     }
@@ -37447,7 +37739,7 @@ float giDistance_1(float3 p_2, KernelContext_0 thread* kernelContext_47)
 
 
 #line 225
-GiTraceHit_0 giSphereTrace_1(float3 origin_6, float3 direction_4, float maxDistance_2, float tMin_1, KernelContext_0 thread* kernelContext_48)
+GiTraceHit_0 giSphereTrace_1(float3 origin_6, float3 direction_4, float maxDistance_2, float tMin_1, KernelContext_0 thread* kernelContext_49)
 {
 
 #line 226
@@ -37460,8 +37752,8 @@ GiTraceHit_0 giSphereTrace_1(float3 origin_6, float3 direction_4, float maxDista
     (&result_1)->normal_1 = float3(0.0, 1.0, 0.0);
 
 #line 232
-    uint _S164 = giLevelCount_0(kernelContext_48);
-    if(_S164 == 0U)
+    uint _S165 = giLevelCount_0(kernelContext_49);
+    if(_S165 == 0U)
     {
 
 #line 234
@@ -37469,11 +37761,11 @@ GiTraceHit_0 giSphereTrace_1(float3 origin_6, float3 direction_4, float maxDista
     }
 
 #line 234
-    float _S165 = giFinestVoxel_0(kernelContext_48);
+    float _S166 = giFinestVoxel_0(kernelContext_49);
 
 
-    float surface_1 = _S165 * 0.5;
-    float _S166 = max(tMin_1, surface_1);
+    float surface_1 = _S166 * 0.5;
+    float _S167 = max(tMin_1, surface_1);
     thread array<float, int(3)> recent_1;
 
 #line 239
@@ -37495,7 +37787,7 @@ GiTraceHit_0 giSphereTrace_1(float3 origin_6, float3 direction_4, float maxDista
     uint step_6 = 0U;
 
 #line 239
-    float t_6 = _S166;
+    float t_6 = _S167;
 
 
     for(;;)
@@ -37518,67 +37810,67 @@ GiTraceHit_0 giSphereTrace_1(float3 origin_6, float3 direction_4, float maxDista
             (&result_1)->closest_0 = min(closest_2, min(recent_1[int(0)], min(recent_1[int(1)], recent_1[int(2)])));
             return result_1;
         }
-        float3 position_9 = origin_6 + direction_4 * float3(t_6) ;
+        float3 position_10 = origin_6 + direction_4 * float3(t_6) ;
 
 #line 248
-        float _S167 = giDistance_0(position_9, kernelContext_48);
+        float _S168 = giDistance_0(position_10, kernelContext_49);
 
-        if(_S167 < surface_1)
+        if(_S168 < surface_1)
         {
 
 #line 251
             (&result_1)->hit_1 = true;
             (&result_1)->t_1 = t_6;
-            (&result_1)->position_1 = position_9;
+            (&result_1)->position_1 = position_10;
 
 
-            float3 _S168 = float3(_S165, 0.0, 0.0);
-
-#line 256
-            float _S169 = giDistance_0(position_9 + _S168, kernelContext_48);
+            float3 _S169 = float3(_S166, 0.0, 0.0);
 
 #line 256
-            float _S170 = giDistance_0(position_9 - _S168, kernelContext_48);
+            float _S170 = giDistance_0(position_10 + _S169, kernelContext_49);
 
 #line 256
-            float _S171 = _S169 - _S170;
+            float _S171 = giDistance_0(position_10 - _S169, kernelContext_49);
 
-            float3 _S172 = float3(0.0, _S165, 0.0);
+#line 256
+            float _S172 = _S170 - _S171;
 
-#line 258
-            float _S173 = giDistance_0(position_9 + _S172, kernelContext_48);
-
-#line 258
-            float _S174 = giDistance_0(position_9 - _S172, kernelContext_48);
+            float3 _S173 = float3(0.0, _S166, 0.0);
 
 #line 258
-            float _S175 = _S173 - _S174;
+            float _S174 = giDistance_0(position_10 + _S173, kernelContext_49);
 
-            float3 _S176 = float3(0.0, 0.0, _S165);
+#line 258
+            float _S175 = giDistance_0(position_10 - _S173, kernelContext_49);
+
+#line 258
+            float _S176 = _S174 - _S175;
+
+            float3 _S177 = float3(0.0, 0.0, _S166);
 
 #line 260
-            float _S177 = giDistance_0(position_9 + _S176, kernelContext_48);
+            float _S178 = giDistance_0(position_10 + _S177, kernelContext_49);
 
 #line 260
-            float _S178 = giDistance_0(position_9 - _S176, kernelContext_48);
+            float _S179 = giDistance_0(position_10 - _S177, kernelContext_49);
 
-            (&result_1)->normal_1 = giNormalisedOr_0(float3(_S171, _S175, _S177 - _S178), - direction_4);
+            (&result_1)->normal_1 = giNormalisedOr_0(float3(_S172, _S176, _S178 - _S179), - direction_4);
             (&result_1)->closest_0 = closest_2;
             return result_1;
         }
-        float _S179 = min(closest_2, recent_1[recentSlot_1]);
-        recent_1[recentSlot_1] = _S167;
-        uint _S180 = (recentSlot_1 + 1U) % 3U;
-        float t_7 = t_6 + max(_S167, surface_1);
+        float _S180 = min(closest_2, recent_1[recentSlot_1]);
+        recent_1[recentSlot_1] = _S168;
+        uint _S181 = (recentSlot_1 + 1U) % 3U;
+        float t_7 = t_6 + max(_S168, surface_1);
 
 #line 242
         uint step_7 = step_6 + 1U;
 
 #line 242
-        closest_2 = _S179;
+        closest_2 = _S180;
 
 #line 242
-        recentSlot_1 = _S180;
+        recentSlot_1 = _S181;
 
 #line 242
         step_6 = step_7;
@@ -37598,7 +37890,7 @@ GiTraceHit_0 giSphereTrace_1(float3 origin_6, float3 direction_4, float maxDista
 
 
 #line 286 "src/rendering/gi_gpu/shaders/gi_resolve_common.slang"
-bool grProbeOccluded_0(float3 from_0, float3 to_0, KernelContext_0 thread* kernelContext_49)
+bool grProbeOccluded_0(float3 from_0, float3 to_0, KernelContext_0 thread* kernelContext_50)
 {
 
 #line 287
@@ -37606,9 +37898,9 @@ bool grProbeOccluded_0(float3 from_0, float3 to_0, KernelContext_0 thread* kerne
     float span_1 = length(offset_2);
 
 #line 288
-    float _S181 = giFinestVoxel_1(kernelContext_49);
+    float _S182 = giFinestVoxel_1(kernelContext_50);
 
-    if(span_1 <= (_S181 * 2.0))
+    if(span_1 <= (_S182 * 2.0))
     {
 
 #line 291
@@ -37616,12 +37908,12 @@ bool grProbeOccluded_0(float3 from_0, float3 to_0, KernelContext_0 thread* kerne
     }
 
 #line 291
-    float _S182 = giDistance_1(from_0, kernelContext_49);
+    float _S183 = giDistance_1(from_0, kernelContext_50);
 
 #line 291
-    float _S183 = giDistance_1(to_0, kernelContext_49);
+    float _S184 = giDistance_1(to_0, kernelContext_50);
 
-    if((_S182 + _S183) >= span_1)
+    if((_S183 + _S184) >= span_1)
     {
 
 #line 294
@@ -37629,14 +37921,14 @@ bool grProbeOccluded_0(float3 from_0, float3 to_0, KernelContext_0 thread* kerne
     }
 
 #line 294
-    GiTraceHit_0 _S184 = giSphereTrace_1(from_0, offset_2 / float3(span_1) , span_1 - _S181, 0.0, kernelContext_49);
+    GiTraceHit_0 _S185 = giSphereTrace_1(from_0, offset_2 / float3(span_1) , span_1 - _S182, 0.0, kernelContext_50);
 
-    return _S184.hit_1;
+    return _S185.hit_1;
 }
 
 
 #line 273 "src/rendering/gi_gpu/shaders/gi_probe_common.slang"
-void gpLoadPayload_0(uint probe_4, uint floats_0, array<float, int(48)> thread* payload_0, KernelContext_0 thread* kernelContext_50)
+void gpLoadPayload_0(uint probe_4, uint floats_0, array<float, int(48)> thread* payload_0, KernelContext_0 thread* kernelContext_51)
 {
 
 #line 273
@@ -37656,12 +37948,12 @@ void gpLoadPayload_0(uint probe_4, uint floats_0, array<float, int(48)> thread* 
         }
 
 #line 274
-        float _S185;
+        float _S186;
         if(index_1 < floats_0)
         {
 
 #line 275
-            _S185 = *(kernelContext_50->giProbes_0->payloads_0+(probe_4 * floats_0 + index_1));
+            _S186 = *(kernelContext_51->giProbes_0->payloads_0+(probe_4 * floats_0 + index_1));
 
 #line 275
         }
@@ -37669,13 +37961,13 @@ void gpLoadPayload_0(uint probe_4, uint floats_0, array<float, int(48)> thread* 
         {
 
 #line 275
-            _S185 = 0.0;
+            _S186 = 0.0;
 
 #line 275
         }
 
 #line 275
-        (*payload_0)[index_1] = _S185;
+        (*payload_0)[index_1] = _S186;
 
 #line 274
         index_1 = index_1 + 1U;
@@ -37722,8 +38014,8 @@ void gpOctahedralUv_0(float3 direction_5, float thread* u_0, float thread* v_4)
 
 #line 156
     }
-    float _S186 = p_3.x;
-    float _S187 = p_3.y;
+    float _S187 = p_3.x;
+    float _S188 = p_3.y;
 
 #line 158
     float px_0;
@@ -37734,34 +38026,34 @@ void gpOctahedralUv_0(float3 direction_5, float thread* u_0, float thread* v_4)
     {
 
 #line 160
-        float _S188 = 1.0 - abs(_S187);
+        float _S189 = 1.0 - abs(_S188);
 
 #line 160
-        if(_S186 >= 0.0)
-        {
-
-#line 160
-            px_0 = 1.0;
-
-#line 160
-        }
-        else
-        {
-
-#line 160
-            px_0 = -1.0;
-
-#line 160
-        }
-
-#line 160
-        float fx_3 = _S188 * px_0;
-        float _S189 = 1.0 - abs(_S186);
-
-#line 161
         if(_S187 >= 0.0)
         {
 
+#line 160
+            px_0 = 1.0;
+
+#line 160
+        }
+        else
+        {
+
+#line 160
+            px_0 = -1.0;
+
+#line 160
+        }
+
+#line 160
+        float fx_3 = _S189 * px_0;
+        float _S190 = 1.0 - abs(_S187);
+
+#line 161
+        if(_S188 >= 0.0)
+        {
+
 #line 161
             px_0 = 1.0;
 
@@ -37777,7 +38069,7 @@ void gpOctahedralUv_0(float3 direction_5, float thread* u_0, float thread* v_4)
         }
 
 #line 161
-        float fy_3 = _S189 * px_0;
+        float fy_3 = _S190 * px_0;
 
 #line 161
         px_0 = fx_3;
@@ -37791,10 +38083,10 @@ void gpOctahedralUv_0(float3 direction_5, float thread* u_0, float thread* v_4)
     {
 
 #line 159
-        px_0 = _S186;
+        px_0 = _S187;
 
 #line 159
-        py_0 = _S187;
+        py_0 = _S188;
 
 #line 159
     }
@@ -37817,7 +38109,7 @@ float3 gpDecode_0(uint encoding_0, const array<float, int(48)> thread* payload_1
 
 
 
-        array<float, int(4)> _S190 = { 0.28209498524665833, 0.32573533058166504 * direction_6.y, 0.32573533058166504 * direction_6.z, 0.32573533058166504 * direction_6.x };
+        array<float, int(4)> _S191 = { 0.28209498524665833, 0.32573533058166504 * direction_6.y, 0.32573533058166504 * direction_6.z, 0.32573533058166504 * direction_6.x };
 
         thread float3 result_2 = float3(0.0, 0.0, 0.0);
 
@@ -37838,12 +38130,12 @@ float3 gpDecode_0(uint encoding_0, const array<float, int(48)> thread* payload_1
             }
 
 #line 230
-            uint _S191 = c_0 * 3U;
+            uint _S192 = c_0 * 3U;
 
 #line 230
-            result_2.x = result_2.x + (*payload_1)[_S191] * _S190[c_0];
-            result_2.y = result_2.y + (*payload_1)[_S191 + 1U] * _S190[c_0];
-            result_2.z = result_2.z + (*payload_1)[_S191 + 2U] * _S190[c_0];
+            result_2.x = result_2.x + (*payload_1)[_S192] * _S191[c_0];
+            result_2.y = result_2.y + (*payload_1)[_S192 + 1U] * _S191[c_0];
+            result_2.z = result_2.z + (*payload_1)[_S192 + 2U] * _S191[c_0];
 
 #line 229
             c_0 = c_0 + 1U;
@@ -37863,35 +38155,35 @@ float3 gpDecode_0(uint encoding_0, const array<float, int(48)> thread* payload_1
         gpOctahedralUv_0(direction_6, &u_1, &v_5);
         uint x0_1 = uint(u_1);
         uint y0_1 = uint(v_5);
-        uint _S192 = min(x0_1 + 1U, 3U);
+        uint _S193 = min(x0_1 + 1U, 3U);
 
 
 
-        uint _S193 = y0_1 * 4U;
+        uint _S194 = y0_1 * 4U;
 
-        uint _S194 = min(y0_1 + 1U, 3U) * 4U;
+        uint _S195 = min(y0_1 + 1U, 3U) * 4U;
 
-        uint _S195 = (_S193 + x0_1) * 3U;
+        uint _S196 = (_S194 + x0_1) * 3U;
 
 #line 250
-        float3 f00_0 = float3((*payload_1)[_S195], (*payload_1)[_S195 + 1U], (*payload_1)[_S195 + 2U]);
-        uint _S196 = (_S193 + _S192) * 3U;
-        uint _S197 = (_S194 + x0_1) * 3U;
+        float3 f00_0 = float3((*payload_1)[_S196], (*payload_1)[_S196 + 1U], (*payload_1)[_S196 + 2U]);
+        uint _S197 = (_S194 + _S193) * 3U;
+        uint _S198 = (_S195 + x0_1) * 3U;
 
 #line 252
-        float3 f01_0 = float3((*payload_1)[_S197], (*payload_1)[_S197 + 1U], (*payload_1)[_S197 + 2U]);
-        uint _S198 = (_S194 + _S192) * 3U;
+        float3 f01_0 = float3((*payload_1)[_S198], (*payload_1)[_S198 + 1U], (*payload_1)[_S198 + 2U]);
+        uint _S199 = (_S195 + _S193) * 3U;
 
 #line 253
-        float3 _S199 = float3((u_1 - float(x0_1))) ;
-        float3 top_0 = f00_0 + (float3((*payload_1)[_S196], (*payload_1)[_S196 + 1U], (*payload_1)[_S196 + 2U]) - f00_0) * _S199;
+        float3 _S200 = float3((u_1 - float(x0_1))) ;
+        float3 top_0 = f00_0 + (float3((*payload_1)[_S197], (*payload_1)[_S197 + 1U], (*payload_1)[_S197 + 2U]) - f00_0) * _S200;
 
-        return top_0 + (f01_0 + (float3((*payload_1)[_S198], (*payload_1)[_S198 + 1U], (*payload_1)[_S198 + 2U]) - f01_0) * _S199 - top_0) * float3((v_5 - float(y0_1))) ;
+        return top_0 + (f01_0 + (float3((*payload_1)[_S199], (*payload_1)[_S199 + 1U], (*payload_1)[_S199 + 2U]) - f01_0) * _S200 - top_0) * float3((v_5 - float(y0_1))) ;
     }
-    float3 _S200 = float3(0.0, 0.0, 0.0);
+    float3 _S201 = float3(0.0, 0.0, 0.0);
 
 #line 258
-    float3 result_3 = _S200;
+    float3 result_3 = _S201;
 
 #line 258
     c_0 = 0U;
@@ -37914,8 +38206,8 @@ float3 gpDecode_0(uint encoding_0, const array<float, int(48)> thread* payload_1
         }
 
 #line 261
-        float _S201 = max(0.0, dot(kGpAxes_0[c_0], direction_6));
-        if(_S201 <= 0.0)
+        float _S202 = max(0.0, dot(kGpAxes_0[c_0], direction_6));
+        if(_S202 <= 0.0)
         {
 
 #line 263
@@ -37927,12 +38219,12 @@ float3 gpDecode_0(uint encoding_0, const array<float, int(48)> thread* payload_1
 
 
 
-        uint _S202 = c_0 * 3U;
+        uint _S203 = c_0 * 3U;
 
-        float total_2 = total_1 + _S201;
+        float total_2 = total_1 + _S202;
 
 #line 267
-        result_3 = result_3 + float3((*payload_1)[_S202], (*payload_1)[_S202 + 1U], (*payload_1)[_S202 + 2U]) * float3(_S201) ;
+        result_3 = result_3 + float3((*payload_1)[_S203], (*payload_1)[_S203 + 1U], (*payload_1)[_S203 + 2U]) * float3(_S202) ;
 
 #line 267
         total_1 = total_2;
@@ -37956,7 +38248,7 @@ float3 gpDecode_0(uint encoding_0, const array<float, int(48)> thread* payload_1
     {
 
 #line 269
-        result_3 = _S200;
+        result_3 = _S201;
 
 #line 269
     }
@@ -37966,358 +38258,492 @@ float3 gpDecode_0(uint encoding_0, const array<float, int(48)> thread* payload_1
 }
 
 
-#line 344 "src/rendering/gi_gpu/shaders/gi_resolve_common.slang"
-void grTracedProbe_0(uint level_9, int3 cell_4, float3 position_10, float3 normal_6, float3 reflection_0, uint frame_2, GrTracedSum_0 thread* diffuse_0, GrTracedSum_0 thread* specular_0, KernelContext_0 thread* kernelContext_51)
+#line 353 "src/rendering/gi_gpu/shaders/gi_resolve_common.slang"
+GrTracedAnswer_0 grTracedProbe_0(uint level_10, int3 cell_4, float3 position_11, float3 normal_6, float3 reflection_0, uint frame_2, KernelContext_0 thread* kernelContext_52)
 {
+    thread GrTracedAnswer_0 answer_2;
+    float3 _S204 = float3(0.0, 0.0, 0.0);
 
-#line 345
-    uint _S203 = gpLayoutProbe_0(level_9, cell_4, kernelContext_51);
+#line 356
+    (&answer_2)->diffuse_0 = _S204;
+    (&answer_2)->diffuseShare_0 = 0.0;
+    (&answer_2)->specular_0 = _S204;
+    (&answer_2)->specularShare_0 = 0.0;
+    (&answer_2)->age_1 = 0.0;
 
-    if(_S203 == 4294967295U)
+#line 360
+    uint _S205 = gpLayoutProbe_0(level_10, cell_4, kernelContext_52);
+
+    if(_S205 == 4294967295U)
     {
 
-#line 348
-        return;
+#line 363
+        return answer_2;
     }
-    uint _S204 = _S203 * 4U;
+    uint _S206 = _S205 * 4U;
 
-#line 350
-    float4 device* _S205 = kernelContext_51->giProbes_0->probes_0+(_S204 + 1U);
+#line 365
+    float4 device* _S207 = kernelContext_52->giProbes_0->probes_0+(_S206 + 1U);
 
-#line 350
-    float4 record_7 = *_S205;
+#line 365
+    float4 record_7 = *_S207;
 
-#line 350
-    bool _S206;
-    if(((*_S205).y) == 0.0)
+#line 365
+    bool _S208;
+    if(((*_S207).y) == 0.0)
     {
 
-#line 351
-        _S206 = true;
+#line 366
+        _S208 = true;
 
-#line 351
+#line 366
     }
     else
     {
 
-#line 351
-        _S206 = (record_7.z) == 0.0;
+#line 366
+        _S208 = (record_7.z) == 0.0;
 
-#line 351
+#line 366
     }
 
-#line 351
-    if(_S206)
+#line 366
+    if(_S208)
     {
 
-#line 352
-        return;
+#line 367
+        return answer_2;
     }
 
-#line 352
-    float _S207 = grTracedSpacing_1(level_9, kernelContext_51);
+#line 367
+    float _S209 = grTracedSpacing_1(level_10, kernelContext_52);
 
 
-    float3 at_0 = (*(kernelContext_51->giProbes_0->probes_0+_S204)).xyz;
-    float3 offset_3 = position_10 - at_0;
+    float3 at_0 = (*(kernelContext_52->giProbes_0->probes_0+_S206)).xyz;
+    float3 offset_3 = position_11 - at_0;
     float span_2 = length(offset_3);
-    if(span_2 > _S207)
+    if(span_2 > _S209)
     {
 
-#line 359
-        return;
+#line 374
+        return answer_2;
     }
 
-    float _S208 = 1.0 - gpClamp_0(span_2 / _S207, 0.0, 1.0);
+    float _S210 = 1.0 - gpClamp_0(span_2 / _S209, 0.0, 1.0);
 
-#line 362
-    float _S209 = gpVisibilityWeight_0(_S203, at_0, position_10, kernelContext_51);
+#line 377
+    float _S211 = gpVisibilityWeight_0(_S205, at_0, position_11, kernelContext_52);
 
-#line 362
-    float falloff_0 = _S208 * _S209;
+#line 377
+    float falloff_0 = _S210 * _S211;
     bool apart_0 = span_2 > 0.00009999999747379;
 
-#line 363
+#line 378
     float3 toward_1;
     if(apart_0)
     {
 
-#line 364
+#line 379
         toward_1 = - offset_3 / float3(span_2) ;
 
-#line 364
+#line 379
     }
     else
     {
 
-#line 364
+#line 379
         toward_1 = normal_6;
 
-#line 364
+#line 379
     }
 
-#line 364
-    float diffuseShare_0;
+#line 379
+    float diffuseShare_1;
     if(apart_0)
     {
 
-#line 365
-        diffuseShare_0 = falloff_0 * grFacing_0(toward_1, normal_6);
+#line 380
+        diffuseShare_1 = falloff_0 * grFacing_0(toward_1, normal_6);
 
-#line 365
+#line 380
     }
     else
     {
 
-#line 365
-        diffuseShare_0 = falloff_0;
+#line 380
+        diffuseShare_1 = falloff_0;
 
-#line 365
+#line 380
     }
 
-#line 365
-    float specularShare_0;
+#line 380
+    float specularShare_1;
     if(apart_0)
     {
 
-#line 366
-        specularShare_0 = falloff_0 * grFacing_0(toward_1, reflection_0);
+#line 381
+        specularShare_1 = falloff_0 * grFacing_0(toward_1, reflection_0);
 
-#line 366
+#line 381
     }
     else
     {
 
-#line 366
-        specularShare_0 = falloff_0;
+#line 381
+        specularShare_1 = falloff_0;
 
-#line 366
+#line 381
     }
-    float3 lifted_0 = position_10 + normal_6 * float3((as_type<float>((kernelContext_51->giProbes_0->constants_0[1U].y)))) ;
-    if(diffuseShare_0 <= 0.0)
+    float3 lifted_0 = position_11 + normal_6 * float3((as_type<float>((kernelContext_52->giProbes_0->constants_0[1U].y)))) ;
+    if(diffuseShare_1 <= 0.0)
     {
 
-#line 368
-        _S206 = specularShare_0 <= 0.0;
+#line 383
+        _S208 = specularShare_1 <= 0.0;
 
-#line 368
+#line 383
     }
     else
     {
 
-#line 368
-        _S206 = false;
+#line 383
+        _S208 = false;
 
-#line 368
+#line 383
     }
 
-#line 368
-    if(_S206)
+#line 383
+    if(_S208)
     {
 
-#line 368
-        _S206 = true;
+#line 383
+        _S208 = true;
 
-#line 368
+#line 383
     }
     else
     {
 
-#line 368
-        bool _S210 = grProbeOccluded_0(lifted_0, at_0, kernelContext_51);
+#line 383
+        bool _S212 = grProbeOccluded_0(lifted_0, at_0, kernelContext_52);
 
-#line 368
-        _S206 = _S210;
+#line 383
+        _S208 = _S212;
 
-#line 368
+#line 383
     }
 
-#line 368
-    if(_S206)
+#line 383
+    if(_S208)
     {
 
-#line 369
-        return;
+#line 384
+        return answer_2;
     }
-    uint encoding_1 = kernelContext_51->giProbes_0->constants_0[0U].x;
+    uint encoding_1 = kernelContext_52->giProbes_0->constants_0[0U].x;
     thread array<float, int(48)> data_0;
 
-#line 372
-    gpLoadPayload_0(_S203, kernelContext_51->giProbes_0->constants_0[0U].y, &data_0, kernelContext_51);
+#line 387
+    gpLoadPayload_0(_S205, kernelContext_52->giProbes_0->constants_0[0U].y, &data_0, kernelContext_52);
 
     uint last_3 = (as_type<uint>((record_7.x)));
 
-#line 374
-    float age_1;
+#line 389
+    float _S213;
     if(frame_2 > last_3)
     {
 
-#line 375
-        age_1 = float(frame_2 - last_3);
+#line 390
+        _S213 = float(frame_2 - last_3);
 
-#line 375
+#line 390
     }
     else
     {
 
-#line 375
-        age_1 = 0.0;
+#line 390
+)cy_msl",
+    R"cy_msl(        _S213 = 0.0;
 
-#line 375
+#line 390
     }
-    if(diffuseShare_0 > 0.0)
+
+#line 390
+    (&answer_2)->age_1 = _S213;
+    if(diffuseShare_1 > 0.0)
     {
 
-#line 376
-        thread array<float, int(48)> _S211 = data_0;
+#line 391
+        thread array<float, int(48)> _S214 = data_0;
 
-#line 376
-        float3 _S212 = gpDecode_0(encoding_1, &_S211, normal_6);
-        diffuse_0->total_0 = diffuse_0->total_0 + _S212 * float3(diffuseShare_0) ;
-        diffuse_0->weight_3 = diffuse_0->weight_3 + diffuseShare_0;
-        diffuse_0->oldest_0 = max(diffuse_0->oldest_0, age_1);
+#line 391
+        float3 _S215 = gpDecode_0(encoding_1, &_S214, normal_6);
+        (&answer_2)->diffuse_0 = _S215;
+        (&answer_2)->diffuseShare_0 = diffuseShare_1;
 
-#line 376
+#line 391
     }
 
-#line 381
-    if(specularShare_0 > 0.0)
+
+
+    if(specularShare_1 > 0.0)
     {
 
-#line 381
-        thread array<float, int(48)> _S213 = data_0;
+#line 395
+        thread array<float, int(48)> _S216 = data_0;
 
-#line 381
-        float3 _S214 = gpDecode_0(encoding_1, &_S213, reflection_0);
-        specular_0->total_0 = specular_0->total_0 + _S214 * float3(specularShare_0) ;
-        specular_0->weight_3 = specular_0->weight_3 + specularShare_0;
-        specular_0->oldest_0 = max(specular_0->oldest_0, age_1);
+#line 395
+        float3 _S217 = gpDecode_0(encoding_1, &_S216, reflection_0);
+        (&answer_2)->specular_0 = _S217;
+        (&answer_2)->specularShare_0 = specularShare_1;
 
-#line 381
+#line 395
     }
 
-#line 386
-    return;
+
+
+    return answer_2;
 }
 
 
-#line 417
-GrTracedSum_0 grSampleTracedPart_0(float3 position_11, float3 normal_7, uint frame_3, uint lane_0, uint lanes_0, KernelContext_0 thread* kernelContext_52)
+#line 455
+float4 grSampleTracedCell_0(float3 position_12, float3 normal_7, uint frame_3, uint index_2, float thread* age_2, KernelContext_0 thread* kernelContext_53)
 {
 
-#line 418
-    uint _S215 = kernelContext_52->giProbes_0->constants_0[1U].z;
-    GrTracedSum_0 _S216 = grTracedNone_0();
+#line 456
+    uint _S218 = kernelContext_53->giProbes_0->constants_0[1U].z;
+    *age_2 = 0.0;
 
-#line 419
-)cy_msl",
-    R"cy_msl(    thread GrTracedSum_0 sum_2 = _S216;
+#line 457
+    uint level_11 = 0U;
 
-#line 419
-    uint level_10 = 0U;
-
-#line 419
-    uint next_0 = lane_0;
+#line 457
+    uint next_0 = index_2;
 
     for(;;)
     {
 
-#line 421
-        if(level_10 < _S215)
+#line 459
+        if(level_11 < _S218)
         {
         }
         else
         {
 
-#line 421
+#line 459
             break;
         }
 
-#line 422
-        thread int3 lo_3;
-        thread int3 cells_2;
+#line 460
+        thread int3 lo_4;
+        thread int3 cells_3;
 
-#line 423
-        grTracedCells_0(level_10, position_11, &lo_3, &cells_2, kernelContext_52);
+#line 461
+        grTracedCells_0(level_11, position_12, &lo_4, &cells_3, kernelContext_53);
 
-        uint count_2 = uint(cells_2.x * cells_2.y * cells_2.z);
+        uint count_4 = uint(cells_3.x * cells_3.y * cells_3.z);
+        if(next_0 < count_4)
+        {
 
-#line 425
-        uint next_1 = next_0;
+#line 465
+            uint row_0 = next_0 / uint(cells_3.x);
+            int3 _S219 = lo_4;
+
+#line 466
+            uint _S220 = next_0 % uint(cells_3.x);
+
+#line 466
+            int _S221 = int(_S220);
+
+#line 466
+            uint _S222 = row_0 % uint(cells_3.y);
+
+#line 466
+            int _S223 = int(_S222);
+            uint _S224 = row_0 / uint(cells_3.y);
+
+#line 467
+            GrTracedAnswer_0 _S225 = grTracedProbe_0(level_11, _S219 + int3(_S221, _S223, int(_S224)), position_12, normal_7, normal_7, frame_3, kernelContext_53);
+
+
+            *age_2 = _S225.age_1;
+            return float4(_S225.diffuse_0, _S225.diffuseShare_0);
+        }
+        uint next_1 = next_0 - count_4;
+
+#line 459
+        level_11 = level_11 + 1U;
+
+#line 459
+        next_0 = next_1;
+
+#line 459
+    }
+
+#line 475
+    return float4(0.0, 0.0, 0.0, 0.0);
+}
+
+
+#line 403
+void grTracedAdd_0(GrTracedSum_0 thread* sum_2, float3 value_4, float share_0, float age_3)
+{
+
+#line 404
+    if(share_0 > 0.0)
+    {
+
+#line 405
+        sum_2->total_0 = sum_2->total_0 + value_4 * float3(share_0) ;
+        sum_2->weight_3 = sum_2->weight_3 + share_0;
+        sum_2->oldest_0 = max(sum_2->oldest_0, age_3);
+
+#line 404
+    }
+
+#line 409
+    return;
+}
+
+
+#line 305
+float4 grFinish_0(float3 total_3, float weight_6, float oldest_1)
+{
+
+#line 306
+    if(weight_6 <= 0.0)
+    {
+
+#line 307
+        return float4(0.0, 0.0, 0.0, 0.0);
+    }
+
+    return float4(total_3 / float3(weight_6) , gpClamp_0(1.0 - gpClamp_0(oldest_1 / 240.0, 0.0, 1.0) * 0.75, 0.0, 1.0));
+}
+
+
+#line 638 "src/rendering/gi_gpu/shaders/gi_screen_probes_common.slang"
+void spGatherStandIn_0(const SpProbe_0 thread* probe_5, uint cacheFrame_2, uint lane_0, KernelContext_0 thread* kernelContext_54)
+{
+
+#line 639
+    thread GrTracedSum_0 sum_3 = grTracedNone_0();
+
+#line 639
+    float3 _S226 = probe_5->position_4;
+
+#line 639
+    uint _S227 = grTracedCount_0(probe_5->position_4, kernelContext_54);
+
+#line 639
+    uint first_1 = 0U;
+
+    for(;;)
+    {
+
+#line 641
+        if(first_1 < _S227)
+        {
+        }
+        else
+        {
+
+#line 641
+            break;
+        }
+
+#line 642
+        thread float age_4;
+
+#line 642
+        float4 _S228 = grSampleTracedCell_0(_S226, probe_5->normal_3, cacheFrame_2, first_1 + lane_0, &age_4, kernelContext_54);
+        (*kernelContext_54->spLaneValue_0)[lane_0] = _S228;
+
+        (*kernelContext_54->spLaneDirection_0)[lane_0] = float3(age_4, 0.0, 0.0);
+        threadgroup_barrier(mem_flags::mem_threadgroup);
+
+#line 646
+        uint each_0 = 0U;
         for(;;)
         {
 
-#line 426
-            if(next_1 < count_2)
+#line 647
+            bool _S229;
+
+#line 647
+            if(lane_0 == 0U)
+            {
+
+#line 647
+                _S229 = each_0 < 32U;
+
+#line 647
+            }
+            else
+            {
+
+#line 647
+                _S229 = false;
+
+#line 647
+            }
+
+#line 647
+            if(_S229)
             {
             }
             else
             {
 
-#line 426
+#line 647
                 break;
             }
 
-#line 427
-            uint row_0 = next_1 / uint(cells_2.x);
-            int3 _S217 = lo_3;
+#line 648
+            grTracedAdd_0(&sum_3, (*kernelContext_54->spLaneValue_0)[each_0].xyz, (*kernelContext_54->spLaneValue_0)[each_0].w, (*kernelContext_54->spLaneDirection_0)[each_0].x);
 
-#line 428
-            uint _S218 = next_1 % uint(cells_2.x);
+#line 647
+            each_0 = each_0 + 1U;
 
-#line 428
-            int _S219 = int(_S218);
-
-#line 428
-            uint _S220 = row_0 % uint(cells_2.y);
-
-#line 428
-            int _S221 = int(_S220);
-            uint _S222 = row_0 / uint(cells_2.y);
-
-#line 428
-            int3 cell_5 = _S217 + int3(_S219, _S221, int(_S222));
-
-            thread GrTracedSum_0 unused_0 = _S216;
-
-#line 430
-            grTracedProbe_0(level_10, cell_5, position_11, normal_7, normal_7, frame_3, &sum_2, &unused_0, kernelContext_52);
-
-#line 426
-            next_1 = next_1 + lanes_0;
-
-#line 426
+#line 647
         }
 
-#line 433
-        uint next_2 = next_1 - count_2;
 
-#line 421
-        level_10 = level_10 + 1U;
+        threadgroup_barrier(mem_flags::mem_threadgroup);
 
-#line 421
-        next_0 = next_2;
+#line 641
+        first_1 = first_1 + 32U;
 
-#line 421
+#line 641
     }
 
-#line 435
-    return sum_2;
+#line 652
+    if(lane_0 == 0U)
+    {
+
+#line 653
+        *kernelContext_54->spStandIn_0 = grFinish_0((&sum_3)->total_0, (&sum_3)->weight_3, (&sum_3)->oldest_0);
+
+#line 652
+    }
+
+
+    return;
 }
 
 
-#line 88
+#line 88 "src/rendering/gi_gpu/shaders/gi_resolve_common.slang"
 void grBasis_0(float3 normal_8, float3 thread* tangent_0, float3 thread* bitangent_0)
 {
 
 #line 89
-    float _S223 = normal_8.z;
+    float _S230 = normal_8.z;
 
 #line 89
     float sign_0;
 
 #line 89
-    if(_S223 >= 0.0)
+    if(_S230 >= 0.0)
     {
 
 #line 89
@@ -38333,16 +38759,16 @@ void grBasis_0(float3 normal_8, float3 thread* tangent_0, float3 thread* bitange
 
 #line 89
     }
-    float a_1 = -1.0 / (sign_0 + _S223);
-    float _S224 = normal_8.x;
+    float a_1 = -1.0 / (sign_0 + _S230);
+    float _S231 = normal_8.x;
 
 #line 91
-    float _S225 = normal_8.y;
+    float _S232 = normal_8.y;
 
 #line 91
-    float b_1 = _S224 * _S225 * a_1;
-    *tangent_0 = float3(1.0 + sign_0 * _S224 * _S224 * a_1, sign_0 * b_1, - sign_0 * _S224);
-    *bitangent_0 = float3(b_1, sign_0 + _S225 * _S225 * a_1, - _S225);
+    float b_1 = _S231 * _S232 * a_1;
+    *tangent_0 = float3(1.0 + sign_0 * _S231 * _S231 * a_1, sign_0 * b_1, - sign_0 * _S231);
+    *bitangent_0 = float3(b_1, sign_0 + _S232 * _S232 * a_1, - _S232);
     return;
 }
 
@@ -38367,23 +38793,23 @@ void spBasis_0(float3 d_0, array<float, int(9)> thread* basis_0)
 
 #line 95
     (*basis_0)[int(0)] = 0.28209498524665833;
-    float _S226 = d_0.y;
+    float _S233 = d_0.y;
 
 #line 96
-    (*basis_0)[int(1)] = 0.48860299587249756 * _S226;
-    float _S227 = d_0.z;
+    (*basis_0)[int(1)] = 0.48860299587249756 * _S233;
+    float _S234 = d_0.z;
 
 #line 97
-    (*basis_0)[int(2)] = 0.48860299587249756 * _S227;
-    float _S228 = d_0.x;
+    (*basis_0)[int(2)] = 0.48860299587249756 * _S234;
+    float _S235 = d_0.x;
 
 #line 98
-    (*basis_0)[int(3)] = 0.48860299587249756 * _S228;
-    (*basis_0)[int(4)] = 1.09254801273345947 * (_S228 * _S226);
-    (*basis_0)[int(5)] = 1.09254801273345947 * (_S226 * _S227);
-    (*basis_0)[int(6)] = 0.31539198756217957 * (3.0 * (_S227 * _S227) - 1.0);
-    (*basis_0)[int(7)] = 1.09254801273345947 * (_S228 * _S227);
-    (*basis_0)[int(8)] = 0.54627400636672974 * (_S228 * _S228 - _S226 * _S226);
+    (*basis_0)[int(3)] = 0.48860299587249756 * _S235;
+    (*basis_0)[int(4)] = 1.09254801273345947 * (_S235 * _S233);
+    (*basis_0)[int(5)] = 1.09254801273345947 * (_S233 * _S234);
+    (*basis_0)[int(6)] = 0.31539198756217957 * (3.0 * (_S234 * _S234) - 1.0);
+    (*basis_0)[int(7)] = 1.09254801273345947 * (_S235 * _S234);
+    (*basis_0)[int(8)] = 0.54627400636672974 * (_S235 * _S235 - _S233 * _S233);
     return;
 }
 
@@ -38393,12 +38819,12 @@ uint spBandOf_0(uint k_3)
 {
 
 #line 106
-    uint _S229;
+    uint _S236;
     if(k_3 == 0U)
     {
 
 #line 107
-        _S229 = 0U;
+        _S236 = 0U;
 
 #line 107
     }
@@ -38410,7 +38836,7 @@ uint spBandOf_0(uint k_3)
         {
 
 #line 107
-            _S229 = 1U;
+            _S236 = 1U;
 
 #line 107
         }
@@ -38418,7 +38844,7 @@ uint spBandOf_0(uint k_3)
         {
 
 #line 107
-            _S229 = 2U;
+            _S236 = 2U;
 
 #line 107
         }
@@ -38427,7 +38853,7 @@ uint spBandOf_0(uint k_3)
     }
 
 #line 107
-    return _S229;
+    return _S236;
 }
 
 float3 spEvaluate_0(const array<float3, int(9)> thread* coefficients_6, float3 direction_7, float3 band_0)
@@ -38438,7 +38864,7 @@ float3 spEvaluate_0(const array<float3, int(9)> thread* coefficients_6, float3 d
     spBasis_0(direction_7, &basis_1);
 
 #line 112
-    float3 sum_3 = float3(0.0, 0.0, 0.0);
+    float3 sum_4 = float3(0.0, 0.0, 0.0);
 
 #line 112
     uint k_4 = 0U;
@@ -38493,13 +38919,13 @@ float3 spEvaluate_0(const array<float3, int(9)> thread* coefficients_6, float3 d
 
 #line 116
         }
-        float3 _S230 = sum_3 + (*coefficients_6)[k_4] * float3((basis_1[k_4] * scale_0)) ;
+        float3 _S237 = sum_4 + (*coefficients_6)[k_4] * float3((basis_1[k_4] * scale_0)) ;
 
 #line 114
         uint k_5 = k_4 + 1U;
 
 #line 114
-        sum_3 = _S230;
+        sum_4 = _S237;
 
 #line 114
         k_4 = k_5;
@@ -38508,29 +38934,29 @@ float3 spEvaluate_0(const array<float3, int(9)> thread* coefficients_6, float3 d
     }
 
 #line 119
-    return float3(max(sum_3.x, 0.0), max(sum_3.y, 0.0), max(sum_3.z, 0.0));
+    return float3(max(sum_4.x, 0.0), max(sum_4.y, 0.0), max(sum_4.z, 0.0));
 }
 
 
 #line 508 "src/rendering/gi_gpu/shaders/gi_probe_common.slang"
-float4 gpSample_0(float3 position_12, float3 normal_10, uint frame_4, KernelContext_0 thread* kernelContext_53)
+float4 gpSample_0(float3 position_13, float3 normal_10, uint frame_4, KernelContext_0 thread* kernelContext_55)
 {
 
 #line 509
-    uint4 counts_0 = kernelContext_53->giProbes_0->constants_0[0U];
-    uint _S231 = counts_0.x;
-    uint _S232 = counts_0.y;
-    uint _S233 = kernelContext_53->giProbes_0->constants_0[1U].z;
-    float _S234 = (as_type<float>((kernelContext_53->giProbes_0->constants_0[5U].x)));
+    uint4 counts_0 = kernelContext_55->giProbes_0->constants_0[0U];
+    uint _S238 = counts_0.x;
+    uint _S239 = counts_0.y;
+    uint _S240 = kernelContext_55->giProbes_0->constants_0[1U].z;
+    float _S241 = (as_type<float>((kernelContext_55->giProbes_0->constants_0[5U].x)));
 
 #line 513
-    float3 total_3 = float3(0.0, 0.0, 0.0);
+    float3 total_4 = float3(0.0, 0.0, 0.0);
 
 #line 513
-    float oldest_1 = 0.0;
+    float oldest_2 = 0.0;
 
 #line 513
-    uint level_11 = 0U;
+    uint level_12 = 0U;
 
 #line 513
     float totalWeight_0 = 0.0;
@@ -38541,7 +38967,7 @@ float4 gpSample_0(float3 position_12, float3 normal_10, uint frame_4, KernelCont
     {
 
 #line 517
-        if(level_11 < _S233)
+        if(level_12 < _S240)
         {
         }
         else
@@ -38552,28 +38978,28 @@ float4 gpSample_0(float3 position_12, float3 normal_10, uint frame_4, KernelCont
         }
 
 #line 518
-        float spacing_0 = _S234 * float(1U << level_11);
+        float spacing_0 = _S241 * float(1U << level_12);
         float radius_2 = spacing_0 * 1.5;
-        float _S235 = position_12.x;
+        float _S242 = position_13.x;
 
 #line 520
-        int _S236 = gpFloorDiv_0(_S235 - radius_2, spacing_0);
-        float _S237 = position_12.y;
+        int _S243 = gpFloorDiv_0(_S242 - radius_2, spacing_0);
+        float _S244 = position_13.y;
 
 #line 521
-        int _S238 = gpFloorDiv_0(_S237 - radius_2, spacing_0);
-        float _S239 = position_12.z;
-        int _S240 = gpFloorDiv_0(_S235 + radius_2, spacing_0);
-        int _S241 = gpFloorDiv_0(_S237 + radius_2, spacing_0);
-        int _S242 = gpFloorDiv_0(_S239 + radius_2, spacing_0);
+        int _S245 = gpFloorDiv_0(_S244 - radius_2, spacing_0);
+        float _S246 = position_13.z;
+        int _S247 = gpFloorDiv_0(_S242 + radius_2, spacing_0);
+        int _S248 = gpFloorDiv_0(_S244 + radius_2, spacing_0);
+        int _S249 = gpFloorDiv_0(_S246 + radius_2, spacing_0);
 
 #line 525
-        int z_2 = gpFloorDiv_0(_S239 - radius_2, spacing_0);
+        int z_2 = gpFloorDiv_0(_S246 - radius_2, spacing_0);
         for(;;)
         {
 
 #line 526
-            if(z_2 <= _S242)
+            if(z_2 <= _S249)
             {
             }
             else
@@ -38584,13 +39010,13 @@ float4 gpSample_0(float3 position_12, float3 normal_10, uint frame_4, KernelCont
             }
 
 #line 526
-            float3 total_4 = total_3;
+            float3 total_5 = total_4;
 
 #line 526
-            float oldest_2 = oldest_1;
+            float oldest_3 = oldest_2;
 
 #line 526
-            int y_4 = _S238;
+            int y_4 = _S245;
 
 #line 526
             float totalWeight_1 = totalWeight_0;
@@ -38598,7 +39024,7 @@ float4 gpSample_0(float3 position_12, float3 normal_10, uint frame_4, KernelCont
             {
 
 #line 527
-                if(y_4 <= _S241)
+                if(y_4 <= _S248)
                 {
                 }
                 else
@@ -38609,13 +39035,13 @@ float4 gpSample_0(float3 position_12, float3 normal_10, uint frame_4, KernelCont
                 }
 
 #line 527
-                float3 total_5 = total_4;
+                float3 total_6 = total_5;
 
 #line 527
-                float oldest_3 = oldest_2;
+                float oldest_4 = oldest_3;
 
 #line 527
-                int x_4 = _S236;
+                int x_4 = _S243;
 
 #line 527
                 float totalWeight_2 = totalWeight_1;
@@ -38623,7 +39049,7 @@ float4 gpSample_0(float3 position_12, float3 normal_10, uint frame_4, KernelCont
                 {
 
 #line 528
-                    if(x_4 <= _S240)
+                    if(x_4 <= _S247)
                     {
                     }
                     else
@@ -38634,9 +39060,9 @@ float4 gpSample_0(float3 position_12, float3 normal_10, uint frame_4, KernelCont
                     }
 
 #line 528
-                    uint _S243 = gpLayoutProbe_0(level_11, int3(x_4, y_4, z_2), kernelContext_53);
+                    uint _S250 = gpLayoutProbe_0(level_12, int3(x_4, y_4, z_2), kernelContext_55);
 
-                    if(_S243 == 4294967295U)
+                    if(_S250 == 4294967295U)
                     {
 
 #line 531
@@ -38648,21 +39074,21 @@ float4 gpSample_0(float3 position_12, float3 normal_10, uint frame_4, KernelCont
 
 
 
-                    uint _S244 = _S243 * 4U;
+                    uint _S251 = _S250 * 4U;
 
 #line 533
-                    float4 device* _S245 = kernelContext_53->giProbes_0->probes_0+(_S244 + 1U);
+                    float4 device* _S252 = kernelContext_55->giProbes_0->probes_0+(_S251 + 1U);
 
 #line 533
-                    float4 record_8 = *_S245;
+                    float4 record_8 = *_S252;
 
 #line 533
-                    bool _S246;
-                    if(((*_S245).y) == 0.0)
+                    bool _S253;
+                    if(((*_S252).y) == 0.0)
                     {
 
 #line 534
-                        _S246 = true;
+                        _S253 = true;
 
 #line 534
                     }
@@ -38670,13 +39096,13 @@ float4 gpSample_0(float3 position_12, float3 normal_10, uint frame_4, KernelCont
                     {
 
 #line 534
-                        _S246 = (record_8.z) == 0.0;
+                        _S253 = (record_8.z) == 0.0;
 
 #line 534
                     }
 
 #line 534
-                    if(_S246)
+                    if(_S253)
                     {
 
 #line 535
@@ -38687,8 +39113,8 @@ float4 gpSample_0(float3 position_12, float3 normal_10, uint frame_4, KernelCont
                     }
 
 #line 537
-                    float3 at_1 = (*(kernelContext_53->giProbes_0->probes_0+_S244)).xyz;
-                    float3 offset_4 = position_12 - at_1;
+                    float3 at_1 = (*(kernelContext_55->giProbes_0->probes_0+_S251)).xyz;
+                    float3 offset_4 = position_13 - at_1;
                     float span_3 = length(offset_4);
                     if(span_3 > radius_2)
                     {
@@ -38701,15 +39127,15 @@ float4 gpSample_0(float3 position_12, float3 normal_10, uint frame_4, KernelCont
                     }
 
 #line 543
-                    float weight_6 = 1.0 - gpClamp_0(span_3 / radius_2, 0.0, 1.0);
+                    float weight_7 = 1.0 - gpClamp_0(span_3 / radius_2, 0.0, 1.0);
 
 #line 543
-                    float weight_7;
+                    float weight_8;
                     if(span_3 > 0.00009999999747379)
                     {
 
 #line 544
-                        weight_7 = weight_6 * gpClamp_0((dot(normal_10, - offset_4 / float3(span_3) ) + 1.0) * 0.5, 0.0, 1.0);
+                        weight_8 = weight_7 * gpClamp_0((dot(normal_10, - offset_4 / float3(span_3) ) + 1.0) * 0.5, 0.0, 1.0);
 
 #line 544
                     }
@@ -38717,18 +39143,18 @@ float4 gpSample_0(float3 position_12, float3 normal_10, uint frame_4, KernelCont
                     {
 
 #line 544
-                        weight_7 = weight_6;
+                        weight_8 = weight_7;
 
 #line 544
                     }
 
 #line 544
-                    float _S247 = gpVisibilityWeight_0(_S243, at_1, position_12, kernelContext_53);
+                    float _S254 = gpVisibilityWeight_0(_S250, at_1, position_13, kernelContext_55);
 
 
 
-                    float weight_8 = weight_7 * _S247;
-                    if(weight_8 <= 0.0)
+                    float weight_9 = weight_8 * _S254;
+                    if(weight_9 <= 0.0)
                     {
 
 #line 550
@@ -38742,25 +39168,25 @@ float4 gpSample_0(float3 position_12, float3 normal_10, uint frame_4, KernelCont
                     thread array<float, int(48)> data_1;
 
 #line 552
-                    gpLoadPayload_0(_S243, _S232, &data_1, kernelContext_53);
+                    gpLoadPayload_0(_S250, _S239, &data_1, kernelContext_55);
 
 #line 552
-                    thread array<float, int(48)> _S248 = data_1;
+                    thread array<float, int(48)> _S255 = data_1;
 
 #line 552
-                    float3 _S249 = gpDecode_0(_S231, &_S248, normal_10);
+                    float3 _S256 = gpDecode_0(_S238, &_S255, normal_10);
 
-                    float3 _S250 = total_5 + _S249 * float3(weight_8) ;
-                    float totalWeight_3 = totalWeight_2 + weight_8;
+                    float3 _S257 = total_6 + _S256 * float3(weight_9) ;
+                    float totalWeight_3 = totalWeight_2 + weight_9;
                     uint last_4 = (as_type<uint>((record_8.x)));
 
 #line 556
-                    float age_2;
+                    float age_5;
                     if(frame_4 > last_4)
                     {
 
 #line 557
-                        age_2 = float(frame_4 - last_4);
+                        age_5 = float(frame_4 - last_4);
 
 #line 557
                     }
@@ -38768,17 +39194,17 @@ float4 gpSample_0(float3 position_12, float3 normal_10, uint frame_4, KernelCont
                     {
 
 #line 557
-                        age_2 = 0.0;
+                        age_5 = 0.0;
 
 #line 557
                     }
-                    float _S251 = max(oldest_3, age_2);
+                    float _S258 = max(oldest_4, age_5);
 
 #line 558
-                    total_5 = _S250;
+                    total_6 = _S257;
 
 #line 558
-                    oldest_3 = _S251;
+                    oldest_4 = _S258;
 
 #line 558
                     totalWeight_2 = totalWeight_3;
@@ -38793,10 +39219,10 @@ float4 gpSample_0(float3 position_12, float3 normal_10, uint frame_4, KernelCont
                 int y_5 = y_4 + int(1);
 
 #line 527
-                total_4 = total_5;
+                total_5 = total_6;
 
 #line 527
-                oldest_2 = oldest_3;
+                oldest_3 = oldest_4;
 
 #line 527
                 y_4 = y_5;
@@ -38811,10 +39237,10 @@ float4 gpSample_0(float3 position_12, float3 normal_10, uint frame_4, KernelCont
             int z_3 = z_2 + int(1);
 
 #line 526
-            total_3 = total_4;
+            total_4 = total_5;
 
 #line 526
-            oldest_1 = oldest_2;
+            oldest_2 = oldest_3;
 
 #line 526
             z_2 = z_3;
@@ -38826,7 +39252,7 @@ float4 gpSample_0(float3 position_12, float3 normal_10, uint frame_4, KernelCont
         }
 
 #line 517
-        level_11 = level_11 + 1U;
+        level_12 = level_12 + 1U;
 
 #line 517
     }
@@ -38841,7 +39267,7 @@ float4 gpSample_0(float3 position_12, float3 normal_10, uint frame_4, KernelCont
 
 
 
-    return float4(total_3 / float3(totalWeight_0) , gpClamp_0(1.0 - gpClamp_0(oldest_1 / 240.0, 0.0, 1.0) * 0.75, 0.0, 1.0));
+    return float4(total_4 / float3(totalWeight_0) , gpClamp_0(1.0 - gpClamp_0(oldest_2 / 240.0, 0.0, 1.0) * 0.75, 0.0, 1.0));
 }
 
 
@@ -38854,23 +39280,7 @@ float spLuminance_0(float3 c_1)
 }
 
 
-#line 305 "src/rendering/gi_gpu/shaders/gi_resolve_common.slang"
-float4 grFinish_0(float3 total_6, float weight_9, float oldest_4)
-{
-
-#line 306
-    if(weight_9 <= 0.0)
-    {
-
-#line 307
-        return float4(0.0, 0.0, 0.0, 0.0);
-    }
-
-    return float4(total_6 / float3(weight_9) , gpClamp_0(1.0 - gpClamp_0(oldest_4 / 240.0, 0.0, 1.0) * 0.75, 0.0, 1.0));
-}
-
-
-#line 203 "src/rendering/gi_gpu/shaders/gi_screen_probes_common.slang"
+#line 203
 uint spGuideCell_0(float z_4, float turn_1)
 {
 
@@ -38883,7 +39293,7 @@ GrSample_0 grGatherSample_0(const GrSample_0 thread* ray_0, const GrSample_0 thr
 {
 
 #line 263
-    uint _S252 = standIn_0->source_0;
+    uint _S259 = standIn_0->source_0;
 
 #line 263
     bool hasStandIn_0;
@@ -38899,7 +39309,8 @@ GrSample_0 grGatherSample_0(const GrSample_0 thread* ray_0, const GrSample_0 thr
     {
 
 #line 264
-        hasStandIn_0 = false;
+)cy_msl",
+    R"cy_msl(        hasStandIn_0 = false;
 
 #line 264
     }
@@ -38909,7 +39320,7 @@ GrSample_0 grGatherSample_0(const GrSample_0 thread* ray_0, const GrSample_0 thr
     {
 
 #line 264
-        hasStandIn_0 = (excluded_0 & (1U << _S252)) == 0U;
+        hasStandIn_0 = (excluded_0 & (1U << _S259)) == 0U;
 
 #line 264
     }
@@ -38933,7 +39344,7 @@ GrSample_0 grGatherSample_0(const GrSample_0 thread* ray_0, const GrSample_0 thr
 #line 269
             return *ray_0;
         }
-        (&sample_3)->source_0 = _S252;
+        (&sample_3)->source_0 = _S259;
         (&sample_3)->radiance_0 = standIn_0->radiance_0;
 
 #line 267
@@ -38960,11 +39371,11 @@ GrSample_0 grGatherSample_0(const GrSample_0 thread* ray_0, const GrSample_0 thr
 
 
 #line 168
-float grFarFieldWeight_0(float distance_0, KernelContext_0 thread* kernelContext_54)
+float grFarFieldWeight_0(float distance_0, KernelContext_0 thread* kernelContext_56)
 {
 
 #line 169
-    float4 far_0 = (as_type<float4>((kernelContext_54->giResolve_0->constants_2[3U])));
+    float4 far_0 = (as_type<float4>((kernelContext_56->giResolve_0->constants_2[3U])));
     float begin_0 = far_0.x;
     if(begin_0 <= 0.0)
     {
@@ -38972,17 +39383,17 @@ float grFarFieldWeight_0(float distance_0, KernelContext_0 thread* kernelContext
 #line 172
         return 1.0;
     }
-    float _S253 = far_0.y;
+    float _S260 = far_0.y;
 
 #line 174
     float ratio_0;
 
 #line 174
-    if(_S253 > 0.0)
+    if(_S260 > 0.0)
     {
 
 #line 174
-        ratio_0 = far_0.z / _S253;
+        ratio_0 = far_0.z / _S260;
 
 #line 174
     }
@@ -39007,11 +39418,11 @@ float grFarFieldWeight_0(float distance_0, KernelContext_0 thread* kernelContext
 
 
 #line 278 "src/rendering/gi_gpu/shaders/gi_gpu_common.slang"
-float3 giHemisphereDirection_0(float3 normal_11, uint index_2, uint count_3)
+float3 giHemisphereDirection_0(float3 normal_11, uint index_3, uint count_5)
 {
-    float _S254 = float(index_2);
-    float radius_3 = sqrt((_S254 + 0.5) / float(count_3));
-    float angle_1 = 2.3999631404876709 * _S254;
+    float _S261 = float(index_3);
+    float radius_3 = sqrt((_S261 + 0.5) / float(count_5));
+    float angle_1 = 2.3999631404876709 * _S261;
     float x_5 = radius_3 * cos(angle_1);
     float y_6 = radius_3 * sin(angle_1);
     float z_5 = sqrt(max(0.0, 1.0 - x_5 * x_5 - y_6 * y_6));
@@ -39042,16 +39453,16 @@ float3 giHemisphereDirection_0(float3 normal_11, uint index_2, uint count_3)
 
 
 #line 184 "src/rendering/gi_gpu/shaders/gi_resolve_common.slang"
-float grSkyVisibilityRay_0(float3 position_13, float3 normal_12, uint index_3, uint count_4, KernelContext_0 thread* kernelContext_55)
+float grSkyVisibilityRay_0(float3 position_14, float3 normal_12, uint index_4, uint count_6, KernelContext_0 thread* kernelContext_57)
 {
 
 #line 184
-    bool _S255;
-    if(count_4 == 0U)
+    bool _S262;
+    if(count_6 == 0U)
     {
 
 #line 185
-        _S255 = true;
+        _S262 = true;
 
 #line 185
     }
@@ -39059,557 +39470,518 @@ float grSkyVisibilityRay_0(float3 position_13, float3 normal_12, uint index_3, u
     {
 
 #line 185
-        uint _S256 = giLevelCount_0(kernelContext_55);
+        uint _S263 = giLevelCount_0(kernelContext_57);
 
 #line 185
-        _S255 = _S256 == 0U;
+        _S262 = _S263 == 0U;
 
 #line 185
     }
 
-)cy_msl",
-    R"cy_msl(#line 185
-    if(_S255)
+#line 185
+    if(_S262)
     {
 
 #line 186
         return 1.0;
     }
-    float reach_2 = (as_type<float>((kernelContext_55->giResolve_0->constants_2[3U].w)));
+    float reach_2 = (as_type<float>((kernelContext_57->giResolve_0->constants_2[3U].w)));
 
 #line 188
-    float _S257 = giFinestVoxel_0(kernelContext_55);
+    float _S264 = giFinestVoxel_0(kernelContext_57);
 
 #line 188
-    GiTraceHit_0 _S258 = giSphereTrace_0(position_13 + normal_12 * float3((_S257 * 2.0)) , giHemisphereDirection_0(normal_12, index_3, count_4), reach_2, 0.0, kernelContext_55);
+    GiTraceHit_0 _S265 = giSphereTrace_0(position_14 + normal_12 * float3((_S264 * 2.0)) , giHemisphereDirection_0(normal_12, index_4, count_6), reach_2, 0.0, kernelContext_57);
 
 #line 193
-    if(_S258.hit_1)
+    if(_S265.hit_1)
     {
 
 #line 194
         return 0.0;
     }
-    return gpClamp_0(_S258.closest_0 / (_S257 * 4.0), 0.0, 1.0);
+    return gpClamp_0(_S265.closest_0 / (_S264 * 4.0), 0.0, 1.0);
 }
 
 
-#line 637 "src/rendering/gi_gpu/shaders/gi_screen_probes_common.slang"
-void spTrace_0(uint record_9, uint lane_1, KernelContext_0 thread* kernelContext_56)
+#line 659 "src/rendering/gi_gpu/shaders/gi_screen_probes_common.slang"
+void spTrace_0(uint record_9, uint lane_1, KernelContext_0 thread* kernelContext_58)
 {
 
-#line 637
-    uint _S259 = spSlot_0(kernelContext_56);
+#line 659
+    uint _S266 = spSlot_0(kernelContext_58);
 
-#line 637
+#line 659
     bool allowed_0;
 
 
     if(record_9 == 0U)
     {
 
-#line 640
+#line 662
         allowed_0 = lane_1 == 0U;
 
-#line 640
+#line 662
     }
     else
     {
 
-#line 640
+#line 662
         allowed_0 = false;
 
-#line 640
+#line 662
     }
 
-#line 640
+#line 662
     if(allowed_0)
     {
 
-#line 641
-        *(kernelContext_56->giResolve_0->slots_0+spCounter_0(1U - _S259)) = 0U;
+#line 663
+        *(kernelContext_58->giResolve_0->slots_0+spCounter_0(1U - _S266)) = 0U;
 
-#line 640
+#line 662
     }
 
-#line 640
-    uint _S260 = spUniformCount_0(kernelContext_56);
+#line 662
+    uint _S267 = spUniformCount_0(kernelContext_58);
 
 
 
-    if(record_9 >= _S260)
+    if(record_9 >= _S267)
     {
 
-#line 645
-        uint _S261 = record_9 - _S260;
+#line 667
+        uint _S268 = record_9 - _S267;
 
-#line 645
-        uint _S262 = *(kernelContext_56->giResolve_0->slots_0+spCounter_0(_S259));
+#line 667
+        uint _S269 = *(kernelContext_58->giResolve_0->slots_0+spCounter_0(_S266));
 
-#line 645
-        uint _S263 = spCapacity_0(kernelContext_56);
+#line 667
+        uint _S270 = spCapacity_0(kernelContext_58);
 
-#line 645
-        allowed_0 = _S261 >= (min(_S262, _S263));
+#line 667
+        allowed_0 = _S268 >= (min(_S269, _S270));
 
-#line 644
+#line 666
     }
     else
     {
 
-#line 644
+#line 666
         allowed_0 = false;
 
-#line 644
+#line 666
     }
 
-#line 644
+#line 666
     if(allowed_0)
     {
         return;
     }
 
-#line 646
-    SpProbe_0 _S264 = spLoadProbe_0(_S259, record_9, kernelContext_56);
+#line 668
+    SpProbe_0 _S271 = spLoadProbe_0(_S266, record_9, kernelContext_58);
 
 
-    if((_S264.depth_0) <= 0.0)
+    if((_S271.depth_0) <= 0.0)
     {
 
-#line 650
+#line 672
         return;
     }
-    uint4 shape_1 = kernelContext_56->giResolve_0->constants_2[42U];
-    float4 weights_0 = (as_type<float4>((kernelContext_56->giResolve_0->constants_2[43U])));
-    uint frame_5 = kernelContext_56->giResolve_0->constants_2[18U].x;
-    uint cacheFrame_2 = kernelContext_56->giResolve_0->constants_2[4U].w;
+    uint4 shape_1 = kernelContext_58->giResolve_0->constants_2[42U];
+    float4 weights_0 = (as_type<float4>((kernelContext_58->giResolve_0->constants_2[43U])));
+    uint frame_5 = kernelContext_58->giResolve_0->constants_2[18U].x;
+    uint cacheFrame_3 = kernelContext_58->giResolve_0->constants_2[4U].w;
 
-    bool _S265 = lane_1 == 0U;
+    bool _S272 = lane_1 == 0U;
 
-#line 657
-    uint cell_6;
+#line 679
+    uint cell_5;
 
-#line 657
-    if(_S265)
+#line 679
+    if(_S272)
     {
 
-#line 658
+#line 680
         thread array<float3, int(9)> previous_1;
         thread float history_3 = 0.0;
         thread uint matched_1 = 4294967295U;
         if(((shape_1.w) & 2U) != 0U)
         {
 
-#line 661
-            allowed_0 = (kernelContext_56->giResolve_0->constants_2[5U].w) != 0U;
+#line 683
+            allowed_0 = (kernelContext_58->giResolve_0->constants_2[5U].w) != 0U;
 
-#line 661
+#line 683
         }
         else
         {
 
-#line 661
+#line 683
             allowed_0 = false;
 
-#line 661
+#line 683
         }
 
-#line 661
+#line 683
         bool found_0;
         if(allowed_0)
         {
 
-#line 662
-            float _S266 = weights_0.y;
+#line 684
+            float _S273 = weights_0.y;
 
-#line 662
-            thread SpProbe_0 _S267 = _S264;
+#line 684
+            thread SpProbe_0 _S274 = _S271;
 
-#line 662
-            bool _S268 = spReproject_0(&_S267, _S266, &previous_1, &history_3, &matched_1, kernelContext_56);
+#line 684
+            bool _S275 = spReproject_0(&_S274, _S273, &previous_1, &history_3, &matched_1, kernelContext_58);
 
-#line 662
-            found_0 = _S268;
+#line 684
+            found_0 = _S275;
 
-#line 662
+#line 684
         }
         else
         {
 
-#line 662
+#line 684
             found_0 = false;
 
-#line 662
+#line 684
         }
 
-#line 662
-        cell_6 = 0U;
+#line 684
+        cell_5 = 0U;
         for(;;)
         {
 
-#line 663
-            if(cell_6 < 9U)
+#line 685
+            if(cell_5 < 9U)
             {
             }
             else
             {
 
-#line 663
+#line 685
                 break;
             }
 
-#line 664
-            (*kernelContext_56->spHistory_0)[cell_6] = previous_1[cell_6];
+#line 686
+            (*kernelContext_58->spHistory_0)[cell_5] = previous_1[cell_5];
 
-#line 663
-            cell_6 = cell_6 + 1U;
+#line 685
+            cell_5 = cell_5 + 1U;
 
-#line 663
+#line 685
         }
 
 
-        *kernelContext_56->spHistoryCount_0 = history_3;
+        *kernelContext_58->spHistoryCount_0 = history_3;
         if(found_0)
         {
 
-#line 667
-            cell_6 = 1U;
+#line 689
+            cell_5 = 1U;
 
-#line 667
+#line 689
         }
         else
         {
 
-#line 667
-            cell_6 = 0U;
+#line 689
+            cell_5 = 0U;
 
-#line 667
+#line 689
         }
 
-#line 667
-        *kernelContext_56->spReprojected_0 = cell_6;
-        float density_1 = (as_type<float>((kernelContext_56->giResolve_0->constants_2[1U].w)));
+#line 689
+        *kernelContext_58->spReprojected_0 = cell_5;
+        float density_1 = (as_type<float>((kernelContext_58->giResolve_0->constants_2[1U].w)));
         if(found_0)
         {
 
-#line 669
-            allowed_0 = !spProbeTraces_0(_S264.id_0, frame_5, density_1);
+#line 691
+            allowed_0 = !spProbeTraces_0(_S271.id_0, frame_5, density_1);
 
-#line 669
+#line 691
         }
         else
         {
 
-#line 669
+#line 691
             allowed_0 = false;
 
-#line 669
+#line 691
         }
 
-#line 669
+#line 691
         if(allowed_0)
         {
 
-#line 669
-            cell_6 = matched_1;
+#line 691
+            cell_5 = matched_1;
 
-#line 669
+#line 691
         }
         else
         {
 
-#line 669
-            cell_6 = 4294967295U;
+#line 691
+            cell_5 = 4294967295U;
 
-#line 669
+#line 691
         }
 
-#line 669
-        *kernelContext_56->spCarried_0 = cell_6;
-        if(cell_6 == 4294967295U)
+#line 691
+        *kernelContext_58->spCarried_0 = cell_5;
+        if(cell_5 == 4294967295U)
         {
 
-#line 671
-            float _S269 = (as_type<float>((kernelContext_56->giResolve_0->constants_2[2U].y)));
+#line 693
+            float _S276 = (as_type<float>((kernelContext_58->giResolve_0->constants_2[2U].y)));
 
-#line 671
-            thread SpProbe_0 _S270 = _S264;
+#line 693
+            thread SpProbe_0 _S277 = _S271;
 
-#line 671
-            float3 _S271 = spProbeOrigin_0(&_S270, _S269, kernelContext_56);
+#line 693
+            float3 _S278 = spProbeOrigin_0(&_S277, _S276, kernelContext_58);
 
-#line 671
-            *kernelContext_56->spOrigin_0 = _S271;
+#line 693
+            *kernelContext_58->spOrigin_0 = _S278;
 
-#line 670
+#line 692
         }
 
-#line 657
+#line 679
     }
 
-#line 674
+#line 696
     threadgroup_barrier(mem_flags::mem_threadgroup);
 
-#line 674
+#line 696
     uint k_6;
-    if((*kernelContext_56->spCarried_0) != 4294967295U)
+    if((*kernelContext_58->spCarried_0) != 4294967295U)
     {
 
-        if(_S265)
+        if(_S272)
         {
 
-#line 679
+#line 701
             thread array<float3, int(9)> kept_0;
 
-#line 679
+#line 701
             k_6 = 0U;
             for(;;)
             {
 
-#line 680
+#line 702
                 if(k_6 < 9U)
                 {
                 }
                 else
                 {
 
-#line 680
+#line 702
                     break;
                 }
 
-#line 681
-                kept_0[k_6] = (*kernelContext_56->spHistory_0)[k_6];
+#line 703
+                kept_0[k_6] = (*kernelContext_58->spHistory_0)[k_6];
 
-#line 680
+#line 702
                 k_6 = k_6 + 1U;
 
-#line 680
+#line 702
             }
 
 
-            float _S272 = *kernelContext_56->spHistoryCount_0;
+            float _S279 = *kernelContext_58->spHistoryCount_0;
 
-#line 683
-            thread array<float3, int(9)> _S273 = kept_0;
+#line 705
+            thread array<float3, int(9)> _S280 = kept_0;
 
-#line 683
-            spStoreCoefficients_0(_S259, record_9, &_S273, _S272, kernelContext_56);
+#line 705
+            spStoreCoefficients_0(_S266, record_9, &_S280, _S279, kernelContext_58);
 
-#line 683
-            thread array<float3, int(9)> _S274 = kept_0;
+#line 705
+            thread array<float3, int(9)> _S281 = kept_0;
 
-#line 683
-            spStoreFiltered_0(_S259, record_9, &_S274, kernelContext_56);
+#line 705
+            spStoreFiltered_0(_S266, record_9, &_S281, kernelContext_58);
 
-#line 683
-            uint _S275 = spRecordBase_0(1U - _S259, *kernelContext_56->spCarried_0, kernelContext_56);
+#line 705
+            uint _S282 = spRecordBase_0(1U - _S266, *kernelContext_58->spCarried_0, kernelContext_58);
 
-#line 683
-            uint _S276 = spRecordBase_0(_S259, record_9, kernelContext_56);
+#line 705
+            uint _S283 = spRecordBase_0(_S266, record_9, kernelContext_58);
 
 
 
-            *(kernelContext_56->giResolve_0->probes_1+(_S276 + 9U)) = *(kernelContext_56->giResolve_0->probes_1+(_S275 + 9U));
-            *(kernelContext_56->giResolve_0->probes_1+(_S276 + 10U)) = *(kernelContext_56->giResolve_0->probes_1+(_S275 + 10U));
+            *(kernelContext_58->giResolve_0->probes_1+(_S283 + 9U)) = *(kernelContext_58->giResolve_0->probes_1+(_S282 + 9U));
+            *(kernelContext_58->giResolve_0->probes_1+(_S283 + 10U)) = *(kernelContext_58->giResolve_0->probes_1+(_S282 + 10U));
 
-#line 678
+#line 700
         }
 
-#line 690
+#line 712
         return;
     }
 
-#line 690
-    GrTracedSum_0 _S277 = grSampleTracedPart_0(_S264.position_4, _S264.normal_3, cacheFrame_2, lane_1, 32U, kernelContext_56);
+#line 712
+    thread SpProbe_0 _S284 = _S271;
 
-#line 695
-    (*kernelContext_56->spLaneValue_0)[lane_1] = float4(_S277.total_0, _S277.weight_3);
-    (*kernelContext_56->spLaneDirection_0)[lane_1] = float3(_S277.oldest_0, 0.0, 0.0);
+#line 712
+    spGatherStandIn_0(&_S284, cacheFrame_3, lane_1, kernelContext_58);
 
-#line 696
-    float3 value_4;
+#line 712
+    float3 value_5;
+
+
+
     if(lane_1 < 16U)
     {
 
-#line 698
+#line 717
         float z_6 = (float(lane_1 / 4U) + 0.5) / 4.0;
 
-        float3 direction_8 = spHemisphereDirection_0(_S264.normal_3, z_6, (float(lane_1 % 4U) + 0.5) / 4.0);
+        float3 direction_8 = spHemisphereDirection_0(_S271.normal_3, z_6, (float(lane_1 % 4U) + 0.5) / 4.0);
 
-        if((*kernelContext_56->spReprojected_0) != 0U)
+        if((*kernelContext_58->spReprojected_0) != 0U)
         {
 
-#line 703
+#line 722
             thread array<float3, int(9)> previous_2;
 
-#line 703
-            cell_6 = 0U;
+#line 722
+            cell_5 = 0U;
             for(;;)
             {
 
-#line 704
-                if(cell_6 < 9U)
+#line 723
+                if(cell_5 < 9U)
                 {
                 }
                 else
                 {
 
-#line 704
+#line 723
                     break;
                 }
 
-#line 705
-                previous_2[cell_6] = (*kernelContext_56->spHistory_0)[cell_6];
+#line 724
+                previous_2[cell_5] = (*kernelContext_58->spHistory_0)[cell_5];
 
-#line 704
-                cell_6 = cell_6 + 1U;
+#line 723
+                cell_5 = cell_5 + 1U;
 
-#line 704
+#line 723
             }
 
 
-            float3 _S278 = float3(1.0, 1.0, 1.0);
+            float3 _S285 = float3(1.0, 1.0, 1.0);
 
-#line 707
-            thread array<float3, int(9)> _S279 = previous_2;
+#line 726
+            thread array<float3, int(9)> _S286 = previous_2;
 
-#line 707
-            float3 _S280 = spEvaluate_0(&_S279, direction_8, _S278);
+#line 726
+            float3 _S287 = spEvaluate_0(&_S286, direction_8, _S285);
 
-#line 707
-            value_4 = _S280;
+#line 726
+            value_5 = _S287;
 
-#line 702
+#line 721
         }
         else
         {
 
-#line 702
-            float4 _S281 = gpSample_0(_S264.position_4, direction_8, cacheFrame_2, kernelContext_56);
+#line 721
+            float4 _S288 = gpSample_0(_S271.position_4, direction_8, cacheFrame_3, kernelContext_58);
 
-#line 702
-            value_4 = _S281.xyz;
+#line 721
+            value_5 = _S288.xyz;
 
-#line 702
+#line 721
         }
 
-#line 711
-        (*kernelContext_56->spWeights_0)[lane_1] = max(spLuminance_0(value_4), 0.0) * z_6;
+#line 730
+        (*kernelContext_58->spWeights_0)[lane_1] = max(spLuminance_0(value_5), 0.0) * z_6;
 
-#line 697
+#line 716
     }
 
-#line 713
+#line 732
     threadgroup_barrier(mem_flags::mem_threadgroup);
 
-    if(_S265)
-    {
-        thread GrTracedSum_0 sum_4 = grTracedNone_0();
+#line 732
+    cell_5 = 0U;
 
-#line 717
-        cell_6 = 0U;
-        for(;;)
-        {
-
-#line 718
-            if(cell_6 < 32U)
-            {
-            }
-            else
-            {
-
-#line 718
-                break;
-            }
-
-#line 719
-            (&sum_4)->total_0 = (&sum_4)->total_0 + (*kernelContext_56->spLaneValue_0)[cell_6].xyz;
-            (&sum_4)->weight_3 = (&sum_4)->weight_3 + (*kernelContext_56->spLaneValue_0)[cell_6].w;
-            (&sum_4)->oldest_0 = max((&sum_4)->oldest_0, (*kernelContext_56->spLaneDirection_0)[cell_6].x);
-
-#line 718
-            cell_6 = cell_6 + 1U;
-
-#line 718
-        }
-
-#line 723
-        *kernelContext_56->spStandIn_0 = grFinish_0((&sum_4)->total_0, (&sum_4)->weight_3, (&sum_4)->oldest_0);
-
-#line 715
-    }
-
-#line 725
-    threadgroup_barrier(mem_flags::mem_threadgroup);
-
-#line 725
-    cell_6 = 0U;
-
-#line 725
+#line 732
     float guideTotal_0 = 0.0;
 
 
     for(;;)
     {
 
-#line 728
-        if(cell_6 < 16U)
+#line 735
+        if(cell_5 < 16U)
         {
         }
         else
         {
 
-#line 728
+#line 735
             break;
         }
 
-#line 729
-        float guideTotal_1 = guideTotal_0 + (*kernelContext_56->spWeights_0)[cell_6];
+#line 736
+        float guideTotal_1 = guideTotal_0 + (*kernelContext_58->spWeights_0)[cell_5];
 
-#line 728
-        cell_6 = cell_6 + 1U;
+#line 735
+        cell_5 = cell_5 + 1U;
 
-#line 728
+#line 735
         guideTotal_0 = guideTotal_1;
 
-#line 728
+#line 735
     }
 
-#line 728
+#line 735
     float guided_0;
 
 
     if(guideTotal_0 > 0.0)
     {
 
-#line 731
+#line 738
         guided_0 = gpClamp_0(weights_0.z, 0.0, 0.89999997615814209);
 
-#line 731
+#line 738
     }
     else
     {
 
-#line 731
+#line 738
         guided_0 = 0.0;
 
-#line 731
+#line 738
     }
     float uniformShare_0 = (1.0 - guided_0) * 0.5;
 
-    uint _S282 = min(max(shape_1.x, 1U), 64U);
+    uint _S289 = min(max(shape_1.x, 1U), 64U);
 
-#line 734
+#line 741
     float history_4;
 
-#line 734
+#line 741
     float openness_0;
 
-    if(lane_1 < _S282)
+    if(lane_1 < _S289)
     {
 
-#line 737
-        uint hash_3 = grHash_0(_S264.id_0 * 64U + lane_1, frame_5, 8U);
+#line 744
+        uint hash_3 = grHash_0(_S271.id_0 * 64U + lane_1, frame_5, 8U);
         float u0_0 = grUnit_0(hash_3);
         float u1_0 = grUnit_0(hash_3 * 656542357U);
         float u2_0 = grUnit_0(hash_3 * 2654435769U);
@@ -39618,473 +39990,473 @@ void spTrace_0(uint record_9, uint lane_1, KernelContext_0 thread* kernelContext
         if(u0_0 >= uniformShare_0)
         {
 
-#line 743
+#line 750
             allowed_0 = u0_0 < (uniformShare_0 + uniformShare_0);
 
-#line 743
+#line 750
         }
         else
         {
 
-#line 743
+#line 750
             allowed_0 = false;
 
-#line 743
+#line 750
         }
 
-#line 743
+#line 750
         if(allowed_0)
         {
 
-#line 743
+#line 750
             history_4 = sqrt(u1_0);
 
-#line 743
+#line 750
             openness_0 = u2_0;
 
-#line 743
+#line 750
         }
         else
         {
 
-#line 745
+#line 752
             if(u0_0 >= (uniformShare_0 + uniformShare_0))
             {
 
-#line 746
-                float _S283 = (u0_0 - uniformShare_0 - uniformShare_0) / guided_0 * guideTotal_0;
+#line 753
+                float _S290 = (u0_0 - uniformShare_0 - uniformShare_0) / guided_0 * guideTotal_0;
 
-#line 746
-                cell_6 = 0U;
+#line 753
+                cell_5 = 0U;
 
-#line 746
+#line 753
                 history_4 = 0.0;
 
 
                 for(;;)
                 {
 
-#line 749
-                    if(cell_6 < 16U)
+#line 756
+                    if(cell_5 < 16U)
                     {
                     }
                     else
                     {
 
-#line 749
+#line 756
                         k_6 = 15U;
 
-#line 749
+#line 756
                         break;
                     }
 
-#line 750
-                    float running_0 = history_4 + (*kernelContext_56->spWeights_0)[cell_6];
-                    if(((*kernelContext_56->spWeights_0)[cell_6]) > 0.0)
+#line 757
+                    float running_0 = history_4 + (*kernelContext_58->spWeights_0)[cell_5];
+                    if(((*kernelContext_58->spWeights_0)[cell_5]) > 0.0)
                     {
 
-#line 751
-                        allowed_0 = _S283 < running_0;
+#line 758
+                        allowed_0 = _S290 < running_0;
 
-#line 751
+#line 758
                     }
                     else
                     {
 
-#line 751
+#line 758
                         allowed_0 = false;
 
-#line 751
+#line 758
                     }
 
-#line 751
+#line 758
                     if(allowed_0)
                     {
 
-#line 751
-                        k_6 = cell_6;
+#line 758
+                        k_6 = cell_5;
 
                         break;
                     }
 
-#line 749
-                    cell_6 = cell_6 + 1U;
+#line 756
+                    cell_5 = cell_5 + 1U;
 
-#line 749
+#line 756
                     history_4 = running_0;
 
-#line 749
+#line 756
                 }
 
-#line 757
-                float _S284 = (float(k_6 % 4U) + u2_0) / 4.0;
+#line 764
+                float _S291 = (float(k_6 % 4U) + u2_0) / 4.0;
 
-#line 757
+#line 764
                 history_4 = (float(k_6 / 4U) + u1_0) / 4.0;
 
-#line 757
-                openness_0 = _S284;
+#line 764
+                openness_0 = _S291;
 
-#line 745
+#line 752
             }
             else
             {
 
-#line 745
+#line 752
                 history_4 = u1_0;
 
-#line 745
+#line 752
                 openness_0 = u2_0;
 
-#line 745
+#line 752
             }
 
-#line 743
+#line 750
         }
 
-#line 759
+#line 766
         float density_2 = uniformShare_0 / 6.28318548202514648 + uniformShare_0 * history_4 / 3.14159274101257324;
 
-#line 759
+#line 766
         float density_3;
 
         if(guided_0 > 0.0)
         {
 
-#line 761
-            density_3 = density_2 + guided_0 * ((*kernelContext_56->spWeights_0)[spGuideCell_0(history_4, openness_0)] / guideTotal_0) * 2.5464789867401123;
+#line 768
+            density_3 = density_2 + guided_0 * ((*kernelContext_58->spWeights_0)[spGuideCell_0(history_4, openness_0)] / guideTotal_0) * 2.5464789867401123;
 
-#line 761
+#line 768
         }
         else
         {
 
-#line 761
+#line 768
             density_3 = density_2;
 
-#line 761
+#line 768
         }
 
 
 
-        float3 _S285 = float3(0.0, 0.0, 0.0);
-        float3 direction_9 = spHemisphereDirection_0(_S264.normal_3, history_4, openness_0);
+        float3 _S292 = float3(0.0, 0.0, 0.0);
+        float3 direction_9 = spHemisphereDirection_0(_S271.normal_3, history_4, openness_0);
 
-#line 766
+#line 773
         float weight_10;
         if(density_3 > 0.0)
         {
-            uint excluded_1 = kernelContext_56->giResolve_0->constants_2[2U].w;
+            uint excluded_1 = kernelContext_58->giResolve_0->constants_2[2U].w;
 
-            float4 standIn_1 = *kernelContext_56->spStandIn_0;
+            float4 standIn_1 = *kernelContext_58->spStandIn_0;
 
-#line 771
-            GrSample_0 _S286 = spProbeRay_0(*kernelContext_56->spOrigin_0, giNormalisedOr_0(direction_9, float3(0.0, 0.0, -1.0)), (as_type<float4>((kernelContext_56->giResolve_0->constants_2[2U]))).x, kernelContext_56);
+#line 778
+            GrSample_0 _S293 = spProbeRay_0(*kernelContext_58->spOrigin_0, giNormalisedOr_0(direction_9, float3(0.0, 0.0, -1.0)), (as_type<float4>((kernelContext_58->giResolve_0->constants_2[2U]))).x, kernelContext_58);
 
 
-            GrSample_0 _S287 = grSample_0(standIn_1.xyz, standIn_1.w, 3U);
+            GrSample_0 _S294 = grSample_0(standIn_1.xyz, standIn_1.w, 3U);
 
-#line 774
-            thread GrSample_0 _S288 = _S286;
+#line 781
+            thread GrSample_0 _S295 = _S293;
 
-#line 774
-            thread GrSample_0 _S289 = _S287;
+#line 781
+            thread GrSample_0 _S296 = _S294;
 
-#line 774
-            GrSample_0 _S290 = grGatherSample_0(&_S288, &_S289, excluded_1);
-            if((_S290.source_0) != 0U)
+#line 781
+            GrSample_0 _S297 = grGatherSample_0(&_S295, &_S296, excluded_1);
+            if((_S297.source_0) != 0U)
             {
 
-#line 776
-                float _S291 = 1.0 / (density_3 * float(_S282));
+#line 783
+                float _S298 = 1.0 / (density_3 * float(_S289));
 
-#line 776
-                value_4 = _S290.radiance_0;
+#line 783
+                value_5 = _S297.radiance_0;
 
-#line 776
-                weight_10 = _S291;
+#line 783
+                weight_10 = _S298;
 
-#line 775
+#line 782
             }
             else
             {
 
-#line 775
-                value_4 = _S285;
+#line 782
+                value_5 = _S292;
 
-#line 775
+#line 782
                 weight_10 = 0.0;
 
-#line 775
+#line 782
             }
 
-#line 767
+#line 774
         }
         else
         {
 
-#line 767
-            value_4 = _S285;
+#line 774
+            value_5 = _S292;
 
-#line 767
+#line 774
             weight_10 = 0.0;
 
-#line 767
+#line 774
         }
 
-#line 780
-        (*kernelContext_56->spLaneValue_0)[lane_1] = float4(value_4, weight_10);
-        (*kernelContext_56->spLaneDirection_0)[lane_1] = direction_9;
+#line 787
+        (*kernelContext_58->spLaneValue_0)[lane_1] = float4(value_5, weight_10);
+        (*kernelContext_58->spLaneDirection_0)[lane_1] = direction_9;
 
-#line 736
+#line 743
     }
 
-#line 783
+#line 790
     threadgroup_barrier(mem_flags::mem_threadgroup);
-    if(lane_1 != 0U)
+)cy_msl",
+    R"cy_msl(    if(lane_1 != 0U)
     {
 
-#line 785
+#line 792
         return;
     }
 
     thread array<float3, int(9)> sum_5;
 
-#line 788
+#line 795
     k_6 = 0U;
     for(;;)
     {
 
-#line 789
+#line 796
         if(k_6 < 9U)
         {
         }
         else
         {
 
-#line 789
+#line 796
             break;
         }
 
-#line 790
+#line 797
         sum_5[k_6] = float3(0.0, 0.0, 0.0);
 
-#line 789
+#line 796
         k_6 = k_6 + 1U;
 
-#line 789
+#line 796
     }
 
-#line 789
+#line 796
     uint ray_1 = 0U;
 
 
     for(;;)
     {
 
-#line 792
-        if(ray_1 < _S282)
+#line 799
+        if(ray_1 < _S289)
         {
         }
         else
         {
 
-#line 792
+#line 799
             break;
         }
 
-#line 793
-        float4 lit_0 = (*kernelContext_56->spLaneValue_0)[ray_1];
-        float _S292 = (*kernelContext_56->spLaneValue_0)[ray_1].w;
+#line 800
+        float4 lit_0 = (*kernelContext_58->spLaneValue_0)[ray_1];
+        float _S299 = (*kernelContext_58->spLaneValue_0)[ray_1].w;
 
-#line 794
-        if(_S292 <= 0.0)
+#line 801
+        if(_S299 <= 0.0)
         {
 
-#line 795
+#line 802
             ray_1 = ray_1 + 1U;
 
-#line 792
+#line 799
             continue;
         }
 
 
 
         thread array<float, int(9)> basis_2;
-        spBasis_0((*kernelContext_56->spLaneDirection_0)[ray_1], &basis_2);
+        spBasis_0((*kernelContext_58->spLaneDirection_0)[ray_1], &basis_2);
 
-#line 798
+#line 805
         k_6 = 0U;
         for(;;)
         {
 
-#line 799
+#line 806
             if(k_6 < 9U)
             {
             }
             else
             {
 
-#line 799
+#line 806
                 break;
             }
 
-#line 800
-            sum_5[k_6] = sum_5[k_6] + lit_0.xyz * float3((basis_2[k_6] * _S292)) ;
+#line 807
+            sum_5[k_6] = sum_5[k_6] + lit_0.xyz * float3((basis_2[k_6] * _S299)) ;
 
-#line 799
+#line 806
             k_6 = k_6 + 1U;
 
-#line 799
+#line 806
         }
 
-#line 792
+#line 799
         ray_1 = ray_1 + 1U;
 
-#line 792
+#line 799
     }
 
-#line 804
+#line 811
     float frames_0 = float(max(shape_1.y, 1U));
     thread array<float3, int(9)> blended_0;
 
-    if((*kernelContext_56->spReprojected_0) != 0U)
+    if((*kernelContext_58->spReprojected_0) != 0U)
     {
-
-#line 808
-        float _S293 = max(1.0 / (*kernelContext_56->spHistoryCount_0 + 1.0), 1.0 / frames_0);
-
-#line 808
-        k_6 = 0U;
-        for(;;)
-        {
-
-#line 809
-            if(k_6 < 9U)
-            {
-            }
-            else
-            {
-
-#line 809
-                break;
-            }
-
-#line 810
-            blended_0[k_6] = (*kernelContext_56->spHistory_0)[k_6] + (sum_5[k_6] - (*kernelContext_56->spHistory_0)[k_6]) * float3(_S293) ;
-
-)cy_msl",
-    R"cy_msl(#line 809
-            k_6 = k_6 + 1U;
-
-#line 809
-        }
-
-#line 809
-        history_4 = min(*kernelContext_56->spHistoryCount_0 + 1.0, frames_0);
-
-#line 807
-    }
-    else
-    {
-
-#line 807
-        k_6 = 0U;
-
-#line 814
-        for(;;)
-        {
-
-#line 814
-            if(k_6 < 9U)
-            {
-            }
-            else
-            {
-
-#line 814
-                break;
-            }
 
 #line 815
-            blended_0[k_6] = sum_5[k_6];
+        float _S300 = max(1.0 / (*kernelContext_58->spHistoryCount_0 + 1.0), 1.0 / frames_0);
 
-#line 814
+#line 815
+        k_6 = 0U;
+        for(;;)
+        {
+
+#line 816
+            if(k_6 < 9U)
+            {
+            }
+            else
+            {
+
+#line 816
+                break;
+            }
+
+#line 817
+            blended_0[k_6] = (*kernelContext_58->spHistory_0)[k_6] + (sum_5[k_6] - (*kernelContext_58->spHistory_0)[k_6]) * float3(_S300) ;
+
+#line 816
             k_6 = k_6 + 1U;
 
-#line 814
+#line 816
         }
 
+#line 816
+        history_4 = min(*kernelContext_58->spHistoryCount_0 + 1.0, frames_0);
+
 #line 814
-        history_4 = 1.0;
-
-#line 807
-    }
-
-#line 807
-    thread array<float3, int(9)> _S294 = blended_0;
-
-#line 807
-    spStoreCoefficients_0(_S259, record_9, &_S294, history_4, kernelContext_56);
-
-#line 807
-    thread array<float3, int(9)> _S295 = blended_0;
-
-#line 807
-    spStoreFiltered_0(_S259, record_9, &_S295, kernelContext_56);
-
-#line 807
-    float _S296 = grFarFieldWeight_0(length(_S264.position_4 - (as_type<float3>((kernelContext_56->giResolve_0->constants_2[1U].xyz)))), kernelContext_56);
-
-#line 824
-    uint skyRays_0 = kernelContext_56->giResolve_0->constants_2[2U].z;
-    if(_S296 > 0.0)
-    {
-
-#line 825
-        allowed_0 = skyRays_0 > 0U;
-
-#line 825
     }
     else
     {
 
-#line 825
-        allowed_0 = false;
+#line 814
+        k_6 = 0U;
 
-#line 825
+#line 821
+        for(;;)
+        {
+
+#line 821
+            if(k_6 < 9U)
+            {
+            }
+            else
+            {
+
+#line 821
+                break;
+            }
+
+#line 822
+            blended_0[k_6] = sum_5[k_6];
+
+#line 821
+            k_6 = k_6 + 1U;
+
+#line 821
+        }
+
+#line 821
+        history_4 = 1.0;
+
+#line 814
     }
 
-#line 825
+#line 814
+    thread array<float3, int(9)> _S301 = blended_0;
+
+#line 814
+    spStoreCoefficients_0(_S266, record_9, &_S301, history_4, kernelContext_58);
+
+#line 814
+    thread array<float3, int(9)> _S302 = blended_0;
+
+#line 814
+    spStoreFiltered_0(_S266, record_9, &_S302, kernelContext_58);
+
+#line 814
+    float _S303 = grFarFieldWeight_0(length(_S271.position_4 - (as_type<float3>((kernelContext_58->giResolve_0->constants_2[1U].xyz)))), kernelContext_58);
+
+#line 831
+    uint skyRays_0 = kernelContext_58->giResolve_0->constants_2[2U].z;
+    if(_S303 > 0.0)
+    {
+
+#line 832
+        allowed_0 = skyRays_0 > 0U;
+
+#line 832
+    }
+    else
+    {
+
+#line 832
+        allowed_0 = false;
+
+#line 832
+    }
+
+#line 832
     if(allowed_0)
     {
 
-#line 826
-        uint _S297 = (frame_5 + _S264.id_0) % skyRays_0;
+#line 833
+        uint _S304 = (frame_5 + _S271.id_0) % skyRays_0;
 
-#line 826
-        float _S298 = grSkyVisibilityRay_0(_S264.position_4, _S264.normal_3, _S297, skyRays_0, kernelContext_56);
+#line 833
+        float _S305 = grSkyVisibilityRay_0(_S271.position_4, _S271.normal_3, _S304, skyRays_0, kernelContext_58);
 
-#line 826
-        openness_0 = _S298;
+#line 833
+        openness_0 = _S305;
 
-#line 825
+#line 832
     }
     else
     {
 
-#line 825
+#line 832
         openness_0 = 1.0;
 
-#line 825
+#line 832
     }
 
-#line 825
-    uint _S299 = spRecordBase_0(_S259, record_9, kernelContext_56);
+#line 832
+    uint _S306 = spRecordBase_0(_S266, record_9, kernelContext_58);
 
-#line 830
-    *(kernelContext_56->giResolve_0->probes_1+(_S299 + 9U)) = *kernelContext_56->spStandIn_0;
-    *(kernelContext_56->giResolve_0->probes_1+(_S299 + 10U)) = float4(openness_0, 0.0, 0.0, 0.0);
+#line 837
+    *(kernelContext_58->giResolve_0->probes_1+(_S306 + 9U)) = *kernelContext_58->spStandIn_0;
+    *(kernelContext_58->giResolve_0->probes_1+(_S306 + 10U)) = float4(openness_0, 0.0, 0.0, 0.0);
     return;
 }
 
@@ -40094,73 +40466,73 @@ void spTrace_0(uint record_9, uint lane_1, KernelContext_0 thread* kernelContext
 {
 
 #line 16
-    thread KernelContext_0 kernelContext_57;
+    thread KernelContext_0 kernelContext_59;
 
 #line 16
-    (&kernelContext_57)->giProbes_0 = giProbes_1;
+    (&kernelContext_59)->giProbes_0 = giProbes_1;
 
 #line 16
-    (&kernelContext_57)->giScene_0 = giScene_1;
+    (&kernelContext_59)->giScene_0 = giScene_1;
 
 #line 16
-    (&kernelContext_57)->giResolve_0 = giResolve_1;
+    (&kernelContext_59)->giResolve_0 = giResolve_1;
 
 #line 16
     threadgroup array<float3, int(9)> spHistory_1;
 
 #line 16
-    (&kernelContext_57)->spHistory_0 = &spHistory_1;
+    (&kernelContext_59)->spHistory_0 = &spHistory_1;
 
 #line 16
     threadgroup float spHistoryCount_1;
 
 #line 16
-    (&kernelContext_57)->spHistoryCount_0 = &spHistoryCount_1;
+    (&kernelContext_59)->spHistoryCount_0 = &spHistoryCount_1;
 
 #line 16
     threadgroup uint spReprojected_1;
 
 #line 16
-    (&kernelContext_57)->spReprojected_0 = &spReprojected_1;
+    (&kernelContext_59)->spReprojected_0 = &spReprojected_1;
 
 #line 16
     threadgroup uint spCarried_1;
 
 #line 16
-    (&kernelContext_57)->spCarried_0 = &spCarried_1;
+    (&kernelContext_59)->spCarried_0 = &spCarried_1;
 
 #line 16
     threadgroup float3 spOrigin_1;
 
 #line 16
-    (&kernelContext_57)->spOrigin_0 = &spOrigin_1;
+    (&kernelContext_59)->spOrigin_0 = &spOrigin_1;
 
 #line 16
     threadgroup array<float4, int(32)> spLaneValue_1;
 
 #line 16
-    (&kernelContext_57)->spLaneValue_0 = &spLaneValue_1;
+    (&kernelContext_59)->spLaneValue_0 = &spLaneValue_1;
 
 #line 16
     threadgroup array<float3, int(32)> spLaneDirection_1;
 
 #line 16
-    (&kernelContext_57)->spLaneDirection_0 = &spLaneDirection_1;
-
-#line 16
-    threadgroup array<float, int(16)> spWeights_1;
-
-#line 16
-    (&kernelContext_57)->spWeights_0 = &spWeights_1;
+    (&kernelContext_59)->spLaneDirection_0 = &spLaneDirection_1;
 
 #line 16
     threadgroup float4 spStandIn_1;
 
 #line 16
-    (&kernelContext_57)->spStandIn_0 = &spStandIn_1;
+    (&kernelContext_59)->spStandIn_0 = &spStandIn_1;
 
 #line 16
-    spTrace_0(group_0.x, lane_2.x, &kernelContext_57);
+    threadgroup array<float, int(16)> spWeights_1;
+
+#line 16
+    (&kernelContext_59)->spWeights_0 = &spWeights_1;
+
+#line 16
+    spTrace_0(group_0.x, lane_2.x, &kernelContext_59);
 
     return;
 }
@@ -40168,7 +40540,7 @@ void spTrace_0(uint record_9, uint lane_1, KernelContext_0 thread* kernelContext
 )cy_msl");
 inline constexpr const auto& kGiProbeTraceNarrowMsl = kGiProbeTraceNarrowMslText.text;
 
-/// cyGiProbeTraceHardware.metal, 105179 bytes.
+/// cyGiProbeTraceHardware.metal, 107082 bytes.
 inline constexpr auto kGiProbeTraceHardwareMslText = detail::join_msl(
     R"cy_msl(#include <metal_stdlib>
 #include <metal_math>
@@ -40281,7 +40653,7 @@ struct GiHardwareSet_default_0
 };
 
 
-#line 711 "src/rendering/gi_gpu/shaders/gi_screen_probes_common.slang"
+#line 730 "src/rendering/gi_gpu/shaders/gi_screen_probes_common.slang"
 struct KernelContext_0
 {
     GiProbeSet_default_0 constant* giProbes_0;
@@ -40295,8 +40667,8 @@ struct KernelContext_0
     float3 threadgroup* spOrigin_0;
     array<float4, int(64)> threadgroup* spLaneValue_0;
     array<float3, int(64)> threadgroup* spLaneDirection_0;
-    array<float, int(16)> threadgroup* spWeights_0;
     float4 threadgroup* spStandIn_0;
+    array<float, int(16)> threadgroup* spWeights_0;
 };
 
 
@@ -42654,24 +43026,86 @@ void grTracedCells_0(uint level_4, float3 position_5, int3 thread* lo_2, int3 th
 }
 
 
-#line 489 "src/rendering/gi_gpu/shaders/gi_probe_common.slang"
-uint gpLayoutProbe_0(uint level_5, int3 cell_3, KernelContext_0 thread* kernelContext_43)
+#line 440
+uint grTracedCount_0(float3 position_6, KernelContext_0 thread* kernelContext_43)
+{
+
+#line 441
+    uint _S135 = kernelContext_43->giProbes_0->constants_0[1U].z;
+
+#line 441
+    uint level_5 = 0U;
+
+#line 441
+    uint count_2 = 0U;
+
+    for(;;)
+    {
+
+#line 443
+        if(level_5 < _S135)
+        {
+        }
+        else
+        {
+
+#line 443
+            break;
+        }
+
+#line 444
+        thread int3 lo_3;
+        thread int3 cells_1;
+
+#line 445
+        grTracedCells_0(level_5, position_6, &lo_3, &cells_1, kernelContext_43);
+
+        uint count_3 = count_2 + uint(cells_1.x * cells_1.y * cells_1.z);
+
+#line 443
+        level_5 = level_5 + 1U;
+
+#line 443
+        count_2 = count_3;
+
+#line 443
+    }
+
+#line 449
+    return count_2;
+}
+
+
+#line 344
+struct GrTracedAnswer_0
+{
+    float3 diffuse_0;
+    float diffuseShare_0;
+    float3 specular_0;
+    float specularShare_0;
+    float age_1;
+};
+
+
+)cy_msl",
+    R"cy_msl(#line 489 "src/rendering/gi_gpu/shaders/gi_probe_common.slang"
+uint gpLayoutProbe_0(uint level_6, int3 cell_3, KernelContext_0 thread* kernelContext_44)
 {
 
 #line 490
-    int3 centre_0 = (as_type<int3>((kernelContext_43->giProbes_0->constants_0[6U + level_5].xyz)));
-    int half_0 = int(kernelContext_43->giProbes_0->constants_0[1U].w);
-    int3 _S135 = int3(half_0, half_0, half_0);
+    int3 centre_0 = (as_type<int3>((kernelContext_44->giProbes_0->constants_0[6U + level_6].xyz)));
+    int half_0 = int(kernelContext_44->giProbes_0->constants_0[1U].w);
+    int3 _S136 = int3(half_0, half_0, half_0);
 
 #line 492
-    bool _S136;
+    bool _S137;
 
 #line 492
-    if(any(cell_3 < (centre_0 - _S135)))
+    if(any(cell_3 < (centre_0 - _S136)))
     {
 
 #line 492
-        _S136 = true;
+        _S137 = true;
 
 #line 492
     }
@@ -42679,46 +43113,45 @@ uint gpLayoutProbe_0(uint level_5, int3 cell_3, KernelContext_0 thread* kernelCo
     {
 
 #line 492
-        _S136 = any(cell_3 > (centre_0 + _S135));
+        _S137 = any(cell_3 > (centre_0 + _S136));
 
 #line 492
     }
 
 #line 492
-    if(_S136)
+    if(_S137)
     {
 
 #line 493
         return 4294967295U;
     }
-    int edge_0 = int(kernelContext_43->giProbes_0->constants_0[5U].z);
-    uint cells_1 = uint(edge_0 * edge_0 * edge_0);
-    int _S137 = giWrap_0(cell_3.z, edge_0);
+    int edge_0 = int(kernelContext_44->giProbes_0->constants_0[5U].z);
+    uint cells_2 = uint(edge_0 * edge_0 * edge_0);
+    int _S138 = giWrap_0(cell_3.z, edge_0);
 
 #line 497
-    uint _S138 = uint(edge_0);
+    uint _S139 = uint(edge_0);
 
 #line 497
-)cy_msl",
-    R"cy_msl(    uint _S139 = uint(_S137) * _S138;
+    uint _S140 = uint(_S138) * _S139;
 
 #line 497
-    int _S140 = giWrap_0(cell_3.y, edge_0);
+    int _S141 = giWrap_0(cell_3.y, edge_0);
 
 #line 497
-    uint _S141 = (_S139 + uint(_S140)) * _S138;
+    uint _S142 = (_S140 + uint(_S141)) * _S139;
 
-    int _S142 = giWrap_0(cell_3.x, edge_0);
-    return kernelContext_43->giProbes_0->layout_0[level_5 * cells_1 + (_S141 + uint(_S142))];
+    int _S143 = giWrap_0(cell_3.x, edge_0);
+    return kernelContext_44->giProbes_0->layout_0[level_6 * cells_2 + (_S142 + uint(_S143))];
 }
 
 
 #line 328 "src/rendering/gi_gpu/shaders/gi_resolve_common.slang"
-float grTracedSpacing_1(uint level_6, KernelContext_0 thread* kernelContext_44)
+float grTracedSpacing_1(uint level_7, KernelContext_0 thread* kernelContext_45)
 {
 
 #line 329
-    return (as_type<float>((kernelContext_44->giProbes_0->constants_0[5U].x))) * float(1U << level_6);
+    return (as_type<float>((kernelContext_45->giProbes_0->constants_0[5U].x))) * float(1U << level_7);
 }
 
 
@@ -42726,11 +43159,11 @@ float grTracedSpacing_1(uint level_6, KernelContext_0 thread* kernelContext_44)
 constant array<float3, int(6)> kGpAxes_0 = { float3(1.0, 0.0, 0.0), float3(-1.0, 0.0, 0.0), float3(0.0, 1.0, 0.0), float3(0.0, -1.0, 0.0), float3(0.0, 0.0, 1.0), float3(0.0, 0.0, -1.0) };
 
 #line 447
-float gpVisibilityWeight_0(uint probe_3, float3 position_6, float3 query_1, KernelContext_0 thread* kernelContext_45)
+float gpVisibilityWeight_0(uint probe_3, float3 position_7, float3 query_1, KernelContext_0 thread* kernelContext_46)
 {
 
 #line 448
-    float3 offset_1 = query_1 - position_6;
+    float3 offset_1 = query_1 - position_7;
     float span_0 = length(offset_1);
     if(span_0 <= 0.00009999999747379)
     {
@@ -42738,13 +43171,13 @@ float gpVisibilityWeight_0(uint probe_3, float3 position_6, float3 query_1, Kern
 #line 451
         return 1.0;
     }
-    float3 _S143 = offset_1 / float3(span_0) ;
-    uint _S144 = probe_3 * 4U;
+    float3 _S144 = offset_1 / float3(span_0) ;
+    uint _S145 = probe_3 * 4U;
 
 #line 454
-    float4 device* _S145 = kernelContext_45->giProbes_0->probes_0+(_S144 + 2U);
-    float4 device* _S146 = kernelContext_45->giProbes_0->probes_0+(_S144 + 3U);
-    array<float, int(6)> _S147 = { (*_S145).x, (*_S145).y, (*_S145).z, (*_S145).w, (*_S146).x, (*_S146).y };
+    float4 device* _S146 = kernelContext_46->giProbes_0->probes_0+(_S145 + 2U);
+    float4 device* _S147 = kernelContext_46->giProbes_0->probes_0+(_S145 + 3U);
+    array<float, int(6)> _S148 = { (*_S146).x, (*_S146).y, (*_S146).z, (*_S146).w, (*_S147).x, (*_S147).y };
 
 #line 456
     uint axis_0 = 0U;
@@ -42771,9 +43204,9 @@ float gpVisibilityWeight_0(uint probe_3, float3 position_6, float3 query_1, Kern
         }
 
 #line 460
-        float _S148 = max(0.0, dot(kGpAxes_0[axis_0], _S143));
-        float expected_1 = expected_0 + _S147[axis_0] * _S148;
-        float weight_5 = weight_4 + _S148;
+        float _S149 = max(0.0, dot(kGpAxes_0[axis_0], _S144));
+        float expected_1 = expected_0 + _S148[axis_0] * _S149;
+        float weight_5 = weight_4 + _S149;
 
 #line 459
         axis_0 = axis_0 + 1U;
@@ -42797,20 +43230,20 @@ float gpVisibilityWeight_0(uint probe_3, float3 position_6, float3 query_1, Kern
 
 
 
-    float slack_0 = (as_type<float>((kernelContext_45->giProbes_0->constants_0[1U].y)));
-    float _S149 = expected_0 / weight_4 + slack_0;
+    float slack_0 = (as_type<float>((kernelContext_46->giProbes_0->constants_0[1U].y)));
+    float _S150 = expected_0 / weight_4 + slack_0;
 
 #line 471
-    if(span_0 > _S149)
+    if(span_0 > _S150)
     {
 
 #line 472
         return 0.0;
     }
-    float _S150 = max(slack_0, 0.00009999999747379);
+    float _S151 = max(slack_0, 0.00009999999747379);
 
 #line 474
-    float visible_0 = gpClamp_0((_S149 - span_0) / _S150, 0.0, 1.0);
+    float visible_0 = gpClamp_0((_S150 - span_0) / _S151, 0.0, 1.0);
 
 #line 474
     axis_0 = 0U;
@@ -42830,7 +43263,7 @@ float gpVisibilityWeight_0(uint probe_3, float3 position_6, float3 query_1, Kern
         }
 
 #line 477
-        float cosine_0 = dot(kGpAxes_0[axis_0], _S143);
+        float cosine_0 = dot(kGpAxes_0[axis_0], _S144);
         if(cosine_0 < 0.5)
         {
 
@@ -42842,7 +43275,7 @@ float gpVisibilityWeight_0(uint probe_3, float3 position_6, float3 query_1, Kern
         }
 
 #line 476
-        visible_0 = min(visible_0, gpClamp_0((_S147[axis_0] + slack_0 - span_0 * cosine_0) / _S150, 0.0, 1.0));
+        visible_0 = min(visible_0, gpClamp_0((_S148[axis_0] + slack_0 - span_0 * cosine_0) / _S151, 0.0, 1.0));
 
 #line 476
         axis_0 = axis_0 + 1U;
@@ -42865,33 +43298,33 @@ float grFacing_0(float3 toward_0, float3 normal_6)
 
 
 #line 123 "src/rendering/gi_gpu/shaders/gi_gpu_common.slang"
-float giFinestVoxel_1(KernelContext_0 thread* kernelContext_46)
+float giFinestVoxel_1(KernelContext_0 thread* kernelContext_47)
 {
 
 #line 124
-    return (as_type<float>((kernelContext_46->giScene_0->constants_1[9U].y)));
+    return (as_type<float>((kernelContext_47->giScene_0->constants_1[9U].y)));
 }
 
 
 #line 201
-float giDistance_1(float3 p_2, KernelContext_0 thread* kernelContext_47)
+float giDistance_1(float3 p_2, KernelContext_0 thread* kernelContext_48)
 {
 
 #line 201
-    uint _S151 = giLevelCount_0(kernelContext_47);
+    uint _S152 = giLevelCount_0(kernelContext_48);
 
 #line 201
     float answer_1 = 1.0e+06;
 
 #line 201
-    uint level_7 = 0U;
+    uint level_8 = 0U;
 
 
     for(;;)
     {
 
 #line 204
-        if(level_7 < _S151)
+        if(level_8 < _S152)
         {
         }
         else
@@ -42905,24 +43338,24 @@ float giDistance_1(float3 p_2, KernelContext_0 thread* kernelContext_47)
         thread float farDistance_2 = 0.0;
 
 #line 205
-        float _S152 = giSampleLevel_0(level_7, p_2, &farDistance_2, kernelContext_47);
+        float _S153 = giSampleLevel_0(level_8, p_2, &farDistance_2, kernelContext_48);
 
-        float _S153 = min(answer_1, _S152);
-        if(_S152 < farDistance_2)
+        float _S154 = min(answer_1, _S153);
+        if(_S153 < farDistance_2)
         {
 
 #line 209
-            return _S152;
+            return _S153;
         }
 
 #line 204
-        uint level_8 = level_7 + 1U;
+        uint level_9 = level_8 + 1U;
 
 #line 204
-        answer_1 = _S153;
+        answer_1 = _S154;
 
 #line 204
-        level_7 = level_8;
+        level_8 = level_9;
 
 #line 204
     }
@@ -42937,11 +43370,11 @@ struct GiTraceHit_0
     bool exhausted_0;
     float t_4;
     float closest_0;
-    float3 position_7;
+    float3 position_8;
     float3 normal_7;
 };
 
-GiTraceHit_0 giSphereTrace_0(float3 origin_5, float3 direction_3, float maxDistance_1, float tMin_0, KernelContext_0 thread* kernelContext_48)
+GiTraceHit_0 giSphereTrace_0(float3 origin_5, float3 direction_3, float maxDistance_1, float tMin_0, KernelContext_0 thread* kernelContext_49)
 {
 
 #line 226
@@ -42950,12 +43383,12 @@ GiTraceHit_0 giSphereTrace_0(float3 origin_5, float3 direction_3, float maxDista
     (&result_0)->exhausted_0 = false;
     (&result_0)->t_4 = 0.0;
     (&result_0)->closest_0 = 0.0;
-    (&result_0)->position_7 = float3(0.0, 0.0, 0.0);
+    (&result_0)->position_8 = float3(0.0, 0.0, 0.0);
     (&result_0)->normal_7 = float3(0.0, 1.0, 0.0);
 
 #line 232
-    uint _S154 = giLevelCount_0(kernelContext_48);
-    if(_S154 == 0U)
+    uint _S155 = giLevelCount_0(kernelContext_49);
+    if(_S155 == 0U)
     {
 
 #line 234
@@ -42963,11 +43396,11 @@ GiTraceHit_0 giSphereTrace_0(float3 origin_5, float3 direction_3, float maxDista
     }
 
 #line 234
-    float _S155 = giFinestVoxel_0(kernelContext_48);
+    float _S156 = giFinestVoxel_0(kernelContext_49);
 
 
-    float surface_0 = _S155 * 0.5;
-    float _S156 = max(tMin_0, surface_0);
+    float surface_0 = _S156 * 0.5;
+    float _S157 = max(tMin_0, surface_0);
     thread array<float, int(3)> recent_0;
 
 #line 239
@@ -42989,7 +43422,7 @@ GiTraceHit_0 giSphereTrace_0(float3 origin_5, float3 direction_3, float maxDista
     uint step_4 = 0U;
 
 #line 239
-    float t_5 = _S156;
+    float t_5 = _S157;
 
 
     for(;;)
@@ -43012,67 +43445,67 @@ GiTraceHit_0 giSphereTrace_0(float3 origin_5, float3 direction_3, float maxDista
             (&result_0)->closest_0 = min(closest_1, min(recent_0[int(0)], min(recent_0[int(1)], recent_0[int(2)])));
             return result_0;
         }
-        float3 position_8 = origin_5 + direction_3 * float3(t_5) ;
+        float3 position_9 = origin_5 + direction_3 * float3(t_5) ;
 
 #line 248
-        float _S157 = giDistance_0(position_8, kernelContext_48);
+        float _S158 = giDistance_0(position_9, kernelContext_49);
 
-        if(_S157 < surface_0)
+        if(_S158 < surface_0)
         {
 
 #line 251
             (&result_0)->hit_3 = true;
             (&result_0)->t_4 = t_5;
-            (&result_0)->position_7 = position_8;
+            (&result_0)->position_8 = position_9;
 
 
-            float3 _S158 = float3(_S155, 0.0, 0.0);
-
-#line 256
-            float _S159 = giDistance_0(position_8 + _S158, kernelContext_48);
+            float3 _S159 = float3(_S156, 0.0, 0.0);
 
 #line 256
-            float _S160 = giDistance_0(position_8 - _S158, kernelContext_48);
+            float _S160 = giDistance_0(position_9 + _S159, kernelContext_49);
 
 #line 256
-            float _S161 = _S159 - _S160;
+            float _S161 = giDistance_0(position_9 - _S159, kernelContext_49);
 
-            float3 _S162 = float3(0.0, _S155, 0.0);
+#line 256
+            float _S162 = _S160 - _S161;
 
-#line 258
-            float _S163 = giDistance_0(position_8 + _S162, kernelContext_48);
-
-#line 258
-            float _S164 = giDistance_0(position_8 - _S162, kernelContext_48);
+            float3 _S163 = float3(0.0, _S156, 0.0);
 
 #line 258
-            float _S165 = _S163 - _S164;
+            float _S164 = giDistance_0(position_9 + _S163, kernelContext_49);
 
-            float3 _S166 = float3(0.0, 0.0, _S155);
+#line 258
+            float _S165 = giDistance_0(position_9 - _S163, kernelContext_49);
+
+#line 258
+            float _S166 = _S164 - _S165;
+
+            float3 _S167 = float3(0.0, 0.0, _S156);
 
 #line 260
-            float _S167 = giDistance_0(position_8 + _S166, kernelContext_48);
+            float _S168 = giDistance_0(position_9 + _S167, kernelContext_49);
 
 #line 260
-            float _S168 = giDistance_0(position_8 - _S166, kernelContext_48);
+            float _S169 = giDistance_0(position_9 - _S167, kernelContext_49);
 
-            (&result_0)->normal_7 = giNormalisedOr_0(float3(_S161, _S165, _S167 - _S168), - direction_3);
+            (&result_0)->normal_7 = giNormalisedOr_0(float3(_S162, _S166, _S168 - _S169), - direction_3);
             (&result_0)->closest_0 = closest_1;
             return result_0;
         }
-        float _S169 = min(closest_1, recent_0[recentSlot_0]);
-        recent_0[recentSlot_0] = _S157;
-        uint _S170 = (recentSlot_0 + 1U) % 3U;
-        float t_6 = t_5 + max(_S157, surface_0);
+        float _S170 = min(closest_1, recent_0[recentSlot_0]);
+        recent_0[recentSlot_0] = _S158;
+        uint _S171 = (recentSlot_0 + 1U) % 3U;
+        float t_6 = t_5 + max(_S158, surface_0);
 
 #line 242
         uint step_5 = step_4 + 1U;
 
 #line 242
-        closest_1 = _S169;
+        closest_1 = _S170;
 
 #line 242
-        recentSlot_0 = _S170;
+        recentSlot_0 = _S171;
 
 #line 242
         step_4 = step_5;
@@ -43092,7 +43525,7 @@ GiTraceHit_0 giSphereTrace_0(float3 origin_5, float3 direction_3, float maxDista
 
 
 #line 286 "src/rendering/gi_gpu/shaders/gi_resolve_common.slang"
-bool grProbeOccluded_0(float3 from_0, float3 to_0, KernelContext_0 thread* kernelContext_49)
+bool grProbeOccluded_0(float3 from_0, float3 to_0, KernelContext_0 thread* kernelContext_50)
 {
 
 #line 287
@@ -43100,9 +43533,9 @@ bool grProbeOccluded_0(float3 from_0, float3 to_0, KernelContext_0 thread* kerne
     float span_1 = length(offset_2);
 
 #line 288
-    float _S171 = giFinestVoxel_1(kernelContext_49);
+    float _S172 = giFinestVoxel_1(kernelContext_50);
 
-    if(span_1 <= (_S171 * 2.0))
+    if(span_1 <= (_S172 * 2.0))
     {
 
 #line 291
@@ -43110,12 +43543,12 @@ bool grProbeOccluded_0(float3 from_0, float3 to_0, KernelContext_0 thread* kerne
     }
 
 #line 291
-    float _S172 = giDistance_1(from_0, kernelContext_49);
+    float _S173 = giDistance_1(from_0, kernelContext_50);
 
 #line 291
-    float _S173 = giDistance_1(to_0, kernelContext_49);
+    float _S174 = giDistance_1(to_0, kernelContext_50);
 
-    if((_S172 + _S173) >= span_1)
+    if((_S173 + _S174) >= span_1)
     {
 
 #line 294
@@ -43123,14 +43556,14 @@ bool grProbeOccluded_0(float3 from_0, float3 to_0, KernelContext_0 thread* kerne
     }
 
 #line 294
-    GiTraceHit_0 _S174 = giSphereTrace_0(from_0, offset_2 / float3(span_1) , span_1 - _S171, 0.0, kernelContext_49);
+    GiTraceHit_0 _S175 = giSphereTrace_0(from_0, offset_2 / float3(span_1) , span_1 - _S172, 0.0, kernelContext_50);
 
-    return _S174.hit_3;
+    return _S175.hit_3;
 }
 
 
 #line 273 "src/rendering/gi_gpu/shaders/gi_probe_common.slang"
-void gpLoadPayload_0(uint probe_4, uint floats_0, array<float, int(48)> thread* payload_0, KernelContext_0 thread* kernelContext_50)
+void gpLoadPayload_0(uint probe_4, uint floats_0, array<float, int(48)> thread* payload_0, KernelContext_0 thread* kernelContext_51)
 {
 
 #line 273
@@ -43150,12 +43583,12 @@ void gpLoadPayload_0(uint probe_4, uint floats_0, array<float, int(48)> thread* 
         }
 
 #line 274
-        float _S175;
+        float _S176;
         if(index_1 < floats_0)
         {
 
 #line 275
-            _S175 = *(kernelContext_50->giProbes_0->payloads_0+(probe_4 * floats_0 + index_1));
+            _S176 = *(kernelContext_51->giProbes_0->payloads_0+(probe_4 * floats_0 + index_1));
 
 #line 275
         }
@@ -43163,13 +43596,13 @@ void gpLoadPayload_0(uint probe_4, uint floats_0, array<float, int(48)> thread* 
         {
 
 #line 275
-            _S175 = 0.0;
+            _S176 = 0.0;
 
 #line 275
         }
 
 #line 275
-        (*payload_0)[index_1] = _S175;
+        (*payload_0)[index_1] = _S176;
 
 #line 274
         index_1 = index_1 + 1U;
@@ -43216,8 +43649,8 @@ void gpOctahedralUv_0(float3 direction_4, float thread* u_0, float thread* v_4)
 
 #line 156
     }
-    float _S176 = p_3.x;
-    float _S177 = p_3.y;
+    float _S177 = p_3.x;
+    float _S178 = p_3.y;
 
 #line 158
     float px_0;
@@ -43228,34 +43661,34 @@ void gpOctahedralUv_0(float3 direction_4, float thread* u_0, float thread* v_4)
     {
 
 #line 160
-        float _S178 = 1.0 - abs(_S177);
+        float _S179 = 1.0 - abs(_S178);
 
 #line 160
-        if(_S176 >= 0.0)
-        {
-
-#line 160
-            px_0 = 1.0;
-
-#line 160
-        }
-        else
-        {
-
-#line 160
-            px_0 = -1.0;
-
-#line 160
-        }
-
-#line 160
-        float fx_3 = _S178 * px_0;
-        float _S179 = 1.0 - abs(_S176);
-
-#line 161
         if(_S177 >= 0.0)
         {
 
+#line 160
+            px_0 = 1.0;
+
+#line 160
+        }
+        else
+        {
+
+#line 160
+            px_0 = -1.0;
+
+#line 160
+        }
+
+#line 160
+        float fx_3 = _S179 * px_0;
+        float _S180 = 1.0 - abs(_S177);
+
+#line 161
+        if(_S178 >= 0.0)
+        {
+
 #line 161
             px_0 = 1.0;
 
@@ -43271,7 +43704,7 @@ void gpOctahedralUv_0(float3 direction_4, float thread* u_0, float thread* v_4)
         }
 
 #line 161
-        float fy_3 = _S179 * px_0;
+        float fy_3 = _S180 * px_0;
 
 #line 161
         px_0 = fx_3;
@@ -43285,10 +43718,10 @@ void gpOctahedralUv_0(float3 direction_4, float thread* u_0, float thread* v_4)
     {
 
 #line 159
-        px_0 = _S176;
+        px_0 = _S177;
 
 #line 159
-        py_0 = _S177;
+        py_0 = _S178;
 
 #line 159
     }
@@ -43311,7 +43744,7 @@ float3 gpDecode_0(uint encoding_0, const array<float, int(48)> thread* payload_1
 
 
 
-        array<float, int(4)> _S180 = { 0.28209498524665833, 0.32573533058166504 * direction_5.y, 0.32573533058166504 * direction_5.z, 0.32573533058166504 * direction_5.x };
+        array<float, int(4)> _S181 = { 0.28209498524665833, 0.32573533058166504 * direction_5.y, 0.32573533058166504 * direction_5.z, 0.32573533058166504 * direction_5.x };
 
         thread float3 result_1 = float3(0.0, 0.0, 0.0);
 
@@ -43332,12 +43765,12 @@ float3 gpDecode_0(uint encoding_0, const array<float, int(48)> thread* payload_1
             }
 
 #line 230
-            uint _S181 = c_0 * 3U;
+            uint _S182 = c_0 * 3U;
 
 #line 230
-            result_1.x = result_1.x + (*payload_1)[_S181] * _S180[c_0];
-            result_1.y = result_1.y + (*payload_1)[_S181 + 1U] * _S180[c_0];
-            result_1.z = result_1.z + (*payload_1)[_S181 + 2U] * _S180[c_0];
+            result_1.x = result_1.x + (*payload_1)[_S182] * _S181[c_0];
+            result_1.y = result_1.y + (*payload_1)[_S182 + 1U] * _S181[c_0];
+            result_1.z = result_1.z + (*payload_1)[_S182 + 2U] * _S181[c_0];
 
 #line 229
             c_0 = c_0 + 1U;
@@ -43357,35 +43790,35 @@ float3 gpDecode_0(uint encoding_0, const array<float, int(48)> thread* payload_1
         gpOctahedralUv_0(direction_5, &u_1, &v_5);
         uint x0_1 = uint(u_1);
         uint y0_1 = uint(v_5);
-        uint _S182 = min(x0_1 + 1U, 3U);
+        uint _S183 = min(x0_1 + 1U, 3U);
 
 
 
-        uint _S183 = y0_1 * 4U;
+        uint _S184 = y0_1 * 4U;
 
-        uint _S184 = min(y0_1 + 1U, 3U) * 4U;
+        uint _S185 = min(y0_1 + 1U, 3U) * 4U;
 
-        uint _S185 = (_S183 + x0_1) * 3U;
+        uint _S186 = (_S184 + x0_1) * 3U;
 
 #line 250
-        float3 f00_0 = float3((*payload_1)[_S185], (*payload_1)[_S185 + 1U], (*payload_1)[_S185 + 2U]);
-        uint _S186 = (_S183 + _S182) * 3U;
-        uint _S187 = (_S184 + x0_1) * 3U;
+        float3 f00_0 = float3((*payload_1)[_S186], (*payload_1)[_S186 + 1U], (*payload_1)[_S186 + 2U]);
+        uint _S187 = (_S184 + _S183) * 3U;
+        uint _S188 = (_S185 + x0_1) * 3U;
 
 #line 252
-        float3 f01_0 = float3((*payload_1)[_S187], (*payload_1)[_S187 + 1U], (*payload_1)[_S187 + 2U]);
-        uint _S188 = (_S184 + _S182) * 3U;
+        float3 f01_0 = float3((*payload_1)[_S188], (*payload_1)[_S188 + 1U], (*payload_1)[_S188 + 2U]);
+        uint _S189 = (_S185 + _S183) * 3U;
 
 #line 253
-        float3 _S189 = float3((u_1 - float(x0_1))) ;
-        float3 top_0 = f00_0 + (float3((*payload_1)[_S186], (*payload_1)[_S186 + 1U], (*payload_1)[_S186 + 2U]) - f00_0) * _S189;
+        float3 _S190 = float3((u_1 - float(x0_1))) ;
+        float3 top_0 = f00_0 + (float3((*payload_1)[_S187], (*payload_1)[_S187 + 1U], (*payload_1)[_S187 + 2U]) - f00_0) * _S190;
 
-        return top_0 + (f01_0 + (float3((*payload_1)[_S188], (*payload_1)[_S188 + 1U], (*payload_1)[_S188 + 2U]) - f01_0) * _S189 - top_0) * float3((v_5 - float(y0_1))) ;
+        return top_0 + (f01_0 + (float3((*payload_1)[_S189], (*payload_1)[_S189 + 1U], (*payload_1)[_S189 + 2U]) - f01_0) * _S190 - top_0) * float3((v_5 - float(y0_1))) ;
     }
-    float3 _S190 = float3(0.0, 0.0, 0.0);
+    float3 _S191 = float3(0.0, 0.0, 0.0);
 
 #line 258
-    float3 result_2 = _S190;
+    float3 result_2 = _S191;
 
 #line 258
     c_0 = 0U;
@@ -43408,8 +43841,8 @@ float3 gpDecode_0(uint encoding_0, const array<float, int(48)> thread* payload_1
         }
 
 #line 261
-        float _S191 = max(0.0, dot(kGpAxes_0[c_0], direction_5));
-        if(_S191 <= 0.0)
+        float _S192 = max(0.0, dot(kGpAxes_0[c_0], direction_5));
+        if(_S192 <= 0.0)
         {
 
 #line 263
@@ -43421,12 +43854,12 @@ float3 gpDecode_0(uint encoding_0, const array<float, int(48)> thread* payload_1
 
 
 
-        uint _S192 = c_0 * 3U;
+        uint _S193 = c_0 * 3U;
 
-        float total_2 = total_1 + _S191;
+        float total_2 = total_1 + _S192;
 
 #line 267
-        result_2 = result_2 + float3((*payload_1)[_S192], (*payload_1)[_S192 + 1U], (*payload_1)[_S192 + 2U]) * float3(_S191) ;
+        result_2 = result_2 + float3((*payload_1)[_S193], (*payload_1)[_S193 + 1U], (*payload_1)[_S193 + 2U]) * float3(_S192) ;
 
 #line 267
         total_1 = total_2;
@@ -43450,7 +43883,7 @@ float3 gpDecode_0(uint encoding_0, const array<float, int(48)> thread* payload_1
     {
 
 #line 269
-        result_2 = _S190;
+        result_2 = _S191;
 
 #line 269
     }
@@ -43460,358 +43893,492 @@ float3 gpDecode_0(uint encoding_0, const array<float, int(48)> thread* payload_1
 }
 
 
-#line 344 "src/rendering/gi_gpu/shaders/gi_resolve_common.slang"
-void grTracedProbe_0(uint level_9, int3 cell_4, float3 position_9, float3 normal_8, float3 reflection_0, uint frame_2, GrTracedSum_0 thread* diffuse_0, GrTracedSum_0 thread* specular_0, KernelContext_0 thread* kernelContext_51)
+#line 353 "src/rendering/gi_gpu/shaders/gi_resolve_common.slang"
+GrTracedAnswer_0 grTracedProbe_0(uint level_10, int3 cell_4, float3 position_10, float3 normal_8, float3 reflection_0, uint frame_2, KernelContext_0 thread* kernelContext_52)
 {
+    thread GrTracedAnswer_0 answer_2;
+    float3 _S194 = float3(0.0, 0.0, 0.0);
 
-#line 345
-    uint _S193 = gpLayoutProbe_0(level_9, cell_4, kernelContext_51);
+#line 356
+    (&answer_2)->diffuse_0 = _S194;
+    (&answer_2)->diffuseShare_0 = 0.0;
+    (&answer_2)->specular_0 = _S194;
+    (&answer_2)->specularShare_0 = 0.0;
+    (&answer_2)->age_1 = 0.0;
 
-    if(_S193 == 4294967295U)
+#line 360
+    uint _S195 = gpLayoutProbe_0(level_10, cell_4, kernelContext_52);
+
+    if(_S195 == 4294967295U)
     {
 
-#line 348
-        return;
+#line 363
+        return answer_2;
     }
-    uint _S194 = _S193 * 4U;
+    uint _S196 = _S195 * 4U;
 
-#line 350
-    float4 device* _S195 = kernelContext_51->giProbes_0->probes_0+(_S194 + 1U);
+#line 365
+    float4 device* _S197 = kernelContext_52->giProbes_0->probes_0+(_S196 + 1U);
 
-#line 350
-    float4 record_8 = *_S195;
+#line 365
+    float4 record_8 = *_S197;
 
-#line 350
-    bool _S196;
-    if(((*_S195).y) == 0.0)
+#line 365
+    bool _S198;
+    if(((*_S197).y) == 0.0)
     {
 
-#line 351
-        _S196 = true;
+#line 366
+        _S198 = true;
 
-#line 351
+#line 366
     }
     else
     {
 
-#line 351
-        _S196 = (record_8.z) == 0.0;
+#line 366
+        _S198 = (record_8.z) == 0.0;
 
-#line 351
+#line 366
     }
 
-#line 351
-    if(_S196)
+#line 366
+    if(_S198)
     {
 
-#line 352
-        return;
+#line 367
+        return answer_2;
     }
 
-#line 352
-    float _S197 = grTracedSpacing_1(level_9, kernelContext_51);
+#line 367
+    float _S199 = grTracedSpacing_1(level_10, kernelContext_52);
 
 
-    float3 at_0 = (*(kernelContext_51->giProbes_0->probes_0+_S194)).xyz;
-    float3 offset_3 = position_9 - at_0;
+)cy_msl",
+    R"cy_msl(    float3 at_0 = (*(kernelContext_52->giProbes_0->probes_0+_S196)).xyz;
+    float3 offset_3 = position_10 - at_0;
     float span_2 = length(offset_3);
-    if(span_2 > _S197)
+    if(span_2 > _S199)
     {
 
-#line 359
-        return;
+#line 374
+        return answer_2;
     }
 
-    float _S198 = 1.0 - gpClamp_0(span_2 / _S197, 0.0, 1.0);
+    float _S200 = 1.0 - gpClamp_0(span_2 / _S199, 0.0, 1.0);
 
-#line 362
-    float _S199 = gpVisibilityWeight_0(_S193, at_0, position_9, kernelContext_51);
+#line 377
+    float _S201 = gpVisibilityWeight_0(_S195, at_0, position_10, kernelContext_52);
 
-#line 362
-    float falloff_0 = _S198 * _S199;
+#line 377
+    float falloff_0 = _S200 * _S201;
     bool apart_0 = span_2 > 0.00009999999747379;
 
-#line 363
+#line 378
     float3 toward_1;
     if(apart_0)
     {
 
-#line 364
+#line 379
         toward_1 = - offset_3 / float3(span_2) ;
 
-#line 364
+#line 379
     }
     else
     {
 
-#line 364
+#line 379
         toward_1 = normal_8;
 
-#line 364
+#line 379
     }
 
-#line 364
-    float diffuseShare_0;
+#line 379
+    float diffuseShare_1;
     if(apart_0)
     {
 
-#line 365
-        diffuseShare_0 = falloff_0 * grFacing_0(toward_1, normal_8);
+#line 380
+        diffuseShare_1 = falloff_0 * grFacing_0(toward_1, normal_8);
 
-#line 365
+#line 380
     }
     else
     {
 
-#line 365
-        diffuseShare_0 = falloff_0;
+#line 380
+        diffuseShare_1 = falloff_0;
 
-#line 365
+#line 380
     }
 
-#line 365
-    float specularShare_0;
+#line 380
+    float specularShare_1;
     if(apart_0)
     {
 
-#line 366
-        specularShare_0 = falloff_0 * grFacing_0(toward_1, reflection_0);
+#line 381
+        specularShare_1 = falloff_0 * grFacing_0(toward_1, reflection_0);
 
-#line 366
+#line 381
     }
     else
     {
 
-#line 366
-        specularShare_0 = falloff_0;
+#line 381
+        specularShare_1 = falloff_0;
 
-#line 366
+#line 381
     }
-)cy_msl",
-    R"cy_msl(    float3 lifted_0 = position_9 + normal_8 * float3((as_type<float>((kernelContext_51->giProbes_0->constants_0[1U].y)))) ;
-    if(diffuseShare_0 <= 0.0)
+    float3 lifted_0 = position_10 + normal_8 * float3((as_type<float>((kernelContext_52->giProbes_0->constants_0[1U].y)))) ;
+    if(diffuseShare_1 <= 0.0)
     {
 
-#line 368
-        _S196 = specularShare_0 <= 0.0;
+#line 383
+        _S198 = specularShare_1 <= 0.0;
 
-#line 368
+#line 383
     }
     else
     {
 
-#line 368
-        _S196 = false;
+#line 383
+        _S198 = false;
 
-#line 368
+#line 383
     }
 
-#line 368
-    if(_S196)
+#line 383
+    if(_S198)
     {
 
-#line 368
-        _S196 = true;
+#line 383
+        _S198 = true;
 
-#line 368
+#line 383
     }
     else
     {
 
-#line 368
-        bool _S200 = grProbeOccluded_0(lifted_0, at_0, kernelContext_51);
+#line 383
+        bool _S202 = grProbeOccluded_0(lifted_0, at_0, kernelContext_52);
 
-#line 368
-        _S196 = _S200;
+#line 383
+        _S198 = _S202;
 
-#line 368
+#line 383
     }
 
-#line 368
-    if(_S196)
+#line 383
+    if(_S198)
     {
 
-#line 369
-        return;
+#line 384
+        return answer_2;
     }
-    uint encoding_1 = kernelContext_51->giProbes_0->constants_0[0U].x;
+    uint encoding_1 = kernelContext_52->giProbes_0->constants_0[0U].x;
     thread array<float, int(48)> data_0;
 
-#line 372
-    gpLoadPayload_0(_S193, kernelContext_51->giProbes_0->constants_0[0U].y, &data_0, kernelContext_51);
+#line 387
+    gpLoadPayload_0(_S195, kernelContext_52->giProbes_0->constants_0[0U].y, &data_0, kernelContext_52);
 
     uint last_3 = (as_type<uint>((record_8.x)));
 
-#line 374
-    float age_1;
+#line 389
+    float _S203;
     if(frame_2 > last_3)
     {
 
-#line 375
-        age_1 = float(frame_2 - last_3);
+#line 390
+        _S203 = float(frame_2 - last_3);
 
-#line 375
+#line 390
     }
     else
     {
 
-#line 375
-        age_1 = 0.0;
+#line 390
+        _S203 = 0.0;
 
-#line 375
+#line 390
     }
-    if(diffuseShare_0 > 0.0)
+
+#line 390
+    (&answer_2)->age_1 = _S203;
+    if(diffuseShare_1 > 0.0)
     {
 
-#line 376
-        thread array<float, int(48)> _S201 = data_0;
+#line 391
+        thread array<float, int(48)> _S204 = data_0;
 
-#line 376
-        float3 _S202 = gpDecode_0(encoding_1, &_S201, normal_8);
-        diffuse_0->total_0 = diffuse_0->total_0 + _S202 * float3(diffuseShare_0) ;
-        diffuse_0->weight_3 = diffuse_0->weight_3 + diffuseShare_0;
-        diffuse_0->oldest_0 = max(diffuse_0->oldest_0, age_1);
+#line 391
+        float3 _S205 = gpDecode_0(encoding_1, &_S204, normal_8);
+        (&answer_2)->diffuse_0 = _S205;
+        (&answer_2)->diffuseShare_0 = diffuseShare_1;
 
-#line 376
+#line 391
     }
 
-#line 381
-    if(specularShare_0 > 0.0)
+
+
+    if(specularShare_1 > 0.0)
     {
 
-#line 381
-        thread array<float, int(48)> _S203 = data_0;
+#line 395
+        thread array<float, int(48)> _S206 = data_0;
 
-#line 381
-        float3 _S204 = gpDecode_0(encoding_1, &_S203, reflection_0);
-        specular_0->total_0 = specular_0->total_0 + _S204 * float3(specularShare_0) ;
-        specular_0->weight_3 = specular_0->weight_3 + specularShare_0;
-        specular_0->oldest_0 = max(specular_0->oldest_0, age_1);
+#line 395
+        float3 _S207 = gpDecode_0(encoding_1, &_S206, reflection_0);
+        (&answer_2)->specular_0 = _S207;
+        (&answer_2)->specularShare_0 = specularShare_1;
 
-#line 381
+#line 395
     }
 
-#line 386
-    return;
+
+
+    return answer_2;
 }
 
 
-#line 417
-GrTracedSum_0 grSampleTracedPart_0(float3 position_10, float3 normal_9, uint frame_3, uint lane_0, uint lanes_0, KernelContext_0 thread* kernelContext_52)
+#line 455
+float4 grSampleTracedCell_0(float3 position_11, float3 normal_9, uint frame_3, uint index_2, float thread* age_2, KernelContext_0 thread* kernelContext_53)
 {
 
-#line 418
-    uint _S205 = kernelContext_52->giProbes_0->constants_0[1U].z;
-    GrTracedSum_0 _S206 = grTracedNone_0();
+#line 456
+    uint _S208 = kernelContext_53->giProbes_0->constants_0[1U].z;
+    *age_2 = 0.0;
 
-#line 419
-    thread GrTracedSum_0 sum_2 = _S206;
+#line 457
+    uint level_11 = 0U;
 
-#line 419
-    uint level_10 = 0U;
-
-#line 419
-    uint next_0 = lane_0;
+#line 457
+    uint next_0 = index_2;
 
     for(;;)
     {
 
-#line 421
-        if(level_10 < _S205)
+#line 459
+        if(level_11 < _S208)
         {
         }
         else
         {
 
-#line 421
+#line 459
             break;
         }
 
-#line 422
-        thread int3 lo_3;
-        thread int3 cells_2;
+#line 460
+        thread int3 lo_4;
+        thread int3 cells_3;
 
-#line 423
-        grTracedCells_0(level_10, position_10, &lo_3, &cells_2, kernelContext_52);
+#line 461
+        grTracedCells_0(level_11, position_11, &lo_4, &cells_3, kernelContext_53);
 
-        uint count_2 = uint(cells_2.x * cells_2.y * cells_2.z);
+        uint count_4 = uint(cells_3.x * cells_3.y * cells_3.z);
+        if(next_0 < count_4)
+        {
 
-#line 425
-        uint next_1 = next_0;
+#line 465
+            uint row_0 = next_0 / uint(cells_3.x);
+            int3 _S209 = lo_4;
+
+#line 466
+            uint _S210 = next_0 % uint(cells_3.x);
+
+#line 466
+            int _S211 = int(_S210);
+
+#line 466
+            uint _S212 = row_0 % uint(cells_3.y);
+
+#line 466
+            int _S213 = int(_S212);
+            uint _S214 = row_0 / uint(cells_3.y);
+
+#line 467
+            GrTracedAnswer_0 _S215 = grTracedProbe_0(level_11, _S209 + int3(_S211, _S213, int(_S214)), position_11, normal_9, normal_9, frame_3, kernelContext_53);
+
+
+            *age_2 = _S215.age_1;
+            return float4(_S215.diffuse_0, _S215.diffuseShare_0);
+        }
+        uint next_1 = next_0 - count_4;
+
+#line 459
+        level_11 = level_11 + 1U;
+
+#line 459
+        next_0 = next_1;
+
+#line 459
+    }
+
+#line 475
+    return float4(0.0, 0.0, 0.0, 0.0);
+}
+
+
+#line 403
+void grTracedAdd_0(GrTracedSum_0 thread* sum_2, float3 value_4, float share_0, float age_3)
+{
+
+#line 404
+    if(share_0 > 0.0)
+    {
+
+#line 405
+        sum_2->total_0 = sum_2->total_0 + value_4 * float3(share_0) ;
+        sum_2->weight_3 = sum_2->weight_3 + share_0;
+        sum_2->oldest_0 = max(sum_2->oldest_0, age_3);
+
+#line 404
+    }
+
+#line 409
+    return;
+}
+
+
+#line 305
+float4 grFinish_0(float3 total_3, float weight_6, float oldest_1)
+{
+
+#line 306
+    if(weight_6 <= 0.0)
+    {
+
+#line 307
+        return float4(0.0, 0.0, 0.0, 0.0);
+    }
+
+    return float4(total_3 / float3(weight_6) , gpClamp_0(1.0 - gpClamp_0(oldest_1 / 240.0, 0.0, 1.0) * 0.75, 0.0, 1.0));
+}
+
+
+#line 638 "src/rendering/gi_gpu/shaders/gi_screen_probes_common.slang"
+void spGatherStandIn_0(const SpProbe_0 thread* probe_5, uint cacheFrame_2, uint lane_0, KernelContext_0 thread* kernelContext_54)
+{
+
+#line 639
+    thread GrTracedSum_0 sum_3 = grTracedNone_0();
+
+#line 639
+    float3 _S216 = probe_5->position_2;
+
+#line 639
+    uint _S217 = grTracedCount_0(probe_5->position_2, kernelContext_54);
+
+#line 639
+    uint first_2 = 0U;
+
+    for(;;)
+    {
+
+#line 641
+        if(first_2 < _S217)
+        {
+        }
+        else
+        {
+
+#line 641
+            break;
+        }
+
+#line 642
+        thread float age_4;
+
+#line 642
+        float4 _S218 = grSampleTracedCell_0(_S216, probe_5->normal_4, cacheFrame_2, first_2 + lane_0, &age_4, kernelContext_54);
+        (*kernelContext_54->spLaneValue_0)[lane_0] = _S218;
+
+        (*kernelContext_54->spLaneDirection_0)[lane_0] = float3(age_4, 0.0, 0.0);
+        threadgroup_barrier(mem_flags::mem_threadgroup);
+
+#line 646
+        uint each_0 = 0U;
         for(;;)
         {
 
-#line 426
-            if(next_1 < count_2)
+#line 647
+            bool _S219;
+
+#line 647
+            if(lane_0 == 0U)
+            {
+
+#line 647
+                _S219 = each_0 < 64U;
+
+#line 647
+            }
+            else
+            {
+
+#line 647
+                _S219 = false;
+
+#line 647
+            }
+
+#line 647
+            if(_S219)
             {
             }
             else
             {
 
-#line 426
+#line 647
                 break;
             }
 
-#line 427
-            uint row_0 = next_1 / uint(cells_2.x);
-            int3 _S207 = lo_3;
+#line 648
+            grTracedAdd_0(&sum_3, (*kernelContext_54->spLaneValue_0)[each_0].xyz, (*kernelContext_54->spLaneValue_0)[each_0].w, (*kernelContext_54->spLaneDirection_0)[each_0].x);
 
-#line 428
-            uint _S208 = next_1 % uint(cells_2.x);
+#line 647
+            each_0 = each_0 + 1U;
 
-#line 428
-            int _S209 = int(_S208);
-
-#line 428
-            uint _S210 = row_0 % uint(cells_2.y);
-
-#line 428
-            int _S211 = int(_S210);
-            uint _S212 = row_0 / uint(cells_2.y);
-
-#line 428
-            int3 cell_5 = _S207 + int3(_S209, _S211, int(_S212));
-
-            thread GrTracedSum_0 unused_0 = _S206;
-
-#line 430
-            grTracedProbe_0(level_10, cell_5, position_10, normal_9, normal_9, frame_3, &sum_2, &unused_0, kernelContext_52);
-
-#line 426
-            next_1 = next_1 + lanes_0;
-
-#line 426
+#line 647
         }
 
-#line 433
-        uint next_2 = next_1 - count_2;
 
-#line 421
-        level_10 = level_10 + 1U;
+        threadgroup_barrier(mem_flags::mem_threadgroup);
 
-#line 421
-        next_0 = next_2;
+#line 641
+        first_2 = first_2 + 64U;
 
-#line 421
+#line 641
     }
 
-#line 435
-    return sum_2;
+#line 652
+    if(lane_0 == 0U)
+    {
+
+#line 653
+        *kernelContext_54->spStandIn_0 = grFinish_0((&sum_3)->total_0, (&sum_3)->weight_3, (&sum_3)->oldest_0);
+
+#line 652
+    }
+
+
+    return;
 }
 
 
-#line 88
+#line 88 "src/rendering/gi_gpu/shaders/gi_resolve_common.slang"
 void grBasis_0(float3 normal_10, float3 thread* tangent_0, float3 thread* bitangent_0)
 {
 
 #line 89
-    float _S213 = normal_10.z;
+    float _S220 = normal_10.z;
 
 #line 89
     float sign_0;
 
 #line 89
-    if(_S213 >= 0.0)
+    if(_S220 >= 0.0)
     {
 
 #line 89
@@ -43827,16 +44394,16 @@ void grBasis_0(float3 normal_10, float3 thread* tangent_0, float3 thread* bitang
 
 #line 89
     }
-    float a_1 = -1.0 / (sign_0 + _S213);
-    float _S214 = normal_10.x;
+    float a_1 = -1.0 / (sign_0 + _S220);
+    float _S221 = normal_10.x;
 
 #line 91
-    float _S215 = normal_10.y;
+    float _S222 = normal_10.y;
 
 #line 91
-    float b_1 = _S214 * _S215 * a_1;
-    *tangent_0 = float3(1.0 + sign_0 * _S214 * _S214 * a_1, sign_0 * b_1, - sign_0 * _S214);
-    *bitangent_0 = float3(b_1, sign_0 + _S215 * _S215 * a_1, - _S215);
+    float b_1 = _S221 * _S222 * a_1;
+    *tangent_0 = float3(1.0 + sign_0 * _S221 * _S221 * a_1, sign_0 * b_1, - sign_0 * _S221);
+    *bitangent_0 = float3(b_1, sign_0 + _S222 * _S222 * a_1, - _S222);
     return;
 }
 
@@ -43861,23 +44428,23 @@ void spBasis_0(float3 d_0, array<float, int(9)> thread* basis_0)
 
 #line 95
     (*basis_0)[int(0)] = 0.28209498524665833;
-    float _S216 = d_0.y;
+    float _S223 = d_0.y;
 
 #line 96
-    (*basis_0)[int(1)] = 0.48860299587249756 * _S216;
-    float _S217 = d_0.z;
+    (*basis_0)[int(1)] = 0.48860299587249756 * _S223;
+    float _S224 = d_0.z;
 
 #line 97
-    (*basis_0)[int(2)] = 0.48860299587249756 * _S217;
-    float _S218 = d_0.x;
+    (*basis_0)[int(2)] = 0.48860299587249756 * _S224;
+    float _S225 = d_0.x;
 
 #line 98
-    (*basis_0)[int(3)] = 0.48860299587249756 * _S218;
-    (*basis_0)[int(4)] = 1.09254801273345947 * (_S218 * _S216);
-    (*basis_0)[int(5)] = 1.09254801273345947 * (_S216 * _S217);
-    (*basis_0)[int(6)] = 0.31539198756217957 * (3.0 * (_S217 * _S217) - 1.0);
-    (*basis_0)[int(7)] = 1.09254801273345947 * (_S218 * _S217);
-    (*basis_0)[int(8)] = 0.54627400636672974 * (_S218 * _S218 - _S216 * _S216);
+    (*basis_0)[int(3)] = 0.48860299587249756 * _S225;
+    (*basis_0)[int(4)] = 1.09254801273345947 * (_S225 * _S223);
+    (*basis_0)[int(5)] = 1.09254801273345947 * (_S223 * _S224);
+    (*basis_0)[int(6)] = 0.31539198756217957 * (3.0 * (_S224 * _S224) - 1.0);
+    (*basis_0)[int(7)] = 1.09254801273345947 * (_S225 * _S224);
+    (*basis_0)[int(8)] = 0.54627400636672974 * (_S225 * _S225 - _S223 * _S223);
     return;
 }
 
@@ -43887,12 +44454,12 @@ uint spBandOf_0(uint k_3)
 {
 
 #line 106
-    uint _S219;
+    uint _S226;
     if(k_3 == 0U)
     {
 
 #line 107
-        _S219 = 0U;
+        _S226 = 0U;
 
 #line 107
     }
@@ -43904,7 +44471,7 @@ uint spBandOf_0(uint k_3)
         {
 
 #line 107
-            _S219 = 1U;
+            _S226 = 1U;
 
 #line 107
         }
@@ -43912,7 +44479,7 @@ uint spBandOf_0(uint k_3)
         {
 
 #line 107
-            _S219 = 2U;
+            _S226 = 2U;
 
 #line 107
         }
@@ -43921,7 +44488,7 @@ uint spBandOf_0(uint k_3)
     }
 
 #line 107
-    return _S219;
+    return _S226;
 }
 
 float3 spEvaluate_0(const array<float3, int(9)> thread* coefficients_6, float3 direction_6, float3 band_0)
@@ -43932,7 +44499,7 @@ float3 spEvaluate_0(const array<float3, int(9)> thread* coefficients_6, float3 d
     spBasis_0(direction_6, &basis_1);
 
 #line 112
-    float3 sum_3 = float3(0.0, 0.0, 0.0);
+    float3 sum_4 = float3(0.0, 0.0, 0.0);
 
 #line 112
     uint k_4 = 0U;
@@ -43987,13 +44554,13 @@ float3 spEvaluate_0(const array<float3, int(9)> thread* coefficients_6, float3 d
 
 #line 116
         }
-        float3 _S220 = sum_3 + (*coefficients_6)[k_4] * float3((basis_1[k_4] * scale_0)) ;
+        float3 _S227 = sum_4 + (*coefficients_6)[k_4] * float3((basis_1[k_4] * scale_0)) ;
 
 #line 114
         uint k_5 = k_4 + 1U;
 
 #line 114
-        sum_3 = _S220;
+        sum_4 = _S227;
 
 #line 114
         k_4 = k_5;
@@ -44002,29 +44569,29 @@ float3 spEvaluate_0(const array<float3, int(9)> thread* coefficients_6, float3 d
     }
 
 #line 119
-    return float3(max(sum_3.x, 0.0), max(sum_3.y, 0.0), max(sum_3.z, 0.0));
+    return float3(max(sum_4.x, 0.0), max(sum_4.y, 0.0), max(sum_4.z, 0.0));
 }
 
 
 #line 508 "src/rendering/gi_gpu/shaders/gi_probe_common.slang"
-float4 gpSample_0(float3 position_11, float3 normal_12, uint frame_4, KernelContext_0 thread* kernelContext_53)
+float4 gpSample_0(float3 position_12, float3 normal_12, uint frame_4, KernelContext_0 thread* kernelContext_55)
 {
 
 #line 509
-    uint4 counts_0 = kernelContext_53->giProbes_0->constants_0[0U];
-    uint _S221 = counts_0.x;
-    uint _S222 = counts_0.y;
-    uint _S223 = kernelContext_53->giProbes_0->constants_0[1U].z;
-    float _S224 = (as_type<float>((kernelContext_53->giProbes_0->constants_0[5U].x)));
+    uint4 counts_0 = kernelContext_55->giProbes_0->constants_0[0U];
+    uint _S228 = counts_0.x;
+    uint _S229 = counts_0.y;
+    uint _S230 = kernelContext_55->giProbes_0->constants_0[1U].z;
+    float _S231 = (as_type<float>((kernelContext_55->giProbes_0->constants_0[5U].x)));
 
 #line 513
-    float3 total_3 = float3(0.0, 0.0, 0.0);
+    float3 total_4 = float3(0.0, 0.0, 0.0);
 
 #line 513
-    float oldest_1 = 0.0;
+    float oldest_2 = 0.0;
 
 #line 513
-    uint level_11 = 0U;
+    uint level_12 = 0U;
 
 #line 513
     float totalWeight_0 = 0.0;
@@ -44035,7 +44602,7 @@ float4 gpSample_0(float3 position_11, float3 normal_12, uint frame_4, KernelCont
     {
 
 #line 517
-        if(level_11 < _S223)
+        if(level_12 < _S230)
         {
         }
         else
@@ -44046,28 +44613,28 @@ float4 gpSample_0(float3 position_11, float3 normal_12, uint frame_4, KernelCont
         }
 
 #line 518
-        float spacing_0 = _S224 * float(1U << level_11);
+        float spacing_0 = _S231 * float(1U << level_12);
         float radius_2 = spacing_0 * 1.5;
-        float _S225 = position_11.x;
+        float _S232 = position_12.x;
 
 #line 520
-        int _S226 = gpFloorDiv_0(_S225 - radius_2, spacing_0);
-        float _S227 = position_11.y;
+        int _S233 = gpFloorDiv_0(_S232 - radius_2, spacing_0);
+        float _S234 = position_12.y;
 
 #line 521
-        int _S228 = gpFloorDiv_0(_S227 - radius_2, spacing_0);
-        float _S229 = position_11.z;
-        int _S230 = gpFloorDiv_0(_S225 + radius_2, spacing_0);
-        int _S231 = gpFloorDiv_0(_S227 + radius_2, spacing_0);
-        int _S232 = gpFloorDiv_0(_S229 + radius_2, spacing_0);
+        int _S235 = gpFloorDiv_0(_S234 - radius_2, spacing_0);
+        float _S236 = position_12.z;
+        int _S237 = gpFloorDiv_0(_S232 + radius_2, spacing_0);
+        int _S238 = gpFloorDiv_0(_S234 + radius_2, spacing_0);
+        int _S239 = gpFloorDiv_0(_S236 + radius_2, spacing_0);
 
 #line 525
-        int z_2 = gpFloorDiv_0(_S229 - radius_2, spacing_0);
+        int z_2 = gpFloorDiv_0(_S236 - radius_2, spacing_0);
         for(;;)
         {
 
 #line 526
-            if(z_2 <= _S232)
+            if(z_2 <= _S239)
             {
             }
             else
@@ -44078,13 +44645,13 @@ float4 gpSample_0(float3 position_11, float3 normal_12, uint frame_4, KernelCont
             }
 
 #line 526
-            float3 total_4 = total_3;
+            float3 total_5 = total_4;
 
 #line 526
-            float oldest_2 = oldest_1;
+            float oldest_3 = oldest_2;
 
 #line 526
-            int y_4 = _S228;
+            int y_4 = _S235;
 
 #line 526
             float totalWeight_1 = totalWeight_0;
@@ -44092,7 +44659,7 @@ float4 gpSample_0(float3 position_11, float3 normal_12, uint frame_4, KernelCont
             {
 
 #line 527
-                if(y_4 <= _S231)
+                if(y_4 <= _S238)
                 {
                 }
                 else
@@ -44103,13 +44670,13 @@ float4 gpSample_0(float3 position_11, float3 normal_12, uint frame_4, KernelCont
                 }
 
 #line 527
-                float3 total_5 = total_4;
+                float3 total_6 = total_5;
 
 #line 527
-                float oldest_3 = oldest_2;
+                float oldest_4 = oldest_3;
 
 #line 527
-                int x_4 = _S226;
+                int x_4 = _S233;
 
 #line 527
                 float totalWeight_2 = totalWeight_1;
@@ -44117,7 +44684,7 @@ float4 gpSample_0(float3 position_11, float3 normal_12, uint frame_4, KernelCont
                 {
 
 #line 528
-                    if(x_4 <= _S230)
+                    if(x_4 <= _S237)
                     {
                     }
                     else
@@ -44128,9 +44695,9 @@ float4 gpSample_0(float3 position_11, float3 normal_12, uint frame_4, KernelCont
                     }
 
 #line 528
-                    uint _S233 = gpLayoutProbe_0(level_11, int3(x_4, y_4, z_2), kernelContext_53);
+                    uint _S240 = gpLayoutProbe_0(level_12, int3(x_4, y_4, z_2), kernelContext_55);
 
-                    if(_S233 == 4294967295U)
+                    if(_S240 == 4294967295U)
                     {
 
 #line 531
@@ -44142,21 +44709,21 @@ float4 gpSample_0(float3 position_11, float3 normal_12, uint frame_4, KernelCont
 
 
 
-                    uint _S234 = _S233 * 4U;
+                    uint _S241 = _S240 * 4U;
 
 #line 533
-                    float4 device* _S235 = kernelContext_53->giProbes_0->probes_0+(_S234 + 1U);
+                    float4 device* _S242 = kernelContext_55->giProbes_0->probes_0+(_S241 + 1U);
 
 #line 533
-                    float4 record_9 = *_S235;
+                    float4 record_9 = *_S242;
 
 #line 533
-                    bool _S236;
-                    if(((*_S235).y) == 0.0)
+                    bool _S243;
+                    if(((*_S242).y) == 0.0)
                     {
 
 #line 534
-                        _S236 = true;
+                        _S243 = true;
 
 #line 534
                     }
@@ -44164,13 +44731,13 @@ float4 gpSample_0(float3 position_11, float3 normal_12, uint frame_4, KernelCont
                     {
 
 #line 534
-                        _S236 = (record_9.z) == 0.0;
+                        _S243 = (record_9.z) == 0.0;
 
 #line 534
                     }
 
 #line 534
-                    if(_S236)
+                    if(_S243)
                     {
 
 #line 535
@@ -44181,8 +44748,8 @@ float4 gpSample_0(float3 position_11, float3 normal_12, uint frame_4, KernelCont
                     }
 
 #line 537
-                    float3 at_1 = (*(kernelContext_53->giProbes_0->probes_0+_S234)).xyz;
-                    float3 offset_4 = position_11 - at_1;
+                    float3 at_1 = (*(kernelContext_55->giProbes_0->probes_0+_S241)).xyz;
+                    float3 offset_4 = position_12 - at_1;
                     float span_3 = length(offset_4);
                     if(span_3 > radius_2)
                     {
@@ -44195,15 +44762,15 @@ float4 gpSample_0(float3 position_11, float3 normal_12, uint frame_4, KernelCont
                     }
 
 #line 543
-                    float weight_6 = 1.0 - gpClamp_0(span_3 / radius_2, 0.0, 1.0);
+                    float weight_7 = 1.0 - gpClamp_0(span_3 / radius_2, 0.0, 1.0);
 
 #line 543
-                    float weight_7;
+                    float weight_8;
                     if(span_3 > 0.00009999999747379)
                     {
 
 #line 544
-                        weight_7 = weight_6 * gpClamp_0((dot(normal_12, - offset_4 / float3(span_3) ) + 1.0) * 0.5, 0.0, 1.0);
+                        weight_8 = weight_7 * gpClamp_0((dot(normal_12, - offset_4 / float3(span_3) ) + 1.0) * 0.5, 0.0, 1.0);
 
 #line 544
                     }
@@ -44211,18 +44778,18 @@ float4 gpSample_0(float3 position_11, float3 normal_12, uint frame_4, KernelCont
                     {
 
 #line 544
-                        weight_7 = weight_6;
+                        weight_8 = weight_7;
 
 #line 544
                     }
 
 #line 544
-                    float _S237 = gpVisibilityWeight_0(_S233, at_1, position_11, kernelContext_53);
+                    float _S244 = gpVisibilityWeight_0(_S240, at_1, position_12, kernelContext_55);
 
 
 
-                    float weight_8 = weight_7 * _S237;
-                    if(weight_8 <= 0.0)
+                    float weight_9 = weight_8 * _S244;
+                    if(weight_9 <= 0.0)
                     {
 
 #line 550
@@ -44236,25 +44803,26 @@ float4 gpSample_0(float3 position_11, float3 normal_12, uint frame_4, KernelCont
                     thread array<float, int(48)> data_1;
 
 #line 552
-                    gpLoadPayload_0(_S233, _S222, &data_1, kernelContext_53);
+                    gpLoadPayload_0(_S240, _S229, &data_1, kernelContext_55);
 
 #line 552
-                    thread array<float, int(48)> _S238 = data_1;
+                    thread array<float, int(48)> _S245 = data_1;
 
 #line 552
-                    float3 _S239 = gpDecode_0(_S221, &_S238, normal_12);
+                    float3 _S246 = gpDecode_0(_S228, &_S245, normal_12);
 
-                    float3 _S240 = total_5 + _S239 * float3(weight_8) ;
-                    float totalWeight_3 = totalWeight_2 + weight_8;
+                    float3 _S247 = total_6 + _S246 * float3(weight_9) ;
+                    float totalWeight_3 = totalWeight_2 + weight_9;
                     uint last_4 = (as_type<uint>((record_9.x)));
 
 #line 556
-                    float age_2;
+)cy_msl",
+    R"cy_msl(                    float age_5;
                     if(frame_4 > last_4)
                     {
 
 #line 557
-                        age_2 = float(frame_4 - last_4);
+                        age_5 = float(frame_4 - last_4);
 
 #line 557
                     }
@@ -44262,17 +44830,17 @@ float4 gpSample_0(float3 position_11, float3 normal_12, uint frame_4, KernelCont
                     {
 
 #line 557
-                        age_2 = 0.0;
+                        age_5 = 0.0;
 
 #line 557
                     }
-                    float _S241 = max(oldest_3, age_2);
+                    float _S248 = max(oldest_4, age_5);
 
 #line 558
-                    total_5 = _S240;
+                    total_6 = _S247;
 
 #line 558
-                    oldest_3 = _S241;
+                    oldest_4 = _S248;
 
 #line 558
                     totalWeight_2 = totalWeight_3;
@@ -44287,10 +44855,10 @@ float4 gpSample_0(float3 position_11, float3 normal_12, uint frame_4, KernelCont
                 int y_5 = y_4 + int(1);
 
 #line 527
-                total_4 = total_5;
+                total_5 = total_6;
 
 #line 527
-                oldest_2 = oldest_3;
+                oldest_3 = oldest_4;
 
 #line 527
                 y_4 = y_5;
@@ -44305,10 +44873,10 @@ float4 gpSample_0(float3 position_11, float3 normal_12, uint frame_4, KernelCont
             int z_3 = z_2 + int(1);
 
 #line 526
-            total_3 = total_4;
+            total_4 = total_5;
 
 #line 526
-            oldest_1 = oldest_2;
+            oldest_2 = oldest_3;
 
 #line 526
             z_2 = z_3;
@@ -44320,7 +44888,7 @@ float4 gpSample_0(float3 position_11, float3 normal_12, uint frame_4, KernelCont
         }
 
 #line 517
-        level_11 = level_11 + 1U;
+        level_12 = level_12 + 1U;
 
 #line 517
     }
@@ -44335,7 +44903,7 @@ float4 gpSample_0(float3 position_11, float3 normal_12, uint frame_4, KernelCont
 
 
 
-    return float4(total_3 / float3(totalWeight_0) , gpClamp_0(1.0 - gpClamp_0(oldest_1 / 240.0, 0.0, 1.0) * 0.75, 0.0, 1.0));
+    return float4(total_4 / float3(totalWeight_0) , gpClamp_0(1.0 - gpClamp_0(oldest_2 / 240.0, 0.0, 1.0) * 0.75, 0.0, 1.0));
 }
 
 
@@ -44348,23 +44916,7 @@ float spLuminance_0(float3 c_1)
 }
 
 
-#line 305 "src/rendering/gi_gpu/shaders/gi_resolve_common.slang"
-float4 grFinish_0(float3 total_6, float weight_9, float oldest_4)
-{
-
-#line 306
-    if(weight_9 <= 0.0)
-    {
-
-#line 307
-        return float4(0.0, 0.0, 0.0, 0.0);
-    }
-
-    return float4(total_6 / float3(weight_9) , gpClamp_0(1.0 - gpClamp_0(oldest_4 / 240.0, 0.0, 1.0) * 0.75, 0.0, 1.0));
-}
-
-
-#line 203 "src/rendering/gi_gpu/shaders/gi_screen_probes_common.slang"
+#line 203
 uint spGuideCell_0(float z_4, float turn_1)
 {
 
@@ -44377,7 +44929,7 @@ GrSample_0 grGatherSample_0(const GrSample_0 thread* ray_1, const GrSample_0 thr
 {
 
 #line 263
-    uint _S242 = standIn_0->source_0;
+    uint _S249 = standIn_0->source_0;
 
 #line 263
     bool hasStandIn_0;
@@ -44403,7 +44955,7 @@ GrSample_0 grGatherSample_0(const GrSample_0 thread* ray_1, const GrSample_0 thr
     {
 
 #line 264
-        hasStandIn_0 = (excluded_0 & (1U << _S242)) == 0U;
+        hasStandIn_0 = (excluded_0 & (1U << _S249)) == 0U;
 
 #line 264
     }
@@ -44427,7 +44979,7 @@ GrSample_0 grGatherSample_0(const GrSample_0 thread* ray_1, const GrSample_0 thr
 #line 269
             return *ray_1;
         }
-        (&sample_3)->source_0 = _S242;
+        (&sample_3)->source_0 = _S249;
         (&sample_3)->radiance_0 = standIn_0->radiance_0;
 
 #line 267
@@ -44447,19 +44999,18 @@ GrSample_0 grGatherSample_0(const GrSample_0 thread* ray_1, const GrSample_0 thr
 #line 267
     }
 
-)cy_msl",
-    R"cy_msl(#line 277
+#line 277
     (&sample_3)->confidence_0 = 1.0;
     return sample_3;
 }
 
 
 #line 168
-float grFarFieldWeight_0(float distance_0, KernelContext_0 thread* kernelContext_54)
+float grFarFieldWeight_0(float distance_0, KernelContext_0 thread* kernelContext_56)
 {
 
 #line 169
-    float4 far_0 = (as_type<float4>((kernelContext_54->giResolve_0->constants_2[3U])));
+    float4 far_0 = (as_type<float4>((kernelContext_56->giResolve_0->constants_2[3U])));
     float begin_0 = far_0.x;
     if(begin_0 <= 0.0)
     {
@@ -44467,17 +45018,17 @@ float grFarFieldWeight_0(float distance_0, KernelContext_0 thread* kernelContext
 #line 172
         return 1.0;
     }
-    float _S243 = far_0.y;
+    float _S250 = far_0.y;
 
 #line 174
     float ratio_0;
 
 #line 174
-    if(_S243 > 0.0)
+    if(_S250 > 0.0)
     {
 
 #line 174
-        ratio_0 = far_0.z / _S243;
+        ratio_0 = far_0.z / _S250;
 
 #line 174
     }
@@ -44502,11 +45053,11 @@ float grFarFieldWeight_0(float distance_0, KernelContext_0 thread* kernelContext
 
 
 #line 278 "src/rendering/gi_gpu/shaders/gi_gpu_common.slang"
-float3 giHemisphereDirection_0(float3 normal_13, uint index_2, uint count_3)
+float3 giHemisphereDirection_0(float3 normal_13, uint index_3, uint count_5)
 {
-    float _S244 = float(index_2);
-    float radius_3 = sqrt((_S244 + 0.5) / float(count_3));
-    float angle_1 = 2.3999631404876709 * _S244;
+    float _S251 = float(index_3);
+    float radius_3 = sqrt((_S251 + 0.5) / float(count_5));
+    float angle_1 = 2.3999631404876709 * _S251;
     float x_5 = radius_3 * cos(angle_1);
     float y_6 = radius_3 * sin(angle_1);
     float z_5 = sqrt(max(0.0, 1.0 - x_5 * x_5 - y_6 * y_6));
@@ -44537,7 +45088,7 @@ float3 giHemisphereDirection_0(float3 normal_13, uint index_2, uint count_3)
 
 
 #line 225
-GiTraceHit_0 giSphereTrace_1(float3 origin_6, float3 direction_7, float maxDistance_2, float tMin_1, KernelContext_0 thread* kernelContext_55)
+GiTraceHit_0 giSphereTrace_1(float3 origin_6, float3 direction_7, float maxDistance_2, float tMin_1, KernelContext_0 thread* kernelContext_57)
 {
 
 #line 226
@@ -44546,12 +45097,12 @@ GiTraceHit_0 giSphereTrace_1(float3 origin_6, float3 direction_7, float maxDista
     (&result_3)->exhausted_0 = false;
     (&result_3)->t_4 = 0.0;
     (&result_3)->closest_0 = 0.0;
-    (&result_3)->position_7 = float3(0.0, 0.0, 0.0);
+    (&result_3)->position_8 = float3(0.0, 0.0, 0.0);
     (&result_3)->normal_7 = float3(0.0, 1.0, 0.0);
 
 #line 232
-    uint _S245 = giLevelCount_0(kernelContext_55);
-    if(_S245 == 0U)
+    uint _S252 = giLevelCount_0(kernelContext_57);
+    if(_S252 == 0U)
     {
 
 #line 234
@@ -44559,11 +45110,11 @@ GiTraceHit_0 giSphereTrace_1(float3 origin_6, float3 direction_7, float maxDista
     }
 
 #line 234
-    float _S246 = giFinestVoxel_0(kernelContext_55);
+    float _S253 = giFinestVoxel_0(kernelContext_57);
 
 
-    float surface_1 = _S246 * 0.5;
-    float _S247 = max(tMin_1, surface_1);
+    float surface_1 = _S253 * 0.5;
+    float _S254 = max(tMin_1, surface_1);
     thread array<float, int(3)> recent_1;
 
 #line 239
@@ -44585,7 +45136,7 @@ GiTraceHit_0 giSphereTrace_1(float3 origin_6, float3 direction_7, float maxDista
     uint step_6 = 0U;
 
 #line 239
-    float t_8 = _S247;
+    float t_8 = _S254;
 
 
     for(;;)
@@ -44608,67 +45159,67 @@ GiTraceHit_0 giSphereTrace_1(float3 origin_6, float3 direction_7, float maxDista
             (&result_3)->closest_0 = min(closest_2, min(recent_1[int(0)], min(recent_1[int(1)], recent_1[int(2)])));
             return result_3;
         }
-        float3 position_12 = origin_6 + direction_7 * float3(t_8) ;
+        float3 position_13 = origin_6 + direction_7 * float3(t_8) ;
 
 #line 248
-        float _S248 = giDistance_0(position_12, kernelContext_55);
+        float _S255 = giDistance_0(position_13, kernelContext_57);
 
-        if(_S248 < surface_1)
+        if(_S255 < surface_1)
         {
 
 #line 251
             (&result_3)->hit_3 = true;
             (&result_3)->t_4 = t_8;
-            (&result_3)->position_7 = position_12;
+            (&result_3)->position_8 = position_13;
 
 
-            float3 _S249 = float3(_S246, 0.0, 0.0);
-
-#line 256
-            float _S250 = giDistance_0(position_12 + _S249, kernelContext_55);
+            float3 _S256 = float3(_S253, 0.0, 0.0);
 
 #line 256
-            float _S251 = giDistance_0(position_12 - _S249, kernelContext_55);
+            float _S257 = giDistance_0(position_13 + _S256, kernelContext_57);
 
 #line 256
-            float _S252 = _S250 - _S251;
+            float _S258 = giDistance_0(position_13 - _S256, kernelContext_57);
 
-            float3 _S253 = float3(0.0, _S246, 0.0);
+#line 256
+            float _S259 = _S257 - _S258;
 
-#line 258
-            float _S254 = giDistance_0(position_12 + _S253, kernelContext_55);
-
-#line 258
-            float _S255 = giDistance_0(position_12 - _S253, kernelContext_55);
+            float3 _S260 = float3(0.0, _S253, 0.0);
 
 #line 258
-            float _S256 = _S254 - _S255;
+            float _S261 = giDistance_0(position_13 + _S260, kernelContext_57);
 
-            float3 _S257 = float3(0.0, 0.0, _S246);
+#line 258
+            float _S262 = giDistance_0(position_13 - _S260, kernelContext_57);
+
+#line 258
+            float _S263 = _S261 - _S262;
+
+            float3 _S264 = float3(0.0, 0.0, _S253);
 
 #line 260
-            float _S258 = giDistance_0(position_12 + _S257, kernelContext_55);
+            float _S265 = giDistance_0(position_13 + _S264, kernelContext_57);
 
 #line 260
-            float _S259 = giDistance_0(position_12 - _S257, kernelContext_55);
+            float _S266 = giDistance_0(position_13 - _S264, kernelContext_57);
 
-            (&result_3)->normal_7 = giNormalisedOr_0(float3(_S252, _S256, _S258 - _S259), - direction_7);
+            (&result_3)->normal_7 = giNormalisedOr_0(float3(_S259, _S263, _S265 - _S266), - direction_7);
             (&result_3)->closest_0 = closest_2;
             return result_3;
         }
-        float _S260 = min(closest_2, recent_1[recentSlot_1]);
-        recent_1[recentSlot_1] = _S248;
-        uint _S261 = (recentSlot_1 + 1U) % 3U;
-        float t_9 = t_8 + max(_S248, surface_1);
+        float _S267 = min(closest_2, recent_1[recentSlot_1]);
+        recent_1[recentSlot_1] = _S255;
+        uint _S268 = (recentSlot_1 + 1U) % 3U;
+        float t_9 = t_8 + max(_S255, surface_1);
 
 #line 242
         uint step_7 = step_6 + 1U;
 
 #line 242
-        closest_2 = _S260;
+        closest_2 = _S267;
 
 #line 242
-        recentSlot_1 = _S261;
+        recentSlot_1 = _S268;
 
 #line 242
         step_6 = step_7;
@@ -44688,16 +45239,16 @@ GiTraceHit_0 giSphereTrace_1(float3 origin_6, float3 direction_7, float maxDista
 
 
 #line 184 "src/rendering/gi_gpu/shaders/gi_resolve_common.slang"
-float grSkyVisibilityRay_0(float3 position_13, float3 normal_14, uint index_3, uint count_4, KernelContext_0 thread* kernelContext_56)
+float grSkyVisibilityRay_0(float3 position_14, float3 normal_14, uint index_4, uint count_6, KernelContext_0 thread* kernelContext_58)
 {
 
 #line 184
-    bool _S262;
-    if(count_4 == 0U)
+    bool _S269;
+    if(count_6 == 0U)
     {
 
 #line 185
-        _S262 = true;
+        _S269 = true;
 
 #line 185
     }
@@ -44705,556 +45256,519 @@ float grSkyVisibilityRay_0(float3 position_13, float3 normal_14, uint index_3, u
     {
 
 #line 185
-        uint _S263 = giLevelCount_0(kernelContext_56);
+        uint _S270 = giLevelCount_0(kernelContext_58);
 
 #line 185
-        _S262 = _S263 == 0U;
+        _S269 = _S270 == 0U;
 
 #line 185
     }
 
 #line 185
-    if(_S262)
+    if(_S269)
     {
 
 #line 186
         return 1.0;
     }
-    float reach_2 = (as_type<float>((kernelContext_56->giResolve_0->constants_2[3U].w)));
+    float reach_2 = (as_type<float>((kernelContext_58->giResolve_0->constants_2[3U].w)));
 
 #line 188
-    float _S264 = giFinestVoxel_0(kernelContext_56);
+    float _S271 = giFinestVoxel_0(kernelContext_58);
 
 #line 188
-    GiTraceHit_0 _S265 = giSphereTrace_1(position_13 + normal_14 * float3((_S264 * 2.0)) , giHemisphereDirection_0(normal_14, index_3, count_4), reach_2, 0.0, kernelContext_56);
+    GiTraceHit_0 _S272 = giSphereTrace_1(position_14 + normal_14 * float3((_S271 * 2.0)) , giHemisphereDirection_0(normal_14, index_4, count_6), reach_2, 0.0, kernelContext_58);
 
 #line 193
-    if(_S265.hit_3)
+    if(_S272.hit_3)
     {
 
 #line 194
         return 0.0;
     }
-    return gpClamp_0(_S265.closest_0 / (_S264 * 4.0), 0.0, 1.0);
+    return gpClamp_0(_S272.closest_0 / (_S271 * 4.0), 0.0, 1.0);
 }
 
 
-#line 637 "src/rendering/gi_gpu/shaders/gi_screen_probes_common.slang"
-void spTrace_0(uint record_10, uint lane_1, KernelContext_0 thread* kernelContext_57)
+#line 659 "src/rendering/gi_gpu/shaders/gi_screen_probes_common.slang"
+void spTrace_0(uint record_10, uint lane_1, KernelContext_0 thread* kernelContext_59)
 {
 
-#line 637
-    uint _S266 = spSlot_0(kernelContext_57);
+#line 659
+    uint _S273 = spSlot_0(kernelContext_59);
 
-#line 637
+#line 659
     bool allowed_0;
 
 
     if(record_10 == 0U)
     {
 
-#line 640
+#line 662
         allowed_0 = lane_1 == 0U;
 
-#line 640
+#line 662
     }
     else
     {
 
-#line 640
+#line 662
         allowed_0 = false;
 
-#line 640
+#line 662
     }
 
-#line 640
+#line 662
     if(allowed_0)
     {
 
-#line 641
-        *(kernelContext_57->giResolve_0->slots_0+spCounter_0(1U - _S266)) = 0U;
+#line 663
+        *(kernelContext_59->giResolve_0->slots_0+spCounter_0(1U - _S273)) = 0U;
 
-#line 640
+#line 662
     }
 
-#line 640
-    uint _S267 = spUniformCount_0(kernelContext_57);
+#line 662
+    uint _S274 = spUniformCount_0(kernelContext_59);
 
 
 
-    if(record_10 >= _S267)
+    if(record_10 >= _S274)
     {
 
-#line 645
-        uint _S268 = record_10 - _S267;
+#line 667
+        uint _S275 = record_10 - _S274;
 
-#line 645
-        uint _S269 = *(kernelContext_57->giResolve_0->slots_0+spCounter_0(_S266));
+#line 667
+        uint _S276 = *(kernelContext_59->giResolve_0->slots_0+spCounter_0(_S273));
 
-#line 645
-        uint _S270 = spCapacity_0(kernelContext_57);
+#line 667
+        uint _S277 = spCapacity_0(kernelContext_59);
 
-#line 645
-        allowed_0 = _S268 >= (min(_S269, _S270));
+#line 667
+        allowed_0 = _S275 >= (min(_S276, _S277));
 
-#line 644
+#line 666
     }
     else
     {
 
-#line 644
+#line 666
         allowed_0 = false;
 
-#line 644
+#line 666
     }
 
-#line 644
+#line 666
     if(allowed_0)
     {
         return;
     }
 
-#line 646
-    SpProbe_0 _S271 = spLoadProbe_0(_S266, record_10, kernelContext_57);
+#line 668
+    SpProbe_0 _S278 = spLoadProbe_0(_S273, record_10, kernelContext_59);
 
 
-    if((_S271.depth_0) <= 0.0)
+    if((_S278.depth_0) <= 0.0)
     {
 
-#line 650
+#line 672
         return;
     }
-    uint4 shape_1 = kernelContext_57->giResolve_0->constants_2[42U];
-    float4 weights_0 = (as_type<float4>((kernelContext_57->giResolve_0->constants_2[43U])));
-    uint frame_5 = kernelContext_57->giResolve_0->constants_2[18U].x;
-    uint cacheFrame_2 = kernelContext_57->giResolve_0->constants_2[4U].w;
+    uint4 shape_1 = kernelContext_59->giResolve_0->constants_2[42U];
+    float4 weights_0 = (as_type<float4>((kernelContext_59->giResolve_0->constants_2[43U])));
+    uint frame_5 = kernelContext_59->giResolve_0->constants_2[18U].x;
+    uint cacheFrame_3 = kernelContext_59->giResolve_0->constants_2[4U].w;
 
-    bool _S272 = lane_1 == 0U;
+    bool _S279 = lane_1 == 0U;
 
-#line 657
-    uint cell_6;
+#line 679
+    uint cell_5;
 
-#line 657
-    if(_S272)
+#line 679
+    if(_S279)
     {
 
-#line 658
+#line 680
         thread array<float3, int(9)> previous_1;
         thread float history_3 = 0.0;
         thread uint matched_1 = 4294967295U;
         if(((shape_1.w) & 2U) != 0U)
         {
 
-#line 661
-            allowed_0 = (kernelContext_57->giResolve_0->constants_2[5U].w) != 0U;
+#line 683
+            allowed_0 = (kernelContext_59->giResolve_0->constants_2[5U].w) != 0U;
 
-#line 661
+#line 683
         }
         else
         {
 
-#line 661
+#line 683
             allowed_0 = false;
 
-#line 661
+#line 683
         }
 
-#line 661
+#line 683
         bool found_0;
         if(allowed_0)
         {
 
-#line 662
-            float _S273 = weights_0.y;
+#line 684
+            float _S280 = weights_0.y;
 
-#line 662
-            thread SpProbe_0 _S274 = _S271;
+#line 684
+            thread SpProbe_0 _S281 = _S278;
 
-#line 662
-            bool _S275 = spReproject_0(&_S274, _S273, &previous_1, &history_3, &matched_1, kernelContext_57);
+#line 684
+            bool _S282 = spReproject_0(&_S281, _S280, &previous_1, &history_3, &matched_1, kernelContext_59);
 
-#line 662
-            found_0 = _S275;
+#line 684
+            found_0 = _S282;
 
-#line 662
+#line 684
         }
         else
         {
 
-#line 662
+#line 684
             found_0 = false;
 
-#line 662
+#line 684
         }
 
-#line 662
-        cell_6 = 0U;
+#line 684
+        cell_5 = 0U;
         for(;;)
         {
 
-#line 663
-            if(cell_6 < 9U)
+#line 685
+            if(cell_5 < 9U)
             {
             }
             else
             {
 
-#line 663
+#line 685
                 break;
             }
 
-#line 664
-            (*kernelContext_57->spHistory_0)[cell_6] = previous_1[cell_6];
+#line 686
+            (*kernelContext_59->spHistory_0)[cell_5] = previous_1[cell_5];
 
-#line 663
-            cell_6 = cell_6 + 1U;
+#line 685
+            cell_5 = cell_5 + 1U;
 
-#line 663
+#line 685
         }
 
 
-        *kernelContext_57->spHistoryCount_0 = history_3;
+        *kernelContext_59->spHistoryCount_0 = history_3;
         if(found_0)
         {
 
-#line 667
-            cell_6 = 1U;
+#line 689
+            cell_5 = 1U;
 
-#line 667
+#line 689
         }
         else
         {
 
-#line 667
-            cell_6 = 0U;
+#line 689
+            cell_5 = 0U;
 
-#line 667
+#line 689
         }
 
-#line 667
-        *kernelContext_57->spReprojected_0 = cell_6;
-        float density_1 = (as_type<float>((kernelContext_57->giResolve_0->constants_2[1U].w)));
+#line 689
+        *kernelContext_59->spReprojected_0 = cell_5;
+        float density_1 = (as_type<float>((kernelContext_59->giResolve_0->constants_2[1U].w)));
         if(found_0)
         {
 
-#line 669
-            allowed_0 = !spProbeTraces_0(_S271.id_0, frame_5, density_1);
+#line 691
+            allowed_0 = !spProbeTraces_0(_S278.id_0, frame_5, density_1);
 
-#line 669
+#line 691
         }
         else
         {
 
-#line 669
+#line 691
             allowed_0 = false;
 
-#line 669
+#line 691
         }
 
-#line 669
+#line 691
         if(allowed_0)
         {
 
-#line 669
-            cell_6 = matched_1;
+#line 691
+            cell_5 = matched_1;
 
-#line 669
+#line 691
         }
         else
         {
 
-#line 669
-            cell_6 = 4294967295U;
+#line 691
+            cell_5 = 4294967295U;
 
-#line 669
+#line 691
         }
 
-#line 669
-        *kernelContext_57->spCarried_0 = cell_6;
-        if(cell_6 == 4294967295U)
+#line 691
+        *kernelContext_59->spCarried_0 = cell_5;
+        if(cell_5 == 4294967295U)
         {
 
-#line 671
-            float _S276 = (as_type<float>((kernelContext_57->giResolve_0->constants_2[2U].y)));
+#line 693
+            float _S283 = (as_type<float>((kernelContext_59->giResolve_0->constants_2[2U].y)));
 
-#line 671
-            thread SpProbe_0 _S277 = _S271;
+#line 693
+            thread SpProbe_0 _S284 = _S278;
 
-#line 671
-            float3 _S278 = spProbeOrigin_0(&_S277, _S276, kernelContext_57);
+#line 693
+            float3 _S285 = spProbeOrigin_0(&_S284, _S283, kernelContext_59);
 
-#line 671
-            *kernelContext_57->spOrigin_0 = _S278;
+#line 693
+            *kernelContext_59->spOrigin_0 = _S285;
 
-#line 670
+#line 692
         }
 
-#line 657
+#line 679
     }
 
-#line 674
+#line 696
     threadgroup_barrier(mem_flags::mem_threadgroup);
 
-#line 674
+#line 696
     uint k_6;
-    if((*kernelContext_57->spCarried_0) != 4294967295U)
+    if((*kernelContext_59->spCarried_0) != 4294967295U)
     {
 
-        if(_S272)
+        if(_S279)
         {
 
-#line 679
+#line 701
             thread array<float3, int(9)> kept_0;
 
-#line 679
+#line 701
             k_6 = 0U;
             for(;;)
             {
 
-#line 680
+#line 702
                 if(k_6 < 9U)
                 {
                 }
                 else
                 {
 
-#line 680
+#line 702
                     break;
                 }
 
-#line 681
-                kept_0[k_6] = (*kernelContext_57->spHistory_0)[k_6];
+#line 703
+                kept_0[k_6] = (*kernelContext_59->spHistory_0)[k_6];
 
-#line 680
+#line 702
                 k_6 = k_6 + 1U;
 
-#line 680
+#line 702
             }
 
 
-            float _S279 = *kernelContext_57->spHistoryCount_0;
+            float _S286 = *kernelContext_59->spHistoryCount_0;
 
-#line 683
-            thread array<float3, int(9)> _S280 = kept_0;
+#line 705
+            thread array<float3, int(9)> _S287 = kept_0;
 
-#line 683
-            spStoreCoefficients_0(_S266, record_10, &_S280, _S279, kernelContext_57);
+#line 705
+            spStoreCoefficients_0(_S273, record_10, &_S287, _S286, kernelContext_59);
 
-#line 683
-            thread array<float3, int(9)> _S281 = kept_0;
+#line 705
+            thread array<float3, int(9)> _S288 = kept_0;
 
-#line 683
-            spStoreFiltered_0(_S266, record_10, &_S281, kernelContext_57);
+#line 705
+            spStoreFiltered_0(_S273, record_10, &_S288, kernelContext_59);
 
-#line 683
-            uint _S282 = spRecordBase_0(1U - _S266, *kernelContext_57->spCarried_0, kernelContext_57);
+#line 705
+            uint _S289 = spRecordBase_0(1U - _S273, *kernelContext_59->spCarried_0, kernelContext_59);
 
-#line 683
-            uint _S283 = spRecordBase_0(_S266, record_10, kernelContext_57);
+#line 705
+            uint _S290 = spRecordBase_0(_S273, record_10, kernelContext_59);
 
 
 
-            *(kernelContext_57->giResolve_0->probes_1+(_S283 + 9U)) = *(kernelContext_57->giResolve_0->probes_1+(_S282 + 9U));
-            *(kernelContext_57->giResolve_0->probes_1+(_S283 + 10U)) = *(kernelContext_57->giResolve_0->probes_1+(_S282 + 10U));
+            *(kernelContext_59->giResolve_0->probes_1+(_S290 + 9U)) = *(kernelContext_59->giResolve_0->probes_1+(_S289 + 9U));
+            *(kernelContext_59->giResolve_0->probes_1+(_S290 + 10U)) = *(kernelContext_59->giResolve_0->probes_1+(_S289 + 10U));
 
-#line 678
+#line 700
         }
 
-#line 690
+#line 712
         return;
     }
 
-#line 690
-    GrTracedSum_0 _S284 = grSampleTracedPart_0(_S271.position_2, _S271.normal_4, cacheFrame_2, lane_1, 64U, kernelContext_57);
+#line 712
+    thread SpProbe_0 _S291 = _S278;
 
-#line 695
-    (*kernelContext_57->spLaneValue_0)[lane_1] = float4(_S284.total_0, _S284.weight_3);
-    (*kernelContext_57->spLaneDirection_0)[lane_1] = float3(_S284.oldest_0, 0.0, 0.0);
+#line 712
+    spGatherStandIn_0(&_S291, cacheFrame_3, lane_1, kernelContext_59);
 
-#line 696
-    float3 value_4;
+#line 712
+    float3 value_5;
+
+
+
     if(lane_1 < 16U)
     {
 
-#line 698
+#line 717
         float z_6 = (float(lane_1 / 4U) + 0.5) / 4.0;
 
-        float3 direction_8 = spHemisphereDirection_0(_S271.normal_4, z_6, (float(lane_1 % 4U) + 0.5) / 4.0);
+        float3 direction_8 = spHemisphereDirection_0(_S278.normal_4, z_6, (float(lane_1 % 4U) + 0.5) / 4.0);
 
-        if((*kernelContext_57->spReprojected_0) != 0U)
+        if((*kernelContext_59->spReprojected_0) != 0U)
         {
 
-#line 703
+#line 722
             thread array<float3, int(9)> previous_2;
 
-#line 703
-            cell_6 = 0U;
+#line 722
+            cell_5 = 0U;
             for(;;)
             {
 
-#line 704
-                if(cell_6 < 9U)
+#line 723
+                if(cell_5 < 9U)
                 {
                 }
                 else
                 {
 
-#line 704
+#line 723
                     break;
                 }
 
-#line 705
-                previous_2[cell_6] = (*kernelContext_57->spHistory_0)[cell_6];
+#line 724
+                previous_2[cell_5] = (*kernelContext_59->spHistory_0)[cell_5];
 
-#line 704
-                cell_6 = cell_6 + 1U;
+#line 723
+                cell_5 = cell_5 + 1U;
 
-#line 704
+#line 723
             }
 
 
-            float3 _S285 = float3(1.0, 1.0, 1.0);
+            float3 _S292 = float3(1.0, 1.0, 1.0);
 
-#line 707
-            thread array<float3, int(9)> _S286 = previous_2;
+#line 726
+            thread array<float3, int(9)> _S293 = previous_2;
 
-#line 707
-            float3 _S287 = spEvaluate_0(&_S286, direction_8, _S285);
+#line 726
+            float3 _S294 = spEvaluate_0(&_S293, direction_8, _S292);
 
-#line 707
-            value_4 = _S287;
+#line 726
+            value_5 = _S294;
 
-#line 702
+#line 721
         }
         else
         {
 
-#line 702
-            float4 _S288 = gpSample_0(_S271.position_2, direction_8, cacheFrame_2, kernelContext_57);
+#line 721
+            float4 _S295 = gpSample_0(_S278.position_2, direction_8, cacheFrame_3, kernelContext_59);
 
-#line 702
-            value_4 = _S288.xyz;
+#line 721
+            value_5 = _S295.xyz;
 
-#line 702
-        }
+#line 721
+)cy_msl",
+    R"cy_msl(        }
 
-#line 711
-        (*kernelContext_57->spWeights_0)[lane_1] = max(spLuminance_0(value_4), 0.0) * z_6;
+#line 730
+        (*kernelContext_59->spWeights_0)[lane_1] = max(spLuminance_0(value_5), 0.0) * z_6;
 
-#line 697
+#line 716
     }
 
-#line 713
+#line 732
     threadgroup_barrier(mem_flags::mem_threadgroup);
 
-    if(_S272)
-    {
-        thread GrTracedSum_0 sum_4 = grTracedNone_0();
+#line 732
+    cell_5 = 0U;
 
-#line 717
-        cell_6 = 0U;
-        for(;;)
-        {
-
-#line 718
-            if(cell_6 < 64U)
-            {
-            }
-            else
-            {
-
-#line 718
-                break;
-            }
-
-#line 719
-            (&sum_4)->total_0 = (&sum_4)->total_0 + (*kernelContext_57->spLaneValue_0)[cell_6].xyz;
-            (&sum_4)->weight_3 = (&sum_4)->weight_3 + (*kernelContext_57->spLaneValue_0)[cell_6].w;
-            (&sum_4)->oldest_0 = max((&sum_4)->oldest_0, (*kernelContext_57->spLaneDirection_0)[cell_6].x);
-
-#line 718
-            cell_6 = cell_6 + 1U;
-
-#line 718
-        }
-
-#line 723
-        *kernelContext_57->spStandIn_0 = grFinish_0((&sum_4)->total_0, (&sum_4)->weight_3, (&sum_4)->oldest_0);
-
-#line 715
-    }
-
-#line 725
-    threadgroup_barrier(mem_flags::mem_threadgroup);
-
-#line 725
-    cell_6 = 0U;
-
-#line 725
+#line 732
     float guideTotal_0 = 0.0;
 
 
     for(;;)
     {
 
-#line 728
-        if(cell_6 < 16U)
+#line 735
+        if(cell_5 < 16U)
         {
         }
         else
         {
 
-#line 728
+#line 735
             break;
         }
 
-#line 729
-        float guideTotal_1 = guideTotal_0 + (*kernelContext_57->spWeights_0)[cell_6];
+#line 736
+        float guideTotal_1 = guideTotal_0 + (*kernelContext_59->spWeights_0)[cell_5];
 
-#line 728
-        cell_6 = cell_6 + 1U;
+#line 735
+        cell_5 = cell_5 + 1U;
 
-#line 728
+#line 735
         guideTotal_0 = guideTotal_1;
 
-#line 728
+#line 735
     }
 
-#line 728
+#line 735
     float guided_0;
 
 
     if(guideTotal_0 > 0.0)
     {
 
-#line 731
+#line 738
         guided_0 = gpClamp_0(weights_0.z, 0.0, 0.89999997615814209);
 
-#line 731
+#line 738
     }
     else
     {
 
-#line 731
+#line 738
         guided_0 = 0.0;
 
-#line 731
+#line 738
     }
     float uniformShare_0 = (1.0 - guided_0) * 0.5;
 
-    uint _S289 = min(max(shape_1.x, 1U), 64U);
+    uint _S296 = min(max(shape_1.x, 1U), 64U);
 
-#line 734
+#line 741
     float history_4;
 
-#line 734
+#line 741
     float openness_0;
 
-    if(lane_1 < _S289)
+    if(lane_1 < _S296)
     {
 
-#line 737
-        uint hash_3 = grHash_0(_S271.id_0 * 64U + lane_1, frame_5, 8U);
+#line 744
+        uint hash_3 = grHash_0(_S278.id_0 * 64U + lane_1, frame_5, 8U);
         float u0_0 = grUnit_0(hash_3);
         float u1_0 = grUnit_0(hash_3 * 656542357U);
         float u2_0 = grUnit_0(hash_3 * 2654435769U);
@@ -45263,473 +45777,472 @@ void spTrace_0(uint record_10, uint lane_1, KernelContext_0 thread* kernelContex
         if(u0_0 >= uniformShare_0)
         {
 
-#line 743
+#line 750
             allowed_0 = u0_0 < (uniformShare_0 + uniformShare_0);
 
-#line 743
+#line 750
         }
         else
         {
 
-#line 743
+#line 750
             allowed_0 = false;
 
-#line 743
+#line 750
         }
 
-#line 743
+#line 750
         if(allowed_0)
         {
 
-#line 743
+#line 750
             history_4 = sqrt(u1_0);
 
-#line 743
+#line 750
             openness_0 = u2_0;
 
-#line 743
+#line 750
         }
         else
         {
 
-#line 745
+#line 752
             if(u0_0 >= (uniformShare_0 + uniformShare_0))
             {
 
-#line 746
-                float _S290 = (u0_0 - uniformShare_0 - uniformShare_0) / guided_0 * guideTotal_0;
+#line 753
+                float _S297 = (u0_0 - uniformShare_0 - uniformShare_0) / guided_0 * guideTotal_0;
 
-#line 746
-                cell_6 = 0U;
+#line 753
+                cell_5 = 0U;
 
-#line 746
-)cy_msl",
-    R"cy_msl(                history_4 = 0.0;
+#line 753
+                history_4 = 0.0;
 
 
                 for(;;)
                 {
 
-#line 749
-                    if(cell_6 < 16U)
+#line 756
+                    if(cell_5 < 16U)
                     {
                     }
                     else
                     {
 
-#line 749
+#line 756
                         k_6 = 15U;
 
-#line 749
+#line 756
                         break;
                     }
 
-#line 750
-                    float running_0 = history_4 + (*kernelContext_57->spWeights_0)[cell_6];
-                    if(((*kernelContext_57->spWeights_0)[cell_6]) > 0.0)
+#line 757
+                    float running_0 = history_4 + (*kernelContext_59->spWeights_0)[cell_5];
+                    if(((*kernelContext_59->spWeights_0)[cell_5]) > 0.0)
                     {
 
-#line 751
-                        allowed_0 = _S290 < running_0;
+#line 758
+                        allowed_0 = _S297 < running_0;
 
-#line 751
+#line 758
                     }
                     else
                     {
 
-#line 751
+#line 758
                         allowed_0 = false;
 
-#line 751
+#line 758
                     }
 
-#line 751
+#line 758
                     if(allowed_0)
                     {
 
-#line 751
-                        k_6 = cell_6;
+#line 758
+                        k_6 = cell_5;
 
                         break;
                     }
 
-#line 749
-                    cell_6 = cell_6 + 1U;
+#line 756
+                    cell_5 = cell_5 + 1U;
 
-#line 749
+#line 756
                     history_4 = running_0;
 
-#line 749
+#line 756
                 }
 
-#line 757
-                float _S291 = (float(k_6 % 4U) + u2_0) / 4.0;
+#line 764
+                float _S298 = (float(k_6 % 4U) + u2_0) / 4.0;
 
-#line 757
+#line 764
                 history_4 = (float(k_6 / 4U) + u1_0) / 4.0;
 
-#line 757
-                openness_0 = _S291;
+#line 764
+                openness_0 = _S298;
 
-#line 745
+#line 752
             }
             else
             {
 
-#line 745
+#line 752
                 history_4 = u1_0;
 
-#line 745
+#line 752
                 openness_0 = u2_0;
 
-#line 745
+#line 752
             }
 
-#line 743
+#line 750
         }
 
-#line 759
+#line 766
         float density_2 = uniformShare_0 / 6.28318548202514648 + uniformShare_0 * history_4 / 3.14159274101257324;
 
-#line 759
+#line 766
         float density_3;
 
         if(guided_0 > 0.0)
         {
 
-#line 761
-            density_3 = density_2 + guided_0 * ((*kernelContext_57->spWeights_0)[spGuideCell_0(history_4, openness_0)] / guideTotal_0) * 2.5464789867401123;
+#line 768
+            density_3 = density_2 + guided_0 * ((*kernelContext_59->spWeights_0)[spGuideCell_0(history_4, openness_0)] / guideTotal_0) * 2.5464789867401123;
 
-#line 761
+#line 768
         }
         else
         {
 
-#line 761
+#line 768
             density_3 = density_2;
 
-#line 761
+#line 768
         }
 
 
 
-        float3 _S292 = float3(0.0, 0.0, 0.0);
-        float3 direction_9 = spHemisphereDirection_0(_S271.normal_4, history_4, openness_0);
+        float3 _S299 = float3(0.0, 0.0, 0.0);
+        float3 direction_9 = spHemisphereDirection_0(_S278.normal_4, history_4, openness_0);
 
-#line 766
+#line 773
         float weight_10;
         if(density_3 > 0.0)
         {
-            uint excluded_1 = kernelContext_57->giResolve_0->constants_2[2U].w;
+            uint excluded_1 = kernelContext_59->giResolve_0->constants_2[2U].w;
 
-            float4 standIn_1 = *kernelContext_57->spStandIn_0;
+            float4 standIn_1 = *kernelContext_59->spStandIn_0;
 
-#line 771
-            GrSample_0 _S293 = spProbeRay_0(*kernelContext_57->spOrigin_0, giNormalisedOr_0(direction_9, float3(0.0, 0.0, -1.0)), (as_type<float4>((kernelContext_57->giResolve_0->constants_2[2U]))).x, kernelContext_57);
+#line 778
+            GrSample_0 _S300 = spProbeRay_0(*kernelContext_59->spOrigin_0, giNormalisedOr_0(direction_9, float3(0.0, 0.0, -1.0)), (as_type<float4>((kernelContext_59->giResolve_0->constants_2[2U]))).x, kernelContext_59);
 
 
-            GrSample_0 _S294 = grSample_0(standIn_1.xyz, standIn_1.w, 3U);
+            GrSample_0 _S301 = grSample_0(standIn_1.xyz, standIn_1.w, 3U);
 
-#line 774
-            thread GrSample_0 _S295 = _S293;
+#line 781
+            thread GrSample_0 _S302 = _S300;
 
-#line 774
-            thread GrSample_0 _S296 = _S294;
+#line 781
+            thread GrSample_0 _S303 = _S301;
 
-#line 774
-            GrSample_0 _S297 = grGatherSample_0(&_S295, &_S296, excluded_1);
-            if((_S297.source_0) != 0U)
+#line 781
+            GrSample_0 _S304 = grGatherSample_0(&_S302, &_S303, excluded_1);
+            if((_S304.source_0) != 0U)
             {
 
-#line 776
-                float _S298 = 1.0 / (density_3 * float(_S289));
+#line 783
+                float _S305 = 1.0 / (density_3 * float(_S296));
 
-#line 776
-                value_4 = _S297.radiance_0;
+#line 783
+                value_5 = _S304.radiance_0;
 
-#line 776
-                weight_10 = _S298;
+#line 783
+                weight_10 = _S305;
 
-#line 775
+#line 782
             }
             else
             {
 
-#line 775
-                value_4 = _S292;
+#line 782
+                value_5 = _S299;
 
-#line 775
+#line 782
                 weight_10 = 0.0;
 
-#line 775
+#line 782
             }
 
-#line 767
+#line 774
         }
         else
         {
 
-#line 767
-            value_4 = _S292;
+#line 774
+            value_5 = _S299;
 
-#line 767
+#line 774
             weight_10 = 0.0;
 
-#line 767
+#line 774
         }
 
-#line 780
-        (*kernelContext_57->spLaneValue_0)[lane_1] = float4(value_4, weight_10);
-        (*kernelContext_57->spLaneDirection_0)[lane_1] = direction_9;
+#line 787
+        (*kernelContext_59->spLaneValue_0)[lane_1] = float4(value_5, weight_10);
+        (*kernelContext_59->spLaneDirection_0)[lane_1] = direction_9;
 
-#line 736
+#line 743
     }
 
-#line 783
+#line 790
     threadgroup_barrier(mem_flags::mem_threadgroup);
     if(lane_1 != 0U)
     {
 
-#line 785
+#line 792
         return;
     }
 
     thread array<float3, int(9)> sum_5;
 
-#line 788
+#line 795
     k_6 = 0U;
     for(;;)
     {
 
-#line 789
+#line 796
         if(k_6 < 9U)
         {
         }
         else
         {
 
-#line 789
+#line 796
             break;
         }
 
-#line 790
+#line 797
         sum_5[k_6] = float3(0.0, 0.0, 0.0);
 
-#line 789
+#line 796
         k_6 = k_6 + 1U;
 
-#line 789
+#line 796
     }
 
-#line 789
+#line 796
     uint ray_2 = 0U;
 
 
     for(;;)
     {
 
-#line 792
-        if(ray_2 < _S289)
+#line 799
+        if(ray_2 < _S296)
         {
         }
         else
         {
 
-#line 792
+#line 799
             break;
         }
 
-#line 793
-        float4 lit_0 = (*kernelContext_57->spLaneValue_0)[ray_2];
-        float _S299 = (*kernelContext_57->spLaneValue_0)[ray_2].w;
+#line 800
+        float4 lit_0 = (*kernelContext_59->spLaneValue_0)[ray_2];
+        float _S306 = (*kernelContext_59->spLaneValue_0)[ray_2].w;
 
-#line 794
-        if(_S299 <= 0.0)
+#line 801
+        if(_S306 <= 0.0)
         {
 
-#line 795
+#line 802
             ray_2 = ray_2 + 1U;
 
-#line 792
+#line 799
             continue;
         }
 
 
 
         thread array<float, int(9)> basis_2;
-        spBasis_0((*kernelContext_57->spLaneDirection_0)[ray_2], &basis_2);
+        spBasis_0((*kernelContext_59->spLaneDirection_0)[ray_2], &basis_2);
 
-#line 798
+#line 805
         k_6 = 0U;
         for(;;)
         {
 
-#line 799
+#line 806
             if(k_6 < 9U)
             {
             }
             else
             {
 
-#line 799
+#line 806
                 break;
             }
 
-#line 800
-            sum_5[k_6] = sum_5[k_6] + lit_0.xyz * float3((basis_2[k_6] * _S299)) ;
+#line 807
+            sum_5[k_6] = sum_5[k_6] + lit_0.xyz * float3((basis_2[k_6] * _S306)) ;
 
-#line 799
+#line 806
             k_6 = k_6 + 1U;
 
-#line 799
+#line 806
         }
 
-#line 792
+#line 799
         ray_2 = ray_2 + 1U;
 
-#line 792
+#line 799
     }
 
-#line 804
+#line 811
     float frames_0 = float(max(shape_1.y, 1U));
     thread array<float3, int(9)> blended_0;
 
-    if((*kernelContext_57->spReprojected_0) != 0U)
+    if((*kernelContext_59->spReprojected_0) != 0U)
     {
-
-#line 808
-        float _S300 = max(1.0 / (*kernelContext_57->spHistoryCount_0 + 1.0), 1.0 / frames_0);
-
-#line 808
-        k_6 = 0U;
-        for(;;)
-        {
-
-#line 809
-            if(k_6 < 9U)
-            {
-            }
-            else
-            {
-
-#line 809
-                break;
-            }
-
-#line 810
-            blended_0[k_6] = (*kernelContext_57->spHistory_0)[k_6] + (sum_5[k_6] - (*kernelContext_57->spHistory_0)[k_6]) * float3(_S300) ;
-
-#line 809
-            k_6 = k_6 + 1U;
-
-#line 809
-        }
-
-#line 809
-        history_4 = min(*kernelContext_57->spHistoryCount_0 + 1.0, frames_0);
-
-#line 807
-    }
-    else
-    {
-
-#line 807
-        k_6 = 0U;
-
-#line 814
-        for(;;)
-        {
-
-#line 814
-            if(k_6 < 9U)
-            {
-            }
-            else
-            {
-
-#line 814
-                break;
-            }
 
 #line 815
-            blended_0[k_6] = sum_5[k_6];
+        float _S307 = max(1.0 / (*kernelContext_59->spHistoryCount_0 + 1.0), 1.0 / frames_0);
 
-#line 814
+#line 815
+        k_6 = 0U;
+        for(;;)
+        {
+
+#line 816
+            if(k_6 < 9U)
+            {
+            }
+            else
+            {
+
+#line 816
+                break;
+            }
+
+#line 817
+            blended_0[k_6] = (*kernelContext_59->spHistory_0)[k_6] + (sum_5[k_6] - (*kernelContext_59->spHistory_0)[k_6]) * float3(_S307) ;
+
+#line 816
             k_6 = k_6 + 1U;
 
-#line 814
+#line 816
         }
 
+#line 816
+        history_4 = min(*kernelContext_59->spHistoryCount_0 + 1.0, frames_0);
+
 #line 814
-        history_4 = 1.0;
-
-#line 807
-    }
-
-#line 807
-    thread array<float3, int(9)> _S301 = blended_0;
-
-#line 807
-    spStoreCoefficients_0(_S266, record_10, &_S301, history_4, kernelContext_57);
-
-#line 807
-    thread array<float3, int(9)> _S302 = blended_0;
-
-#line 807
-    spStoreFiltered_0(_S266, record_10, &_S302, kernelContext_57);
-
-#line 807
-    float _S303 = grFarFieldWeight_0(length(_S271.position_2 - (as_type<float3>((kernelContext_57->giResolve_0->constants_2[1U].xyz)))), kernelContext_57);
-
-#line 824
-    uint skyRays_0 = kernelContext_57->giResolve_0->constants_2[2U].z;
-    if(_S303 > 0.0)
-    {
-
-#line 825
-        allowed_0 = skyRays_0 > 0U;
-
-#line 825
     }
     else
     {
 
-#line 825
-        allowed_0 = false;
+#line 814
+        k_6 = 0U;
 
-#line 825
+#line 821
+        for(;;)
+        {
+
+#line 821
+            if(k_6 < 9U)
+            {
+            }
+            else
+            {
+
+#line 821
+                break;
+            }
+
+#line 822
+            blended_0[k_6] = sum_5[k_6];
+
+#line 821
+            k_6 = k_6 + 1U;
+
+#line 821
+        }
+
+#line 821
+        history_4 = 1.0;
+
+#line 814
     }
 
-#line 825
+#line 814
+    thread array<float3, int(9)> _S308 = blended_0;
+
+#line 814
+    spStoreCoefficients_0(_S273, record_10, &_S308, history_4, kernelContext_59);
+
+#line 814
+    thread array<float3, int(9)> _S309 = blended_0;
+
+#line 814
+    spStoreFiltered_0(_S273, record_10, &_S309, kernelContext_59);
+
+#line 814
+    float _S310 = grFarFieldWeight_0(length(_S278.position_2 - (as_type<float3>((kernelContext_59->giResolve_0->constants_2[1U].xyz)))), kernelContext_59);
+
+#line 831
+    uint skyRays_0 = kernelContext_59->giResolve_0->constants_2[2U].z;
+    if(_S310 > 0.0)
+    {
+
+#line 832
+        allowed_0 = skyRays_0 > 0U;
+
+#line 832
+    }
+    else
+    {
+
+#line 832
+        allowed_0 = false;
+
+#line 832
+    }
+
+#line 832
     if(allowed_0)
     {
 
-#line 826
-        uint _S304 = (frame_5 + _S271.id_0) % skyRays_0;
+#line 833
+        uint _S311 = (frame_5 + _S278.id_0) % skyRays_0;
 
-#line 826
-        float _S305 = grSkyVisibilityRay_0(_S271.position_2, _S271.normal_4, _S304, skyRays_0, kernelContext_57);
+#line 833
+        float _S312 = grSkyVisibilityRay_0(_S278.position_2, _S278.normal_4, _S311, skyRays_0, kernelContext_59);
 
-#line 826
-        openness_0 = _S305;
+#line 833
+        openness_0 = _S312;
 
-#line 825
+#line 832
     }
     else
     {
 
-#line 825
+#line 832
         openness_0 = 1.0;
 
-#line 825
+#line 832
     }
 
-#line 825
-    uint _S306 = spRecordBase_0(_S266, record_10, kernelContext_57);
+#line 832
+    uint _S313 = spRecordBase_0(_S273, record_10, kernelContext_59);
 
-#line 830
-    *(kernelContext_57->giResolve_0->probes_1+(_S306 + 9U)) = *kernelContext_57->spStandIn_0;
-    *(kernelContext_57->giResolve_0->probes_1+(_S306 + 10U)) = float4(openness_0, 0.0, 0.0, 0.0);
+#line 837
+    *(kernelContext_59->giResolve_0->probes_1+(_S313 + 9U)) = *kernelContext_59->spStandIn_0;
+    *(kernelContext_59->giResolve_0->probes_1+(_S313 + 10U)) = float4(openness_0, 0.0, 0.0, 0.0);
     return;
 }
 
@@ -45739,76 +46252,76 @@ void spTrace_0(uint record_10, uint lane_1, KernelContext_0 thread* kernelContex
 {
 
 #line 17
-    thread KernelContext_0 kernelContext_58;
+    thread KernelContext_0 kernelContext_60;
 
 #line 17
-    (&kernelContext_58)->giProbes_0 = giProbes_1;
+    (&kernelContext_60)->giProbes_0 = giProbes_1;
 
 #line 17
-    (&kernelContext_58)->giScene_0 = giScene_1;
+    (&kernelContext_60)->giScene_0 = giScene_1;
 
 #line 17
-    (&kernelContext_58)->giResolve_0 = giResolve_1;
+    (&kernelContext_60)->giResolve_0 = giResolve_1;
 
 #line 17
-    (&kernelContext_58)->giHardware_0 = giHardware_1;
+    (&kernelContext_60)->giHardware_0 = giHardware_1;
 
 #line 17
     threadgroup array<float3, int(9)> spHistory_1;
 
 #line 17
-    (&kernelContext_58)->spHistory_0 = &spHistory_1;
+    (&kernelContext_60)->spHistory_0 = &spHistory_1;
 
 #line 17
     threadgroup float spHistoryCount_1;
 
 #line 17
-    (&kernelContext_58)->spHistoryCount_0 = &spHistoryCount_1;
+    (&kernelContext_60)->spHistoryCount_0 = &spHistoryCount_1;
 
 #line 17
     threadgroup uint spReprojected_1;
 
 #line 17
-    (&kernelContext_58)->spReprojected_0 = &spReprojected_1;
+    (&kernelContext_60)->spReprojected_0 = &spReprojected_1;
 
 #line 17
     threadgroup uint spCarried_1;
 
 #line 17
-    (&kernelContext_58)->spCarried_0 = &spCarried_1;
+    (&kernelContext_60)->spCarried_0 = &spCarried_1;
 
 #line 17
     threadgroup float3 spOrigin_1;
 
 #line 17
-    (&kernelContext_58)->spOrigin_0 = &spOrigin_1;
+    (&kernelContext_60)->spOrigin_0 = &spOrigin_1;
 
 #line 17
     threadgroup array<float4, int(64)> spLaneValue_1;
 
 #line 17
-    (&kernelContext_58)->spLaneValue_0 = &spLaneValue_1;
+    (&kernelContext_60)->spLaneValue_0 = &spLaneValue_1;
 
 #line 17
     threadgroup array<float3, int(64)> spLaneDirection_1;
 
 #line 17
-    (&kernelContext_58)->spLaneDirection_0 = &spLaneDirection_1;
-
-#line 17
-    threadgroup array<float, int(16)> spWeights_1;
-
-#line 17
-    (&kernelContext_58)->spWeights_0 = &spWeights_1;
+    (&kernelContext_60)->spLaneDirection_0 = &spLaneDirection_1;
 
 #line 17
     threadgroup float4 spStandIn_1;
 
 #line 17
-    (&kernelContext_58)->spStandIn_0 = &spStandIn_1;
+    (&kernelContext_60)->spStandIn_0 = &spStandIn_1;
 
 #line 17
-    spTrace_0(group_0.x, lane_2.x, &kernelContext_58);
+    threadgroup array<float, int(16)> spWeights_1;
+
+#line 17
+    (&kernelContext_60)->spWeights_0 = &spWeights_1;
+
+#line 17
+    spTrace_0(group_0.x, lane_2.x, &kernelContext_60);
 
     return;
 }
@@ -45816,7 +46329,7 @@ void spTrace_0(uint record_10, uint lane_1, KernelContext_0 thread* kernelContex
 )cy_msl");
 inline constexpr const auto& kGiProbeTraceHardwareMsl = kGiProbeTraceHardwareMslText.text;
 
-/// cyGiProbeIntegrateHardware.metal, 47937 bytes.
+/// cyGiProbeIntegrateHardware.metal, 47943 bytes.
 inline constexpr char kGiProbeIntegrateHardwareMsl[] =
     R"cy_msl(#include <metal_stdlib>
 #include <metal_math>
@@ -47587,40 +48100,40 @@ GrSample_0 grGatherSample_0(const GrSample_0 thread* ray_1, const GrSample_0 thr
 }
 
 
-#line 911 "src/rendering/gi_gpu/shaders/gi_screen_probes_common.slang"
+#line 918 "src/rendering/gi_gpu/shaders/gi_screen_probes_common.slang"
 void spIntegrate_0(uint pixel_2, KernelContext_0 thread* kernelContext_27)
 {
 
-#line 912
+#line 919
     uint4 counts_0 = kernelContext_27->giResolve_0->constants_2[0U];
     uint _S61 = counts_0.z;
 
-#line 913
+#line 920
     if(pixel_2 >= _S61)
     {
 
-#line 914
+#line 921
         return;
     }
     uint _S62 = counts_0.w;
 
-#line 916
+#line 923
     uint record_4 = (_S62 * _S61 + pixel_2) * 2U;
     float4 at_0 = kernelContext_27->giResolve_0->surfaces_0[record_4];
     float4 facing_2 = kernelContext_27->giResolve_0->surfaces_0[record_4 + 1U];
     float _S63 = at_0.w;
 
-#line 919
+#line 926
     if(_S63 <= 0.0)
     {
 
-#line 920
+#line 927
         uint _S64 = pixel_2 * 2U;
 
-#line 920
+#line 927
         float4 _S65 = float4(0.0, 0.0, 0.0, 0.0);
 
-#line 920
+#line 927
         *(kernelContext_27->giResolve_0->noisy_0+_S64) = _S65;
         *(kernelContext_27->giResolve_0->noisy_0+(_S64 + 1U)) = _S65;
         return;
@@ -47633,7 +48146,7 @@ void spIntegrate_0(uint pixel_2, KernelContext_0 thread* kernelContext_27)
     float3 offset_1 = position_5 - (as_type<float3>((kernelContext_27->giResolve_0->constants_2[1U].xyz)));
     float3 _S66 = float3(0.0, 0.0, -1.0);
 
-#line 930
+#line 937
     float3 incident_0 = giNormalisedOr_0(offset_1, _S66);
 
     float3 reflection_1 = giNormalisedOr_0(incident_0 - normal_8 * float3((2.0 * dot(incident_0, normal_8))) , normal_8);
@@ -47643,269 +48156,269 @@ void spIntegrate_0(uint pixel_2, KernelContext_0 thread* kernelContext_27)
     float3 irradianceBand_0 = float3(1.0, 0.66666668653488159, 0.25);
     float4 _S67 = (as_type<float4>((kernelContext_27->giResolve_0->constants_2[43U])));
 
-#line 937
+#line 944
     uint _S68 = spWidth_0(kernelContext_27);
     uint _S69 = pixel_2 % _S68;
 
 )cy_msl"
-    R"cy_msl(#line 938
+    R"cy_msl(#line 945
     uint _S70 = spWidth_0(kernelContext_27);
     uint _S71 = pixel_2 / _S70;
 
     float3 _S72 = float3(0.0, 0.0, 0.0);
 
-#line 941
+#line 948
     float nearestPlane_0 = 1.00000001504746622e+30;
 
-#line 941
+#line 948
     float3 irradiance_0 = _S72;
 
-#line 941
+#line 948
     float3 glossy_0 = _S72;
 
-#line 941
+#line 948
     float3 cache_0 = _S72;
 
-#line 941
+#line 948
     uint nearest_0 = 4294967295U;
 
-#line 941
+#line 948
     uint pass_0 = 0U;
 
-#line 941
+#line 948
     float cacheConfidence_0 = 0.0;
 
-#line 941
+#line 948
     float openness_0 = 0.0;
 
-#line 941
+#line 948
     float total_1 = 0.0;
 
-#line 949
+#line 956
     for(;;)
     {
 
-#line 949
+#line 956
         if(pass_0 < 2U)
         {
         }
         else
         {
 
-#line 949
+#line 956
             break;
         }
 
-#line 949
+#line 956
         SpTaps_0 _S73;
 
         if(pass_0 == 0U)
         {
 
-#line 951
+#line 958
             uint _S74 = spSpacing_0(kernelContext_27);
 
-#line 951
+#line 958
             uint _S75 = spTilesX_0(kernelContext_27);
 
-#line 951
+#line 958
             uint _S76 = spTilesY_0(kernelContext_27);
 
-#line 951
+#line 958
             _S73 = spBilinearTaps_0(_S69, _S71, _S74, _S75, _S76);
 
-#line 951
+#line 958
         }
         else
         {
 
-#line 951
+#line 958
             uint _S77 = spCell_0(kernelContext_27);
 
-#line 951
+#line 958
             uint _S78 = spCellsX_0(kernelContext_27);
 
-#line 951
+#line 958
             uint _S79 = spCellsY_0(kernelContext_27);
 
-#line 951
+#line 958
             _S73 = spBilinearTaps_0(_S69, _S71, _S77, _S78, _S79);
 
-#line 951
+#line 958
         }
 
-#line 951
+#line 958
         float nearestPlane_1 = nearestPlane_0;
 
-#line 951
+#line 958
         float3 irradiance_1 = irradiance_0;
 
-#line 951
+#line 958
         float3 glossy_1 = glossy_0;
 
-#line 951
+#line 958
         float3 cache_1 = cache_0;
 
-#line 951
+#line 958
         uint nearest_1 = nearest_0;
 
-#line 951
+#line 958
         uint tap_0 = 0U;
 
-#line 951
+#line 958
         float cacheConfidence_1 = cacheConfidence_0;
 
-#line 951
+#line 958
         float openness_1 = openness_0;
 
-#line 951
+#line 958
         float total_2 = total_1;
 
         for(;;)
         {
 
-#line 953
+#line 960
             if(tap_0 < (_S73.count_0))
             {
             }
             else
             {
 
-#line 953
+#line 960
                 break;
             }
 
-#line 951
+#line 958
             SpTaps_0 _S80 = _S73;
 
             uint _S81 = tap_0;
 
-#line 953
+#line 960
             uint index_2;
 
             if(pass_0 == 1U)
             {
 
-#line 955
+#line 962
                 uint _S82 = spTableIndex_0(_S62, _S80.index_0[_S81], kernelContext_27);
                 uint device* _S83 = kernelContext_27->giResolve_0->slots_0+_S82;
 
-#line 956
+#line 963
                 uint taken_0 = *_S83;
                 if((*_S83) == 4294967295U)
                 {
 
-#line 958
+#line 965
                     tap_0 = tap_0 + 1U;
 
-#line 953
+#line 960
                     continue;
                 }
 
-#line 953
+#line 960
                 uint _S84 = spUniformCount_0(kernelContext_27);
 
-#line 953
+#line 960
                 index_2 = _S84 + taken_0;
 
             }
             else
             {
 
-#line 955
+#line 962
                 index_2 = _S80.index_0[_S81];
 
-#line 955
+#line 962
             }
 
-#line 955
+#line 962
             SpProbe_0 _S85 = spLoadProbe_0(_S62, index_2, kernelContext_27);
 
-#line 963
+#line 970
             if((_S85.depth_0) <= 0.0)
             {
 
-#line 964
+#line 971
                 tap_0 = tap_0 + 1U;
 
-#line 953
+#line 960
                 continue;
             }
 
-#line 966
+#line 973
             float plane_1 = abs(dot(_S85.normal_5, position_5 - _S85.position_3));
 
-#line 966
+#line 973
             float nearestPlane_2;
 
-#line 966
+#line 973
             uint nearest_2;
             if(plane_1 < nearestPlane_1)
             {
 
-#line 967
+#line 974
                 nearestPlane_2 = plane_1;
 
-#line 967
+#line 974
                 nearest_2 = index_2;
 
-#line 967
+#line 974
             }
             else
             {
 
-#line 967
+#line 974
                 nearestPlane_2 = nearestPlane_1;
 
-#line 967
+#line 974
                 nearest_2 = nearest_1;
 
-#line 967
+#line 974
             }
 
-#line 972
+#line 979
             float weight_3 = _S73.weight_0[tap_0] * spGeometryWeight_0(_S85.position_3, _S85.normal_5, position_5, normal_8, _S63, _S67.y);
 
             if(weight_3 <= 0.0)
             {
 
-#line 974
+#line 981
                 nearestPlane_1 = nearestPlane_2;
 
-#line 974
+#line 981
                 nearest_1 = nearest_2;
                 tap_0 = tap_0 + 1U;
 
-#line 953
+#line 960
                 continue;
             }
 
-#line 977
+#line 984
             thread array<float3, int(9)> coefficients_3;
 
-#line 977
+#line 984
             spLoadFiltered_0(_S62, index_2, &coefficients_3, kernelContext_27);
 
-#line 977
+#line 984
             uint _S86 = spRecordBase_0(_S62, index_2, kernelContext_27);
 
 
             float4 device* _S87 = kernelContext_27->giResolve_0->probes_1+(_S86 + 9U);
 
-#line 980
+#line 987
             thread array<float3, int(9)> _S88 = coefficients_3;
 
-#line 980
+#line 987
             float3 _S89 = spEvaluate_0(&_S88, normal_8, irradianceBand_0);
 
-#line 980
+#line 987
             float3 _S90 = float3(weight_3) ;
             float3 _S91 = irradiance_1 + _S89 * _S90;
 
-#line 981
+#line 988
             thread array<float3, int(9)> _S92 = coefficients_3;
 
-#line 981
+#line 988
             float3 _S93 = spEvaluate_0(&_S92, reflection_1, specularBand_0);
             float3 _S94 = glossy_1 + _S93 * _S90;
             float3 _S95 = cache_1 + (*_S87).xyz * _S90;
@@ -47913,291 +48426,291 @@ void spIntegrate_0(uint pixel_2, KernelContext_0 thread* kernelContext_27)
             float openness_2 = openness_1 + (*(kernelContext_27->giResolve_0->probes_1+(_S86 + 10U))).x * weight_3;
             float total_3 = total_2 + weight_3;
 
-#line 986
+#line 993
             nearestPlane_1 = nearestPlane_2;
 
-#line 986
+#line 993
             irradiance_1 = _S91;
 
-#line 986
+#line 993
             glossy_1 = _S94;
 
-#line 986
+#line 993
             cache_1 = _S95;
 
-#line 986
+#line 993
             nearest_1 = nearest_2;
 
-#line 986
+#line 993
             cacheConfidence_1 = cacheConfidence_2;
 
-#line 986
+#line 993
             openness_1 = openness_2;
 
-#line 986
+#line 993
             total_2 = total_3;
 
-#line 953
+#line 960
             tap_0 = tap_0 + 1U;
 
-#line 953
+#line 960
         }
 
-#line 949
+#line 956
         uint pass_1 = pass_0 + 1U;
 
-#line 949
+#line 956
         nearestPlane_0 = nearestPlane_1;
 
 )cy_msl"
-    R"cy_msl(#line 949
+    R"cy_msl(#line 956
         irradiance_0 = irradiance_1;
 
-#line 949
+#line 956
         glossy_0 = glossy_1;
 
-#line 949
+#line 956
         cache_0 = cache_1;
 
-#line 949
+#line 956
         nearest_0 = nearest_1;
 
-#line 949
+#line 956
         pass_0 = pass_1;
 
-#line 949
+#line 956
         cacheConfidence_0 = cacheConfidence_1;
 
-#line 949
+#line 956
         openness_0 = openness_1;
 
-#line 949
+#line 956
         total_1 = total_2;
 
-#line 949
+#line 956
     }
 
-#line 989
+#line 996
     if(total_1 < 0.00009999999747379)
     {
 
-#line 990
+#line 997
         if(nearest_0 == 4294967295U)
         {
             uint _S96 = pixel_2 * 2U;
 
-#line 992
+#line 999
             float4 _S97 = float4(0.0, 0.0, 0.0, (as_type<float>((kernelContext_27->giResolve_0->constants_2[44U].x))));
 
-#line 992
+#line 999
             *(kernelContext_27->giResolve_0->noisy_0+_S96) = _S97;
             *(kernelContext_27->giResolve_0->noisy_0+(_S96 + 1U)) = _S97;
             return;
         }
         thread array<float3, int(9)> coefficients_4;
 
-#line 996
+#line 1003
         spLoadFiltered_0(_S62, nearest_0, &coefficients_4, kernelContext_27);
 
-#line 996
+#line 1003
         uint _S98 = spRecordBase_0(_S62, nearest_0, kernelContext_27);
 
-#line 996
+#line 1003
         thread array<float3, int(9)> _S99 = coefficients_4;
 
-#line 996
+#line 1003
         float3 _S100 = spEvaluate_0(&_S99, normal_8, irradianceBand_0);
 
-#line 996
+#line 1003
         thread array<float3, int(9)> _S101 = coefficients_4;
 
-#line 996
+#line 1003
         float3 _S102 = spEvaluate_0(&_S101, reflection_1, specularBand_0);
 
-#line 1001
+#line 1008
         uint _S103 = _S98 + 9U;
         float _S104 = (*(kernelContext_27->giResolve_0->probes_1+_S103)).w;
         float _S105 = (*(kernelContext_27->giResolve_0->probes_1+(_S98 + 10U))).x;
 
-#line 1003
+#line 1010
         cache_0 = (*(kernelContext_27->giResolve_0->probes_1+_S103)).xyz;
 
-#line 1003
+#line 1010
         irradiance_0 = _S100;
 
-#line 1003
+#line 1010
         glossy_0 = _S102;
 
-#line 1003
+#line 1010
         cacheConfidence_0 = _S104;
 
-#line 1003
+#line 1010
         openness_0 = _S105;
 
-#line 989
+#line 996
     }
     else
     {
 
-#line 1005
+#line 1012
         float3 _S106 = irradiance_0 / float3(total_1) ;
         float3 _S107 = glossy_0 / float3(total_1) ;
 
         float cacheConfidence_3 = cacheConfidence_0 / total_1;
         float openness_3 = openness_0 / total_1;
 
-#line 1009
+#line 1016
         cache_0 = cache_0 / float3(total_1) ;
 
-#line 1009
+#line 1016
         irradiance_0 = _S106;
 
-#line 1009
+#line 1016
         glossy_0 = _S107;
 
-#line 1009
+#line 1016
         cacheConfidence_0 = cacheConfidence_3;
 
-#line 1009
+#line 1016
         openness_0 = openness_3;
 
-#line 989
+#line 996
     }
 
-#line 1012
+#line 1019
     uint4 shape_0 = kernelContext_27->giResolve_0->constants_2[42U];
     uint excluded_2 = kernelContext_27->giResolve_0->constants_2[2U].w;
     GrCombine_0 _S108 = grCombineBegin_0();
 
-#line 1014
+#line 1021
     thread GrCombine_0 state_3 = _S108;
     if(((shape_0.w) & 1U) != 0U)
     {
 
-#line 1015
+#line 1022
         thread GrSample_0 _S109 = grSample_0(cache_0, cacheConfidence_0, 3U);
 
-#line 1015
+#line 1022
         grCombineAdd_0(&state_3, &_S109, excluded_2);
 
-#line 1015
+#line 1022
     }
 
 
     uint _S110 = GiHardwareTier_source_0();
 
-#line 1018
+#line 1025
     thread GrSample_0 _S111 = grSample_0(irradiance_0, 1.0, _S110);
 
-#line 1018
+#line 1025
     grCombineAdd_0(&state_3, &_S111, excluded_2);
     thread GrSample_0 sky_0 = grSample_0(_S72, 0.0, 9U);
 
-#line 1019
+#line 1026
     float _S112 = grFarFieldWeight_0(length(offset_1), kernelContext_27);
 
     if(_S112 > 0.0)
     {
 
-#line 1021
+#line 1028
         float3 _S113 = gpSky_0(normal_8, kernelContext_27);
         (&sky_0)->radiance_0 = _S113 * float3(openness_0) ;
         (&sky_0)->confidence_0 = gpClamp_0(_S112 * openness_0, 0.0, 1.0);
 
-#line 1021
+#line 1028
     }
 
-#line 1021
+#line 1028
     thread GrSample_0 _S114 = sky_0;
 
-#line 1021
+#line 1028
     grCombineAdd_0(&state_3, &_S114, excluded_2);
 
-#line 1021
+#line 1028
     thread GrCombine_0 _S115 = state_3;
 
-#line 1021
+#line 1028
     float3 _S116 = grCombineEnd_0(&_S115);
 
-#line 1026
+#line 1033
     float3 diffuse_0 = _S116 * float3((as_type<float>((kernelContext_27->giResolve_0->constants_2[5U].x)))) ;
 
     GrSample_0 probeSpecular_0 = grSample_0(glossy_0, gpClamp_0(roughness_2, 0.15000000596046448, 1.0), _S110);
     thread GrCombine_0 reflected_0 = _S108;
 
-#line 1029
+#line 1036
     uint _S117 = grReflectionRays_0(roughness_2, kernelContext_27);
 
     float density_1 = (as_type<float>((kernelContext_27->giResolve_0->constants_2[1U].w)));
 
-#line 1031
+#line 1038
     bool _S118;
     if(_S117 > 0U)
     {
 
-#line 1032
+#line 1039
         _S118 = grTraces_0(pixel_2, frame_2, density_1);
 
-#line 1032
+#line 1039
     }
     else
     {
 
-#line 1032
+#line 1039
         _S118 = false;
 
-#line 1032
+#line 1039
     }
 
-#line 1032
+#line 1039
     if(_S118)
     {
 
-#line 1033
+#line 1040
         float4 rays_1 = (as_type<float4>((kernelContext_27->giResolve_0->constants_2[2U])));
 
 
         uint _S119 = grHash_0(pixel_2, frame_2, 7U) % _S117;
 
-#line 1036
+#line 1043
         GrSample_0 _S120 = grWorldRay_0(position_5, normal_8, giNormalisedOr_0(grLobeDirection_0(reflection_1, normal_8, roughness_2, _S119, _S117, frame_2), _S66), rays_1.y, rays_1.x, kernelContext_27);
 
-#line 1036
+#line 1043
         thread GrSample_0 _S121 = _S120;
 
-#line 1036
+#line 1043
         thread GrSample_0 _S122 = probeSpecular_0;
 
-#line 1036
+#line 1043
         GrSample_0 _S123 = grGatherSample_0(&_S121, &_S122, 0U);
 
-#line 1036
+#line 1043
         thread GrSample_0 _S124 = _S123;
 
-#line 1036
+#line 1043
         grCombineAdd_0(&reflected_0, &_S124, 0U);
 
-#line 1032
+#line 1039
     }
 
-#line 1032
+#line 1039
     thread GrSample_0 _S125 = probeSpecular_0;
 
-#line 1032
+#line 1039
     grCombineAdd_0(&reflected_0, &_S125, 0U);
 
-#line 1032
+#line 1039
     thread GrCombine_0 _S126 = reflected_0;
 
-#line 1032
+#line 1039
     float3 _S127 = grCombineEnd_0(&_S126);
 
-#line 1044
+#line 1051
     float3 specular_0 = _S127 * float3((as_type<float>((kernelContext_27->giResolve_0->constants_2[5U].y)))) ;
     float samples_1 = (as_type<float>((kernelContext_27->giResolve_0->constants_2[44U].x)));
     uint _S128 = pixel_2 * 2U;
 
-#line 1046
+#line 1053
     *(kernelContext_27->giResolve_0->noisy_0+_S128) = float4(diffuse_0, samples_1);
     *(kernelContext_27->giResolve_0->noisy_0+(_S128 + 1U)) = float4(specular_0, samples_1);
     return;
@@ -48231,7 +48744,7 @@ void spIntegrate_0(uint pixel_2, KernelContext_0 thread* kernelContext_27)
 
 )cy_msl";
 
-/// cyGiProbeTraceHardwareNarrow.metal, 105192 bytes.
+/// cyGiProbeTraceHardwareNarrow.metal, 107095 bytes.
 inline constexpr auto kGiProbeTraceHardwareNarrowMslText = detail::join_msl(
     R"cy_msl(#include <metal_stdlib>
 #include <metal_math>
@@ -48344,7 +48857,7 @@ struct GiHardwareSet_default_0
 };
 
 
-#line 711 "src/rendering/gi_gpu/shaders/gi_screen_probes_common.slang"
+#line 730 "src/rendering/gi_gpu/shaders/gi_screen_probes_common.slang"
 struct KernelContext_0
 {
     GiProbeSet_default_0 constant* giProbes_0;
@@ -48358,8 +48871,8 @@ struct KernelContext_0
     float3 threadgroup* spOrigin_0;
     array<float4, int(32)> threadgroup* spLaneValue_0;
     array<float3, int(32)> threadgroup* spLaneDirection_0;
-    array<float, int(16)> threadgroup* spWeights_0;
     float4 threadgroup* spStandIn_0;
+    array<float, int(16)> threadgroup* spWeights_0;
 };
 
 
@@ -50717,24 +51230,86 @@ void grTracedCells_0(uint level_4, float3 position_5, int3 thread* lo_2, int3 th
 }
 
 
-#line 489 "src/rendering/gi_gpu/shaders/gi_probe_common.slang"
-uint gpLayoutProbe_0(uint level_5, int3 cell_3, KernelContext_0 thread* kernelContext_43)
+#line 440
+uint grTracedCount_0(float3 position_6, KernelContext_0 thread* kernelContext_43)
+{
+
+#line 441
+    uint _S135 = kernelContext_43->giProbes_0->constants_0[1U].z;
+
+#line 441
+    uint level_5 = 0U;
+
+#line 441
+    uint count_2 = 0U;
+
+    for(;;)
+    {
+
+#line 443
+        if(level_5 < _S135)
+        {
+        }
+        else
+        {
+
+#line 443
+            break;
+        }
+
+#line 444
+        thread int3 lo_3;
+        thread int3 cells_1;
+
+#line 445
+        grTracedCells_0(level_5, position_6, &lo_3, &cells_1, kernelContext_43);
+
+        uint count_3 = count_2 + uint(cells_1.x * cells_1.y * cells_1.z);
+
+#line 443
+        level_5 = level_5 + 1U;
+
+#line 443
+        count_2 = count_3;
+
+#line 443
+    }
+
+#line 449
+    return count_2;
+}
+
+
+#line 344
+struct GrTracedAnswer_0
+{
+    float3 diffuse_0;
+    float diffuseShare_0;
+    float3 specular_0;
+    float specularShare_0;
+    float age_1;
+};
+
+
+)cy_msl",
+    R"cy_msl(#line 489 "src/rendering/gi_gpu/shaders/gi_probe_common.slang"
+uint gpLayoutProbe_0(uint level_6, int3 cell_3, KernelContext_0 thread* kernelContext_44)
 {
 
 #line 490
-    int3 centre_0 = (as_type<int3>((kernelContext_43->giProbes_0->constants_0[6U + level_5].xyz)));
-    int half_0 = int(kernelContext_43->giProbes_0->constants_0[1U].w);
-    int3 _S135 = int3(half_0, half_0, half_0);
+    int3 centre_0 = (as_type<int3>((kernelContext_44->giProbes_0->constants_0[6U + level_6].xyz)));
+    int half_0 = int(kernelContext_44->giProbes_0->constants_0[1U].w);
+    int3 _S136 = int3(half_0, half_0, half_0);
 
 #line 492
-    bool _S136;
+    bool _S137;
 
 #line 492
-    if(any(cell_3 < (centre_0 - _S135)))
+    if(any(cell_3 < (centre_0 - _S136)))
     {
 
 #line 492
-        _S136 = true;
+        _S137 = true;
 
 #line 492
     }
@@ -50742,46 +51317,45 @@ uint gpLayoutProbe_0(uint level_5, int3 cell_3, KernelContext_0 thread* kernelCo
     {
 
 #line 492
-        _S136 = any(cell_3 > (centre_0 + _S135));
+        _S137 = any(cell_3 > (centre_0 + _S136));
 
 #line 492
     }
 
 #line 492
-    if(_S136)
+    if(_S137)
     {
 
 #line 493
         return 4294967295U;
     }
-    int edge_0 = int(kernelContext_43->giProbes_0->constants_0[5U].z);
-    uint cells_1 = uint(edge_0 * edge_0 * edge_0);
-    int _S137 = giWrap_0(cell_3.z, edge_0);
+    int edge_0 = int(kernelContext_44->giProbes_0->constants_0[5U].z);
+    uint cells_2 = uint(edge_0 * edge_0 * edge_0);
+    int _S138 = giWrap_0(cell_3.z, edge_0);
 
 #line 497
-    uint _S138 = uint(edge_0);
+    uint _S139 = uint(edge_0);
 
 #line 497
-)cy_msl",
-    R"cy_msl(    uint _S139 = uint(_S137) * _S138;
+    uint _S140 = uint(_S138) * _S139;
 
 #line 497
-    int _S140 = giWrap_0(cell_3.y, edge_0);
+    int _S141 = giWrap_0(cell_3.y, edge_0);
 
 #line 497
-    uint _S141 = (_S139 + uint(_S140)) * _S138;
+    uint _S142 = (_S140 + uint(_S141)) * _S139;
 
-    int _S142 = giWrap_0(cell_3.x, edge_0);
-    return kernelContext_43->giProbes_0->layout_0[level_5 * cells_1 + (_S141 + uint(_S142))];
+    int _S143 = giWrap_0(cell_3.x, edge_0);
+    return kernelContext_44->giProbes_0->layout_0[level_6 * cells_2 + (_S142 + uint(_S143))];
 }
 
 
 #line 328 "src/rendering/gi_gpu/shaders/gi_resolve_common.slang"
-float grTracedSpacing_1(uint level_6, KernelContext_0 thread* kernelContext_44)
+float grTracedSpacing_1(uint level_7, KernelContext_0 thread* kernelContext_45)
 {
 
 #line 329
-    return (as_type<float>((kernelContext_44->giProbes_0->constants_0[5U].x))) * float(1U << level_6);
+    return (as_type<float>((kernelContext_45->giProbes_0->constants_0[5U].x))) * float(1U << level_7);
 }
 
 
@@ -50789,11 +51363,11 @@ float grTracedSpacing_1(uint level_6, KernelContext_0 thread* kernelContext_44)
 constant array<float3, int(6)> kGpAxes_0 = { float3(1.0, 0.0, 0.0), float3(-1.0, 0.0, 0.0), float3(0.0, 1.0, 0.0), float3(0.0, -1.0, 0.0), float3(0.0, 0.0, 1.0), float3(0.0, 0.0, -1.0) };
 
 #line 447
-float gpVisibilityWeight_0(uint probe_3, float3 position_6, float3 query_1, KernelContext_0 thread* kernelContext_45)
+float gpVisibilityWeight_0(uint probe_3, float3 position_7, float3 query_1, KernelContext_0 thread* kernelContext_46)
 {
 
 #line 448
-    float3 offset_1 = query_1 - position_6;
+    float3 offset_1 = query_1 - position_7;
     float span_0 = length(offset_1);
     if(span_0 <= 0.00009999999747379)
     {
@@ -50801,13 +51375,13 @@ float gpVisibilityWeight_0(uint probe_3, float3 position_6, float3 query_1, Kern
 #line 451
         return 1.0;
     }
-    float3 _S143 = offset_1 / float3(span_0) ;
-    uint _S144 = probe_3 * 4U;
+    float3 _S144 = offset_1 / float3(span_0) ;
+    uint _S145 = probe_3 * 4U;
 
 #line 454
-    float4 device* _S145 = kernelContext_45->giProbes_0->probes_0+(_S144 + 2U);
-    float4 device* _S146 = kernelContext_45->giProbes_0->probes_0+(_S144 + 3U);
-    array<float, int(6)> _S147 = { (*_S145).x, (*_S145).y, (*_S145).z, (*_S145).w, (*_S146).x, (*_S146).y };
+    float4 device* _S146 = kernelContext_46->giProbes_0->probes_0+(_S145 + 2U);
+    float4 device* _S147 = kernelContext_46->giProbes_0->probes_0+(_S145 + 3U);
+    array<float, int(6)> _S148 = { (*_S146).x, (*_S146).y, (*_S146).z, (*_S146).w, (*_S147).x, (*_S147).y };
 
 #line 456
     uint axis_0 = 0U;
@@ -50834,9 +51408,9 @@ float gpVisibilityWeight_0(uint probe_3, float3 position_6, float3 query_1, Kern
         }
 
 #line 460
-        float _S148 = max(0.0, dot(kGpAxes_0[axis_0], _S143));
-        float expected_1 = expected_0 + _S147[axis_0] * _S148;
-        float weight_5 = weight_4 + _S148;
+        float _S149 = max(0.0, dot(kGpAxes_0[axis_0], _S144));
+        float expected_1 = expected_0 + _S148[axis_0] * _S149;
+        float weight_5 = weight_4 + _S149;
 
 #line 459
         axis_0 = axis_0 + 1U;
@@ -50860,20 +51434,20 @@ float gpVisibilityWeight_0(uint probe_3, float3 position_6, float3 query_1, Kern
 
 
 
-    float slack_0 = (as_type<float>((kernelContext_45->giProbes_0->constants_0[1U].y)));
-    float _S149 = expected_0 / weight_4 + slack_0;
+    float slack_0 = (as_type<float>((kernelContext_46->giProbes_0->constants_0[1U].y)));
+    float _S150 = expected_0 / weight_4 + slack_0;
 
 #line 471
-    if(span_0 > _S149)
+    if(span_0 > _S150)
     {
 
 #line 472
         return 0.0;
     }
-    float _S150 = max(slack_0, 0.00009999999747379);
+    float _S151 = max(slack_0, 0.00009999999747379);
 
 #line 474
-    float visible_0 = gpClamp_0((_S149 - span_0) / _S150, 0.0, 1.0);
+    float visible_0 = gpClamp_0((_S150 - span_0) / _S151, 0.0, 1.0);
 
 #line 474
     axis_0 = 0U;
@@ -50893,7 +51467,7 @@ float gpVisibilityWeight_0(uint probe_3, float3 position_6, float3 query_1, Kern
         }
 
 #line 477
-        float cosine_0 = dot(kGpAxes_0[axis_0], _S143);
+        float cosine_0 = dot(kGpAxes_0[axis_0], _S144);
         if(cosine_0 < 0.5)
         {
 
@@ -50905,7 +51479,7 @@ float gpVisibilityWeight_0(uint probe_3, float3 position_6, float3 query_1, Kern
         }
 
 #line 476
-        visible_0 = min(visible_0, gpClamp_0((_S147[axis_0] + slack_0 - span_0 * cosine_0) / _S150, 0.0, 1.0));
+        visible_0 = min(visible_0, gpClamp_0((_S148[axis_0] + slack_0 - span_0 * cosine_0) / _S151, 0.0, 1.0));
 
 #line 476
         axis_0 = axis_0 + 1U;
@@ -50928,33 +51502,33 @@ float grFacing_0(float3 toward_0, float3 normal_6)
 
 
 #line 123 "src/rendering/gi_gpu/shaders/gi_gpu_common.slang"
-float giFinestVoxel_1(KernelContext_0 thread* kernelContext_46)
+float giFinestVoxel_1(KernelContext_0 thread* kernelContext_47)
 {
 
 #line 124
-    return (as_type<float>((kernelContext_46->giScene_0->constants_1[9U].y)));
+    return (as_type<float>((kernelContext_47->giScene_0->constants_1[9U].y)));
 }
 
 
 #line 201
-float giDistance_1(float3 p_2, KernelContext_0 thread* kernelContext_47)
+float giDistance_1(float3 p_2, KernelContext_0 thread* kernelContext_48)
 {
 
 #line 201
-    uint _S151 = giLevelCount_0(kernelContext_47);
+    uint _S152 = giLevelCount_0(kernelContext_48);
 
 #line 201
     float answer_1 = 1.0e+06;
 
 #line 201
-    uint level_7 = 0U;
+    uint level_8 = 0U;
 
 
     for(;;)
     {
 
 #line 204
-        if(level_7 < _S151)
+        if(level_8 < _S152)
         {
         }
         else
@@ -50968,24 +51542,24 @@ float giDistance_1(float3 p_2, KernelContext_0 thread* kernelContext_47)
         thread float farDistance_2 = 0.0;
 
 #line 205
-        float _S152 = giSampleLevel_0(level_7, p_2, &farDistance_2, kernelContext_47);
+        float _S153 = giSampleLevel_0(level_8, p_2, &farDistance_2, kernelContext_48);
 
-        float _S153 = min(answer_1, _S152);
-        if(_S152 < farDistance_2)
+        float _S154 = min(answer_1, _S153);
+        if(_S153 < farDistance_2)
         {
 
 #line 209
-            return _S152;
+            return _S153;
         }
 
 #line 204
-        uint level_8 = level_7 + 1U;
+        uint level_9 = level_8 + 1U;
 
 #line 204
-        answer_1 = _S153;
+        answer_1 = _S154;
 
 #line 204
-        level_7 = level_8;
+        level_8 = level_9;
 
 #line 204
     }
@@ -51000,11 +51574,11 @@ struct GiTraceHit_0
     bool exhausted_0;
     float t_4;
     float closest_0;
-    float3 position_7;
+    float3 position_8;
     float3 normal_7;
 };
 
-GiTraceHit_0 giSphereTrace_0(float3 origin_5, float3 direction_3, float maxDistance_1, float tMin_0, KernelContext_0 thread* kernelContext_48)
+GiTraceHit_0 giSphereTrace_0(float3 origin_5, float3 direction_3, float maxDistance_1, float tMin_0, KernelContext_0 thread* kernelContext_49)
 {
 
 #line 226
@@ -51013,12 +51587,12 @@ GiTraceHit_0 giSphereTrace_0(float3 origin_5, float3 direction_3, float maxDista
     (&result_0)->exhausted_0 = false;
     (&result_0)->t_4 = 0.0;
     (&result_0)->closest_0 = 0.0;
-    (&result_0)->position_7 = float3(0.0, 0.0, 0.0);
+    (&result_0)->position_8 = float3(0.0, 0.0, 0.0);
     (&result_0)->normal_7 = float3(0.0, 1.0, 0.0);
 
 #line 232
-    uint _S154 = giLevelCount_0(kernelContext_48);
-    if(_S154 == 0U)
+    uint _S155 = giLevelCount_0(kernelContext_49);
+    if(_S155 == 0U)
     {
 
 #line 234
@@ -51026,11 +51600,11 @@ GiTraceHit_0 giSphereTrace_0(float3 origin_5, float3 direction_3, float maxDista
     }
 
 #line 234
-    float _S155 = giFinestVoxel_0(kernelContext_48);
+    float _S156 = giFinestVoxel_0(kernelContext_49);
 
 
-    float surface_0 = _S155 * 0.5;
-    float _S156 = max(tMin_0, surface_0);
+    float surface_0 = _S156 * 0.5;
+    float _S157 = max(tMin_0, surface_0);
     thread array<float, int(3)> recent_0;
 
 #line 239
@@ -51052,7 +51626,7 @@ GiTraceHit_0 giSphereTrace_0(float3 origin_5, float3 direction_3, float maxDista
     uint step_4 = 0U;
 
 #line 239
-    float t_5 = _S156;
+    float t_5 = _S157;
 
 
     for(;;)
@@ -51075,67 +51649,67 @@ GiTraceHit_0 giSphereTrace_0(float3 origin_5, float3 direction_3, float maxDista
             (&result_0)->closest_0 = min(closest_1, min(recent_0[int(0)], min(recent_0[int(1)], recent_0[int(2)])));
             return result_0;
         }
-        float3 position_8 = origin_5 + direction_3 * float3(t_5) ;
+        float3 position_9 = origin_5 + direction_3 * float3(t_5) ;
 
 #line 248
-        float _S157 = giDistance_0(position_8, kernelContext_48);
+        float _S158 = giDistance_0(position_9, kernelContext_49);
 
-        if(_S157 < surface_0)
+        if(_S158 < surface_0)
         {
 
 #line 251
             (&result_0)->hit_3 = true;
             (&result_0)->t_4 = t_5;
-            (&result_0)->position_7 = position_8;
+            (&result_0)->position_8 = position_9;
 
 
-            float3 _S158 = float3(_S155, 0.0, 0.0);
-
-#line 256
-            float _S159 = giDistance_0(position_8 + _S158, kernelContext_48);
+            float3 _S159 = float3(_S156, 0.0, 0.0);
 
 #line 256
-            float _S160 = giDistance_0(position_8 - _S158, kernelContext_48);
+            float _S160 = giDistance_0(position_9 + _S159, kernelContext_49);
 
 #line 256
-            float _S161 = _S159 - _S160;
+            float _S161 = giDistance_0(position_9 - _S159, kernelContext_49);
 
-            float3 _S162 = float3(0.0, _S155, 0.0);
+#line 256
+            float _S162 = _S160 - _S161;
 
-#line 258
-            float _S163 = giDistance_0(position_8 + _S162, kernelContext_48);
-
-#line 258
-            float _S164 = giDistance_0(position_8 - _S162, kernelContext_48);
+            float3 _S163 = float3(0.0, _S156, 0.0);
 
 #line 258
-            float _S165 = _S163 - _S164;
+            float _S164 = giDistance_0(position_9 + _S163, kernelContext_49);
 
-            float3 _S166 = float3(0.0, 0.0, _S155);
+#line 258
+            float _S165 = giDistance_0(position_9 - _S163, kernelContext_49);
+
+#line 258
+            float _S166 = _S164 - _S165;
+
+            float3 _S167 = float3(0.0, 0.0, _S156);
 
 #line 260
-            float _S167 = giDistance_0(position_8 + _S166, kernelContext_48);
+            float _S168 = giDistance_0(position_9 + _S167, kernelContext_49);
 
 #line 260
-            float _S168 = giDistance_0(position_8 - _S166, kernelContext_48);
+            float _S169 = giDistance_0(position_9 - _S167, kernelContext_49);
 
-            (&result_0)->normal_7 = giNormalisedOr_0(float3(_S161, _S165, _S167 - _S168), - direction_3);
+            (&result_0)->normal_7 = giNormalisedOr_0(float3(_S162, _S166, _S168 - _S169), - direction_3);
             (&result_0)->closest_0 = closest_1;
             return result_0;
         }
-        float _S169 = min(closest_1, recent_0[recentSlot_0]);
-        recent_0[recentSlot_0] = _S157;
-        uint _S170 = (recentSlot_0 + 1U) % 3U;
-        float t_6 = t_5 + max(_S157, surface_0);
+        float _S170 = min(closest_1, recent_0[recentSlot_0]);
+        recent_0[recentSlot_0] = _S158;
+        uint _S171 = (recentSlot_0 + 1U) % 3U;
+        float t_6 = t_5 + max(_S158, surface_0);
 
 #line 242
         uint step_5 = step_4 + 1U;
 
 #line 242
-        closest_1 = _S169;
+        closest_1 = _S170;
 
 #line 242
-        recentSlot_0 = _S170;
+        recentSlot_0 = _S171;
 
 #line 242
         step_4 = step_5;
@@ -51155,7 +51729,7 @@ GiTraceHit_0 giSphereTrace_0(float3 origin_5, float3 direction_3, float maxDista
 
 
 #line 286 "src/rendering/gi_gpu/shaders/gi_resolve_common.slang"
-bool grProbeOccluded_0(float3 from_0, float3 to_0, KernelContext_0 thread* kernelContext_49)
+bool grProbeOccluded_0(float3 from_0, float3 to_0, KernelContext_0 thread* kernelContext_50)
 {
 
 #line 287
@@ -51163,9 +51737,9 @@ bool grProbeOccluded_0(float3 from_0, float3 to_0, KernelContext_0 thread* kerne
     float span_1 = length(offset_2);
 
 #line 288
-    float _S171 = giFinestVoxel_1(kernelContext_49);
+    float _S172 = giFinestVoxel_1(kernelContext_50);
 
-    if(span_1 <= (_S171 * 2.0))
+    if(span_1 <= (_S172 * 2.0))
     {
 
 #line 291
@@ -51173,12 +51747,12 @@ bool grProbeOccluded_0(float3 from_0, float3 to_0, KernelContext_0 thread* kerne
     }
 
 #line 291
-    float _S172 = giDistance_1(from_0, kernelContext_49);
+    float _S173 = giDistance_1(from_0, kernelContext_50);
 
 #line 291
-    float _S173 = giDistance_1(to_0, kernelContext_49);
+    float _S174 = giDistance_1(to_0, kernelContext_50);
 
-    if((_S172 + _S173) >= span_1)
+    if((_S173 + _S174) >= span_1)
     {
 
 #line 294
@@ -51186,14 +51760,14 @@ bool grProbeOccluded_0(float3 from_0, float3 to_0, KernelContext_0 thread* kerne
     }
 
 #line 294
-    GiTraceHit_0 _S174 = giSphereTrace_0(from_0, offset_2 / float3(span_1) , span_1 - _S171, 0.0, kernelContext_49);
+    GiTraceHit_0 _S175 = giSphereTrace_0(from_0, offset_2 / float3(span_1) , span_1 - _S172, 0.0, kernelContext_50);
 
-    return _S174.hit_3;
+    return _S175.hit_3;
 }
 
 
 #line 273 "src/rendering/gi_gpu/shaders/gi_probe_common.slang"
-void gpLoadPayload_0(uint probe_4, uint floats_0, array<float, int(48)> thread* payload_0, KernelContext_0 thread* kernelContext_50)
+void gpLoadPayload_0(uint probe_4, uint floats_0, array<float, int(48)> thread* payload_0, KernelContext_0 thread* kernelContext_51)
 {
 
 #line 273
@@ -51213,12 +51787,12 @@ void gpLoadPayload_0(uint probe_4, uint floats_0, array<float, int(48)> thread* 
         }
 
 #line 274
-        float _S175;
+        float _S176;
         if(index_1 < floats_0)
         {
 
 #line 275
-            _S175 = *(kernelContext_50->giProbes_0->payloads_0+(probe_4 * floats_0 + index_1));
+            _S176 = *(kernelContext_51->giProbes_0->payloads_0+(probe_4 * floats_0 + index_1));
 
 #line 275
         }
@@ -51226,13 +51800,13 @@ void gpLoadPayload_0(uint probe_4, uint floats_0, array<float, int(48)> thread* 
         {
 
 #line 275
-            _S175 = 0.0;
+            _S176 = 0.0;
 
 #line 275
         }
 
 #line 275
-        (*payload_0)[index_1] = _S175;
+        (*payload_0)[index_1] = _S176;
 
 #line 274
         index_1 = index_1 + 1U;
@@ -51279,8 +51853,8 @@ void gpOctahedralUv_0(float3 direction_4, float thread* u_0, float thread* v_4)
 
 #line 156
     }
-    float _S176 = p_3.x;
-    float _S177 = p_3.y;
+    float _S177 = p_3.x;
+    float _S178 = p_3.y;
 
 #line 158
     float px_0;
@@ -51291,34 +51865,34 @@ void gpOctahedralUv_0(float3 direction_4, float thread* u_0, float thread* v_4)
     {
 
 #line 160
-        float _S178 = 1.0 - abs(_S177);
+        float _S179 = 1.0 - abs(_S178);
 
 #line 160
-        if(_S176 >= 0.0)
-        {
-
-#line 160
-            px_0 = 1.0;
-
-#line 160
-        }
-        else
-        {
-
-#line 160
-            px_0 = -1.0;
-
-#line 160
-        }
-
-#line 160
-        float fx_3 = _S178 * px_0;
-        float _S179 = 1.0 - abs(_S176);
-
-#line 161
         if(_S177 >= 0.0)
         {
 
+#line 160
+            px_0 = 1.0;
+
+#line 160
+        }
+        else
+        {
+
+#line 160
+            px_0 = -1.0;
+
+#line 160
+        }
+
+#line 160
+        float fx_3 = _S179 * px_0;
+        float _S180 = 1.0 - abs(_S177);
+
+#line 161
+        if(_S178 >= 0.0)
+        {
+
 #line 161
             px_0 = 1.0;
 
@@ -51334,7 +51908,7 @@ void gpOctahedralUv_0(float3 direction_4, float thread* u_0, float thread* v_4)
         }
 
 #line 161
-        float fy_3 = _S179 * px_0;
+        float fy_3 = _S180 * px_0;
 
 #line 161
         px_0 = fx_3;
@@ -51348,10 +51922,10 @@ void gpOctahedralUv_0(float3 direction_4, float thread* u_0, float thread* v_4)
     {
 
 #line 159
-        px_0 = _S176;
+        px_0 = _S177;
 
 #line 159
-        py_0 = _S177;
+        py_0 = _S178;
 
 #line 159
     }
@@ -51374,7 +51948,7 @@ float3 gpDecode_0(uint encoding_0, const array<float, int(48)> thread* payload_1
 
 
 
-        array<float, int(4)> _S180 = { 0.28209498524665833, 0.32573533058166504 * direction_5.y, 0.32573533058166504 * direction_5.z, 0.32573533058166504 * direction_5.x };
+        array<float, int(4)> _S181 = { 0.28209498524665833, 0.32573533058166504 * direction_5.y, 0.32573533058166504 * direction_5.z, 0.32573533058166504 * direction_5.x };
 
         thread float3 result_1 = float3(0.0, 0.0, 0.0);
 
@@ -51395,12 +51969,12 @@ float3 gpDecode_0(uint encoding_0, const array<float, int(48)> thread* payload_1
             }
 
 #line 230
-            uint _S181 = c_0 * 3U;
+            uint _S182 = c_0 * 3U;
 
 #line 230
-            result_1.x = result_1.x + (*payload_1)[_S181] * _S180[c_0];
-            result_1.y = result_1.y + (*payload_1)[_S181 + 1U] * _S180[c_0];
-            result_1.z = result_1.z + (*payload_1)[_S181 + 2U] * _S180[c_0];
+            result_1.x = result_1.x + (*payload_1)[_S182] * _S181[c_0];
+            result_1.y = result_1.y + (*payload_1)[_S182 + 1U] * _S181[c_0];
+            result_1.z = result_1.z + (*payload_1)[_S182 + 2U] * _S181[c_0];
 
 #line 229
             c_0 = c_0 + 1U;
@@ -51420,35 +51994,35 @@ float3 gpDecode_0(uint encoding_0, const array<float, int(48)> thread* payload_1
         gpOctahedralUv_0(direction_5, &u_1, &v_5);
         uint x0_1 = uint(u_1);
         uint y0_1 = uint(v_5);
-        uint _S182 = min(x0_1 + 1U, 3U);
+        uint _S183 = min(x0_1 + 1U, 3U);
 
 
 
-        uint _S183 = y0_1 * 4U;
+        uint _S184 = y0_1 * 4U;
 
-        uint _S184 = min(y0_1 + 1U, 3U) * 4U;
+        uint _S185 = min(y0_1 + 1U, 3U) * 4U;
 
-        uint _S185 = (_S183 + x0_1) * 3U;
+        uint _S186 = (_S184 + x0_1) * 3U;
 
 #line 250
-        float3 f00_0 = float3((*payload_1)[_S185], (*payload_1)[_S185 + 1U], (*payload_1)[_S185 + 2U]);
-        uint _S186 = (_S183 + _S182) * 3U;
-        uint _S187 = (_S184 + x0_1) * 3U;
+        float3 f00_0 = float3((*payload_1)[_S186], (*payload_1)[_S186 + 1U], (*payload_1)[_S186 + 2U]);
+        uint _S187 = (_S184 + _S183) * 3U;
+        uint _S188 = (_S185 + x0_1) * 3U;
 
 #line 252
-        float3 f01_0 = float3((*payload_1)[_S187], (*payload_1)[_S187 + 1U], (*payload_1)[_S187 + 2U]);
-        uint _S188 = (_S184 + _S182) * 3U;
+        float3 f01_0 = float3((*payload_1)[_S188], (*payload_1)[_S188 + 1U], (*payload_1)[_S188 + 2U]);
+        uint _S189 = (_S185 + _S183) * 3U;
 
 #line 253
-        float3 _S189 = float3((u_1 - float(x0_1))) ;
-        float3 top_0 = f00_0 + (float3((*payload_1)[_S186], (*payload_1)[_S186 + 1U], (*payload_1)[_S186 + 2U]) - f00_0) * _S189;
+        float3 _S190 = float3((u_1 - float(x0_1))) ;
+        float3 top_0 = f00_0 + (float3((*payload_1)[_S187], (*payload_1)[_S187 + 1U], (*payload_1)[_S187 + 2U]) - f00_0) * _S190;
 
-        return top_0 + (f01_0 + (float3((*payload_1)[_S188], (*payload_1)[_S188 + 1U], (*payload_1)[_S188 + 2U]) - f01_0) * _S189 - top_0) * float3((v_5 - float(y0_1))) ;
+        return top_0 + (f01_0 + (float3((*payload_1)[_S189], (*payload_1)[_S189 + 1U], (*payload_1)[_S189 + 2U]) - f01_0) * _S190 - top_0) * float3((v_5 - float(y0_1))) ;
     }
-    float3 _S190 = float3(0.0, 0.0, 0.0);
+    float3 _S191 = float3(0.0, 0.0, 0.0);
 
 #line 258
-    float3 result_2 = _S190;
+    float3 result_2 = _S191;
 
 #line 258
     c_0 = 0U;
@@ -51471,8 +52045,8 @@ float3 gpDecode_0(uint encoding_0, const array<float, int(48)> thread* payload_1
         }
 
 #line 261
-        float _S191 = max(0.0, dot(kGpAxes_0[c_0], direction_5));
-        if(_S191 <= 0.0)
+        float _S192 = max(0.0, dot(kGpAxes_0[c_0], direction_5));
+        if(_S192 <= 0.0)
         {
 
 #line 263
@@ -51484,12 +52058,12 @@ float3 gpDecode_0(uint encoding_0, const array<float, int(48)> thread* payload_1
 
 
 
-        uint _S192 = c_0 * 3U;
+        uint _S193 = c_0 * 3U;
 
-        float total_2 = total_1 + _S191;
+        float total_2 = total_1 + _S192;
 
 #line 267
-        result_2 = result_2 + float3((*payload_1)[_S192], (*payload_1)[_S192 + 1U], (*payload_1)[_S192 + 2U]) * float3(_S191) ;
+        result_2 = result_2 + float3((*payload_1)[_S193], (*payload_1)[_S193 + 1U], (*payload_1)[_S193 + 2U]) * float3(_S192) ;
 
 #line 267
         total_1 = total_2;
@@ -51513,7 +52087,7 @@ float3 gpDecode_0(uint encoding_0, const array<float, int(48)> thread* payload_1
     {
 
 #line 269
-        result_2 = _S190;
+        result_2 = _S191;
 
 #line 269
     }
@@ -51523,358 +52097,492 @@ float3 gpDecode_0(uint encoding_0, const array<float, int(48)> thread* payload_1
 }
 
 
-#line 344 "src/rendering/gi_gpu/shaders/gi_resolve_common.slang"
-void grTracedProbe_0(uint level_9, int3 cell_4, float3 position_9, float3 normal_8, float3 reflection_0, uint frame_2, GrTracedSum_0 thread* diffuse_0, GrTracedSum_0 thread* specular_0, KernelContext_0 thread* kernelContext_51)
+#line 353 "src/rendering/gi_gpu/shaders/gi_resolve_common.slang"
+GrTracedAnswer_0 grTracedProbe_0(uint level_10, int3 cell_4, float3 position_10, float3 normal_8, float3 reflection_0, uint frame_2, KernelContext_0 thread* kernelContext_52)
 {
+    thread GrTracedAnswer_0 answer_2;
+    float3 _S194 = float3(0.0, 0.0, 0.0);
 
-#line 345
-    uint _S193 = gpLayoutProbe_0(level_9, cell_4, kernelContext_51);
+#line 356
+    (&answer_2)->diffuse_0 = _S194;
+    (&answer_2)->diffuseShare_0 = 0.0;
+    (&answer_2)->specular_0 = _S194;
+    (&answer_2)->specularShare_0 = 0.0;
+    (&answer_2)->age_1 = 0.0;
 
-    if(_S193 == 4294967295U)
+#line 360
+    uint _S195 = gpLayoutProbe_0(level_10, cell_4, kernelContext_52);
+
+    if(_S195 == 4294967295U)
     {
 
-#line 348
-        return;
+#line 363
+        return answer_2;
     }
-    uint _S194 = _S193 * 4U;
+    uint _S196 = _S195 * 4U;
 
-#line 350
-    float4 device* _S195 = kernelContext_51->giProbes_0->probes_0+(_S194 + 1U);
+#line 365
+    float4 device* _S197 = kernelContext_52->giProbes_0->probes_0+(_S196 + 1U);
 
-#line 350
-    float4 record_8 = *_S195;
+#line 365
+    float4 record_8 = *_S197;
 
-#line 350
-    bool _S196;
-    if(((*_S195).y) == 0.0)
+#line 365
+    bool _S198;
+    if(((*_S197).y) == 0.0)
     {
 
-#line 351
-        _S196 = true;
+#line 366
+        _S198 = true;
 
-#line 351
+#line 366
     }
     else
     {
 
-#line 351
-        _S196 = (record_8.z) == 0.0;
+#line 366
+        _S198 = (record_8.z) == 0.0;
 
-#line 351
+#line 366
     }
 
-#line 351
-    if(_S196)
+#line 366
+    if(_S198)
     {
 
-#line 352
-        return;
+#line 367
+        return answer_2;
     }
 
-#line 352
-    float _S197 = grTracedSpacing_1(level_9, kernelContext_51);
+#line 367
+    float _S199 = grTracedSpacing_1(level_10, kernelContext_52);
 
 
-    float3 at_0 = (*(kernelContext_51->giProbes_0->probes_0+_S194)).xyz;
-    float3 offset_3 = position_9 - at_0;
+)cy_msl",
+    R"cy_msl(    float3 at_0 = (*(kernelContext_52->giProbes_0->probes_0+_S196)).xyz;
+    float3 offset_3 = position_10 - at_0;
     float span_2 = length(offset_3);
-    if(span_2 > _S197)
+    if(span_2 > _S199)
     {
 
-#line 359
-        return;
+#line 374
+        return answer_2;
     }
 
-    float _S198 = 1.0 - gpClamp_0(span_2 / _S197, 0.0, 1.0);
+    float _S200 = 1.0 - gpClamp_0(span_2 / _S199, 0.0, 1.0);
 
-#line 362
-    float _S199 = gpVisibilityWeight_0(_S193, at_0, position_9, kernelContext_51);
+#line 377
+    float _S201 = gpVisibilityWeight_0(_S195, at_0, position_10, kernelContext_52);
 
-#line 362
-    float falloff_0 = _S198 * _S199;
+#line 377
+    float falloff_0 = _S200 * _S201;
     bool apart_0 = span_2 > 0.00009999999747379;
 
-#line 363
+#line 378
     float3 toward_1;
     if(apart_0)
     {
 
-#line 364
+#line 379
         toward_1 = - offset_3 / float3(span_2) ;
 
-#line 364
+#line 379
     }
     else
     {
 
-#line 364
+#line 379
         toward_1 = normal_8;
 
-#line 364
+#line 379
     }
 
-#line 364
-    float diffuseShare_0;
+#line 379
+    float diffuseShare_1;
     if(apart_0)
     {
 
-#line 365
-        diffuseShare_0 = falloff_0 * grFacing_0(toward_1, normal_8);
+#line 380
+        diffuseShare_1 = falloff_0 * grFacing_0(toward_1, normal_8);
 
-#line 365
+#line 380
     }
     else
     {
 
-#line 365
-        diffuseShare_0 = falloff_0;
+#line 380
+        diffuseShare_1 = falloff_0;
 
-#line 365
+#line 380
     }
 
-#line 365
-    float specularShare_0;
+#line 380
+    float specularShare_1;
     if(apart_0)
     {
 
-#line 366
-        specularShare_0 = falloff_0 * grFacing_0(toward_1, reflection_0);
+#line 381
+        specularShare_1 = falloff_0 * grFacing_0(toward_1, reflection_0);
 
-#line 366
+#line 381
     }
     else
     {
 
-#line 366
-        specularShare_0 = falloff_0;
+#line 381
+        specularShare_1 = falloff_0;
 
-#line 366
+#line 381
     }
-)cy_msl",
-    R"cy_msl(    float3 lifted_0 = position_9 + normal_8 * float3((as_type<float>((kernelContext_51->giProbes_0->constants_0[1U].y)))) ;
-    if(diffuseShare_0 <= 0.0)
+    float3 lifted_0 = position_10 + normal_8 * float3((as_type<float>((kernelContext_52->giProbes_0->constants_0[1U].y)))) ;
+    if(diffuseShare_1 <= 0.0)
     {
 
-#line 368
-        _S196 = specularShare_0 <= 0.0;
+#line 383
+        _S198 = specularShare_1 <= 0.0;
 
-#line 368
+#line 383
     }
     else
     {
 
-#line 368
-        _S196 = false;
+#line 383
+        _S198 = false;
 
-#line 368
+#line 383
     }
 
-#line 368
-    if(_S196)
+#line 383
+    if(_S198)
     {
 
-#line 368
-        _S196 = true;
+#line 383
+        _S198 = true;
 
-#line 368
+#line 383
     }
     else
     {
 
-#line 368
-        bool _S200 = grProbeOccluded_0(lifted_0, at_0, kernelContext_51);
+#line 383
+        bool _S202 = grProbeOccluded_0(lifted_0, at_0, kernelContext_52);
 
-#line 368
-        _S196 = _S200;
+#line 383
+        _S198 = _S202;
 
-#line 368
+#line 383
     }
 
-#line 368
-    if(_S196)
+#line 383
+    if(_S198)
     {
 
-#line 369
-        return;
+#line 384
+        return answer_2;
     }
-    uint encoding_1 = kernelContext_51->giProbes_0->constants_0[0U].x;
+    uint encoding_1 = kernelContext_52->giProbes_0->constants_0[0U].x;
     thread array<float, int(48)> data_0;
 
-#line 372
-    gpLoadPayload_0(_S193, kernelContext_51->giProbes_0->constants_0[0U].y, &data_0, kernelContext_51);
+#line 387
+    gpLoadPayload_0(_S195, kernelContext_52->giProbes_0->constants_0[0U].y, &data_0, kernelContext_52);
 
     uint last_3 = (as_type<uint>((record_8.x)));
 
-#line 374
-    float age_1;
+#line 389
+    float _S203;
     if(frame_2 > last_3)
     {
 
-#line 375
-        age_1 = float(frame_2 - last_3);
+#line 390
+        _S203 = float(frame_2 - last_3);
 
-#line 375
+#line 390
     }
     else
     {
 
-#line 375
-        age_1 = 0.0;
+#line 390
+        _S203 = 0.0;
 
-#line 375
+#line 390
     }
-    if(diffuseShare_0 > 0.0)
+
+#line 390
+    (&answer_2)->age_1 = _S203;
+    if(diffuseShare_1 > 0.0)
     {
 
-#line 376
-        thread array<float, int(48)> _S201 = data_0;
+#line 391
+        thread array<float, int(48)> _S204 = data_0;
 
-#line 376
-        float3 _S202 = gpDecode_0(encoding_1, &_S201, normal_8);
-        diffuse_0->total_0 = diffuse_0->total_0 + _S202 * float3(diffuseShare_0) ;
-        diffuse_0->weight_3 = diffuse_0->weight_3 + diffuseShare_0;
-        diffuse_0->oldest_0 = max(diffuse_0->oldest_0, age_1);
+#line 391
+        float3 _S205 = gpDecode_0(encoding_1, &_S204, normal_8);
+        (&answer_2)->diffuse_0 = _S205;
+        (&answer_2)->diffuseShare_0 = diffuseShare_1;
 
-#line 376
+#line 391
     }
 
-#line 381
-    if(specularShare_0 > 0.0)
+
+
+    if(specularShare_1 > 0.0)
     {
 
-#line 381
-        thread array<float, int(48)> _S203 = data_0;
+#line 395
+        thread array<float, int(48)> _S206 = data_0;
 
-#line 381
-        float3 _S204 = gpDecode_0(encoding_1, &_S203, reflection_0);
-        specular_0->total_0 = specular_0->total_0 + _S204 * float3(specularShare_0) ;
-        specular_0->weight_3 = specular_0->weight_3 + specularShare_0;
-        specular_0->oldest_0 = max(specular_0->oldest_0, age_1);
+#line 395
+        float3 _S207 = gpDecode_0(encoding_1, &_S206, reflection_0);
+        (&answer_2)->specular_0 = _S207;
+        (&answer_2)->specularShare_0 = specularShare_1;
 
-#line 381
+#line 395
     }
 
-#line 386
-    return;
+
+
+    return answer_2;
 }
 
 
-#line 417
-GrTracedSum_0 grSampleTracedPart_0(float3 position_10, float3 normal_9, uint frame_3, uint lane_0, uint lanes_0, KernelContext_0 thread* kernelContext_52)
+#line 455
+float4 grSampleTracedCell_0(float3 position_11, float3 normal_9, uint frame_3, uint index_2, float thread* age_2, KernelContext_0 thread* kernelContext_53)
 {
 
-#line 418
-    uint _S205 = kernelContext_52->giProbes_0->constants_0[1U].z;
-    GrTracedSum_0 _S206 = grTracedNone_0();
+#line 456
+    uint _S208 = kernelContext_53->giProbes_0->constants_0[1U].z;
+    *age_2 = 0.0;
 
-#line 419
-    thread GrTracedSum_0 sum_2 = _S206;
+#line 457
+    uint level_11 = 0U;
 
-#line 419
-    uint level_10 = 0U;
-
-#line 419
-    uint next_0 = lane_0;
+#line 457
+    uint next_0 = index_2;
 
     for(;;)
     {
 
-#line 421
-        if(level_10 < _S205)
+#line 459
+        if(level_11 < _S208)
         {
         }
         else
         {
 
-#line 421
+#line 459
             break;
         }
 
-#line 422
-        thread int3 lo_3;
-        thread int3 cells_2;
+#line 460
+        thread int3 lo_4;
+        thread int3 cells_3;
 
-#line 423
-        grTracedCells_0(level_10, position_10, &lo_3, &cells_2, kernelContext_52);
+#line 461
+        grTracedCells_0(level_11, position_11, &lo_4, &cells_3, kernelContext_53);
 
-        uint count_2 = uint(cells_2.x * cells_2.y * cells_2.z);
+        uint count_4 = uint(cells_3.x * cells_3.y * cells_3.z);
+        if(next_0 < count_4)
+        {
 
-#line 425
-        uint next_1 = next_0;
+#line 465
+            uint row_0 = next_0 / uint(cells_3.x);
+            int3 _S209 = lo_4;
+
+#line 466
+            uint _S210 = next_0 % uint(cells_3.x);
+
+#line 466
+            int _S211 = int(_S210);
+
+#line 466
+            uint _S212 = row_0 % uint(cells_3.y);
+
+#line 466
+            int _S213 = int(_S212);
+            uint _S214 = row_0 / uint(cells_3.y);
+
+#line 467
+            GrTracedAnswer_0 _S215 = grTracedProbe_0(level_11, _S209 + int3(_S211, _S213, int(_S214)), position_11, normal_9, normal_9, frame_3, kernelContext_53);
+
+
+            *age_2 = _S215.age_1;
+            return float4(_S215.diffuse_0, _S215.diffuseShare_0);
+        }
+        uint next_1 = next_0 - count_4;
+
+#line 459
+        level_11 = level_11 + 1U;
+
+#line 459
+        next_0 = next_1;
+
+#line 459
+    }
+
+#line 475
+    return float4(0.0, 0.0, 0.0, 0.0);
+}
+
+
+#line 403
+void grTracedAdd_0(GrTracedSum_0 thread* sum_2, float3 value_4, float share_0, float age_3)
+{
+
+#line 404
+    if(share_0 > 0.0)
+    {
+
+#line 405
+        sum_2->total_0 = sum_2->total_0 + value_4 * float3(share_0) ;
+        sum_2->weight_3 = sum_2->weight_3 + share_0;
+        sum_2->oldest_0 = max(sum_2->oldest_0, age_3);
+
+#line 404
+    }
+
+#line 409
+    return;
+}
+
+
+#line 305
+float4 grFinish_0(float3 total_3, float weight_6, float oldest_1)
+{
+
+#line 306
+    if(weight_6 <= 0.0)
+    {
+
+#line 307
+        return float4(0.0, 0.0, 0.0, 0.0);
+    }
+
+    return float4(total_3 / float3(weight_6) , gpClamp_0(1.0 - gpClamp_0(oldest_1 / 240.0, 0.0, 1.0) * 0.75, 0.0, 1.0));
+}
+
+
+#line 638 "src/rendering/gi_gpu/shaders/gi_screen_probes_common.slang"
+void spGatherStandIn_0(const SpProbe_0 thread* probe_5, uint cacheFrame_2, uint lane_0, KernelContext_0 thread* kernelContext_54)
+{
+
+#line 639
+    thread GrTracedSum_0 sum_3 = grTracedNone_0();
+
+#line 639
+    float3 _S216 = probe_5->position_2;
+
+#line 639
+    uint _S217 = grTracedCount_0(probe_5->position_2, kernelContext_54);
+
+#line 639
+    uint first_2 = 0U;
+
+    for(;;)
+    {
+
+#line 641
+        if(first_2 < _S217)
+        {
+        }
+        else
+        {
+
+#line 641
+            break;
+        }
+
+#line 642
+        thread float age_4;
+
+#line 642
+        float4 _S218 = grSampleTracedCell_0(_S216, probe_5->normal_4, cacheFrame_2, first_2 + lane_0, &age_4, kernelContext_54);
+        (*kernelContext_54->spLaneValue_0)[lane_0] = _S218;
+
+        (*kernelContext_54->spLaneDirection_0)[lane_0] = float3(age_4, 0.0, 0.0);
+        threadgroup_barrier(mem_flags::mem_threadgroup);
+
+#line 646
+        uint each_0 = 0U;
         for(;;)
         {
 
-#line 426
-            if(next_1 < count_2)
+#line 647
+            bool _S219;
+
+#line 647
+            if(lane_0 == 0U)
+            {
+
+#line 647
+                _S219 = each_0 < 32U;
+
+#line 647
+            }
+            else
+            {
+
+#line 647
+                _S219 = false;
+
+#line 647
+            }
+
+#line 647
+            if(_S219)
             {
             }
             else
             {
 
-#line 426
+#line 647
                 break;
             }
 
-#line 427
-            uint row_0 = next_1 / uint(cells_2.x);
-            int3 _S207 = lo_3;
+#line 648
+            grTracedAdd_0(&sum_3, (*kernelContext_54->spLaneValue_0)[each_0].xyz, (*kernelContext_54->spLaneValue_0)[each_0].w, (*kernelContext_54->spLaneDirection_0)[each_0].x);
 
-#line 428
-            uint _S208 = next_1 % uint(cells_2.x);
+#line 647
+            each_0 = each_0 + 1U;
 
-#line 428
-            int _S209 = int(_S208);
-
-#line 428
-            uint _S210 = row_0 % uint(cells_2.y);
-
-#line 428
-            int _S211 = int(_S210);
-            uint _S212 = row_0 / uint(cells_2.y);
-
-#line 428
-            int3 cell_5 = _S207 + int3(_S209, _S211, int(_S212));
-
-            thread GrTracedSum_0 unused_0 = _S206;
-
-#line 430
-            grTracedProbe_0(level_10, cell_5, position_10, normal_9, normal_9, frame_3, &sum_2, &unused_0, kernelContext_52);
-
-#line 426
-            next_1 = next_1 + lanes_0;
-
-#line 426
+#line 647
         }
 
-#line 433
-        uint next_2 = next_1 - count_2;
 
-#line 421
-        level_10 = level_10 + 1U;
+        threadgroup_barrier(mem_flags::mem_threadgroup);
 
-#line 421
-        next_0 = next_2;
+#line 641
+        first_2 = first_2 + 32U;
 
-#line 421
+#line 641
     }
 
-#line 435
-    return sum_2;
+#line 652
+    if(lane_0 == 0U)
+    {
+
+#line 653
+        *kernelContext_54->spStandIn_0 = grFinish_0((&sum_3)->total_0, (&sum_3)->weight_3, (&sum_3)->oldest_0);
+
+#line 652
+    }
+
+
+    return;
 }
 
 
-#line 88
+#line 88 "src/rendering/gi_gpu/shaders/gi_resolve_common.slang"
 void grBasis_0(float3 normal_10, float3 thread* tangent_0, float3 thread* bitangent_0)
 {
 
 #line 89
-    float _S213 = normal_10.z;
+    float _S220 = normal_10.z;
 
 #line 89
     float sign_0;
 
 #line 89
-    if(_S213 >= 0.0)
+    if(_S220 >= 0.0)
     {
 
 #line 89
@@ -51890,16 +52598,16 @@ void grBasis_0(float3 normal_10, float3 thread* tangent_0, float3 thread* bitang
 
 #line 89
     }
-    float a_1 = -1.0 / (sign_0 + _S213);
-    float _S214 = normal_10.x;
+    float a_1 = -1.0 / (sign_0 + _S220);
+    float _S221 = normal_10.x;
 
 #line 91
-    float _S215 = normal_10.y;
+    float _S222 = normal_10.y;
 
 #line 91
-    float b_1 = _S214 * _S215 * a_1;
-    *tangent_0 = float3(1.0 + sign_0 * _S214 * _S214 * a_1, sign_0 * b_1, - sign_0 * _S214);
-    *bitangent_0 = float3(b_1, sign_0 + _S215 * _S215 * a_1, - _S215);
+    float b_1 = _S221 * _S222 * a_1;
+    *tangent_0 = float3(1.0 + sign_0 * _S221 * _S221 * a_1, sign_0 * b_1, - sign_0 * _S221);
+    *bitangent_0 = float3(b_1, sign_0 + _S222 * _S222 * a_1, - _S222);
     return;
 }
 
@@ -51924,23 +52632,23 @@ void spBasis_0(float3 d_0, array<float, int(9)> thread* basis_0)
 
 #line 95
     (*basis_0)[int(0)] = 0.28209498524665833;
-    float _S216 = d_0.y;
+    float _S223 = d_0.y;
 
 #line 96
-    (*basis_0)[int(1)] = 0.48860299587249756 * _S216;
-    float _S217 = d_0.z;
+    (*basis_0)[int(1)] = 0.48860299587249756 * _S223;
+    float _S224 = d_0.z;
 
 #line 97
-    (*basis_0)[int(2)] = 0.48860299587249756 * _S217;
-    float _S218 = d_0.x;
+    (*basis_0)[int(2)] = 0.48860299587249756 * _S224;
+    float _S225 = d_0.x;
 
 #line 98
-    (*basis_0)[int(3)] = 0.48860299587249756 * _S218;
-    (*basis_0)[int(4)] = 1.09254801273345947 * (_S218 * _S216);
-    (*basis_0)[int(5)] = 1.09254801273345947 * (_S216 * _S217);
-    (*basis_0)[int(6)] = 0.31539198756217957 * (3.0 * (_S217 * _S217) - 1.0);
-    (*basis_0)[int(7)] = 1.09254801273345947 * (_S218 * _S217);
-    (*basis_0)[int(8)] = 0.54627400636672974 * (_S218 * _S218 - _S216 * _S216);
+    (*basis_0)[int(3)] = 0.48860299587249756 * _S225;
+    (*basis_0)[int(4)] = 1.09254801273345947 * (_S225 * _S223);
+    (*basis_0)[int(5)] = 1.09254801273345947 * (_S223 * _S224);
+    (*basis_0)[int(6)] = 0.31539198756217957 * (3.0 * (_S224 * _S224) - 1.0);
+    (*basis_0)[int(7)] = 1.09254801273345947 * (_S225 * _S224);
+    (*basis_0)[int(8)] = 0.54627400636672974 * (_S225 * _S225 - _S223 * _S223);
     return;
 }
 
@@ -51950,12 +52658,12 @@ uint spBandOf_0(uint k_3)
 {
 
 #line 106
-    uint _S219;
+    uint _S226;
     if(k_3 == 0U)
     {
 
 #line 107
-        _S219 = 0U;
+        _S226 = 0U;
 
 #line 107
     }
@@ -51967,7 +52675,7 @@ uint spBandOf_0(uint k_3)
         {
 
 #line 107
-            _S219 = 1U;
+            _S226 = 1U;
 
 #line 107
         }
@@ -51975,7 +52683,7 @@ uint spBandOf_0(uint k_3)
         {
 
 #line 107
-            _S219 = 2U;
+            _S226 = 2U;
 
 #line 107
         }
@@ -51984,7 +52692,7 @@ uint spBandOf_0(uint k_3)
     }
 
 #line 107
-    return _S219;
+    return _S226;
 }
 
 float3 spEvaluate_0(const array<float3, int(9)> thread* coefficients_6, float3 direction_6, float3 band_0)
@@ -51995,7 +52703,7 @@ float3 spEvaluate_0(const array<float3, int(9)> thread* coefficients_6, float3 d
     spBasis_0(direction_6, &basis_1);
 
 #line 112
-    float3 sum_3 = float3(0.0, 0.0, 0.0);
+    float3 sum_4 = float3(0.0, 0.0, 0.0);
 
 #line 112
     uint k_4 = 0U;
@@ -52050,13 +52758,13 @@ float3 spEvaluate_0(const array<float3, int(9)> thread* coefficients_6, float3 d
 
 #line 116
         }
-        float3 _S220 = sum_3 + (*coefficients_6)[k_4] * float3((basis_1[k_4] * scale_0)) ;
+        float3 _S227 = sum_4 + (*coefficients_6)[k_4] * float3((basis_1[k_4] * scale_0)) ;
 
 #line 114
         uint k_5 = k_4 + 1U;
 
 #line 114
-        sum_3 = _S220;
+        sum_4 = _S227;
 
 #line 114
         k_4 = k_5;
@@ -52065,29 +52773,29 @@ float3 spEvaluate_0(const array<float3, int(9)> thread* coefficients_6, float3 d
     }
 
 #line 119
-    return float3(max(sum_3.x, 0.0), max(sum_3.y, 0.0), max(sum_3.z, 0.0));
+    return float3(max(sum_4.x, 0.0), max(sum_4.y, 0.0), max(sum_4.z, 0.0));
 }
 
 
 #line 508 "src/rendering/gi_gpu/shaders/gi_probe_common.slang"
-float4 gpSample_0(float3 position_11, float3 normal_12, uint frame_4, KernelContext_0 thread* kernelContext_53)
+float4 gpSample_0(float3 position_12, float3 normal_12, uint frame_4, KernelContext_0 thread* kernelContext_55)
 {
 
 #line 509
-    uint4 counts_0 = kernelContext_53->giProbes_0->constants_0[0U];
-    uint _S221 = counts_0.x;
-    uint _S222 = counts_0.y;
-    uint _S223 = kernelContext_53->giProbes_0->constants_0[1U].z;
-    float _S224 = (as_type<float>((kernelContext_53->giProbes_0->constants_0[5U].x)));
+    uint4 counts_0 = kernelContext_55->giProbes_0->constants_0[0U];
+    uint _S228 = counts_0.x;
+    uint _S229 = counts_0.y;
+    uint _S230 = kernelContext_55->giProbes_0->constants_0[1U].z;
+    float _S231 = (as_type<float>((kernelContext_55->giProbes_0->constants_0[5U].x)));
 
 #line 513
-    float3 total_3 = float3(0.0, 0.0, 0.0);
+    float3 total_4 = float3(0.0, 0.0, 0.0);
 
 #line 513
-    float oldest_1 = 0.0;
+    float oldest_2 = 0.0;
 
 #line 513
-    uint level_11 = 0U;
+    uint level_12 = 0U;
 
 #line 513
     float totalWeight_0 = 0.0;
@@ -52098,7 +52806,7 @@ float4 gpSample_0(float3 position_11, float3 normal_12, uint frame_4, KernelCont
     {
 
 #line 517
-        if(level_11 < _S223)
+        if(level_12 < _S230)
         {
         }
         else
@@ -52109,28 +52817,28 @@ float4 gpSample_0(float3 position_11, float3 normal_12, uint frame_4, KernelCont
         }
 
 #line 518
-        float spacing_0 = _S224 * float(1U << level_11);
+        float spacing_0 = _S231 * float(1U << level_12);
         float radius_2 = spacing_0 * 1.5;
-        float _S225 = position_11.x;
+        float _S232 = position_12.x;
 
 #line 520
-        int _S226 = gpFloorDiv_0(_S225 - radius_2, spacing_0);
-        float _S227 = position_11.y;
+        int _S233 = gpFloorDiv_0(_S232 - radius_2, spacing_0);
+        float _S234 = position_12.y;
 
 #line 521
-        int _S228 = gpFloorDiv_0(_S227 - radius_2, spacing_0);
-        float _S229 = position_11.z;
-        int _S230 = gpFloorDiv_0(_S225 + radius_2, spacing_0);
-        int _S231 = gpFloorDiv_0(_S227 + radius_2, spacing_0);
-        int _S232 = gpFloorDiv_0(_S229 + radius_2, spacing_0);
+        int _S235 = gpFloorDiv_0(_S234 - radius_2, spacing_0);
+        float _S236 = position_12.z;
+        int _S237 = gpFloorDiv_0(_S232 + radius_2, spacing_0);
+        int _S238 = gpFloorDiv_0(_S234 + radius_2, spacing_0);
+        int _S239 = gpFloorDiv_0(_S236 + radius_2, spacing_0);
 
 #line 525
-        int z_2 = gpFloorDiv_0(_S229 - radius_2, spacing_0);
+        int z_2 = gpFloorDiv_0(_S236 - radius_2, spacing_0);
         for(;;)
         {
 
 #line 526
-            if(z_2 <= _S232)
+            if(z_2 <= _S239)
             {
             }
             else
@@ -52141,13 +52849,13 @@ float4 gpSample_0(float3 position_11, float3 normal_12, uint frame_4, KernelCont
             }
 
 #line 526
-            float3 total_4 = total_3;
+            float3 total_5 = total_4;
 
 #line 526
-            float oldest_2 = oldest_1;
+            float oldest_3 = oldest_2;
 
 #line 526
-            int y_4 = _S228;
+            int y_4 = _S235;
 
 #line 526
             float totalWeight_1 = totalWeight_0;
@@ -52155,7 +52863,7 @@ float4 gpSample_0(float3 position_11, float3 normal_12, uint frame_4, KernelCont
             {
 
 #line 527
-                if(y_4 <= _S231)
+                if(y_4 <= _S238)
                 {
                 }
                 else
@@ -52166,13 +52874,13 @@ float4 gpSample_0(float3 position_11, float3 normal_12, uint frame_4, KernelCont
                 }
 
 #line 527
-                float3 total_5 = total_4;
+                float3 total_6 = total_5;
 
 #line 527
-                float oldest_3 = oldest_2;
+                float oldest_4 = oldest_3;
 
 #line 527
-                int x_4 = _S226;
+                int x_4 = _S233;
 
 #line 527
                 float totalWeight_2 = totalWeight_1;
@@ -52180,7 +52888,7 @@ float4 gpSample_0(float3 position_11, float3 normal_12, uint frame_4, KernelCont
                 {
 
 #line 528
-                    if(x_4 <= _S230)
+                    if(x_4 <= _S237)
                     {
                     }
                     else
@@ -52191,9 +52899,9 @@ float4 gpSample_0(float3 position_11, float3 normal_12, uint frame_4, KernelCont
                     }
 
 #line 528
-                    uint _S233 = gpLayoutProbe_0(level_11, int3(x_4, y_4, z_2), kernelContext_53);
+                    uint _S240 = gpLayoutProbe_0(level_12, int3(x_4, y_4, z_2), kernelContext_55);
 
-                    if(_S233 == 4294967295U)
+                    if(_S240 == 4294967295U)
                     {
 
 #line 531
@@ -52205,21 +52913,21 @@ float4 gpSample_0(float3 position_11, float3 normal_12, uint frame_4, KernelCont
 
 
 
-                    uint _S234 = _S233 * 4U;
+                    uint _S241 = _S240 * 4U;
 
 #line 533
-                    float4 device* _S235 = kernelContext_53->giProbes_0->probes_0+(_S234 + 1U);
+                    float4 device* _S242 = kernelContext_55->giProbes_0->probes_0+(_S241 + 1U);
 
 #line 533
-                    float4 record_9 = *_S235;
+                    float4 record_9 = *_S242;
 
 #line 533
-                    bool _S236;
-                    if(((*_S235).y) == 0.0)
+                    bool _S243;
+                    if(((*_S242).y) == 0.0)
                     {
 
 #line 534
-                        _S236 = true;
+                        _S243 = true;
 
 #line 534
                     }
@@ -52227,13 +52935,13 @@ float4 gpSample_0(float3 position_11, float3 normal_12, uint frame_4, KernelCont
                     {
 
 #line 534
-                        _S236 = (record_9.z) == 0.0;
+                        _S243 = (record_9.z) == 0.0;
 
 #line 534
                     }
 
 #line 534
-                    if(_S236)
+                    if(_S243)
                     {
 
 #line 535
@@ -52244,8 +52952,8 @@ float4 gpSample_0(float3 position_11, float3 normal_12, uint frame_4, KernelCont
                     }
 
 #line 537
-                    float3 at_1 = (*(kernelContext_53->giProbes_0->probes_0+_S234)).xyz;
-                    float3 offset_4 = position_11 - at_1;
+                    float3 at_1 = (*(kernelContext_55->giProbes_0->probes_0+_S241)).xyz;
+                    float3 offset_4 = position_12 - at_1;
                     float span_3 = length(offset_4);
                     if(span_3 > radius_2)
                     {
@@ -52258,15 +52966,15 @@ float4 gpSample_0(float3 position_11, float3 normal_12, uint frame_4, KernelCont
                     }
 
 #line 543
-                    float weight_6 = 1.0 - gpClamp_0(span_3 / radius_2, 0.0, 1.0);
+                    float weight_7 = 1.0 - gpClamp_0(span_3 / radius_2, 0.0, 1.0);
 
 #line 543
-                    float weight_7;
+                    float weight_8;
                     if(span_3 > 0.00009999999747379)
                     {
 
 #line 544
-                        weight_7 = weight_6 * gpClamp_0((dot(normal_12, - offset_4 / float3(span_3) ) + 1.0) * 0.5, 0.0, 1.0);
+                        weight_8 = weight_7 * gpClamp_0((dot(normal_12, - offset_4 / float3(span_3) ) + 1.0) * 0.5, 0.0, 1.0);
 
 #line 544
                     }
@@ -52274,18 +52982,18 @@ float4 gpSample_0(float3 position_11, float3 normal_12, uint frame_4, KernelCont
                     {
 
 #line 544
-                        weight_7 = weight_6;
+                        weight_8 = weight_7;
 
 #line 544
                     }
 
 #line 544
-                    float _S237 = gpVisibilityWeight_0(_S233, at_1, position_11, kernelContext_53);
+                    float _S244 = gpVisibilityWeight_0(_S240, at_1, position_12, kernelContext_55);
 
 
 
-                    float weight_8 = weight_7 * _S237;
-                    if(weight_8 <= 0.0)
+                    float weight_9 = weight_8 * _S244;
+                    if(weight_9 <= 0.0)
                     {
 
 #line 550
@@ -52299,25 +53007,26 @@ float4 gpSample_0(float3 position_11, float3 normal_12, uint frame_4, KernelCont
                     thread array<float, int(48)> data_1;
 
 #line 552
-                    gpLoadPayload_0(_S233, _S222, &data_1, kernelContext_53);
+                    gpLoadPayload_0(_S240, _S229, &data_1, kernelContext_55);
 
 #line 552
-                    thread array<float, int(48)> _S238 = data_1;
+                    thread array<float, int(48)> _S245 = data_1;
 
 #line 552
-                    float3 _S239 = gpDecode_0(_S221, &_S238, normal_12);
+                    float3 _S246 = gpDecode_0(_S228, &_S245, normal_12);
 
-                    float3 _S240 = total_5 + _S239 * float3(weight_8) ;
-                    float totalWeight_3 = totalWeight_2 + weight_8;
+                    float3 _S247 = total_6 + _S246 * float3(weight_9) ;
+                    float totalWeight_3 = totalWeight_2 + weight_9;
                     uint last_4 = (as_type<uint>((record_9.x)));
 
 #line 556
-                    float age_2;
+)cy_msl",
+    R"cy_msl(                    float age_5;
                     if(frame_4 > last_4)
                     {
 
 #line 557
-                        age_2 = float(frame_4 - last_4);
+                        age_5 = float(frame_4 - last_4);
 
 #line 557
                     }
@@ -52325,17 +53034,17 @@ float4 gpSample_0(float3 position_11, float3 normal_12, uint frame_4, KernelCont
                     {
 
 #line 557
-                        age_2 = 0.0;
+                        age_5 = 0.0;
 
 #line 557
                     }
-                    float _S241 = max(oldest_3, age_2);
+                    float _S248 = max(oldest_4, age_5);
 
 #line 558
-                    total_5 = _S240;
+                    total_6 = _S247;
 
 #line 558
-                    oldest_3 = _S241;
+                    oldest_4 = _S248;
 
 #line 558
                     totalWeight_2 = totalWeight_3;
@@ -52350,10 +53059,10 @@ float4 gpSample_0(float3 position_11, float3 normal_12, uint frame_4, KernelCont
                 int y_5 = y_4 + int(1);
 
 #line 527
-                total_4 = total_5;
+                total_5 = total_6;
 
 #line 527
-                oldest_2 = oldest_3;
+                oldest_3 = oldest_4;
 
 #line 527
                 y_4 = y_5;
@@ -52368,10 +53077,10 @@ float4 gpSample_0(float3 position_11, float3 normal_12, uint frame_4, KernelCont
             int z_3 = z_2 + int(1);
 
 #line 526
-            total_3 = total_4;
+            total_4 = total_5;
 
 #line 526
-            oldest_1 = oldest_2;
+            oldest_2 = oldest_3;
 
 #line 526
             z_2 = z_3;
@@ -52383,7 +53092,7 @@ float4 gpSample_0(float3 position_11, float3 normal_12, uint frame_4, KernelCont
         }
 
 #line 517
-        level_11 = level_11 + 1U;
+        level_12 = level_12 + 1U;
 
 #line 517
     }
@@ -52398,7 +53107,7 @@ float4 gpSample_0(float3 position_11, float3 normal_12, uint frame_4, KernelCont
 
 
 
-    return float4(total_3 / float3(totalWeight_0) , gpClamp_0(1.0 - gpClamp_0(oldest_1 / 240.0, 0.0, 1.0) * 0.75, 0.0, 1.0));
+    return float4(total_4 / float3(totalWeight_0) , gpClamp_0(1.0 - gpClamp_0(oldest_2 / 240.0, 0.0, 1.0) * 0.75, 0.0, 1.0));
 }
 
 
@@ -52411,23 +53120,7 @@ float spLuminance_0(float3 c_1)
 }
 
 
-#line 305 "src/rendering/gi_gpu/shaders/gi_resolve_common.slang"
-float4 grFinish_0(float3 total_6, float weight_9, float oldest_4)
-{
-
-#line 306
-    if(weight_9 <= 0.0)
-    {
-
-#line 307
-        return float4(0.0, 0.0, 0.0, 0.0);
-    }
-
-    return float4(total_6 / float3(weight_9) , gpClamp_0(1.0 - gpClamp_0(oldest_4 / 240.0, 0.0, 1.0) * 0.75, 0.0, 1.0));
-}
-
-
-#line 203 "src/rendering/gi_gpu/shaders/gi_screen_probes_common.slang"
+#line 203
 uint spGuideCell_0(float z_4, float turn_1)
 {
 
@@ -52440,7 +53133,7 @@ GrSample_0 grGatherSample_0(const GrSample_0 thread* ray_1, const GrSample_0 thr
 {
 
 #line 263
-    uint _S242 = standIn_0->source_0;
+    uint _S249 = standIn_0->source_0;
 
 #line 263
     bool hasStandIn_0;
@@ -52466,7 +53159,7 @@ GrSample_0 grGatherSample_0(const GrSample_0 thread* ray_1, const GrSample_0 thr
     {
 
 #line 264
-        hasStandIn_0 = (excluded_0 & (1U << _S242)) == 0U;
+        hasStandIn_0 = (excluded_0 & (1U << _S249)) == 0U;
 
 #line 264
     }
@@ -52490,7 +53183,7 @@ GrSample_0 grGatherSample_0(const GrSample_0 thread* ray_1, const GrSample_0 thr
 #line 269
             return *ray_1;
         }
-        (&sample_3)->source_0 = _S242;
+        (&sample_3)->source_0 = _S249;
         (&sample_3)->radiance_0 = standIn_0->radiance_0;
 
 #line 267
@@ -52510,19 +53203,18 @@ GrSample_0 grGatherSample_0(const GrSample_0 thread* ray_1, const GrSample_0 thr
 #line 267
     }
 
-)cy_msl",
-    R"cy_msl(#line 277
+#line 277
     (&sample_3)->confidence_0 = 1.0;
     return sample_3;
 }
 
 
 #line 168
-float grFarFieldWeight_0(float distance_0, KernelContext_0 thread* kernelContext_54)
+float grFarFieldWeight_0(float distance_0, KernelContext_0 thread* kernelContext_56)
 {
 
 #line 169
-    float4 far_0 = (as_type<float4>((kernelContext_54->giResolve_0->constants_2[3U])));
+    float4 far_0 = (as_type<float4>((kernelContext_56->giResolve_0->constants_2[3U])));
     float begin_0 = far_0.x;
     if(begin_0 <= 0.0)
     {
@@ -52530,17 +53222,17 @@ float grFarFieldWeight_0(float distance_0, KernelContext_0 thread* kernelContext
 #line 172
         return 1.0;
     }
-    float _S243 = far_0.y;
+    float _S250 = far_0.y;
 
 #line 174
     float ratio_0;
 
 #line 174
-    if(_S243 > 0.0)
+    if(_S250 > 0.0)
     {
 
 #line 174
-        ratio_0 = far_0.z / _S243;
+        ratio_0 = far_0.z / _S250;
 
 #line 174
     }
@@ -52565,11 +53257,11 @@ float grFarFieldWeight_0(float distance_0, KernelContext_0 thread* kernelContext
 
 
 #line 278 "src/rendering/gi_gpu/shaders/gi_gpu_common.slang"
-float3 giHemisphereDirection_0(float3 normal_13, uint index_2, uint count_3)
+float3 giHemisphereDirection_0(float3 normal_13, uint index_3, uint count_5)
 {
-    float _S244 = float(index_2);
-    float radius_3 = sqrt((_S244 + 0.5) / float(count_3));
-    float angle_1 = 2.3999631404876709 * _S244;
+    float _S251 = float(index_3);
+    float radius_3 = sqrt((_S251 + 0.5) / float(count_5));
+    float angle_1 = 2.3999631404876709 * _S251;
     float x_5 = radius_3 * cos(angle_1);
     float y_6 = radius_3 * sin(angle_1);
     float z_5 = sqrt(max(0.0, 1.0 - x_5 * x_5 - y_6 * y_6));
@@ -52600,7 +53292,7 @@ float3 giHemisphereDirection_0(float3 normal_13, uint index_2, uint count_3)
 
 
 #line 225
-GiTraceHit_0 giSphereTrace_1(float3 origin_6, float3 direction_7, float maxDistance_2, float tMin_1, KernelContext_0 thread* kernelContext_55)
+GiTraceHit_0 giSphereTrace_1(float3 origin_6, float3 direction_7, float maxDistance_2, float tMin_1, KernelContext_0 thread* kernelContext_57)
 {
 
 #line 226
@@ -52609,12 +53301,12 @@ GiTraceHit_0 giSphereTrace_1(float3 origin_6, float3 direction_7, float maxDista
     (&result_3)->exhausted_0 = false;
     (&result_3)->t_4 = 0.0;
     (&result_3)->closest_0 = 0.0;
-    (&result_3)->position_7 = float3(0.0, 0.0, 0.0);
+    (&result_3)->position_8 = float3(0.0, 0.0, 0.0);
     (&result_3)->normal_7 = float3(0.0, 1.0, 0.0);
 
 #line 232
-    uint _S245 = giLevelCount_0(kernelContext_55);
-    if(_S245 == 0U)
+    uint _S252 = giLevelCount_0(kernelContext_57);
+    if(_S252 == 0U)
     {
 
 #line 234
@@ -52622,11 +53314,11 @@ GiTraceHit_0 giSphereTrace_1(float3 origin_6, float3 direction_7, float maxDista
     }
 
 #line 234
-    float _S246 = giFinestVoxel_0(kernelContext_55);
+    float _S253 = giFinestVoxel_0(kernelContext_57);
 
 
-    float surface_1 = _S246 * 0.5;
-    float _S247 = max(tMin_1, surface_1);
+    float surface_1 = _S253 * 0.5;
+    float _S254 = max(tMin_1, surface_1);
     thread array<float, int(3)> recent_1;
 
 #line 239
@@ -52648,7 +53340,7 @@ GiTraceHit_0 giSphereTrace_1(float3 origin_6, float3 direction_7, float maxDista
     uint step_6 = 0U;
 
 #line 239
-    float t_8 = _S247;
+    float t_8 = _S254;
 
 
     for(;;)
@@ -52671,67 +53363,67 @@ GiTraceHit_0 giSphereTrace_1(float3 origin_6, float3 direction_7, float maxDista
             (&result_3)->closest_0 = min(closest_2, min(recent_1[int(0)], min(recent_1[int(1)], recent_1[int(2)])));
             return result_3;
         }
-        float3 position_12 = origin_6 + direction_7 * float3(t_8) ;
+        float3 position_13 = origin_6 + direction_7 * float3(t_8) ;
 
 #line 248
-        float _S248 = giDistance_0(position_12, kernelContext_55);
+        float _S255 = giDistance_0(position_13, kernelContext_57);
 
-        if(_S248 < surface_1)
+        if(_S255 < surface_1)
         {
 
 #line 251
             (&result_3)->hit_3 = true;
             (&result_3)->t_4 = t_8;
-            (&result_3)->position_7 = position_12;
+            (&result_3)->position_8 = position_13;
 
 
-            float3 _S249 = float3(_S246, 0.0, 0.0);
-
-#line 256
-            float _S250 = giDistance_0(position_12 + _S249, kernelContext_55);
+            float3 _S256 = float3(_S253, 0.0, 0.0);
 
 #line 256
-            float _S251 = giDistance_0(position_12 - _S249, kernelContext_55);
+            float _S257 = giDistance_0(position_13 + _S256, kernelContext_57);
 
 #line 256
-            float _S252 = _S250 - _S251;
+            float _S258 = giDistance_0(position_13 - _S256, kernelContext_57);
 
-            float3 _S253 = float3(0.0, _S246, 0.0);
+#line 256
+            float _S259 = _S257 - _S258;
 
-#line 258
-            float _S254 = giDistance_0(position_12 + _S253, kernelContext_55);
-
-#line 258
-            float _S255 = giDistance_0(position_12 - _S253, kernelContext_55);
+            float3 _S260 = float3(0.0, _S253, 0.0);
 
 #line 258
-            float _S256 = _S254 - _S255;
+            float _S261 = giDistance_0(position_13 + _S260, kernelContext_57);
 
-            float3 _S257 = float3(0.0, 0.0, _S246);
+#line 258
+            float _S262 = giDistance_0(position_13 - _S260, kernelContext_57);
+
+#line 258
+            float _S263 = _S261 - _S262;
+
+            float3 _S264 = float3(0.0, 0.0, _S253);
 
 #line 260
-            float _S258 = giDistance_0(position_12 + _S257, kernelContext_55);
+            float _S265 = giDistance_0(position_13 + _S264, kernelContext_57);
 
 #line 260
-            float _S259 = giDistance_0(position_12 - _S257, kernelContext_55);
+            float _S266 = giDistance_0(position_13 - _S264, kernelContext_57);
 
-            (&result_3)->normal_7 = giNormalisedOr_0(float3(_S252, _S256, _S258 - _S259), - direction_7);
+            (&result_3)->normal_7 = giNormalisedOr_0(float3(_S259, _S263, _S265 - _S266), - direction_7);
             (&result_3)->closest_0 = closest_2;
             return result_3;
         }
-        float _S260 = min(closest_2, recent_1[recentSlot_1]);
-        recent_1[recentSlot_1] = _S248;
-        uint _S261 = (recentSlot_1 + 1U) % 3U;
-        float t_9 = t_8 + max(_S248, surface_1);
+        float _S267 = min(closest_2, recent_1[recentSlot_1]);
+        recent_1[recentSlot_1] = _S255;
+        uint _S268 = (recentSlot_1 + 1U) % 3U;
+        float t_9 = t_8 + max(_S255, surface_1);
 
 #line 242
         uint step_7 = step_6 + 1U;
 
 #line 242
-        closest_2 = _S260;
+        closest_2 = _S267;
 
 #line 242
-        recentSlot_1 = _S261;
+        recentSlot_1 = _S268;
 
 #line 242
         step_6 = step_7;
@@ -52751,16 +53443,16 @@ GiTraceHit_0 giSphereTrace_1(float3 origin_6, float3 direction_7, float maxDista
 
 
 #line 184 "src/rendering/gi_gpu/shaders/gi_resolve_common.slang"
-float grSkyVisibilityRay_0(float3 position_13, float3 normal_14, uint index_3, uint count_4, KernelContext_0 thread* kernelContext_56)
+float grSkyVisibilityRay_0(float3 position_14, float3 normal_14, uint index_4, uint count_6, KernelContext_0 thread* kernelContext_58)
 {
 
 #line 184
-    bool _S262;
-    if(count_4 == 0U)
+    bool _S269;
+    if(count_6 == 0U)
     {
 
 #line 185
-        _S262 = true;
+        _S269 = true;
 
 #line 185
     }
@@ -52768,556 +53460,519 @@ float grSkyVisibilityRay_0(float3 position_13, float3 normal_14, uint index_3, u
     {
 
 #line 185
-        uint _S263 = giLevelCount_0(kernelContext_56);
+        uint _S270 = giLevelCount_0(kernelContext_58);
 
 #line 185
-        _S262 = _S263 == 0U;
+        _S269 = _S270 == 0U;
 
 #line 185
     }
 
 #line 185
-    if(_S262)
+    if(_S269)
     {
 
 #line 186
         return 1.0;
     }
-    float reach_2 = (as_type<float>((kernelContext_56->giResolve_0->constants_2[3U].w)));
+    float reach_2 = (as_type<float>((kernelContext_58->giResolve_0->constants_2[3U].w)));
 
 #line 188
-    float _S264 = giFinestVoxel_0(kernelContext_56);
+    float _S271 = giFinestVoxel_0(kernelContext_58);
 
 #line 188
-    GiTraceHit_0 _S265 = giSphereTrace_1(position_13 + normal_14 * float3((_S264 * 2.0)) , giHemisphereDirection_0(normal_14, index_3, count_4), reach_2, 0.0, kernelContext_56);
+    GiTraceHit_0 _S272 = giSphereTrace_1(position_14 + normal_14 * float3((_S271 * 2.0)) , giHemisphereDirection_0(normal_14, index_4, count_6), reach_2, 0.0, kernelContext_58);
 
 #line 193
-    if(_S265.hit_3)
+    if(_S272.hit_3)
     {
 
 #line 194
         return 0.0;
     }
-    return gpClamp_0(_S265.closest_0 / (_S264 * 4.0), 0.0, 1.0);
+    return gpClamp_0(_S272.closest_0 / (_S271 * 4.0), 0.0, 1.0);
 }
 
 
-#line 637 "src/rendering/gi_gpu/shaders/gi_screen_probes_common.slang"
-void spTrace_0(uint record_10, uint lane_1, KernelContext_0 thread* kernelContext_57)
+#line 659 "src/rendering/gi_gpu/shaders/gi_screen_probes_common.slang"
+void spTrace_0(uint record_10, uint lane_1, KernelContext_0 thread* kernelContext_59)
 {
 
-#line 637
-    uint _S266 = spSlot_0(kernelContext_57);
+#line 659
+    uint _S273 = spSlot_0(kernelContext_59);
 
-#line 637
+#line 659
     bool allowed_0;
 
 
     if(record_10 == 0U)
     {
 
-#line 640
+#line 662
         allowed_0 = lane_1 == 0U;
 
-#line 640
+#line 662
     }
     else
     {
 
-#line 640
+#line 662
         allowed_0 = false;
 
-#line 640
+#line 662
     }
 
-#line 640
+#line 662
     if(allowed_0)
     {
 
-#line 641
-        *(kernelContext_57->giResolve_0->slots_0+spCounter_0(1U - _S266)) = 0U;
+#line 663
+        *(kernelContext_59->giResolve_0->slots_0+spCounter_0(1U - _S273)) = 0U;
 
-#line 640
+#line 662
     }
 
-#line 640
-    uint _S267 = spUniformCount_0(kernelContext_57);
+#line 662
+    uint _S274 = spUniformCount_0(kernelContext_59);
 
 
 
-    if(record_10 >= _S267)
+    if(record_10 >= _S274)
     {
 
-#line 645
-        uint _S268 = record_10 - _S267;
+#line 667
+        uint _S275 = record_10 - _S274;
 
-#line 645
-        uint _S269 = *(kernelContext_57->giResolve_0->slots_0+spCounter_0(_S266));
+#line 667
+        uint _S276 = *(kernelContext_59->giResolve_0->slots_0+spCounter_0(_S273));
 
-#line 645
-        uint _S270 = spCapacity_0(kernelContext_57);
+#line 667
+        uint _S277 = spCapacity_0(kernelContext_59);
 
-#line 645
-        allowed_0 = _S268 >= (min(_S269, _S270));
+#line 667
+        allowed_0 = _S275 >= (min(_S276, _S277));
 
-#line 644
+#line 666
     }
     else
     {
 
-#line 644
+#line 666
         allowed_0 = false;
 
-#line 644
+#line 666
     }
 
-#line 644
+#line 666
     if(allowed_0)
     {
         return;
     }
 
-#line 646
-    SpProbe_0 _S271 = spLoadProbe_0(_S266, record_10, kernelContext_57);
+#line 668
+    SpProbe_0 _S278 = spLoadProbe_0(_S273, record_10, kernelContext_59);
 
 
-    if((_S271.depth_0) <= 0.0)
+    if((_S278.depth_0) <= 0.0)
     {
 
-#line 650
+#line 672
         return;
     }
-    uint4 shape_1 = kernelContext_57->giResolve_0->constants_2[42U];
-    float4 weights_0 = (as_type<float4>((kernelContext_57->giResolve_0->constants_2[43U])));
-    uint frame_5 = kernelContext_57->giResolve_0->constants_2[18U].x;
-    uint cacheFrame_2 = kernelContext_57->giResolve_0->constants_2[4U].w;
+    uint4 shape_1 = kernelContext_59->giResolve_0->constants_2[42U];
+    float4 weights_0 = (as_type<float4>((kernelContext_59->giResolve_0->constants_2[43U])));
+    uint frame_5 = kernelContext_59->giResolve_0->constants_2[18U].x;
+    uint cacheFrame_3 = kernelContext_59->giResolve_0->constants_2[4U].w;
 
-    bool _S272 = lane_1 == 0U;
+    bool _S279 = lane_1 == 0U;
 
-#line 657
-    uint cell_6;
+#line 679
+    uint cell_5;
 
-#line 657
-    if(_S272)
+#line 679
+    if(_S279)
     {
 
-#line 658
+#line 680
         thread array<float3, int(9)> previous_1;
         thread float history_3 = 0.0;
         thread uint matched_1 = 4294967295U;
         if(((shape_1.w) & 2U) != 0U)
         {
 
-#line 661
-            allowed_0 = (kernelContext_57->giResolve_0->constants_2[5U].w) != 0U;
+#line 683
+            allowed_0 = (kernelContext_59->giResolve_0->constants_2[5U].w) != 0U;
 
-#line 661
+#line 683
         }
         else
         {
 
-#line 661
+#line 683
             allowed_0 = false;
 
-#line 661
+#line 683
         }
 
-#line 661
+#line 683
         bool found_0;
         if(allowed_0)
         {
 
-#line 662
-            float _S273 = weights_0.y;
+#line 684
+            float _S280 = weights_0.y;
 
-#line 662
-            thread SpProbe_0 _S274 = _S271;
+#line 684
+            thread SpProbe_0 _S281 = _S278;
 
-#line 662
-            bool _S275 = spReproject_0(&_S274, _S273, &previous_1, &history_3, &matched_1, kernelContext_57);
+#line 684
+            bool _S282 = spReproject_0(&_S281, _S280, &previous_1, &history_3, &matched_1, kernelContext_59);
 
-#line 662
-            found_0 = _S275;
+#line 684
+            found_0 = _S282;
 
-#line 662
+#line 684
         }
         else
         {
 
-#line 662
+#line 684
             found_0 = false;
 
-#line 662
+#line 684
         }
 
-#line 662
-        cell_6 = 0U;
+#line 684
+        cell_5 = 0U;
         for(;;)
         {
 
-#line 663
-            if(cell_6 < 9U)
+#line 685
+            if(cell_5 < 9U)
             {
             }
             else
             {
 
-#line 663
+#line 685
                 break;
             }
 
-#line 664
-            (*kernelContext_57->spHistory_0)[cell_6] = previous_1[cell_6];
+#line 686
+            (*kernelContext_59->spHistory_0)[cell_5] = previous_1[cell_5];
 
-#line 663
-            cell_6 = cell_6 + 1U;
+#line 685
+            cell_5 = cell_5 + 1U;
 
-#line 663
+#line 685
         }
 
 
-        *kernelContext_57->spHistoryCount_0 = history_3;
+        *kernelContext_59->spHistoryCount_0 = history_3;
         if(found_0)
         {
 
-#line 667
-            cell_6 = 1U;
+#line 689
+            cell_5 = 1U;
 
-#line 667
+#line 689
         }
         else
         {
 
-#line 667
-            cell_6 = 0U;
+#line 689
+            cell_5 = 0U;
 
-#line 667
+#line 689
         }
 
-#line 667
-        *kernelContext_57->spReprojected_0 = cell_6;
-        float density_1 = (as_type<float>((kernelContext_57->giResolve_0->constants_2[1U].w)));
+#line 689
+        *kernelContext_59->spReprojected_0 = cell_5;
+        float density_1 = (as_type<float>((kernelContext_59->giResolve_0->constants_2[1U].w)));
         if(found_0)
         {
 
-#line 669
-            allowed_0 = !spProbeTraces_0(_S271.id_0, frame_5, density_1);
+#line 691
+            allowed_0 = !spProbeTraces_0(_S278.id_0, frame_5, density_1);
 
-#line 669
+#line 691
         }
         else
         {
 
-#line 669
+#line 691
             allowed_0 = false;
 
-#line 669
+#line 691
         }
 
-#line 669
+#line 691
         if(allowed_0)
         {
 
-#line 669
-            cell_6 = matched_1;
+#line 691
+            cell_5 = matched_1;
 
-#line 669
+#line 691
         }
         else
         {
 
-#line 669
-            cell_6 = 4294967295U;
+#line 691
+            cell_5 = 4294967295U;
 
-#line 669
+#line 691
         }
 
-#line 669
-        *kernelContext_57->spCarried_0 = cell_6;
-        if(cell_6 == 4294967295U)
+#line 691
+        *kernelContext_59->spCarried_0 = cell_5;
+        if(cell_5 == 4294967295U)
         {
 
-#line 671
-            float _S276 = (as_type<float>((kernelContext_57->giResolve_0->constants_2[2U].y)));
+#line 693
+            float _S283 = (as_type<float>((kernelContext_59->giResolve_0->constants_2[2U].y)));
 
-#line 671
-            thread SpProbe_0 _S277 = _S271;
+#line 693
+            thread SpProbe_0 _S284 = _S278;
 
-#line 671
-            float3 _S278 = spProbeOrigin_0(&_S277, _S276, kernelContext_57);
+#line 693
+            float3 _S285 = spProbeOrigin_0(&_S284, _S283, kernelContext_59);
 
-#line 671
-            *kernelContext_57->spOrigin_0 = _S278;
+#line 693
+            *kernelContext_59->spOrigin_0 = _S285;
 
-#line 670
+#line 692
         }
 
-#line 657
+#line 679
     }
 
-#line 674
+#line 696
     threadgroup_barrier(mem_flags::mem_threadgroup);
 
-#line 674
+#line 696
     uint k_6;
-    if((*kernelContext_57->spCarried_0) != 4294967295U)
+    if((*kernelContext_59->spCarried_0) != 4294967295U)
     {
 
-        if(_S272)
+        if(_S279)
         {
 
-#line 679
+#line 701
             thread array<float3, int(9)> kept_0;
 
-#line 679
+#line 701
             k_6 = 0U;
             for(;;)
             {
 
-#line 680
+#line 702
                 if(k_6 < 9U)
                 {
                 }
                 else
                 {
 
-#line 680
+#line 702
                     break;
                 }
 
-#line 681
-                kept_0[k_6] = (*kernelContext_57->spHistory_0)[k_6];
+#line 703
+                kept_0[k_6] = (*kernelContext_59->spHistory_0)[k_6];
 
-#line 680
+#line 702
                 k_6 = k_6 + 1U;
 
-#line 680
+#line 702
             }
 
 
-            float _S279 = *kernelContext_57->spHistoryCount_0;
+            float _S286 = *kernelContext_59->spHistoryCount_0;
 
-#line 683
-            thread array<float3, int(9)> _S280 = kept_0;
+#line 705
+            thread array<float3, int(9)> _S287 = kept_0;
 
-#line 683
-            spStoreCoefficients_0(_S266, record_10, &_S280, _S279, kernelContext_57);
+#line 705
+            spStoreCoefficients_0(_S273, record_10, &_S287, _S286, kernelContext_59);
 
-#line 683
-            thread array<float3, int(9)> _S281 = kept_0;
+#line 705
+            thread array<float3, int(9)> _S288 = kept_0;
 
-#line 683
-            spStoreFiltered_0(_S266, record_10, &_S281, kernelContext_57);
+#line 705
+            spStoreFiltered_0(_S273, record_10, &_S288, kernelContext_59);
 
-#line 683
-            uint _S282 = spRecordBase_0(1U - _S266, *kernelContext_57->spCarried_0, kernelContext_57);
+#line 705
+            uint _S289 = spRecordBase_0(1U - _S273, *kernelContext_59->spCarried_0, kernelContext_59);
 
-#line 683
-            uint _S283 = spRecordBase_0(_S266, record_10, kernelContext_57);
+#line 705
+            uint _S290 = spRecordBase_0(_S273, record_10, kernelContext_59);
 
 
 
-            *(kernelContext_57->giResolve_0->probes_1+(_S283 + 9U)) = *(kernelContext_57->giResolve_0->probes_1+(_S282 + 9U));
-            *(kernelContext_57->giResolve_0->probes_1+(_S283 + 10U)) = *(kernelContext_57->giResolve_0->probes_1+(_S282 + 10U));
+            *(kernelContext_59->giResolve_0->probes_1+(_S290 + 9U)) = *(kernelContext_59->giResolve_0->probes_1+(_S289 + 9U));
+            *(kernelContext_59->giResolve_0->probes_1+(_S290 + 10U)) = *(kernelContext_59->giResolve_0->probes_1+(_S289 + 10U));
 
-#line 678
+#line 700
         }
 
-#line 690
+#line 712
         return;
     }
 
-#line 690
-    GrTracedSum_0 _S284 = grSampleTracedPart_0(_S271.position_2, _S271.normal_4, cacheFrame_2, lane_1, 32U, kernelContext_57);
+#line 712
+    thread SpProbe_0 _S291 = _S278;
 
-#line 695
-    (*kernelContext_57->spLaneValue_0)[lane_1] = float4(_S284.total_0, _S284.weight_3);
-    (*kernelContext_57->spLaneDirection_0)[lane_1] = float3(_S284.oldest_0, 0.0, 0.0);
+#line 712
+    spGatherStandIn_0(&_S291, cacheFrame_3, lane_1, kernelContext_59);
 
-#line 696
-    float3 value_4;
+#line 712
+    float3 value_5;
+
+
+
     if(lane_1 < 16U)
     {
 
-#line 698
+#line 717
         float z_6 = (float(lane_1 / 4U) + 0.5) / 4.0;
 
-        float3 direction_8 = spHemisphereDirection_0(_S271.normal_4, z_6, (float(lane_1 % 4U) + 0.5) / 4.0);
+        float3 direction_8 = spHemisphereDirection_0(_S278.normal_4, z_6, (float(lane_1 % 4U) + 0.5) / 4.0);
 
-        if((*kernelContext_57->spReprojected_0) != 0U)
+        if((*kernelContext_59->spReprojected_0) != 0U)
         {
 
-#line 703
+#line 722
             thread array<float3, int(9)> previous_2;
 
-#line 703
-            cell_6 = 0U;
+#line 722
+            cell_5 = 0U;
             for(;;)
             {
 
-#line 704
-                if(cell_6 < 9U)
+#line 723
+                if(cell_5 < 9U)
                 {
                 }
                 else
                 {
 
-#line 704
+#line 723
                     break;
                 }
 
-#line 705
-                previous_2[cell_6] = (*kernelContext_57->spHistory_0)[cell_6];
+#line 724
+                previous_2[cell_5] = (*kernelContext_59->spHistory_0)[cell_5];
 
-#line 704
-                cell_6 = cell_6 + 1U;
+#line 723
+                cell_5 = cell_5 + 1U;
 
-#line 704
+#line 723
             }
 
 
-            float3 _S285 = float3(1.0, 1.0, 1.0);
+            float3 _S292 = float3(1.0, 1.0, 1.0);
 
-#line 707
-            thread array<float3, int(9)> _S286 = previous_2;
+#line 726
+            thread array<float3, int(9)> _S293 = previous_2;
 
-#line 707
-            float3 _S287 = spEvaluate_0(&_S286, direction_8, _S285);
+#line 726
+            float3 _S294 = spEvaluate_0(&_S293, direction_8, _S292);
 
-#line 707
-            value_4 = _S287;
+#line 726
+            value_5 = _S294;
 
-#line 702
+#line 721
         }
         else
         {
 
-#line 702
-            float4 _S288 = gpSample_0(_S271.position_2, direction_8, cacheFrame_2, kernelContext_57);
+#line 721
+            float4 _S295 = gpSample_0(_S278.position_2, direction_8, cacheFrame_3, kernelContext_59);
 
-#line 702
-            value_4 = _S288.xyz;
+#line 721
+            value_5 = _S295.xyz;
 
-#line 702
-        }
+#line 721
+)cy_msl",
+    R"cy_msl(        }
 
-#line 711
-        (*kernelContext_57->spWeights_0)[lane_1] = max(spLuminance_0(value_4), 0.0) * z_6;
+#line 730
+        (*kernelContext_59->spWeights_0)[lane_1] = max(spLuminance_0(value_5), 0.0) * z_6;
 
-#line 697
+#line 716
     }
 
-#line 713
+#line 732
     threadgroup_barrier(mem_flags::mem_threadgroup);
 
-    if(_S272)
-    {
-        thread GrTracedSum_0 sum_4 = grTracedNone_0();
+#line 732
+    cell_5 = 0U;
 
-#line 717
-        cell_6 = 0U;
-        for(;;)
-        {
-
-#line 718
-            if(cell_6 < 32U)
-            {
-            }
-            else
-            {
-
-#line 718
-                break;
-            }
-
-#line 719
-            (&sum_4)->total_0 = (&sum_4)->total_0 + (*kernelContext_57->spLaneValue_0)[cell_6].xyz;
-            (&sum_4)->weight_3 = (&sum_4)->weight_3 + (*kernelContext_57->spLaneValue_0)[cell_6].w;
-            (&sum_4)->oldest_0 = max((&sum_4)->oldest_0, (*kernelContext_57->spLaneDirection_0)[cell_6].x);
-
-#line 718
-            cell_6 = cell_6 + 1U;
-
-#line 718
-        }
-
-#line 723
-        *kernelContext_57->spStandIn_0 = grFinish_0((&sum_4)->total_0, (&sum_4)->weight_3, (&sum_4)->oldest_0);
-
-#line 715
-    }
-
-#line 725
-    threadgroup_barrier(mem_flags::mem_threadgroup);
-
-#line 725
-    cell_6 = 0U;
-
-#line 725
+#line 732
     float guideTotal_0 = 0.0;
 
 
     for(;;)
     {
 
-#line 728
-        if(cell_6 < 16U)
+#line 735
+        if(cell_5 < 16U)
         {
         }
         else
         {
 
-#line 728
+#line 735
             break;
         }
 
-#line 729
-        float guideTotal_1 = guideTotal_0 + (*kernelContext_57->spWeights_0)[cell_6];
+#line 736
+        float guideTotal_1 = guideTotal_0 + (*kernelContext_59->spWeights_0)[cell_5];
 
-#line 728
-        cell_6 = cell_6 + 1U;
+#line 735
+        cell_5 = cell_5 + 1U;
 
-#line 728
+#line 735
         guideTotal_0 = guideTotal_1;
 
-#line 728
+#line 735
     }
 
-#line 728
+#line 735
     float guided_0;
 
 
     if(guideTotal_0 > 0.0)
     {
 
-#line 731
+#line 738
         guided_0 = gpClamp_0(weights_0.z, 0.0, 0.89999997615814209);
 
-#line 731
+#line 738
     }
     else
     {
 
-#line 731
+#line 738
         guided_0 = 0.0;
 
-#line 731
+#line 738
     }
     float uniformShare_0 = (1.0 - guided_0) * 0.5;
 
-    uint _S289 = min(max(shape_1.x, 1U), 64U);
+    uint _S296 = min(max(shape_1.x, 1U), 64U);
 
-#line 734
+#line 741
     float history_4;
 
-#line 734
+#line 741
     float openness_0;
 
-    if(lane_1 < _S289)
+    if(lane_1 < _S296)
     {
 
-#line 737
-        uint hash_3 = grHash_0(_S271.id_0 * 64U + lane_1, frame_5, 8U);
+#line 744
+        uint hash_3 = grHash_0(_S278.id_0 * 64U + lane_1, frame_5, 8U);
         float u0_0 = grUnit_0(hash_3);
         float u1_0 = grUnit_0(hash_3 * 656542357U);
         float u2_0 = grUnit_0(hash_3 * 2654435769U);
@@ -53326,473 +53981,472 @@ void spTrace_0(uint record_10, uint lane_1, KernelContext_0 thread* kernelContex
         if(u0_0 >= uniformShare_0)
         {
 
-#line 743
+#line 750
             allowed_0 = u0_0 < (uniformShare_0 + uniformShare_0);
 
-#line 743
+#line 750
         }
         else
         {
 
-#line 743
+#line 750
             allowed_0 = false;
 
-#line 743
+#line 750
         }
 
-#line 743
+#line 750
         if(allowed_0)
         {
 
-#line 743
+#line 750
             history_4 = sqrt(u1_0);
 
-#line 743
+#line 750
             openness_0 = u2_0;
 
-#line 743
+#line 750
         }
         else
         {
 
-#line 745
+#line 752
             if(u0_0 >= (uniformShare_0 + uniformShare_0))
             {
 
-#line 746
-                float _S290 = (u0_0 - uniformShare_0 - uniformShare_0) / guided_0 * guideTotal_0;
+#line 753
+                float _S297 = (u0_0 - uniformShare_0 - uniformShare_0) / guided_0 * guideTotal_0;
 
-#line 746
-                cell_6 = 0U;
+#line 753
+                cell_5 = 0U;
 
-#line 746
-)cy_msl",
-    R"cy_msl(                history_4 = 0.0;
+#line 753
+                history_4 = 0.0;
 
 
                 for(;;)
                 {
 
-#line 749
-                    if(cell_6 < 16U)
+#line 756
+                    if(cell_5 < 16U)
                     {
                     }
                     else
                     {
 
-#line 749
+#line 756
                         k_6 = 15U;
 
-#line 749
+#line 756
                         break;
                     }
 
-#line 750
-                    float running_0 = history_4 + (*kernelContext_57->spWeights_0)[cell_6];
-                    if(((*kernelContext_57->spWeights_0)[cell_6]) > 0.0)
+#line 757
+                    float running_0 = history_4 + (*kernelContext_59->spWeights_0)[cell_5];
+                    if(((*kernelContext_59->spWeights_0)[cell_5]) > 0.0)
                     {
 
-#line 751
-                        allowed_0 = _S290 < running_0;
+#line 758
+                        allowed_0 = _S297 < running_0;
 
-#line 751
+#line 758
                     }
                     else
                     {
 
-#line 751
+#line 758
                         allowed_0 = false;
 
-#line 751
+#line 758
                     }
 
-#line 751
+#line 758
                     if(allowed_0)
                     {
 
-#line 751
-                        k_6 = cell_6;
+#line 758
+                        k_6 = cell_5;
 
                         break;
                     }
 
-#line 749
-                    cell_6 = cell_6 + 1U;
+#line 756
+                    cell_5 = cell_5 + 1U;
 
-#line 749
+#line 756
                     history_4 = running_0;
 
-#line 749
+#line 756
                 }
 
-#line 757
-                float _S291 = (float(k_6 % 4U) + u2_0) / 4.0;
+#line 764
+                float _S298 = (float(k_6 % 4U) + u2_0) / 4.0;
 
-#line 757
+#line 764
                 history_4 = (float(k_6 / 4U) + u1_0) / 4.0;
 
-#line 757
-                openness_0 = _S291;
+#line 764
+                openness_0 = _S298;
 
-#line 745
+#line 752
             }
             else
             {
 
-#line 745
+#line 752
                 history_4 = u1_0;
 
-#line 745
+#line 752
                 openness_0 = u2_0;
 
-#line 745
+#line 752
             }
 
-#line 743
+#line 750
         }
 
-#line 759
+#line 766
         float density_2 = uniformShare_0 / 6.28318548202514648 + uniformShare_0 * history_4 / 3.14159274101257324;
 
-#line 759
+#line 766
         float density_3;
 
         if(guided_0 > 0.0)
         {
 
-#line 761
-            density_3 = density_2 + guided_0 * ((*kernelContext_57->spWeights_0)[spGuideCell_0(history_4, openness_0)] / guideTotal_0) * 2.5464789867401123;
+#line 768
+            density_3 = density_2 + guided_0 * ((*kernelContext_59->spWeights_0)[spGuideCell_0(history_4, openness_0)] / guideTotal_0) * 2.5464789867401123;
 
-#line 761
+#line 768
         }
         else
         {
 
-#line 761
+#line 768
             density_3 = density_2;
 
-#line 761
+#line 768
         }
 
 
 
-        float3 _S292 = float3(0.0, 0.0, 0.0);
-        float3 direction_9 = spHemisphereDirection_0(_S271.normal_4, history_4, openness_0);
+        float3 _S299 = float3(0.0, 0.0, 0.0);
+        float3 direction_9 = spHemisphereDirection_0(_S278.normal_4, history_4, openness_0);
 
-#line 766
+#line 773
         float weight_10;
         if(density_3 > 0.0)
         {
-            uint excluded_1 = kernelContext_57->giResolve_0->constants_2[2U].w;
+            uint excluded_1 = kernelContext_59->giResolve_0->constants_2[2U].w;
 
-            float4 standIn_1 = *kernelContext_57->spStandIn_0;
+            float4 standIn_1 = *kernelContext_59->spStandIn_0;
 
-#line 771
-            GrSample_0 _S293 = spProbeRay_0(*kernelContext_57->spOrigin_0, giNormalisedOr_0(direction_9, float3(0.0, 0.0, -1.0)), (as_type<float4>((kernelContext_57->giResolve_0->constants_2[2U]))).x, kernelContext_57);
+#line 778
+            GrSample_0 _S300 = spProbeRay_0(*kernelContext_59->spOrigin_0, giNormalisedOr_0(direction_9, float3(0.0, 0.0, -1.0)), (as_type<float4>((kernelContext_59->giResolve_0->constants_2[2U]))).x, kernelContext_59);
 
 
-            GrSample_0 _S294 = grSample_0(standIn_1.xyz, standIn_1.w, 3U);
+            GrSample_0 _S301 = grSample_0(standIn_1.xyz, standIn_1.w, 3U);
 
-#line 774
-            thread GrSample_0 _S295 = _S293;
+#line 781
+            thread GrSample_0 _S302 = _S300;
 
-#line 774
-            thread GrSample_0 _S296 = _S294;
+#line 781
+            thread GrSample_0 _S303 = _S301;
 
-#line 774
-            GrSample_0 _S297 = grGatherSample_0(&_S295, &_S296, excluded_1);
-            if((_S297.source_0) != 0U)
+#line 781
+            GrSample_0 _S304 = grGatherSample_0(&_S302, &_S303, excluded_1);
+            if((_S304.source_0) != 0U)
             {
 
-#line 776
-                float _S298 = 1.0 / (density_3 * float(_S289));
+#line 783
+                float _S305 = 1.0 / (density_3 * float(_S296));
 
-#line 776
-                value_4 = _S297.radiance_0;
+#line 783
+                value_5 = _S304.radiance_0;
 
-#line 776
-                weight_10 = _S298;
+#line 783
+                weight_10 = _S305;
 
-#line 775
+#line 782
             }
             else
             {
 
-#line 775
-                value_4 = _S292;
+#line 782
+                value_5 = _S299;
 
-#line 775
+#line 782
                 weight_10 = 0.0;
 
-#line 775
+#line 782
             }
 
-#line 767
+#line 774
         }
         else
         {
 
-#line 767
-            value_4 = _S292;
+#line 774
+            value_5 = _S299;
 
-#line 767
+#line 774
             weight_10 = 0.0;
 
-#line 767
+#line 774
         }
 
-#line 780
-        (*kernelContext_57->spLaneValue_0)[lane_1] = float4(value_4, weight_10);
-        (*kernelContext_57->spLaneDirection_0)[lane_1] = direction_9;
+#line 787
+        (*kernelContext_59->spLaneValue_0)[lane_1] = float4(value_5, weight_10);
+        (*kernelContext_59->spLaneDirection_0)[lane_1] = direction_9;
 
-#line 736
+#line 743
     }
 
-#line 783
+#line 790
     threadgroup_barrier(mem_flags::mem_threadgroup);
     if(lane_1 != 0U)
     {
 
-#line 785
+#line 792
         return;
     }
 
     thread array<float3, int(9)> sum_5;
 
-#line 788
+#line 795
     k_6 = 0U;
     for(;;)
     {
 
-#line 789
+#line 796
         if(k_6 < 9U)
         {
         }
         else
         {
 
-#line 789
+#line 796
             break;
         }
 
-#line 790
+#line 797
         sum_5[k_6] = float3(0.0, 0.0, 0.0);
 
-#line 789
+#line 796
         k_6 = k_6 + 1U;
 
-#line 789
+#line 796
     }
 
-#line 789
+#line 796
     uint ray_2 = 0U;
 
 
     for(;;)
     {
 
-#line 792
-        if(ray_2 < _S289)
+#line 799
+        if(ray_2 < _S296)
         {
         }
         else
         {
 
-#line 792
+#line 799
             break;
         }
 
-#line 793
-        float4 lit_0 = (*kernelContext_57->spLaneValue_0)[ray_2];
-        float _S299 = (*kernelContext_57->spLaneValue_0)[ray_2].w;
+#line 800
+        float4 lit_0 = (*kernelContext_59->spLaneValue_0)[ray_2];
+        float _S306 = (*kernelContext_59->spLaneValue_0)[ray_2].w;
 
-#line 794
-        if(_S299 <= 0.0)
+#line 801
+        if(_S306 <= 0.0)
         {
 
-#line 795
+#line 802
             ray_2 = ray_2 + 1U;
 
-#line 792
+#line 799
             continue;
         }
 
 
 
         thread array<float, int(9)> basis_2;
-        spBasis_0((*kernelContext_57->spLaneDirection_0)[ray_2], &basis_2);
+        spBasis_0((*kernelContext_59->spLaneDirection_0)[ray_2], &basis_2);
 
-#line 798
+#line 805
         k_6 = 0U;
         for(;;)
         {
 
-#line 799
+#line 806
             if(k_6 < 9U)
             {
             }
             else
             {
 
-#line 799
+#line 806
                 break;
             }
 
-#line 800
-            sum_5[k_6] = sum_5[k_6] + lit_0.xyz * float3((basis_2[k_6] * _S299)) ;
+#line 807
+            sum_5[k_6] = sum_5[k_6] + lit_0.xyz * float3((basis_2[k_6] * _S306)) ;
 
-#line 799
+#line 806
             k_6 = k_6 + 1U;
 
-#line 799
+#line 806
         }
 
-#line 792
+#line 799
         ray_2 = ray_2 + 1U;
 
-#line 792
+#line 799
     }
 
-#line 804
+#line 811
     float frames_0 = float(max(shape_1.y, 1U));
     thread array<float3, int(9)> blended_0;
 
-    if((*kernelContext_57->spReprojected_0) != 0U)
+    if((*kernelContext_59->spReprojected_0) != 0U)
     {
-
-#line 808
-        float _S300 = max(1.0 / (*kernelContext_57->spHistoryCount_0 + 1.0), 1.0 / frames_0);
-
-#line 808
-        k_6 = 0U;
-        for(;;)
-        {
-
-#line 809
-            if(k_6 < 9U)
-            {
-            }
-            else
-            {
-
-#line 809
-                break;
-            }
-
-#line 810
-            blended_0[k_6] = (*kernelContext_57->spHistory_0)[k_6] + (sum_5[k_6] - (*kernelContext_57->spHistory_0)[k_6]) * float3(_S300) ;
-
-#line 809
-            k_6 = k_6 + 1U;
-
-#line 809
-        }
-
-#line 809
-        history_4 = min(*kernelContext_57->spHistoryCount_0 + 1.0, frames_0);
-
-#line 807
-    }
-    else
-    {
-
-#line 807
-        k_6 = 0U;
-
-#line 814
-        for(;;)
-        {
-
-#line 814
-            if(k_6 < 9U)
-            {
-            }
-            else
-            {
-
-#line 814
-                break;
-            }
 
 #line 815
-            blended_0[k_6] = sum_5[k_6];
+        float _S307 = max(1.0 / (*kernelContext_59->spHistoryCount_0 + 1.0), 1.0 / frames_0);
 
-#line 814
+#line 815
+        k_6 = 0U;
+        for(;;)
+        {
+
+#line 816
+            if(k_6 < 9U)
+            {
+            }
+            else
+            {
+
+#line 816
+                break;
+            }
+
+#line 817
+            blended_0[k_6] = (*kernelContext_59->spHistory_0)[k_6] + (sum_5[k_6] - (*kernelContext_59->spHistory_0)[k_6]) * float3(_S307) ;
+
+#line 816
             k_6 = k_6 + 1U;
 
-#line 814
+#line 816
         }
 
+#line 816
+        history_4 = min(*kernelContext_59->spHistoryCount_0 + 1.0, frames_0);
+
 #line 814
-        history_4 = 1.0;
-
-#line 807
-    }
-
-#line 807
-    thread array<float3, int(9)> _S301 = blended_0;
-
-#line 807
-    spStoreCoefficients_0(_S266, record_10, &_S301, history_4, kernelContext_57);
-
-#line 807
-    thread array<float3, int(9)> _S302 = blended_0;
-
-#line 807
-    spStoreFiltered_0(_S266, record_10, &_S302, kernelContext_57);
-
-#line 807
-    float _S303 = grFarFieldWeight_0(length(_S271.position_2 - (as_type<float3>((kernelContext_57->giResolve_0->constants_2[1U].xyz)))), kernelContext_57);
-
-#line 824
-    uint skyRays_0 = kernelContext_57->giResolve_0->constants_2[2U].z;
-    if(_S303 > 0.0)
-    {
-
-#line 825
-        allowed_0 = skyRays_0 > 0U;
-
-#line 825
     }
     else
     {
 
-#line 825
-        allowed_0 = false;
+#line 814
+        k_6 = 0U;
 
-#line 825
+#line 821
+        for(;;)
+        {
+
+#line 821
+            if(k_6 < 9U)
+            {
+            }
+            else
+            {
+
+#line 821
+                break;
+            }
+
+#line 822
+            blended_0[k_6] = sum_5[k_6];
+
+#line 821
+            k_6 = k_6 + 1U;
+
+#line 821
+        }
+
+#line 821
+        history_4 = 1.0;
+
+#line 814
     }
 
-#line 825
+#line 814
+    thread array<float3, int(9)> _S308 = blended_0;
+
+#line 814
+    spStoreCoefficients_0(_S273, record_10, &_S308, history_4, kernelContext_59);
+
+#line 814
+    thread array<float3, int(9)> _S309 = blended_0;
+
+#line 814
+    spStoreFiltered_0(_S273, record_10, &_S309, kernelContext_59);
+
+#line 814
+    float _S310 = grFarFieldWeight_0(length(_S278.position_2 - (as_type<float3>((kernelContext_59->giResolve_0->constants_2[1U].xyz)))), kernelContext_59);
+
+#line 831
+    uint skyRays_0 = kernelContext_59->giResolve_0->constants_2[2U].z;
+    if(_S310 > 0.0)
+    {
+
+#line 832
+        allowed_0 = skyRays_0 > 0U;
+
+#line 832
+    }
+    else
+    {
+
+#line 832
+        allowed_0 = false;
+
+#line 832
+    }
+
+#line 832
     if(allowed_0)
     {
 
-#line 826
-        uint _S304 = (frame_5 + _S271.id_0) % skyRays_0;
+#line 833
+        uint _S311 = (frame_5 + _S278.id_0) % skyRays_0;
 
-#line 826
-        float _S305 = grSkyVisibilityRay_0(_S271.position_2, _S271.normal_4, _S304, skyRays_0, kernelContext_57);
+#line 833
+        float _S312 = grSkyVisibilityRay_0(_S278.position_2, _S278.normal_4, _S311, skyRays_0, kernelContext_59);
 
-#line 826
-        openness_0 = _S305;
+#line 833
+        openness_0 = _S312;
 
-#line 825
+#line 832
     }
     else
     {
 
-#line 825
+#line 832
         openness_0 = 1.0;
 
-#line 825
+#line 832
     }
 
-#line 825
-    uint _S306 = spRecordBase_0(_S266, record_10, kernelContext_57);
+#line 832
+    uint _S313 = spRecordBase_0(_S273, record_10, kernelContext_59);
 
-#line 830
-    *(kernelContext_57->giResolve_0->probes_1+(_S306 + 9U)) = *kernelContext_57->spStandIn_0;
-    *(kernelContext_57->giResolve_0->probes_1+(_S306 + 10U)) = float4(openness_0, 0.0, 0.0, 0.0);
+#line 837
+    *(kernelContext_59->giResolve_0->probes_1+(_S313 + 9U)) = *kernelContext_59->spStandIn_0;
+    *(kernelContext_59->giResolve_0->probes_1+(_S313 + 10U)) = float4(openness_0, 0.0, 0.0, 0.0);
     return;
 }
 
@@ -53802,76 +54456,76 @@ void spTrace_0(uint record_10, uint lane_1, KernelContext_0 thread* kernelContex
 {
 
 #line 12
-    thread KernelContext_0 kernelContext_58;
+    thread KernelContext_0 kernelContext_60;
 
 #line 12
-    (&kernelContext_58)->giProbes_0 = giProbes_1;
+    (&kernelContext_60)->giProbes_0 = giProbes_1;
 
 #line 12
-    (&kernelContext_58)->giScene_0 = giScene_1;
+    (&kernelContext_60)->giScene_0 = giScene_1;
 
 #line 12
-    (&kernelContext_58)->giResolve_0 = giResolve_1;
+    (&kernelContext_60)->giResolve_0 = giResolve_1;
 
 #line 12
-    (&kernelContext_58)->giHardware_0 = giHardware_1;
+    (&kernelContext_60)->giHardware_0 = giHardware_1;
 
 #line 12
     threadgroup array<float3, int(9)> spHistory_1;
 
 #line 12
-    (&kernelContext_58)->spHistory_0 = &spHistory_1;
+    (&kernelContext_60)->spHistory_0 = &spHistory_1;
 
 #line 12
     threadgroup float spHistoryCount_1;
 
 #line 12
-    (&kernelContext_58)->spHistoryCount_0 = &spHistoryCount_1;
+    (&kernelContext_60)->spHistoryCount_0 = &spHistoryCount_1;
 
 #line 12
     threadgroup uint spReprojected_1;
 
 #line 12
-    (&kernelContext_58)->spReprojected_0 = &spReprojected_1;
+    (&kernelContext_60)->spReprojected_0 = &spReprojected_1;
 
 #line 12
     threadgroup uint spCarried_1;
 
 #line 12
-    (&kernelContext_58)->spCarried_0 = &spCarried_1;
+    (&kernelContext_60)->spCarried_0 = &spCarried_1;
 
 #line 12
     threadgroup float3 spOrigin_1;
 
 #line 12
-    (&kernelContext_58)->spOrigin_0 = &spOrigin_1;
+    (&kernelContext_60)->spOrigin_0 = &spOrigin_1;
 
 #line 12
     threadgroup array<float4, int(32)> spLaneValue_1;
 
 #line 12
-    (&kernelContext_58)->spLaneValue_0 = &spLaneValue_1;
+    (&kernelContext_60)->spLaneValue_0 = &spLaneValue_1;
 
 #line 12
     threadgroup array<float3, int(32)> spLaneDirection_1;
 
 #line 12
-    (&kernelContext_58)->spLaneDirection_0 = &spLaneDirection_1;
-
-#line 12
-    threadgroup array<float, int(16)> spWeights_1;
-
-#line 12
-    (&kernelContext_58)->spWeights_0 = &spWeights_1;
+    (&kernelContext_60)->spLaneDirection_0 = &spLaneDirection_1;
 
 #line 12
     threadgroup float4 spStandIn_1;
 
 #line 12
-    (&kernelContext_58)->spStandIn_0 = &spStandIn_1;
+    (&kernelContext_60)->spStandIn_0 = &spStandIn_1;
 
 #line 12
-    spTrace_0(group_0.x, lane_2.x, &kernelContext_58);
+    threadgroup array<float, int(16)> spWeights_1;
+
+#line 12
+    (&kernelContext_60)->spWeights_0 = &spWeights_1;
+
+#line 12
+    spTrace_0(group_0.x, lane_2.x, &kernelContext_60);
 
     return;
 }
