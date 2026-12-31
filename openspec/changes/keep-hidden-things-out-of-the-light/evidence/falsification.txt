@@ -17,6 +17,45 @@ the frame does not tell the effects what is hidden
 a mark is shown whatever the side has seen
   a mark: the marks shown are not the one in sight
 a mark forgets which side saw it
-  a mark: one seen before goes with the fog
+  a mark, and "each team has seen its own marks, whichever is shown": one seen before is gone
 the owner is not looked at when sprites are published
   owner: CHECK_EQ( 504, 252 )
+
+With more that is hidden in the two worlds of "light" (a glowing building and wall, a spot that throws shadows, a lit window, meshes and
+materials of their own):
+
+only the hidden lights are given to the GI
+  light: "picture 0 differs by 130"
+only the hidden objects are given to it
+  light: "picture 0 differs by 74"
+
+"Numbers" is the case "the GI's numbers do not tell what else there is in the world" of integration.editor_window_play_gi, and "asked" its "what a
+game says of an object out of the player's sight is answered, and kept". "Tuned" and "outgrown" are "what a running game tuned stays while
+its world is followed" and "a followed world that has outgrown its light is lit as one built whole" of integration.editor_backend_illumination.
+
+materials are numbered as the world lists them
+  numbers: 24 cards differ. "Light" passes: this number alone moves no pixel
+slots are given out by a count of what the world lists
+  numbers: the lamp is 6 in one world and 9 in the other
+each followed frame applies the document's settings, classes and rules, as before
+  tuned: none is as the game set it, and the GI's frame goes from 11 to 13 with nothing happening
+the reach stays the first picture's, as before
+  outgrown: light is followed for 10 m where a world built whole follows it for 52.4
+objects that are hidden are not named to the game, as before
+  asked: the class and the emission of a hidden object are NOT_FOUND
+the emission rules are not said again when an object is back, as before
+  asked: no rule for the lamp
+the class is not
+  asked: the crate has the class of its size
+
+In integration.play_navigation, "however many" is "marks made in the fog take none out of the picture, however many they are":
+
+hidden marks count with the shown ones, as before
+  however many: the picture's own mark is gone
+only the shown side's sight of a mark is kept, as before
+  each team: the other side's picture lacks a mark it saw
+
+And in integration.gi_gpu_host_writes:
+
+the room for cards is not bounded, as before
+  "a running world has room for twice its cards, and never for more than there may be": 2097154 of at most 2097152

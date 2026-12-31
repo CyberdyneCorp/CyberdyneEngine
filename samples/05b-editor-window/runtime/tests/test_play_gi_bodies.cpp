@@ -72,6 +72,8 @@ struct Project {
         for (const char* name : {"gi_box.cyprim", "gi_floor.cyprim"}) {
             std::filesystem::copy_file(std::filesystem::path(CY_GI_TEST_DATA) / name, root / name);
         }
+        // Another shape, for what is to be told from the rest.
+        std::filesystem::copy_file(root / "gi_floor.cyprim", root / "gi_slab.cyprim");
         Array<u8> bytes(allocator());
         const std::string path = std::string(CY_GI_TEST_DATA) + "/gi_test_room.cyworld";
         CY_REQUIRE(assets::fs::read_whole(path.c_str(), bytes).has_value());
@@ -368,4 +370,65 @@ CY_TEST_CASE("what a game says of an object out of the player's sight is answere
                                       }),
                 1);
     CY_CHECK_EQ(system->runtime_settings().budget_ms, 0.75F);
+}
+
+CY_TEST_CASE("the GI's numbers do not tell what else there is in the world") {
+    // They could reach the picture, through the order of sums, and a script reads by them.
+    // In the second world the hidden crate has a shape and a material that nothing else has, and is
+    // before the lamp and the cart; and there is one hidden thing more.
+    Project plain;
+    Project other;
+    const std::string_view crate = "    field 3 1 1 1\n  component 2\n    field 4 \"gi_box.cyprim\"\n"
+                                   "    field 5 \"\"\n";
+    other.replace(crate, "    field 3 2 1 1\n  component 2\n    field 4 \"gi_slab.cyprim\"\n"
+                         "    field 5 \"iron\"\n");
+    other.world += "node 8 - \"gi\" \"More\"\n  component 1\n    field 1 0 0 0 1\n"
+                   "    field 2 30 0 30\n    field 3 1 1 1\n  component 2\n"
+                   "    field 4 \"gi_slab.cyprim\"\n    field 5 \"gold\"\n";
+    Editor one(plain);
+    Editor two(other);
+    const u64 lamp = one.identity("Lamp");
+    CY_REQUIRE_EQ(two.identity("Lamp"), lamp);
+    const auto show = [](Editor& editor, std::vector<u64> hidden) {
+        std::ranges::sort(hidden);
+        (void)editor.gi_source.follow({hidden.data(), hidden.size()});
+        (void)editor.system();
+    };
+    const auto alike = [&] {
+        const auto& a = *one.gi_source.preview();
+        const auto& b = *two.gi_source.preview();
+        CY_CHECK_EQ(a.instance_of(lamp), b.instance_of(lamp));
+        CY_CHECK(std::ranges::equal(a.material_names(), b.material_names()));
+        CY_CHECK_EQ(a.system().settings().field.base_extent_metres,
+                    b.system().settings().field.base_extent_metres);
+        const auto cards = a.system().surfaces().pages();
+        const auto others = b.system().surfaces().pages();
+        CY_REQUIRE_EQ(cards.size(), others.size());
+        u32 apart = 0;
+        for (usize at = 0; at < cards.size(); ++at) {
+            const bool same = cards[at].live == others[at].live &&
+                              cards[at].instance_id == others[at].instance_id &&
+                              cards[at].material_id == others[at].material_id &&
+                              cards[at].position.x == others[at].position.x &&
+                              cards[at].accumulated.x == others[at].accumulated.x;
+            apart += same ? 0U : 1U;
+        }
+        CY_CHECK_EQ(apart, 0U);
+        // What a hit of a ray names.
+        gi::SceneHit hit;
+        gi::SceneHit theirs;
+        const Vec3 above{-1.5F, 5.0F, -1.0F};
+        const Vec3 down{0.0F, -1.0F, 0.0F};
+        CY_CHECK_EQ(a.system().world_tracer().trace(above, down, 20.0F, hit),
+                    b.system().world_tracer().trace(above, down, 20.0F, theirs));
+        CY_CHECK_EQ(hit.position.y, theirs.position.y);
+    };
+    show(one, {one.identity("Crate"), lamp});
+    show(two, {two.identity("Crate"), two.identity("More"), lamp});
+    alike();
+    // And of what is seen later.
+    show(one, {one.identity("Crate")});
+    show(two, {two.identity("Crate"), two.identity("More")});
+    CY_REQUIRE(one.gi_source.preview()->instance_of(lamp) != 0U);
+    alike();
 }
