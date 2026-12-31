@@ -30,6 +30,15 @@
 #include <vector>
 
 namespace cy::sample::shadow_studio {
+
+/// Painted plants, posed characters and the materials of imported models are drawn in authored
+/// worlds on Vulkan alone, so nothing of them throws a shadow elsewhere.
+#if defined(CY_RENDERER_METAL)
+inline constexpr bool kDrawsModels = false;
+#else
+inline constexpr bool kDrawsModels = true;
+#endif
+
 namespace ser = cy::scene::serialization;
 using cy::sample::editor_window::AuthoredFrame;
 using cy::sample::first_light::Camera;
