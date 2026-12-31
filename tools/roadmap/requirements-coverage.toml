@@ -1827,6 +1827,16 @@ note = "the six operators the requirement enumerates, each driven to the ends of
 #   vfx-system "An effect may be left out of a picture with its owner"
 #     test:integration.vfx, case "nothing is published of an effect whose owner is left out"
 #
+# `openspec/changes/price-the-gi-for-a-map` adds two to this row. On archive, map them to:
+#   "The cost of a card lookup follows the nearest cards"
+#     test:integration.render_gi_pipeline, case "a lookup that ends at the first shell too far away
+#     names the card a whole one does" (siblings: "the card neighbour grid updated for the cards that
+#     moved is the grid built anew"; render.gi_gpu_resolve's screen-probe cases for the shader)
+#   "A world chooses the resolution its GI is resolved at"
+#     test:render.gi_gpu_resolve, case "a world that asks for the half grid has it whatever its budget
+#     leaves the lever at" (siblings: integration.editor_window_illumination's settings case for the
+#     world's field, integration.game_backend_illumination's for a game's settings)
+#
 # `openspec/changes/add-gpu-gi-radiance-tracing` (#35 stage 3) adds one requirement to this row,
 # "The radiance cache and the tracing tiers run on a device behind the host seams". On archive, map
 # it to test:render.gi_gpu_tracing, case "the device gather matches the host radiance cache, every

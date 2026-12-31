@@ -183,7 +183,8 @@ shaded a few frames ago, and the beauty shot's shadowed faces resolved two third
 
 **The grid.** `set_divisor(2)` resolves, traces and denoises every other pixel each way and
 upsamples against the full-resolution normals and depths; it is what `TracingResolution`'s first
-step buys, because at 1080p the cache query and the denoiser cost more than the rays.
+step buys, because at 1080p the cache query and the denoiser cost more than the rays. A world can ask
+for it from the start (`GiRuntimeSettings::half_resolution`, section 6d).
 
 **The budget (stage 5).** `GpuGiBudget::observe` takes the stages' timestamps; `measured_ms()` is
 what `FrameContext::measured_gi_ms` receives, and `GiBudget` tightens on it in its declared order.
@@ -419,6 +420,7 @@ gi::GiRuntimeSettings settings = system.runtime_settings();
 settings.quality = gi::GiQuality::High;        // the global probe quality, a volume's where one reaches
 settings.tier = gi::GiTierPreference::Automatic;
 settings.hardware_ray_tracing = false;           // exactly a device without ray queries
+settings.half_resolution = true;                 // a quarter of the pixels, the rest filled in
 settings.budget_ms = 2.5F;                       // the allocation the next update holds to
 (void)system.set_runtime_settings(settings);
 
@@ -430,7 +432,7 @@ const gi::EmitterRule out{gi::kAnyEmitter, lamp_glass_material, gi::EmitterOverr
 
 | Call | What changes | What it costs |
 |---|---|---|
-| `set_runtime_settings` | mode, global quality and tier, the hardware tier's profile switch, the budget | a quality or tier change retires every probe (both are decided at placement); the switch keeps its structures; nothing else is touched |
+| `set_runtime_settings` | mode, global quality and tier, the hardware tier's profile switch, the screen resolve's grid, the budget | a quality or tier change retires every probe (both are decided at placement); the switch keeps its structures; another grid starts the screen's history over; nothing else is touched |
 | `set_emitter_rules` | per material, per instance or both: `Automatic`, `CacheOnly`, `Promote`, `Off` — the most specific rule wins | only cells with an emitter are classified again, from the cards they came in with; a promoted light that leaves or arrives invalidates what it lights |
 | `set_object_class` | an object's class, or back to the derivation | entering Static or SlowDynamic places its cards and its own field now; leaving takes them out now, keeping the field for the way back |
 
@@ -608,6 +610,26 @@ try Illumination.setEmission(.off, ofMaterial: "beacon")
 let light = try Illumination.irradiance(at: guardSpot, normal: facingBeacon)
 try Illumination.setEmission(.automatic, ofMaterial: "beacon")
 ```
+
+**What it costs in an authored world.** At 1920x1080 through ray queries, a played world drawn
+without a window (`cy_sample_authored-world --play --headless --cost 700`), medians, the RTX 5060 at
+the 1.48 GHz it holds on a quiet desk; at its full clock the device's numbers are a little over half:
+
+| | GI on the device, before | now | with `half_resolution` | GI on the host |
+|---|---|---|---|---|
+| `samples/12-rts`, 240 soldiers marching | 5.33 ms | 3.92 ms | 2.67 ms | 0.46 ms |
+| the abbey of `samples/17-authored-world`, still | 9.36 ms | 5.36 ms | 4.19 ms | 0.85 ms |
+
+The pictures are the ones before, to the byte; `src/rendering/gi_gpu/README.md`, "The probes' trace on
+a map", says what changed. `half_resolution` ("Resolution" in the Lighting
+panel) does move pixels: 0.01 of 255 levels on average on the open map and 16 at the most; in the
+abbey 0.03 on average, and up to 108 at a few pixels of thin edges (1 pixel in 6000 by more than 8).
+The full grid stays the default.
+
+An authored world's ground and painted plants are lit by the GI and are not in it, so on open land it
+has little to bounce. `samples/12-rts` leaves it off for that reason (its README has the pictures).
+Nor is the device's cost fed back to `budget_ms` there: the levers would change the picture whenever
+something else loads the card.
 
 **In the editor** a Swift project needs none of the host's steps: give the world a "Global
 Illumination" node (`gi.settings.set`) and the viewport is lit by the device GI, and in Play the
