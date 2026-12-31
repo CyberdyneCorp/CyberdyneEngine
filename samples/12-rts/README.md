@@ -224,6 +224,18 @@ hundred in view, and `openspec/changes/gather-and-build-in-an-authored-game/evid
 `openspec/changes/surround-the-rts-map/evidence/cost.txt` the hills round the map, and
 `openspec/changes/dress-the-rts-armies/evidence/cost.txt` the models.
 
+**The bounced light stays off on this map.** It could be switched on, with a "Global Illumination" node: what the fog of
+war hides does not show in it ([the guide](../../docs/guides/global-illumination.md), "Light and the fog of war"), and it
+costs half of what it did. But it hardly changes the picture. Played through a founding, a march and the fight at the
+pass, with it and without it, the pictures differ by 0.1 to 1 of 255 levels on average, and by more than 8 in at most
+one pixel of 160. What does change is the inside of the keep, the gold and the scaffold, which get a little lighter. The
+ground and the painted plants, which fill the picture, take the light but are not in it: no green comes off the grass
+onto a wall. For that it asks 4.2 ms of the graphics card at 1080p with 240 marching, or 2.9 at half resolution, and
+about 0.5 of the processor, on a card at half its clock
+(`openspec/changes/price-the-gi-for-a-map/evidence/cost.txt`).
+
+![The base without the bounced light, and with it](../../docs/design/images/gi-rts-off-on.png)
+
 ## Tests
 
 `smoke.rts_game` (`tools/ship/test_rts_game.py`): the project is what its script makes; it is packaged; the

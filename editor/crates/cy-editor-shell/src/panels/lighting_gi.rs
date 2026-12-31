@@ -212,6 +212,12 @@ fn settings(frame: &mut ToolFrame<'_>, scene: &IlluminationScene, ui: &mut egui:
             ui.label("Hardware ray tracing");
             ui.checkbox(&mut edit.hardware_ray_tracing, "where the device has it");
             ui.end_row();
+            ui.label("Resolution");
+            ui.checkbox(
+                &mut edit.half_resolution,
+                "half: cheaper, softer in corners",
+            );
+            ui.end_row();
             ui.label("Budget (ms)");
             ui.add(
                 egui::DragValue::new(&mut edit.budget_ms)
@@ -232,6 +238,7 @@ fn settings(frame: &mut ToolFrame<'_>, scene: &IlluminationScene, ui: &mut egui:
                 "hardware_ray_tracing",
                 Value::Bool(edit.hardware_ray_tracing),
             )
+            .with("half_resolution", Value::Bool(edit.half_resolution))
             .with("budget_ms", Value::Float(edit.budget_ms));
         invoke(&mut frame.intents, "gi.settings.set", arguments);
     }

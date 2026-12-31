@@ -156,6 +156,13 @@ CY_TEST_CASE("the GI settings round-trip through the table, and a refused one ch
     CY_CHECK_EQ(applied.tier, gi::GiTierPreference::SoftwareOnly);
     CY_CHECK_FALSE(applied.hardware_ray_tracing);
     CY_CHECK_EQ(applied.budget_ms, 2.5F);
+    // What the table has no word for stays as the world has it: a game that sets its quality does
+    // not take the world's half grid away.
+    gi::GiRuntimeSettings half = applied;
+    half.half_resolution = true;
+    CY_REQUIRE(scene.room.system.set_runtime_settings(half).has_value());
+    CY_REQUIRE_EQ(table().gi_set_settings(scene.engine(), &settings), CY_RESULT_OK);
+    CY_CHECK(scene.room.system.runtime_settings().half_resolution);
     // Epic is four times the rays at every probe placed from now on.
     scene.converge();
     for (const gi::Probe& probe : scene.room.system.radiance().probes()) {

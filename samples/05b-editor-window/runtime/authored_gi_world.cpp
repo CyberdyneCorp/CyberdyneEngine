@@ -90,6 +90,7 @@ template <class Enum, class Namer>
     settings.tier = keyword_of(reader.text("tier"), gi::GiTierPreference::Count,
                                gi::gi_tier_preference_name, settings.tier);
     settings.hardware_ray_tracing = reader.flag("hardware_ray_tracing", true);
+    settings.half_resolution = reader.flag("half_resolution", false);
     const f32 budget = reader.real("budget_ms", settings.budget_ms);
     settings.budget_ms = std::isfinite(budget) && budget > 0.0F ? budget : settings.budget_ms;
     return settings;

@@ -234,7 +234,8 @@ CyResult IlluminationAdapter::settings(CyGiSettings& out) const noexcept {
 }
 
 CyResult IlluminationAdapter::set_settings(const CyGiSettings& settings) noexcept {
-    gi::GiRuntimeSettings next;
+    // What a game's settings do not name stays as the world has it.
+    gi::GiRuntimeSettings next = system_->runtime_settings();
     next.mode = static_cast<gi::GiMode>(settings.mode);
     next.quality = static_cast<gi::GiQuality>(settings.quality);
     next.tier = static_cast<gi::GiTierPreference>(settings.tier);

@@ -330,6 +330,7 @@ GiRuntimeSettings IlluminationSystem::runtime_settings() const noexcept {
     out.quality = global_quality_;
     out.tier = global_tier_;
     out.hardware_ray_tracing = settings_.ray_tracing.enabled_by_profile;
+    out.half_resolution = half_resolution_;
     out.budget_ms = budget_.settings().allocation_ms;
     return out;
 }
@@ -343,6 +344,7 @@ Status IlluminationSystem::set_runtime_settings(const GiRuntimeSettings& setting
         settings_.ray_tracing.enabled_by_profile = settings.hardware_ray_tracing;
         acceleration_.set_enabled_by_profile(settings.hardware_ray_tracing);
     }
+    half_resolution_ = settings.half_resolution;
     settings_.budget.allocation_ms = settings.budget_ms;
     budget_.set_allocation_ms(settings.budget_ms);
     if (settings.quality != global_quality_ || settings.tier != global_tier_) {
