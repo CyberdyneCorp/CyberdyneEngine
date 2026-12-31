@@ -508,6 +508,15 @@ water shading and rippled by the world's [wind](#wind). `runtime/authored_lakes.
 
 `unit.editor_water_settings` and `smoke.editor_ocean` hold them.
 
+## Rivers
+
+The terrain panel's **Rivers** tool, Create > River, or `scene.create-river` over MCP. A river is a line of points with a level, a width, a
+depth and a speed each. `runtime/authored_rivers.cpp` makes its course of them with `cy::water`'s `RiverNetwork`: it never runs uphill,
+runs faster where it is narrow, shallow or steep, and joins the lakes and the ocean that it meets. `terrain.river.carve` cuts its bed.
+The [water guide](../../docs/guides/water.md#rivers) says how to use them. A world without one draws the same bytes as before.
+
+`unit.editor_water_settings` and `smoke.editor_ocean` hold them.
+
 ## Wind
 
 Create > Wind, or `scene.create-wind` over MCP. One to a world, and everything that a wind moves follows it.

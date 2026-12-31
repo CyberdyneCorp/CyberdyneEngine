@@ -22,15 +22,32 @@
 #include <cy/core/base/types.h>
 #include <cy/core/math/transform.h>
 #include <cy/core/math/vec.h>
+#include <cy/scene/serialization/component_reader.h>
 #include <cy/scene/serialization/worldfile.h>
 #include <cy/water/body.h>
 #include <cy/water/ocean.h>
 
+#include <string_view>
 #include <vector>
 
 namespace cy::sample::editor_window {
 
-struct AuthoredLake {
+/// What water that is not the sea looks like: the fields that lakes and rivers have alike.
+struct InlandWater {
+    f32 clarity_metres = 8.0F;
+    f32 silt = 0.25F;
+    f32 ripples = 1.0F;
+    f32 foam = 0.4F;
+    f32 caustic_strength = 1.0F;
+
+    friend bool operator==(const InlandWater&, const InlandWater&) = default;
+};
+
+/// Those fields of a component, each kept to what water can be.
+void read_inland_water(const scene::serialization::ComponentReader& from,
+                       InlandWater& water) noexcept;
+
+struct AuthoredLake : InlandWater {
     u64 identity = 0;
     /// The middle of the surface.
     Vec3 centre;
@@ -42,14 +59,13 @@ struct AuthoredLake {
     f32 half_across = 20.0F;
     bool ellipse = false;
     f32 depth_metres = 30.0F;
-    f32 clarity_metres = 8.0F;
-    f32 silt = 0.25F;
-    f32 ripples = 1.0F;
-    f32 foam = 0.4F;
-    f32 caustic_strength = 1.0F;
 
     friend bool operator==(const AuthoredLake&, const AuthoredLake&) = default;
 };
+
+/// Whether the world's file knows a component called `name`.
+[[nodiscard]] bool names_component(const scene::serialization::World& world,
+                                   std::string_view name) noexcept;
 
 /// The world's shown and enabled lakes, in the world's order.
 [[nodiscard]] std::vector<AuthoredLake> read_lakes(const scene::serialization::World& world);

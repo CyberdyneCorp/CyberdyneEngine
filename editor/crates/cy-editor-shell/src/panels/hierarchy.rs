@@ -241,6 +241,37 @@ const WORLD_SETTINGS: [(&str, &str); 4] = [
     ("Volumetric Fog", "scene.create-fog"),
 ];
 
+/// The ocean, of which a world has one, and the waters that it has any number of.
+fn create_water(panels: &mut Panels<'_>, ui: &mut egui::Ui) {
+    if ui.button("Ocean").clicked() {
+        panels.intents.push(Intent::Invoke(
+            "scene.create-ocean".into(),
+            Arguments::new(),
+        ));
+        ui.close();
+    }
+    for (label, shape) in [("Lake", "ellipse"), ("Pool", "box")] {
+        if ui.button(label).clicked() {
+            panels.intents.push(Intent::Invoke(
+                "scene.create-lake".into(),
+                Arguments::new().with("shape", Value::Text(shape.into())),
+            ));
+            ui.close();
+        }
+    }
+    if ui
+        .button("River")
+        .on_hover_text("The Rivers tool of the Terrain panel draws one on the ground.")
+        .clicked()
+    {
+        panels.intents.push(Intent::Invoke(
+            "scene.create-river".into(),
+            Arguments::new(),
+        ));
+        ui.close();
+    }
+}
+
 fn show_create_menu(panels: &mut Panels<'_>, ui: &mut egui::Ui) {
     ui.menu_button("Create", |ui| {
         for (label, command, key, value) in [
@@ -273,22 +304,7 @@ fn show_create_menu(panels: &mut Panels<'_>, ui: &mut egui::Ui) {
                 ui.close();
             }
         }
-        if ui.button("Ocean").clicked() {
-            panels.intents.push(Intent::Invoke(
-                "scene.create-ocean".into(),
-                Arguments::new(),
-            ));
-            ui.close();
-        }
-        for (label, shape) in [("Lake", "ellipse"), ("Pool", "box")] {
-            if ui.button(label).clicked() {
-                panels.intents.push(Intent::Invoke(
-                    "scene.create-lake".into(),
-                    Arguments::new().with("shape", Value::Text(shape.into())),
-                ));
-                ui.close();
-            }
-        }
+        create_water(panels, ui);
         ui.menu_button("Volumetric Clouds", |ui| {
             for (label, cover) in [
                 ("Create or Select", ""),

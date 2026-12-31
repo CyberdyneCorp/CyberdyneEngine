@@ -2642,6 +2642,64 @@ fn the_road_tool_has_the_roads_numbers_and_surface_beside_it() {
     assert_eq!(times(&brushes.labels, "Falloff"), beside + brush);
 }
 
+#[test]
+fn the_river_tool_has_the_chosen_points_numbers_and_lays_and_carves_the_river() {
+    let mut harness = terrain_harness();
+    let panel = harness.frame("editor-terrain", FORMS, Vec::new());
+    harness.frame("editor-terrain", FORMS, vec![click_named(&panel, "Rivers")]);
+    assert!(harness.inputs.terrain_river.active && !harness.inputs.terrain_road.active);
+    harness
+        .registry
+        .invoke(
+            "scene.create-river",
+            &harness.scope,
+            &mut harness.editor,
+            &cy_editor_commands::Arguments::new(),
+        )
+        .expect("a river");
+    // The river is what is selected, and the terrain's panel stays for it.
+    let river = harness.editor.selection.get().nodes().next().unwrap();
+    let shown = harness.frame("editor-terrain", FORMS, Vec::new());
+    assert_eq!(harness.inputs.terrain_river.edited(), Some(river));
+    for button in [
+        "Remove point",
+        "New river",
+        "Lay on ground",
+        "Fill to depth",
+    ] {
+        assert!(shown.labels.iter().any(|label| label == button), "{button}");
+    }
+    let carved = harness.frame(
+        "editor-terrain",
+        FORMS,
+        vec![click_named(&shown, "Carve bed")],
+    );
+    let (invoked, arguments) = invoke_one(&mut harness, &carved);
+    assert_eq!(invoked, "terrain.river.carve");
+    assert_eq!(arguments.text("river"), Some(river.to_string().as_str()));
+    assert_eq!(terrain_stack(&harness).modifiers.len(), 1);
+
+    harness.inputs.terrain_river.choose(1);
+    let sent: Vec<Intent> = drag_the_value_beside(&mut harness, "River width")
+        .into_iter()
+        .flatten()
+        .collect();
+    let [Intent::Invoke(command, arguments)] = sent.as_slice() else {
+        panic!("one drag is one command: {sent:?}");
+    };
+    assert_eq!(command, "scene.set-field");
+    let points = arguments.text("value").unwrap();
+    let line = cy_editor_services::river_line::RiverLine::parse(points).unwrap();
+    let widths: Vec<f32> = line.points().iter().map(|point| point.width).collect();
+    assert!(
+        widths[1] > 6.0
+            && [widths[0], widths[2]]
+                .iter()
+                .all(|width| (width - 6.0).abs() < 1e-6),
+        "{widths:?}"
+    );
+}
+
 /// Drag a named value sideways, one frame per step, and return each frame's intents.
 #[expect(
     clippy::cast_possible_truncation,

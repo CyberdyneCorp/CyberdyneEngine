@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: MIT
-// The lakes in the authored frame: when they are read, chosen and drawn, and what sky they show.
-// The drawing is `WaterBodies`'.
+// The lakes and rivers in the authored frame: when they are read, chosen and drawn, and what sky
+// they show. The drawing is `WaterBodies`'.
 
 #include "authored_frame.h"
+#include "ocean_preview.h"
 #include "water_bodies.h"
 
 namespace cy::sample::editor_window {
@@ -15,12 +16,16 @@ constexpr f32 kGroundShare = 0.25F;
 
 void AuthoredFrame::read_waters(const scene::serialization::World& world, f64 seconds) {
     if (waters_ == nullptr) {
-        if (read_lakes(world).empty()) {
+        if (read_lakes(world).empty() && read_rivers(world).empty()) {
             return;
         }
         waters_ = std::make_unique<WaterBodies>(*device_);
     }
-    waters_->read(world, world_wind_.settings(), seconds);
+    std::optional<f32> sea_level;
+    if (ocean_enabled_) {
+        sea_level = static_cast<f32>(ocean_->actor.params.sea_level);
+    }
+    waters_->read(world, world_wind_.settings(), sea_level, seconds);
     std::vector<f32> said;
     waters_->append_to(said);
     if (!said.empty()) {

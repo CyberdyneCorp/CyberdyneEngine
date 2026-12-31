@@ -86,19 +86,23 @@ function(cy_editor_window_runtime_declare_tests)
         DEFINITIONS "CY_WIND_WORLD=\"${tests_dir}/data/wind_object.cyworld\"")
     target_include_directories(cy_test_unit_editor_wind_settings PRIVATE "${tests_dir}/..")
 
-    # WHAT A WORLD SAYS ABOUT ITS LAKES, and the water each is drawn with. The drawing itself is
+    # WHAT A WORLD SAYS ABOUT ITS LAKES AND RIVERS, and the water each is drawn with. The drawing itself is
     # smoke.editor_ocean's.
     cy_add_test(
         NAME editor_water_settings
         KIND unit
         SOURCES
             "${tests_dir}/test_authored_lakes.cpp"
+            "${tests_dir}/test_authored_rivers.cpp"
             "${tests_dir}/../authored_lakes.cpp"
+            "${tests_dir}/../authored_rivers.cpp"
             "${tests_dir}/../authored_wind.cpp"
             "${tests_dir}/../sea_change.cpp"
             "${tests_dir}/../water_body.cpp"
-        DEPENDENCIES cy::sample-water-surface cy::scene cy::scene-serialization cy::water
-        DEFINITIONS "CY_LAKE_WORLD=\"${tests_dir}/data/lake_object.cyworld\"")
+        DEPENDENCIES cy::sample-water-surface cy::rendering-fog cy::scene cy::scene-serialization
+                     cy::water
+        DEFINITIONS "CY_LAKE_WORLD=\"${tests_dir}/data/lake_object.cyworld\""
+                    "CY_RIVER_WORLD=\"${tests_dir}/data/river_object.cyworld\"")
     target_include_directories(cy_test_unit_editor_water_settings PRIVATE "${tests_dir}/..")
 
     # The physics debug layers and the joint gizmo, rasterised into a frame from the reference
@@ -1306,6 +1310,7 @@ function(cy_editor_window_runtime_declare_tests)
             target_sources(${target} PRIVATE "${tests_dir}/../ocean_preview.cpp"
                            "${tests_dir}/../sea_change.cpp"
                            "${tests_dir}/../authored_lakes.cpp"
+                           "${tests_dir}/../authored_rivers.cpp"
                            "${tests_dir}/../authored_water.cpp"
                            "${tests_dir}/../water_bodies.cpp"
                            "${tests_dir}/../water_body.cpp")

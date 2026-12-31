@@ -1665,8 +1665,8 @@ void draw_fog_volumes(const Host& host, const Canvas& canvas) noexcept {
     draw_world_lines(host, canvas, ends, 0xC8D2DC);
 }
 
-/// Each lake's outline, which the ground hides the most of.
-void draw_lakes(const Host& host, const Canvas& canvas) noexcept {
+/// Each lake's outline, which the ground hides the most of, and the line through a river's points.
+void draw_waters(const Host& host, const Canvas& canvas) noexcept {
     const WaterBodies* waters = host.authored_frame->waters();
     if (waters == nullptr) {
         return;
@@ -1678,6 +1678,12 @@ void draw_lakes(const Host& host, const Canvas& canvas) noexcept {
         for (usize corner = 0; corner < corners.size(); ++corner) {
             ends.push_back(corners[corner]);
             ends.push_back(corners[(corner + 1) % corners.size()]);
+        }
+    }
+    for (const AuthoredRiver& river : waters->rivers()) {
+        for (usize point = 1; point < river.points.size(); ++point) {
+            ends.push_back(river.points[point - 1].at);
+            ends.push_back(river.points[point].at);
         }
     }
     draw_world_lines(host, canvas, ends, 0x5AA0DC);
@@ -1695,7 +1701,7 @@ void draw_frame_overlays(Host& host, const Canvas& canvas) noexcept {
     }
     if (host.game_camera == ~u64{0} && host.authored_frame != nullptr) {
         draw_fog_volumes(host, canvas);
-        draw_lakes(host, canvas);
+        draw_waters(host, canvas);
         for (const LightMarker& light : host.authored_frame->light_markers()) {
             Vec2 marker;
             if (marker_pixel(host, light.position, marker)) {

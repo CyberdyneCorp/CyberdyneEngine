@@ -39,12 +39,49 @@ straight cut, so end a lake there on purpose, at a dam or a river. The viewport 
 A lake that fills more than half of a 1920x1080 picture costs 1.1 to 1.2 ms on an RTX 5060. A world without one draws the same bytes as
 before and pays nothing; one that is out of the picture costs only its read.
 
+## Rivers
+
+![A stream running down its cut into a lake, from the editor's frame at 1920x1080](../design/images/authored-river.png)
+
+A river is a line of points on the ground, each with its water level, width, depth and speed. In the terrain panel choose **Rivers** and
+work in the viewport:
+
+- **Drag** a point along the ground; it keeps its height above it. Click the line to put a point in, click the ground past an end to add
+  one there, and use **Remove point** for the chosen one. Each of these is one step to undo.
+- The panel has the chosen point's **water level, width, depth and flow speed**.
+- **Lay on ground** puts every point just above the terrain under it, and **Fill to depth** as far above it as it is deep.
+- **Carve bed** cuts the bed out of the terrain under the river, as deep as each point's depth and a little wider than its water, with the
+  terrain's own brush, and twice cuts twice. It is one step to undo. It is not done for you, for the ground may already have the bed.
+
+Create > River makes a first one, and so does **New river**. Over MCP it is `scene.create-river`, whose `points` are
+`x y z width depth speed` with `;` between them, and `terrain.river.carve`:
+
+```
+scene.create-river points="240 40 240 7 1 1.5; 236 31 290 6 1 1.8; 244 26 330 9 1.2 1.2"
+terrain.river.carve terrain=<node> river=<node>
+```
+
+The rest is on the object, and is what a lake has (`clarity_metres`, `silt`, `ripples`, `foam`, `caustic_strength`).
+
+- **It never runs uphill.** Its level is the lowest that any point above it has had. A point that stands higher than the one before it is
+  where the ground hides the water.
+- **It keeps its water.** Between points it runs faster where it is narrower or shallower than they say it is, and up to three times as
+  fast where it falls steeply. It is white in its rapids and for some metres after them, and along its banks.
+- **It joins what it meets.** Over a lake it takes the lake's level and fades into it, and it comes out of one the same way. It ends in the
+  ocean where the sea is over its bed. Lead its last point into the water by about its own width; one that ends on dry ground fades out.
+- A river has at most 256 points, and no fork: two rivers that meet are two objects.
+- While a point is dragged its line moves and the water follows when it is let go.
+
+A river that runs through the whole picture costs 1.1 to 1.4 ms at 1920x1080 on an RTX 5060, or nothing out of the picture. Lakes and
+rivers have the sun's shadows on them.
+
 ## Where it is held
 
 | Suite | What it holds |
 |---|---|
-| `unit.editor_water_settings` | What is read from the world, the outlines, the clearness, the wind's ripples, the Metal bindings |
-| `smoke.editor_ocean` | The pictures on a device: the same bytes without one, under the ground and behind the camera; with an ocean; still and blown; no history |
+| `unit.editor_water_settings` | What is read from the world, the outlines, the clearness, the wind's ripples, a river's course, speeds and joins, the Metal bindings |
+| `smoke.editor_ocean` | The pictures on a device: the same bytes without one, under the ground and behind the camera; with an ocean; still and blown; a river that runs and breaks; shadows on the water; no history |
+| The editor's tests | Creating, dragging, laying and carving, with undo, and that the world they save is the one the runtime reads |
 
-`runtime/authored_lakes.h` lists the fields, `runtime/water_bodies.cpp` draws them, and the shader is
+`runtime/authored_lakes.h` and `runtime/authored_rivers.h` list the fields, `runtime/water_bodies.cpp` draws them, and the shader is
 `samples/10-world/shaders/water_body.slang`.

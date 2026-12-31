@@ -600,18 +600,22 @@ include = ["../../../src/rendering/shaders"]
 compile = [
     ["spirv", "vertex", "bodyVertex", "body_vertex.spv"],
     ["spirv", "fragment", "lakeFragment", "lake_fragment.spv"],
+    ["spirv", "fragment", "riverFragment", "river_fragment.spv"],
     ["metal", "vertex", "bodyVertex", "body_vertex.metal"],
     ["metal", "fragment", "lakeFragment", "lake_fragment.metal"],
+    ["metal", "fragment", "riverFragment", "river_fragment.metal"],
 ]
 run = [
     ["{python}", "samples/10-world/shaders/embed_spirv.py",
      "samples/10-world/shaders/water_body_spirv.h",
      "kBodyVertexSpirv={scratch}/body_vertex.spv",
-     "kLakeFragmentSpirv={scratch}/lake_fragment.spv"],
+     "kLakeFragmentSpirv={scratch}/lake_fragment.spv",
+     "kRiverFragmentSpirv={scratch}/river_fragment.spv"],
     ["{python}", "samples/10-world/shaders/embed_msl.py",
      "samples/10-world/shaders/water_body_msl.h",
      "kBodyVertexMsl={scratch}/body_vertex.metal",
-     "kLakeFragmentMsl={scratch}/lake_fragment.metal"],
+     "kLakeFragmentMsl={scratch}/lake_fragment.metal",
+     "kRiverFragmentMsl={scratch}/river_fragment.metal"],
 ]
 
 [[group]]

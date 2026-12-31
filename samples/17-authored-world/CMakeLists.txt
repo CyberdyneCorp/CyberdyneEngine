@@ -274,6 +274,7 @@ set(authored_frame_sources
     "${authored_viewport}/authored_exposure.cpp"
     "${authored_viewport}/authored_fog.cpp"
     "${authored_viewport}/authored_lakes.cpp"
+    "${authored_viewport}/authored_rivers.cpp"
     "${authored_viewport}/authored_water.cpp"
     "${authored_viewport}/authored_wind.cpp"
     "${authored_viewport}/authored_frame.cpp"

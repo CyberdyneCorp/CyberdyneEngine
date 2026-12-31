@@ -42,15 +42,25 @@ constexpr f32 kStillSeen = 0.05F;
     AuthoredLake lake;
     lake.ellipse = from.text("shape") == "ellipse";
     lake.depth_metres = number(from, "depth_metres", lake.depth_metres, 0.0F, 1.0e4F);
-    lake.clarity_metres = number(from, "clarity_metres", lake.clarity_metres, 0.2F, 100.0F);
-    lake.silt = number(from, "silt", lake.silt, 0.0F, 1.0F);
-    lake.ripples = number(from, "ripples", lake.ripples, 0.0F, 2.0F);
-    lake.foam = number(from, "foam", lake.foam, 0.0F, 1.0F);
-    lake.caustic_strength = number(from, "caustic_strength", lake.caustic_strength, 0.0F, 2.0F);
+    read_inland_water(from, lake);
     return lake;
 }
 
 }  // namespace
+
+void read_inland_water(const ComponentReader& from, InlandWater& water) noexcept {
+    water.clarity_metres = number(from, "clarity_metres", water.clarity_metres, 0.2F, 100.0F);
+    water.silt = number(from, "silt", water.silt, 0.0F, 1.0F);
+    water.ripples = number(from, "ripples", water.ripples, 0.0F, 2.0F);
+    water.foam = number(from, "foam", water.foam, 0.0F, 1.0F);
+    water.caustic_strength = number(from, "caustic_strength", water.caustic_strength, 0.0F, 2.0F);
+}
+
+bool names_component(const ser::World& world, std::string_view name) noexcept {
+    return std::ranges::any_of(world.types(), [&world, name](const ser::WorldTypeDecl& type) {
+        return world.text(type.name) == name;
+    });
+}
 
 void lake_at(const Transform& stands, AuthoredLake& lake) noexcept {
     lake.centre = stands.translation;
@@ -66,9 +76,7 @@ void lake_at(const Transform& stands, AuthoredLake& lake) noexcept {
 
 std::vector<AuthoredLake> read_lakes(const ser::World& world) {
     std::vector<AuthoredLake> lakes;
-    if (std::ranges::none_of(world.types(), [&world](const ser::WorldTypeDecl& type) {
-            return world.text(type.name) == kLakeType;
-        })) {
+    if (!names_component(world, kLakeType)) {
         return lakes;
     }
     for (const ser::WorldNode& node : world.nodes()) {

@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 // Draws the waters of an authored world that are not its ocean, shaders/water_body.slang: every
-// lake that is in the picture, over the frame's surfaces, its sky and its ocean, and before what is
-// seen through.
+// lake and river that is in the picture, over the frame's surfaces, its sky and its ocean, and
+// before what is seen through.
 //
 // A frame with none in the picture has no pass of it, and a world with none has nothing made.
 
@@ -16,6 +16,7 @@
 #include <cy/rendering/assembly/frame_assembly.h>
 #include <cy/rendering/pipeline/frame_bindings.h>
 
+#include <optional>
 #include <vector>
 
 namespace cy::sample::editor_window {
@@ -37,10 +38,12 @@ public:
     WaterBodies(const WaterBodies&) = delete;
     WaterBodies& operator=(const WaterBodies&) = delete;
 
-    /// What the world has of them, `seconds` into the frame's time.
+    /// What the world has of them, `seconds` into the frame's time, beside a sea at `sea_level` if
+    /// it has one.
     void read(const scene::serialization::World& world, const AuthoredWindSettings& wind,
-              f64 seconds);
+              std::optional<f32> sea_level, f64 seconds);
     [[nodiscard]] const std::vector<AuthoredLake>& lakes() const noexcept { return lakes_; }
+    [[nodiscard]] const std::vector<AuthoredRiver>& rivers() const noexcept { return rivers_; }
     /// Everything that was authored, for telling one frame's from the last one's.
     void append_to(std::vector<f32>& out) const;
 
@@ -54,6 +57,12 @@ public:
     void attach(rendering::assembly::FrameSinks& sinks) noexcept;
     /// The fog they are seen through, or none.
     void see_through(rendering::ResourceId fog) noexcept { fog_ = fog; }
+    /// The sun's shadow maps, or none.
+    void shade_by(const rendering::fog::FogShadow& shadow, rendering::ResourceId map) noexcept {
+        shadow_ = shadow;
+        shadow_.enabled = shadow.enabled && map != rendering::kInvalidResource;
+        shadow_map_ = map;
+    }
     [[nodiscard]] Status prepare(const rendering::pipeline::FrameUpload& data,
                                  const ReflectedSky& sky,
                                  Span<const render::LightDescription> lights,
@@ -63,10 +72,12 @@ public:
 
 private:
     enum class Screen { Copy, Unmoved };
+    enum class Surface { Lake, River };
 
     [[nodiscard]] Status make() noexcept;
     [[nodiscard]] Status make_layouts() noexcept;
-    [[nodiscard]] Status make_surface(rhi::GraphicsPipelineHandle& result) noexcept;
+    [[nodiscard]] Status make_surface(Surface surface,
+                                      rhi::GraphicsPipelineHandle& result) noexcept;
     [[nodiscard]] Status make_screen(Screen pass, rhi::GraphicsPipelineHandle& result) noexcept;
     [[nodiscard]] Status make_atmosphere() noexcept;
     [[nodiscard]] Status room(rhi::BufferHandle& handle, u64& held, u64 bytes,
@@ -89,6 +100,9 @@ private:
 
     rhi::Device& device_;
     std::vector<AuthoredLake> lakes_;
+    std::vector<AuthoredRiver> rivers_;
+    std::optional<f32> sea_level_;
+    /// The lakes', and then the rivers'.
     std::vector<WaterBody> bodies_;
     /// Indices of `bodies_`, and where each has its triangles.
     struct Drawn {
@@ -97,6 +111,9 @@ private:
         u32 count = 0;
     };
     std::vector<Drawn> drawn_;
+    [[nodiscard]] bool is_river(const Drawn& drawn) const noexcept {
+        return drawn.body >= lakes_.size();
+    }
     SeaChange change_;
 
     u32 width_ = 0;
@@ -109,6 +126,8 @@ private:
     rendering::ResourceId behind_ = rendering::kInvalidResource;
     rendering::ResourceId behind_depth_ = rendering::kInvalidResource;
     rendering::ResourceId fog_ = rendering::kInvalidResource;
+    rendering::fog::FogShadow shadow_;
+    rendering::ResourceId shadow_map_ = rendering::kInvalidResource;
 
     bool made_ = false;
     rhi::DescriptorSetLayoutHandle atmosphere_layout_;
@@ -118,10 +137,12 @@ private:
     rhi::PipelineLayoutHandle surface_pipeline_layout_;
     rhi::PipelineLayoutHandle screen_pipeline_layout_;
     rhi::GraphicsPipelineHandle lake_pipeline_;
+    rhi::GraphicsPipelineHandle river_pipeline_;
     rhi::GraphicsPipelineHandle copy_pipeline_;
     rhi::GraphicsPipelineHandle unmoved_pipeline_;
     rhi::BufferHandle neutral_;
     rhi::BufferHandle parameters_;
+    rhi::BufferHandle sun_;
     rhi::BufferHandle corners_;
     rhi::BufferHandle triangles_;
     u64 corner_bytes_ = 0;

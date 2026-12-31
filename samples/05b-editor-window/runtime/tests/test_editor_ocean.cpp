@@ -239,8 +239,16 @@ type 3 runtime "Ocean"
 type 4 runtime "Lake"
   field 10 bool "enabled" ""
   field 11 float "foam" ""
+  field 13 float "clarity_metres" ""
 type 5 runtime "Wind"
   field 12 float "speed_mps" ""
+type 6 runtime "River"
+  field 14 bool "enabled" ""
+  field 15 text "points" ""
+type 7 runtime "LightSource"
+  field 16 int "kind" ""
+  field 17 float "intensity" ""
+  field 18 bool "casts_shadow" ""
 node 0 - "test" "Bed"
   component 1
     field 1 0 0 0 1
@@ -325,6 +333,85 @@ void lakes_follow_the_wind(AuthoredFrame& frame, Allocator& alloc) {
     const auto blown = windy("12", "lake-blown", 0.5F);
     CY_CHECK(changed(still, blown) > still.size() / 50);
     CY_CHECK(changed(blown, windy("12", "lake-blown-later", 1.5F)) > still.size() / 50);
+}
+
+/// The three channels of a pixel, 0 to 255 each, and how much of them one sees change.
+i32 brightness(u32 pixel) {
+    return static_cast<i32>((pixel & 0xffU) + ((pixel >> 8U) & 0xffU) + ((pixel >> 16U) & 0xffU));
+}
+constexpr i32 kSeen = 12;
+
+/// The pixels as bright as foam is here.
+usize whites(const Pixels& pixels) {
+    return static_cast<usize>(
+        std::ranges::count_if(pixels, [](u32 pixel) { return brightness(pixel) > 390; }));
+}
+
+/// A river along x past the front of the pier, `above` the middle of the view.
+std::string river(int index, const char* level, const char* speed = "1.5",
+                  const char* enabled = "true") {
+    const std::string rest = std::string(" 1.6 3 0.6 ") + speed;
+    return "node " + std::to_string(index) + " - \"test\" \"River\"\n  component 6\n    field 14 " +
+           enabled + "\n    field 15 \"-9 " + level + rest + "; 0 " + level + rest + "; 9 " +
+           level + rest + "\"\n";
+}
+
+void rivers_are_drawn(AuthoredFrame& frame, Allocator& alloc) {
+    const auto dry = pier_and(frame, alloc, "", "river-none");
+    CY_CHECK_EQ(changed(dry, pier_and(frame, alloc, river(2, "0", "1", "false"), "river-off")), 0U);
+    const auto wet = pier_and(frame, alloc, river(2, "0"), "river", 0.5F);
+    const usize water = changed(dry, wet);
+    CY_CHECK(water > dry.size() / 20);
+    CY_CHECK_EQ(changed(dry, pier_and(frame, alloc, river(2, "-6"), "river-buried")), 0U);
+    // The same moment is the same water, and it runs on.
+    CY_CHECK_EQ(changed(wet, pier_and(frame, alloc, river(2, "0"), "river-again", 0.5F)), 0U);
+    const auto later = pier_and(frame, alloc, river(2, "0"), "river-later", 0.8F);
+    CY_CHECK(changed(wet, later) > water / 4);
+    // Faster water is whiter: it breaks.
+    const auto fast = pier_and(frame, alloc, river(2, "0", "6"), "river-fast", 0.5F);
+    std::printf("a river is %zu pixels, %zu white and in a rapid %zu\n", water, whites(wet),
+                whites(fast));
+    CY_CHECK(whites(fast) > whites(wet) + (water / 25));
+
+    // Where it lies on a lake it is that lake.
+    const auto pond = pier_and(frame, alloc, lake(2, "0 0 0"), "river-pond", 0.5F);
+    const auto both =
+        pier_and(frame, alloc, lake(2, "0 0 0") + river(3, "0.01"), "river-in-pond", 0.5F);
+    const usize seen = changed(pond, both);
+    CY_CHECK(seen > water / 50);
+    CY_CHECK_LT(seen, changed(dry, both));
+}
+
+/// The pier's shadow lies on the water as it does on the ground: once, foam shone in it.
+void water_is_in_the_shade(AuthoredFrame& frame, Allocator& alloc) {
+    const char* const murky = "    field 10 true\n    field 11 0\n    field 13 0.2\n";
+    const auto lit = [&](const std::string& water, const char* casts, const char* label) {
+        // From behind the pier and to a side, with water that hides the shadow on its bed.
+        const std::string sun = std::string(
+                                    "node 2 - \"test\" \"Sun\"\n  component 1\n"
+                                    "    field 1 -0.767 -0.512 0 0.389\n    field 2 0 9 0\n"
+                                    "    field 3 1 1 1\n  component 7\n"
+                                    "    field 16 0\n    field 17 60000\n"
+                                    "    field 18 ") +
+                                casts + "\n";
+        return pier_and(frame, alloc, sun + water, label);
+    };
+    const auto dry = lit("", "false", "sunlit");
+    const auto open = lit(lake(3, "0 0 0", murky), "false", "lake-sunlit");
+    const auto shaded = lit(lake(3, "0 0 0", murky), "true", "lake-shaded");
+    usize darker = 0;
+    usize brighter = 0;
+    for (usize at = open.size() / 2; at < open.size(); ++at) {
+        if (open[at] == dry[at]) {
+            continue;
+        }
+        const i32 by = brightness(shaded[at]) - brightness(open[at]);
+        darker += by < -kSeen ? 1U : 0U;
+        brighter += by > kSeen ? 1U : 0U;
+    }
+    std::printf("a shadow darkens %zu pixels of water and lights %zu\n", darker, brighter);
+    CY_CHECK(darker > 1000U);
+    CY_CHECK_LT(brighter, darker / 50);
 }
 
 void count_errors(rhi::ValidationSeverity severity, const char* message, void* user) noexcept {
@@ -452,6 +539,8 @@ CY_TEST_CASE("the authored editor viewport renders Ocean edits from the world") 
         a_new_wind_comes_up(frame, alloc);
         lakes_are_drawn(frame, alloc);
         lakes_follow_the_wind(frame, alloc);
+        rivers_are_drawn(frame, alloc);
+        water_is_in_the_shade(frame, alloc);
     }
     CY_CHECK_EQ(errors, 0U);
     rhi::destroy_device(alloc, device);

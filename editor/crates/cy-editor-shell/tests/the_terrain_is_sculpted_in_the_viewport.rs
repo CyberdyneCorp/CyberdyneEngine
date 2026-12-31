@@ -4,7 +4,7 @@
 //! The interaction model and the ray against the ground have suites of their own. What is checked
 //! here is the assembly: the toggle command reaches the pointer, a drag lands on the evaluated
 //! ground, the engine is shown the stroke while the document is not, and one drag is one undo step.
-//! The road tool and the foliage brush share the pointer, the ground and the assembly, so they are
+//! The road and river tools and the foliage brush share the pointer, the ground and the assembly, so they are
 //! checked here too.
 
 use cy_editor_commands::{Arguments, Registry, Scope};
@@ -12,6 +12,7 @@ use cy_editor_core::Actor;
 use cy_editor_core::brush::Stroke;
 use cy_editor_core::ids::NodeId;
 use cy_editor_core::value::Value;
+use cy_editor_documents::selection::Selection;
 use cy_editor_interface::SpecialisedEditors;
 use cy_editor_interface::panels::{PanelKey, PanelTitles};
 use cy_editor_interface::shell::Shell;
@@ -19,7 +20,9 @@ use cy_editor_interface::thumbnails::Thumbnails;
 use cy_editor_protocol::{Message, ServiceEventKind, Session, read_frame, write_frame};
 use cy_editor_services::Editor;
 use cy_editor_services::foliage::{FoliageOp, FoliageStack};
+use cy_editor_services::river_line::{LAID_ABOVE, RiverLine, RiverPoint};
 use cy_editor_services::runtime::RuntimeSession;
+use cy_editor_services::scene_river::rivers;
 use cy_editor_services::terrain::TerrainStack;
 use cy_editor_services::terrain_engine::LiveEdit;
 use cy_editor_services::terrain_surface::{Holes, SurfaceHit, TerrainSurface};
@@ -760,4 +763,206 @@ fn the_engine_is_shown_plants_while_they_are_painted_and_not_when_it_is_cancelle
     assert!(intents.is_empty(), "a cancelled stroke records nothing");
     assert!(harness.editor.foliage.drawing().is_none());
     assert!(harness.painted().strokes.is_empty());
+}
+
+impl Harness {
+    fn with_the_river_tool() -> Self {
+        let mut harness = Self::new();
+        harness.inputs.terrain_river.active = true;
+        harness
+    }
+
+    fn rivers(&self) -> Vec<Vec<RiverPoint>> {
+        let document = self.editor.workspace.active().expect("a world");
+        let document = self.editor.documents.get(document).expect("a world");
+        rivers(document)
+            .iter()
+            .map(|river| river.line.points().to_vec())
+            .collect()
+    }
+
+    /// Two clicks, which make a river from the middle to beside it.
+    fn first_river(&mut self) {
+        assert!(self.click(MIDDLE).is_empty(), "one point is no river");
+        let made = self.click(BESIDE);
+        assert_eq!(self.apply(made), "scene.create-river");
+    }
+
+    /// The river's point is where the pointer met the ground, and so high above it.
+    fn assert_laid(&self, point: RiverPoint, place: egui::Pos2, above: f32) {
+        let hit = self.ground(place).expect("ground").point;
+        let off = [
+            point.at[0] - hit.x,
+            point.at[1] - hit.y - above,
+            point.at[2] - hit.z,
+        ];
+        assert!(
+            off.iter().all(|metres| metres.abs() < 0.3),
+            "{off:?} from where the pointer was"
+        );
+    }
+
+    fn undo_takes_back(&mut self, before: &[Vec<RiverPoint>]) {
+        let after = self.rivers();
+        assert_ne!(after, before);
+        self.invoke("edit.undo", &Arguments::new());
+        assert_eq!(self.rivers(), before, "one gesture is one undo");
+        self.invoke("edit.redo", &Arguments::new());
+        assert_eq!(self.rivers(), after);
+        self.frame(Vec::new());
+    }
+
+    /// Where a point of a river is drawn, in the window.
+    fn drawn_at(&self, point: RiverPoint) -> egui::Pos2 {
+        let view = self.editor.viewports.focused().interaction_view();
+        let corner =
+            (WINDOW - egui::vec2(points(view.viewport.width), points(view.viewport.height))) * 0.5;
+        let [x, y, z] = point.at;
+        let (x, y) = view.pixel_of(Vec3::new(x, y, z)).expect("in view");
+        egui::pos2(x, y) + corner
+    }
+}
+
+#[test]
+fn a_river_is_drawn_on_the_ground_and_carried_on_by_clicks() {
+    let mut harness = Harness::with_the_river_tool();
+    harness.first_river();
+    harness.undo_takes_back(&[]);
+    let first = harness.rivers().remove(0);
+    assert_eq!(first.len(), 2);
+    harness.assert_laid(first[0], MIDDLE, LAID_ABOVE);
+    harness.assert_laid(first[1], BESIDE, LAID_ABOVE);
+    assert!(
+        harness.stack().modifiers.is_empty(),
+        "it is no part of the terrain"
+    );
+
+    let before = harness.rivers();
+    let further = egui::pos2(1100.0, 400.0);
+    let next = harness.click(further);
+    assert_eq!(harness.apply(next), "scene.set-field");
+    let on = harness.rivers();
+    assert_eq!((on.len(), on[0].len()), (1, 3), "the same river");
+    harness.assert_laid(on[0][2], further, LAID_ABOVE);
+    harness.undo_takes_back(&before);
+
+    // From its head, it is carried on from that end.
+    let head = harness.drawn_at(on[0][0]);
+    assert!(harness.click(head).is_empty(), "choosing is not an edit");
+    let next = harness.click(ASIDE);
+    harness.apply(next);
+    assert_eq!(harness.rivers()[0][1..], on[0][..]);
+}
+
+#[test]
+fn a_dragged_point_keeps_its_height_above_the_ground_and_its_numbers() {
+    let mut harness = Harness::with_the_river_tool();
+    harness.first_river();
+    // As if it stood two metres deep on ground that nobody carved.
+    let mut points = harness.rivers().remove(0);
+    points[1].at[1] += 2.0 - LAID_ABOVE;
+    points[1].width = 11.0;
+    let river = harness
+        .editor
+        .selection
+        .get()
+        .nodes()
+        .next()
+        .expect("it is selected");
+    harness.invoke(
+        "scene.set-field",
+        &Arguments::new()
+            .with("entity", Value::Text(river.to_string()))
+            .with("component", Value::Text("River".into()))
+            .with("field", Value::Text("points".into()))
+            .with("value", Value::Text(RiverLine::new(points.clone()).text())),
+    );
+    harness.frame(Vec::new());
+
+    let before = harness.rivers();
+    let at = harness.drawn_at(points[1]);
+    harness.frame(vec![moved(at)]);
+    harness.frame(vec![button(at, true)]);
+    assert!(harness.frame(vec![moved(ASIDE)]).is_empty());
+    assert_eq!(harness.rivers(), before, "the document waits");
+    let done = harness.frame(vec![button(ASIDE, false)]);
+    harness.apply(done);
+    let after = harness.rivers().remove(0);
+    harness.assert_laid(after[1], ASIDE, 2.0);
+    assert_eq!((after[1].width, after[0]), (11.0, before[0][0]));
+    harness.undo_takes_back(&before);
+
+    // Escape puts it back, and the release after it records nothing.
+    let before = harness.rivers();
+    let at = harness.drawn_at(after[1]);
+    harness.frame(vec![moved(at)]);
+    harness.frame(vec![button(at, true)]);
+    harness.frame(vec![moved(BESIDE)]);
+    assert!(harness.frame(vec![key(egui::Key::Escape)]).is_empty());
+    assert!(harness.frame(vec![button(BESIDE, false)]).is_empty());
+    assert_eq!(harness.rivers(), before);
+}
+
+#[test]
+fn a_river_gets_and_loses_points_and_keeps_two() {
+    let mut harness = Harness::with_the_river_tool();
+    harness.first_river();
+    let ends = harness.rivers();
+    let (from, to) = (harness.drawn_at(ends[0][0]), harness.drawn_at(ends[0][1]));
+    let put = harness.drag(from + (to - from) * 0.5, ASIDE);
+    harness.apply(put);
+    let with_it = harness.rivers();
+    assert_eq!(with_it[0].len(), 3);
+    harness.assert_laid(with_it[0][1], ASIDE, LAID_ABOVE);
+    harness.undo_takes_back(&ends);
+    let at = harness.drawn_at(with_it[0][1]);
+    assert!(harness.click(at).is_empty());
+    let taken = harness.frame(vec![key(egui::Key::Delete)]);
+    harness.apply(taken);
+    assert_eq!(harness.rivers(), ends);
+
+    harness.click(from);
+    assert!(harness.frame(vec![key(egui::Key::Delete)]).is_empty());
+    assert!(harness.inputs.terrain_problem.is_some());
+    assert_eq!(harness.rivers(), ends);
+}
+
+#[test]
+fn letting_go_of_a_river_begins_another_and_a_click_or_the_selection_takes_one_up() {
+    let mut harness = Harness::with_the_river_tool();
+    harness.first_river();
+    let first = harness.inputs.terrain_river.edited().expect("it is edited");
+    let ends = harness.rivers().remove(0);
+    harness.frame(vec![key(egui::Key::Escape)]);
+    assert_eq!(harness.inputs.terrain_river.edited(), None);
+    assert!(harness.click(egui::pos2(500.0, 300.0)).is_empty());
+    let made = harness.click(egui::pos2(560.0, 700.0));
+    assert_eq!(harness.apply(made), "scene.create-river");
+    let second = harness.inputs.terrain_river.edited().expect("it is edited");
+    assert_ne!(first, second);
+    // The first one's line only chooses it.
+    let (from, to) = (harness.drawn_at(ends[0]), harness.drawn_at(ends[1]));
+    assert!(harness.drag(from + (to - from) * 0.5, ASIDE).is_empty());
+    assert_eq!(harness.inputs.terrain_river.edited(), Some(first));
+    for river in [first, second] {
+        let mut selection = Selection::new();
+        selection.add_node(river);
+        harness.editor.selection.set(selection);
+        harness.frame(Vec::new());
+        assert_eq!(harness.inputs.terrain_river.edited(), Some(river));
+    }
+}
+
+#[test]
+fn a_river_taken_away_while_it_is_dragged_ends_the_drag() {
+    let mut harness = Harness::with_the_river_tool();
+    harness.first_river();
+    let at = harness.drawn_at(harness.rivers()[0][1]);
+    harness.frame(vec![moved(at)]);
+    harness.frame(vec![button(at, true)]);
+    harness.frame(vec![moved(ASIDE)]);
+    harness.invoke("edit.undo", &Arguments::new());
+    harness.frame(Vec::new());
+    assert!(harness.frame(vec![button(ASIDE, false)]).is_empty());
+    assert!(harness.rivers().is_empty());
 }

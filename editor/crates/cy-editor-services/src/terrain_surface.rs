@@ -124,6 +124,13 @@ impl<'a> TerrainSurface<'a> {
             .is_none_or(|hit| hit.distance >= distance - slack)
     }
 
+    /// The ground under or over a point of the world. `None` past the edge.
+    #[must_use]
+    pub fn under(&self, point: Vec3) -> Option<Vec3> {
+        let [x, z] = level_inverse(&self.placement)?(point.to_array());
+        self.ground(x, z)
+    }
+
     /// Metres across the terrain, which the brush's radius is measured against.
     #[must_use]
     pub const fn extent(&self) -> f32 {
@@ -303,6 +310,18 @@ fn minus(a: Wide, b: Wide) -> Wide {
 
 fn apply(matrix: &[Wide; 3], vector: Wide) -> Wide {
     matrix.map(|row| dot(row, vector))
+}
+
+/// Where a point of the world is on a terrain that stands at `placement`: metres from its corner along
+/// its x and its z. `None` when the terrain is scaled flat.
+pub(crate) fn level_inverse(placement: &Affine) -> Option<impl Fn([f32; 3]) -> [f32; 2] + use<>> {
+    let inverse = inverse(placement)?;
+    let corner = placement.map(|row| f64::from(row[3]));
+    Some(move |at: [f32; 3]| {
+        let from = std::array::from_fn(|axis| f64::from(at[axis]) - corner[axis]);
+        let [x, _, z] = apply(&inverse, from);
+        [narrow(x), narrow(z)]
+    })
 }
 
 fn inverse(placement: &Affine) -> Option<[Wide; 3]> {

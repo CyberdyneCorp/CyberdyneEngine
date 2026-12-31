@@ -23,9 +23,9 @@ pub struct EngineField {
     pub tooltip: &'static str,
 }
 
-/// The fields with a range. `authored_bloom.h`, `authored_wind.h` and `authored_lakes.h` of
-/// `samples/05b-editor-window/runtime` read these.
-pub const ENGINE_FIELDS: [EngineField; 12] = [
+/// The fields with a range. `authored_bloom.h`, `authored_wind.h`, `authored_lakes.h` and
+/// `authored_rivers.h` of `samples/05b-editor-window/runtime` read these.
+pub const ENGINE_FIELDS: [EngineField; 17] = [
     EngineField {
         component: "Bloom",
         field: "intensity",
@@ -107,6 +107,41 @@ pub const ENGINE_FIELDS: [EngineField; 12] = [
     },
     EngineField {
         component: "Lake",
+        field: "caustic_strength",
+        minimum: 0.0,
+        maximum: 2.0,
+        tooltip: "How bright the net of sunlight on its bed is: 1 is what its ripples make.",
+    },
+    EngineField {
+        component: "River",
+        field: "clarity_metres",
+        minimum: 0.2,
+        maximum: 100.0,
+        tooltip: "How far one sees through it: 0.5 is a river in flood, 5 a clean one.",
+    },
+    EngineField {
+        component: "River",
+        field: "silt",
+        minimum: 0.0,
+        maximum: 1.0,
+        tooltip: "What colours it: 0 is clear and blue, 1 milky and green.",
+    },
+    EngineField {
+        component: "River",
+        field: "ripples",
+        minimum: 0.0,
+        maximum: 2.0,
+        tooltip: "How rough the current makes it: 0 is glass.",
+    },
+    EngineField {
+        component: "River",
+        field: "foam",
+        minimum: 0.0,
+        maximum: 1.0,
+        tooltip: "How much foam there is where it is fast and along its banks.",
+    },
+    EngineField {
+        component: "River",
         field: "caustic_strength",
         minimum: 0.0,
         maximum: 2.0,

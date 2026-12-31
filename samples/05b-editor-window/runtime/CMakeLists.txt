@@ -62,6 +62,7 @@ cy_add_module(
         authored_exposure.cpp
         authored_fog.cpp
         authored_lakes.cpp
+        authored_rivers.cpp
         authored_water.cpp
         authored_wind.cpp
         war_fog.cpp

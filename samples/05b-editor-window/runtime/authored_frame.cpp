@@ -3766,6 +3766,9 @@ Status AuthoredFrame::capture(u32 slot, const ser::World& world, const first_lig
             waters_->see_through(view.volumetric_fog);
         }
     }
+    if (waters_ != nullptr) {
+        waters_->shade_by(fog_shadow(), view.shadow_color);
+    }
     // A hill or a wall outside the picture still throws its shadow into it.
     ShadowCullView casters;
     ShadowCullView cascade_casters[kMaxSunCascades];

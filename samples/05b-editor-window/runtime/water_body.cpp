@@ -7,6 +7,8 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstring>
+#include <iterator>
 #include <numbers>
 
 namespace cy::sample::editor_window {
@@ -23,6 +25,9 @@ constexpr f32 kFoamBand = 0.35F;
 /// Ripples longer or shorter than these draw no light on the bed that one could follow.
 constexpr f32 kShortestCaustic = 0.3F;
 constexpr f32 kLongestCaustic = 4.0F;
+
+/// Metres of water that has waves as long as a river's.
+constexpr f32 kRiverFetch = 150.0F;
 
 /// The slope of a wave: how steep, and so how bright, it is.
 [[nodiscard]] f32 slope_of(const water::WaveTrain& train) noexcept {
@@ -63,32 +68,131 @@ constexpr f32 kLongestCaustic = 4.0F;
     return count;
 }
 
+/// The corners of a river from its left bank to its right. Its last tenth thins to nothing, so that
+/// it has no edge where the ground is too low to be its bank.
+struct Across {
+    f32 share = 0.0F;
+    f32 water = 1.0F;
+};
+constexpr Across kAcross[] = {{-1.0F, 0.0F}, {-0.9F, 1.0F}, {-0.45F, 1.0F}, {0.0F, 1.0F},
+                              {0.45F, 1.0F}, {0.9F, 1.0F},  {1.0F, 0.0F}};
+
+[[nodiscard]] WaterBody filled_with(const InlandWater& water) {
+    WaterBody body;
+    body.optics = inland_optics(water.clarity_metres, water.silt);
+    body.ripples = water.ripples;
+    body.foam = water.foam;
+    body.caustic_strength = water.caustic_strength;
+    return body;
+}
+
+void bound(WaterBody& body) {
+    body.bounds = Aabb::empty();
+    for (const WaterCorner& corner : body.corners) {
+        body.bounds = merge(body.bounds, Aabb{corner.at, corner.at});
+    }
+}
+
+/// The waves of running water: those that a wind raises on a lake that is wide enough for waves as
+/// long as a river's, a stiffer one the faster it runs. They stand still in the river's pattern,
+/// which is what runs.
+[[nodiscard]] water::OceanParams running(const WaterBody& body) noexcept {
+    AuthoredWindSettings along;
+    along.authored = true;
+    along.speed_mps = math::clamp(2.5F + (2.0F * body.pattern_speed), 2.5F, 9.0F);
+    return inland_sea(along, kRiverFetch);
+}
+
 }  // namespace
 
 WaterBody lake_body(const AuthoredLake& lake) {
-    WaterBody body;
+    WaterBody body = filled_with(lake);
     body.identity = lake.identity;
     body.level = lake.centre.y;
     body.reach_metres = 2.0F * math::min(lake.half_along, lake.half_across);
-    body.optics = inland_optics(lake.clarity_metres, lake.silt);
-    body.ripples = lake.ripples;
-    body.foam = lake.foam;
-    body.caustic_strength = lake.caustic_strength;
-    lake_outline(lake, body.corners);
-    body.bounds = Aabb::empty();
-    for (const Vec3 corner : body.corners) {
-        body.bounds = merge(body.bounds, Aabb{corner, corner});
+    std::vector<Vec3> outline;
+    lake_outline(lake, outline);
+    for (const Vec3 corner : outline) {
+        body.corners.push_back({.at = corner});
     }
     for (u32 corner = 2; corner < body.corners.size(); ++corner) {
         body.triangles.insert(body.triangles.end(), {0U, corner - 1U, corner});
     }
+    bound(body);
     return body;
+}
+
+WaterBody river_body(const AuthoredRiver& river, const std::vector<RiverStation>& course) {
+    WaterBody body = filled_with(river);
+    body.identity = river.identity;
+    if (course.size() < 2) {
+        return body;
+    }
+    const f32 share = 1.0F / static_cast<f32>(course.size());
+    for (const RiverStation& station : course) {
+        body.reach_metres += share * (station.left + station.right);
+        // At the speed of most of its course a mark is as long as it is made.
+        body.pattern_speed += share * station.speed;
+    }
+    body.level = course.front().at.y;
+    for (const RiverStation& station : course) {
+        const Vec3 right{-station.along.z, 0.0F, station.along.x};
+        for (const Across column : kAcross) {
+            const f32 metres_right =
+                column.share * (column.share < 0.0F ? station.left : station.right);
+            WaterCorner corner;
+            corner.at = station.at + (right * metres_right);
+            corner.flow[0] = body.pattern_speed * station.travelled;
+            corner.flow[1] = metres_right;
+            corner.flow[2] = station.speed;
+            corner.flow[3] = station.foam;
+            corner.shape[0] = station.along.x;
+            corner.shape[1] = station.along.z;
+            corner.shape[2] = station.fall;
+            corner.shape[3] = station.share * column.water;
+            body.corners.push_back(corner);
+        }
+    }
+    constexpr u32 kColumns = std::size(kAcross);
+    for (u32 row = 0; row + 1 < course.size(); ++row) {
+        for (u32 column = 0; column + 1 < kColumns; ++column) {
+            const u32 at = (row * kColumns) + column;
+            body.triangles.insert(body.triangles.end(), {at, at + 1, at + kColumns, at + 1,
+                                                         at + kColumns + 1, at + kColumns});
+        }
+    }
+    bound(body);
+    return body;
+}
+
+SunWords sun_words(const rendering::fog::FogShadow& shadow) noexcept {
+    SunWords words{};
+    if (!shadow.enabled) {
+        return words;
+    }
+    for (u32 row = 0; row < 4; ++row) {
+        words[row] = shadow.relative_to_uv.row(row);
+    }
+    words[4] = Vec4{shadow.bias, static_cast<f32>(shadow.extent), 1.0F, 0.0F};
+    words[5] = Vec4{static_cast<f32>(shadow.cascade_count), shadow.cascade_blend,
+                    shadow.last_strength, static_cast<f32>(shadow.cascade_extent)};
+    words[6] = Vec4{static_cast<f32>(shadow.x), static_cast<f32>(shadow.y), 0.0F, 0.0F};
+    for (u32 index = 0; index < shadow.cascade_count; ++index) {
+        const rendering::fog::FogShadowCascade& cascade = shadow.cascades[index];
+        const usize at = 7 + (usize{index} * 2);
+        words[at] = Vec4{cascade.scale, cascade.offset_u, cascade.offset_v, cascade.reach};
+        words[at + 1] = Vec4{static_cast<f32>(cascade.x), static_cast<f32>(cascade.y), 0.0F, 0.0F};
+    }
+    return words;
 }
 
 Expected<WaterParams, Error> body_parameters(const WaterBody& body, const water::OceanParams& sea,
                                              const world::WaterView& view) noexcept {
-    water::OceanParams waves = sea;
-    waves.fetch_km = inland_sea({}, body.reach_metres).fetch_km;
+    const bool runs = body.pattern_speed > 0.0F;
+    water::OceanParams waves = runs ? running(body) : sea;
+    if (!runs) {
+        waves.fetch_km = inland_sea({}, body.reach_metres).fetch_km;
+    }
     water::WaveTrain ripples[world::kVisualRippleTrains];
     const u32 built = inland_ripples(waves, Span<water::WaveTrain>(ripples));
     for (water::WaveTrain& train : ripples) {
@@ -113,11 +217,25 @@ Expected<WaterParams, Error> body_parameters(const WaterBody& body, const water:
         math::clamp((0.03F + (0.012F * waves.wind_speed_mps)) * body.ripples, 0.0F, 0.3F);
     auto params =
         build_water_params(body.optics, look, seen, Span<const water::WaveTrain>(bright, focusing));
-    if (params) {
+    if (!params) {
+        return params;
+    }
+    params->sea[3] = body.foam;
+    if (!runs) {
         params->optical_detail[1] = static_cast<f32>(view.centre.x);
         params->optical_detail[2] = static_cast<f32>(view.centre.z);
-        params->sea[3] = body.foam;
+        return params;
     }
+    // Its ripples are measured down the river, not in the world, and stand still in its pattern.
+    params->sea[0] = body.pattern_speed;
+    seen.centre = {};
+    seen.water_time = 0.0;
+    const auto standing =
+        build_water_params(body.optics, look, seen, Span<const water::WaveTrain>(bright, focusing));
+    if (!standing) {
+        return standing;
+    }
+    std::memcpy(params->ripples, standing->ripples, sizeof(params->ripples));
     return params;
 }
 
