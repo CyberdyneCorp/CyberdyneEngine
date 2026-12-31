@@ -4,13 +4,12 @@
 #include "water_bodies.h"
 
 #include "ocean_preview.h"
+#include "water_passes.h"
 
 #include "../../10-world/shaders/water_body_msl.h"
 #include "../../10-world/shaders/water_body_scene_msl.h"
 #include "../../10-world/shaders/water_body_scene_spirv.h"
 #include "../../10-world/shaders/water_body_spirv.h"
-
-#include <cy/backends/rhi/pipeline.h>
 
 #include <algorithm>
 #include <cmath>
@@ -27,93 +26,6 @@ constexpr rhi::Format kHdr = rhi::Format::Rgba16Sfloat;
 constexpr rhi::Format kMotion = rhi::Format::Rg16Sfloat;
 constexpr auto kGraphics = rhi::ShaderStage::Vertex | rhi::ShaderStage::Fragment;
 constexpr f32 kSceneUnits = 65536.0F;
-
-struct Code {
-    const char* name;
-    rhi::ShaderStage stage;
-    Span<const u8> metal;
-    Span<const u32> spirv;
-};
-
-template <class Metal, usize M>
-[[nodiscard]] Code code(const char* name, rhi::ShaderStage stage, const Metal& metal,
-                        const u32 (&spirv)[M]) noexcept {
-    return Code{name,
-                stage,
-                {reinterpret_cast<const u8*>(std::data(metal)), std::size(metal) - 1},
-                {spirv, M}};
-}
-
-[[nodiscard]] Expected<rhi::ShaderModuleHandle, Error> module(rhi::Device& device,
-                                                              const Code& code) noexcept {
-    rhi::ShaderModuleDescription desc;
-    desc.name = code.name;
-    desc.stage = code.stage;
-    if (device.capabilities().native_shader_format() == rhi::ShaderFormat::Msl) {
-        desc.native_format = rhi::ShaderFormat::Msl;
-        desc.native = code.metal;
-        desc.entry_point = code.name;
-    } else {
-        desc.spirv = code.spirv;
-        desc.entry_point = "main";
-    }
-    return device.create_shader_module(desc);
-}
-
-/// `desc` with the two shaders, which are gone again when it is made or refused.
-[[nodiscard]] Status make_pipeline(rhi::Device& device, rhi::GraphicsPipelineDescription& desc,
-                                   const Code& vertex, const Code& fragment,
-                                   rhi::GraphicsPipelineHandle& result) noexcept {
-    const auto first = module(device, vertex);
-    if (!first) {
-        return make_unexpected(first.error());
-    }
-    const auto second = module(device, fragment);
-    if (!second) {
-        device.destroy_shader_module(*first);
-        return make_unexpected(second.error());
-    }
-    desc.vertex_shader = *first;
-    desc.fragment_shader = *second;
-    const auto made = device.create_graphics_pipeline(desc);
-    device.destroy_shader_module(*second);
-    device.destroy_shader_module(*first);
-    if (!made) {
-        return make_unexpected(made.error());
-    }
-    result = *made;
-    return ok();
-}
-
-[[nodiscard]] Status make_layout(rhi::Device& device, const char* name,
-                                 Span<const rhi::DescriptorKind> kinds,
-                                 rhi::DescriptorSetLayoutHandle& result) noexcept {
-    rhi::DescriptorBinding bindings[6]{};
-    for (u32 index = 0; index < kinds.size(); ++index) {
-        bindings[index].binding = index;
-        bindings[index].kind = kinds[index];
-        bindings[index].count = 1;
-        bindings[index].stages = rhi::ShaderStage::Fragment;
-    }
-    rhi::DescriptorSetLayoutDescription desc;
-    desc.name = name;
-    desc.bindings = {bindings, kinds.size()};
-    const auto made = device.create_descriptor_set_layout(desc);
-    if (!made) {
-        return make_unexpected(made.error());
-    }
-    result = *made;
-    return ok();
-}
-
-[[nodiscard]] rhi::DescriptorWrite read_texture(u32 binding, rhi::TextureViewHandle view) noexcept {
-    rhi::DescriptorWrite write;
-    write.binding = binding;
-    write.kind = rhi::DescriptorKind::SampledTexture;
-    write.texture_view = view;
-    write.use = rhi::ImageUse::SampledRead;
-    return write;
-}
 
 void put(f32 (&out)[4], Vec3 value, f32 last) noexcept {
     out[0] = value.x;
@@ -295,14 +207,16 @@ Status WaterBodies::make_layouts() noexcept {
     const rhi::DescriptorKind surface[] = {SampledTexture, SampledTexture, SampledTexture,
                                            StorageBuffer,  SampledTexture, StorageBuffer};
     const rhi::DescriptorKind picture[] = {SampledTexture, SampledTexture};
-    if (Status made = make_layout(device_, "waters' air", Span(air), atmosphere_layout_); !made) {
-        return made;
-    }
-    if (Status made = make_layout(device_, "waters' surface", Span(surface), surface_layout_);
+    if (Status made = make_water_layout(device_, "waters' air", Span(air), atmosphere_layout_);
         !made) {
         return made;
     }
-    if (Status made = make_layout(device_, "waters' pictures", Span(picture), picture_layout_);
+    if (Status made = make_water_layout(device_, "waters' surface", Span(surface), surface_layout_);
+        !made) {
+        return made;
+    }
+    if (Status made =
+            make_water_layout(device_, "waters' pictures", Span(picture), picture_layout_);
         !made) {
         return made;
     }
@@ -377,11 +291,13 @@ Status WaterBodies::make_surface(Surface surface, rhi::GraphicsPipelineHandle& r
     desc.depth_stencil.depth_test_enable = true;
     desc.depth_stencil.depth_write_enable = true;
     using enum rhi::ShaderStage;
-    return make_pipeline(
-        device_, desc, code("bodyVertex", Vertex, world::kBodyVertexMsl, world::kBodyVertexSpirv),
-        river
-            ? code("riverFragment", Fragment, world::kRiverFragmentMsl, world::kRiverFragmentSpirv)
-            : code("lakeFragment", Fragment, world::kLakeFragmentMsl, world::kLakeFragmentSpirv),
+    return make_water_pipeline(
+        device_, desc,
+        water_code("bodyVertex", Vertex, world::kBodyVertexMsl, world::kBodyVertexSpirv),
+        river ? water_code("riverFragment", Fragment, world::kRiverFragmentMsl,
+                           world::kRiverFragmentSpirv)
+              : water_code("lakeFragment", Fragment, world::kLakeFragmentMsl,
+                           world::kLakeFragmentSpirv),
         result);
 }
 
@@ -401,12 +317,13 @@ Status WaterBodies::make_screen(Screen pass, rhi::GraphicsPipelineHandle& result
         desc.depth_stencil.depth_write_enable = true;
         desc.depth_stencil.depth_compare = rhi::CompareOp::Always;
     }
-    return make_pipeline(
+    return make_water_pipeline(
         device_, desc,
-        code("screenVertex", Vertex, world::kScreenVertexMsl, world::kScreenVertexSpirv),
-        copies ? code("copyFragment", Fragment, world::kCopyFragmentMsl, world::kCopyFragmentSpirv)
-               : code("unmovedFragment", Fragment, world::kUnmovedFragmentMsl,
-                      world::kUnmovedFragmentSpirv),
+        water_code("screenVertex", Vertex, world::kScreenVertexMsl, world::kScreenVertexSpirv),
+        copies ? water_code("copyFragment", Fragment, world::kCopyFragmentMsl,
+                            world::kCopyFragmentSpirv)
+               : water_code("unmovedFragment", Fragment, world::kUnmovedFragmentMsl,
+                            world::kUnmovedFragmentSpirv),
         result);
 }
 
@@ -453,42 +370,61 @@ void WaterBodies::attach(assembly::FrameSinks& sinks) noexcept {
     sinks.water = {&declare, this};
 }
 
-Status WaterBodies::prepare(const pipeline::FrameUpload& data, const ReflectedSky& sky,
-                            Span<const render::LightDescription> lights,
-                            cy::world::WorldVec3d camera) noexcept {
-    recorded = ok();
+void reflect_sky(WaterParams& params, const ReflectedSky& sky) noexcept {
+    put(params.sky_horizon, sky.horizon * (1.0F / kSceneUnits), 1.0F);
+    put(params.sky_zenith, sky.zenith * (1.0F / kSceneUnits), 0.0F);
+    put(params.sky_ground, sky.ground * (1.0F / kSceneUnits), 0.0F);
+}
+
+world::WaterView water_view(const pipeline::FrameUpload& data, cy::world::WorldVec3d camera,
+                            u32 width, u32 height, WorldPush& push) noexcept {
     world::WaterView view;
     view.centre = camera;
-    view.width = width_;
-    view.height = height_;
+    view.width = width;
+    view.height = height;
     view.seconds = data.globals.time_seconds;
     view.water_time = static_cast<f64>(view.seconds);
-    f32* rows[] = {push_.row0, push_.row1, push_.row2, push_.row3};
+    f32* rows[] = {push.row0, push.row1, push.row2, push.row3};
     for (usize i = 0; i < 4; ++i) {
         for (usize j = 0; j < 4; ++j) {
             rows[i][j] = view.world_to_clip.at(i, j) = data.view.relative_to_clip[(i * 4) + j];
         }
     }
+    return view;
+}
+
+Expected<WaterParams, Error> WaterBodies::parameters(const WaterBody& body,
+                                                     const world::WaterView& view,
+                                                     const ReflectedSky& sky) const noexcept {
+    auto params = body_parameters(body, change_.to(), view);
+    if (!params) {
+        return params;
+    }
+    if (change_.changing() && body.pattern_speed == 0.0F) {
+        const auto leaving = body_parameters(body, change_.from(), view);
+        if (!leaving) {
+            return leaving;
+        }
+        *params = mix_seas(*leaving, *params, change_.share());
+    }
+    reflect_sky(*params, sky);
+    return params;
+}
+
+Status WaterBodies::prepare(const pipeline::FrameUpload& data, const ReflectedSky& sky,
+                            Span<const render::LightDescription> lights,
+                            cy::world::WorldVec3d camera) noexcept {
+    recorded = ok();
+    const world::WaterView view = water_view(data, camera, width_, height_, push_);
     light_water(push_, data, lights);
     const SunWords sun = sun_words(shadow_);
     std::memcpy(device_.buffer_mapped_pointer(sun_), sun.data(), sizeof(sun));
     auto* mapped = static_cast<u8*>(device_.buffer_mapped_pointer(parameters_));
     for (usize index = 0; index < drawn_.size(); ++index) {
-        const WaterBody& body = bodies_[drawn_[index].body];
-        auto params = body_parameters(body, change_.to(), view);
+        auto params = parameters(bodies_[drawn_[index].body], view, sky);
         if (!params) {
             return make_unexpected(params.error());
         }
-        if (change_.changing() && body.pattern_speed == 0.0F) {
-            const auto leaving = body_parameters(body, change_.from(), view);
-            if (!leaving) {
-                return make_unexpected(leaving.error());
-            }
-            *params = mix_seas(*leaving, *params, change_.share());
-        }
-        put(params->sky_horizon, sky.horizon * (1.0F / kSceneUnits), 1.0F);
-        put(params->sky_zenith, sky.zenith * (1.0F / kSceneUnits), 0.0F);
-        put(params->sky_ground, sky.ground * (1.0F / kSceneUnits), 0.0F);
         params->optical_detail[3] = fog_ != kInvalidResource ? 1.0F : 0.0F;
         std::memcpy(mapped + (index * sizeof(WaterParams)), &*params, sizeof(WaterParams));
     }
@@ -593,21 +529,15 @@ Expected<rhi::DescriptorSetHandle, Error> WaterBodies::surface_set(
     if (!set) {
         return set;
     }
-    rhi::DescriptorWrite writes[6] = {
+    const rhi::DescriptorWrite writes[] = {
         read_texture(0, context.executor->view(behind_)),
         read_texture(1, context.executor->view(behind_depth_)),
         // Something has to be bound, and is not read, where there is no fog.
         read_texture(2, context.executor->view(fog_ != kInvalidResource ? fog_ : behind_)),
-        {},
+        read_buffer(3, parameters_),
         read_texture(4, context.executor->view(shadow_.enabled ? shadow_map_ : behind_depth_)),
-        {},
+        read_buffer(5, sun_),
     };
-    writes[3].binding = 3;
-    writes[3].kind = rhi::DescriptorKind::StorageBuffer;
-    writes[3].buffer = parameters_;
-    writes[5].binding = 5;
-    writes[5].kind = rhi::DescriptorKind::StorageBuffer;
-    writes[5].buffer = sun_;
     if (Status written = device_.update_descriptor_set(*set, {writes, 6}); !written) {
         return make_unexpected(written.error());
     }

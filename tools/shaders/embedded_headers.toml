@@ -646,6 +646,34 @@ run = [
 ]
 
 [[group]]
+name = "sample_water_under"
+headers = ["samples/10-world/shaders/water_under_spirv.h",
+           "samples/10-world/shaders/water_under_msl.h"]
+cwd = "samples/10-world/shaders"
+source = "water_under.slang"
+include = ["../../../src/rendering/shaders"]
+compile = [
+    ["spirv", "vertex", "undersideVertex", "underside_vertex.spv"],
+    ["spirv", "fragment", "undersideFragment", "underside_fragment.spv"],
+    ["spirv", "fragment", "mediumFragment", "medium_fragment.spv"],
+    ["metal", "vertex", "undersideVertex", "underside_vertex.metal"],
+    ["metal", "fragment", "undersideFragment", "underside_fragment.metal"],
+    ["metal", "fragment", "mediumFragment", "medium_fragment.metal"],
+]
+run = [
+    ["{python}", "samples/10-world/shaders/embed_spirv.py",
+     "samples/10-world/shaders/water_under_spirv.h",
+     "kUndersideVertexSpirv={scratch}/underside_vertex.spv",
+     "kUndersideFragmentSpirv={scratch}/underside_fragment.spv",
+     "kMediumFragmentSpirv={scratch}/medium_fragment.spv"],
+    ["{python}", "samples/10-world/shaders/embed_msl.py",
+     "samples/10-world/shaders/water_under_msl.h",
+     "kUndersideVertexMsl={scratch}/underside_vertex.metal",
+     "kUndersideFragmentMsl={scratch}/underside_fragment.metal",
+     "kMediumFragmentMsl={scratch}/medium_fragment.metal"],
+]
+
+[[group]]
 name = "sample_world_visual"
 headers = ["samples/10-world/shaders/world_visual_spirv.h",
            "samples/10-world/shaders/world_visual_msl.h"]

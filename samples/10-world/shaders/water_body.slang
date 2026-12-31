@@ -80,6 +80,9 @@ static float surfaceLevel;
 #define WATER_NO_PLANAR_REFLECTION
 #include "water_shading.slang"
 #include "water_sun.slang"
+#include "water_air.slang"
+#include "water_picture.slang"
+#include "water_ripples.slang"
 
 [shader("vertex")]
 VertexOutput bodyVertex(VertexInput input)
@@ -97,43 +100,6 @@ VertexOutput bodyVertex(VertexInput input)
     return output;
 }
 
-struct BodyFog : ICyFogVolumeSource
-{
-    float4 texel(int2 coordinate) { return water.fog.Load(int3(coordinate, 0)); }
-};
-
-CyFogAtPoint fogTo(WaterParams params, float3 world)
-{
-    CyFogAtPoint clear;
-    clear.transmittance = float3(1.0);
-    clear.inScattering = float3(0.0);
-    if (params.opticalDetail.w < 0.5)
-        return clear;
-    BodyFog fog;
-    var air = cyFogAt(fog, world);
-    air.inScattering = untonemap(air.inScattering);
-    return air;
-}
-
-/// The fog in front of the sky along `ray`. There is fog only for what is in the picture, so a ray
-/// that goes up and out of it, or back, has the fog of the nearest that does not.
-CyFogAtPoint fogBeforeSky(WaterParams params, float3 ray)
-{
-    if (params.opticalDetail.w < 0.5)
-        return fogTo(params, ray);
-    let forward = water.fog.Load(int3(0, 0, 0)).xyz;
-    let ahead = dot(ray, forward);
-    return fogTo(params, (ray + forward * max(0.3 - ahead, 0.0)) * 9000.0);
-}
-
-/// The bed's own light: the picture has it through the air of the whole way to it, and there is
-/// none under the surface.
-float3 withoutAir(WaterParams params, float3 stored, float3 point)
-{
-    let air = fogTo(params, point);
-    return max(stored - air.inScattering, float3(0.0)) / max(air.transmittance, float3(0.02));
-}
-
 // WHAT IT REFLECTS. A ray across the picture in steps that grow with their distance from the
 // surface, so that a shore close by is met and a hill far off is reached, and then halved onto the
 // surface it went behind.
@@ -149,28 +115,6 @@ struct Traced
     /// 0 where the sky is reflected that is not in the picture, to 1.
     float seen;
 };
-
-float3 projected(WaterParams params, float3 world, out float w)
-{
-    let p = float4(world, 1.0);
-    w = dot(push.row3, p);
-    let ndc = float3(dot(push.row0, p), dot(push.row1, p), dot(push.row2, p)) / w;
-    return float3((ndc.xy * float2(0.5, -0.5) + 0.5) * params.viewport.xy, ndc.z);
-}
-
-/// How far behind the picture's surface a point of the ray is, metres; negative before it.
-float behind(WaterParams params, float3 point, out bool sky)
-{
-    let pixel = clampPixel(params, int2(point.xy));
-    let depth = water.refractionDepth.Load(int3(pixel, 0));
-    sky = depth <= 0.0;
-    let ndc = float3((float2(pixel) + 0.5) / params.viewport.xy * float2(2.0, -2.0) +
-                         float2(-1.0, 1.0),
-                     0.0);
-    let held = 1.0 / dot(params.inverse3, float4(ndc.xy, max(depth, 1e-7), 1.0));
-    let ray = 1.0 / dot(params.inverse3, float4(ndc.xy, max(point.z, 1e-7), 1.0));
-    return sky ? -1.0 : ray - held;
-}
 
 static const uint kColumnSteps = 6;
 
@@ -309,27 +253,6 @@ float3 reflectedWorld(WaterParams params, float3 world, float3 normal, float3 to
     if (traced.seen <= 0.0)
         return sky;
     return lerp(sky, pictureAround(params, traced.at, roughness), traced.seen);
-}
-
-/// The ripples of so little water are nearly all of one length, and a few plane waves of one length
-/// are a lattice. No wind blows as evenly as that: bend their crests over a few metres, and let them
-/// be higher where it touches down and lower between.
-SurfaceDetail windRipples(WaterParams params, float3 flat, float2 xz)
-{
-    let place = xz + params.opticalDetail.yz;
-    let seconds = params.surface.y;
-    let near = float3(place * 0.31, seconds * 0.05);
-    let wide = float3(place * 0.083, seconds * 0.02);
-    let bent = 0.9 * (float2(valueNoise(near), valueNoise(near + 19.0)) - 0.5) +
-               4.0 * (float2(valueNoise(wide), valueNoise(wide + 43.0)) - 0.5);
-    var detail = detailSurface(params, flat, xz + bent);
-    let gust = 0.5 * valueNoise(float3(place * 0.035, seconds * 0.06)) +
-               0.5 * valueNoise(float3(place * 0.11 + 7.0, seconds * 0.11));
-    let height = lerp(0.35, 1.25, smoothstep(0.25, 0.75, gust));
-    detail.normal = normalize(float3(detail.normal.x * height, detail.normal.y,
-                                     detail.normal.z * height));
-    detail.unresolvedSlope *= height * height;
-    return detail;
 }
 
 /// The surface as the eye has it through the fog before it, `seenThroughAir`'s sums.

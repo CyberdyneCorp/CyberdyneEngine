@@ -8,6 +8,7 @@
 
 #include "../../10-world/shaders/water_body_msl.h"
 #include "../../10-world/shaders/water_body_scene_msl.h"
+#include "../../10-world/shaders/water_under_msl.h"
 
 #include <cy/core/memory/system_allocator.h>
 #include <cy/scene/serialization/resolve.h>
@@ -242,6 +243,13 @@ CY_TEST_CASE("the waters' shaders have on Metal the buffers that the engine bind
     CY_CHECK_EQ(buffer_of(kRiverFragmentMsl, "cloudShadow"), 0);
     CY_CHECK_EQ(buffer_of(kRiverFragmentMsl, "water"), 1);
     CY_CHECK_EQ(buffer_of(kRiverFragmentMsl, "push"), 2);
+    CY_CHECK_EQ(buffer_of(kMediumFragmentMsl, "cloudShadow"), 0);
+    CY_CHECK_EQ(buffer_of(kMediumFragmentMsl, "water"), 1);
+    CY_CHECK_EQ(buffer_of(kMediumFragmentMsl, "push"), 2);
+    CY_CHECK_EQ(buffer_of(kUndersideFragmentMsl, "cloudShadow"), 0);
+    CY_CHECK_EQ(buffer_of(kUndersideFragmentMsl, "water"), 1);
+    CY_CHECK_EQ(buffer_of(kUndersideFragmentMsl, "push"), 2);
+    CY_CHECK_EQ(buffer_of(kUndersideVertexMsl, "push"), 2);
     CY_CHECK_EQ(buffer_of(kBodyVertexMsl, "push"), 2);
     CY_CHECK_EQ(buffer_of(kCopyFragmentMsl, "scene"), 0);
     CY_CHECK_EQ(buffer_of(kUnmovedFragmentMsl, "scene"), 0);

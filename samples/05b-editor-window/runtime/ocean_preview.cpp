@@ -326,6 +326,7 @@ Status OceanPreview::prepare_mesh(const WaterView& view) noexcept {
     const auto origin = ocean_.origin();
     const Vec3 offset{static_cast<f32>(origin.x - view.centre.x), view.level,
                       static_cast<f32>(origin.z - view.centre.z)};
+    offset_ = offset;
     // The mapped memory is slow to read, so what goes there is written once.
     for (usize i = 0; i < count; ++i) {
         f32 breaking = 0.0F;
@@ -336,17 +337,22 @@ Status OceanPreview::prepare_mesh(const WaterView& view) noexcept {
     return ok();
 }
 
+Vec3 OceanPreview::position_at(usize vertex, Vec3 offset) const noexcept {
+    const Vec3 there = ocean_.positions()[vertex] + offset;
+    return change_.changing() ? lerp(leaving_.positions()[vertex] + offset, there, change_.share())
+                              : there;
+}
+
 WaterVertex OceanPreview::surface_at(usize vertex, Vec3 offset, f32& breaking) const noexcept {
     const auto broken = [vertex](const water::OceanSurface& surface) {
         return surface.breaking().empty() ? 0.0F
                                           : std::clamp(surface.breaking()[vertex], 0.0F, 1.0F);
     };
-    WaterVertex out{ocean_.positions()[vertex] + offset, ocean_.normals()[vertex]};
+    WaterVertex out{position_at(vertex, offset), ocean_.normals()[vertex]};
     breaking = broken(ocean_);
     if (change_.changing()) {
         const f32 share = change_.share();
         const f32 was = broken(leaving_);
-        out.position = lerp(leaving_.positions()[vertex] + offset, out.position, share);
         out.normal = normalize(lerp(leaving_.normals()[vertex], out.normal, share));
         breaking = was + ((breaking - was) * share);
     }
@@ -428,11 +434,45 @@ Status OceanPreview::prepare(const pipeline::FrameUpload& data, const sky::SkyVi
         }
     }
     light_water(push_, data, lights);
+    params_ = *params;
     return surface_.upload(device_, *params);
+}
+
+Expected<f32, Error> OceanPreview::highest_wave() const noexcept {
+    f32 highest = 0.0F;
+    for (const water::OceanParams* sea : {&actor.params, &change_.from(), &change_.to()}) {
+        auto model = water::build_ocean_model(*sea, kSeed);
+        if (!model) {
+            return make_unexpected(model.error());
+        }
+        water::WaveTrain trains[256];
+        const u32 count = water::resolve_trains(*model, water::BandSelection::All, Span(trains));
+        f32 sum = 0.0F;
+        for (u32 index = 0; index < count; ++index) {
+            sum += std::abs(trains[index].amplitude);
+        }
+        highest = std::max(highest, sum);
+    }
+    return highest;
+}
+
+SurfaceNear OceanPreview::surface_about_eye(f32 reach) const {
+    const auto corner = [this](u32 vertex) { return position_at(vertex, offset_); };
+    return surface_near(ocean_.indices(), corner, reach);
+}
+
+SurfaceMesh OceanPreview::mesh() const noexcept {
+    return {vertices_, triangles_, static_cast<u32>(ocean_.indices().size())};
+}
+
+void OceanPreview::draw_sky_on(const ScreenSpaceStageInputs& inputs) noexcept {
+    colour_ = inputs.target;
+    depth_ = inputs.depth;
 }
 
 void OceanPreview::attach(assembly::FrameSinks& sinks) noexcept {
     sinks.water = {&declare, this};
+    covered = false;
     // A CloudVolume or other authored sky always takes priority.
     auto& sky = sinks.passes[static_cast<usize>(FramePassKind::Sky)];
     if (sky.record == nullptr) {
@@ -527,6 +567,9 @@ Status OceanPreview::bind_pictures(const PassContext& context, rhi::DescriptorSe
 
 void OceanPreview::snapshot(const PassContext& context, void* user) noexcept {
     auto& self = *static_cast<OceanPreview*>(user);
+    if (self.covered) {
+        return;
+    }
     self.recorded = self.bind_pictures(context, self.scene_, self.colour_, self.depth_);
     if (!self.recorded) {
         return;
@@ -542,7 +585,7 @@ void OceanPreview::snapshot(const PassContext& context, void* user) noexcept {
 
 void OceanPreview::reflect(const PassContext& context, void* user) noexcept {
     auto& self = *static_cast<OceanPreview*>(user);
-    if (!self.recorded) {
+    if (self.covered || !self.recorded) {
         return;
     }
     self.begin(context, self.targets_.reflection, self.targets_.reflection_depth, false, true);
@@ -567,11 +610,11 @@ void OceanPreview::reflect(const PassContext& context, void* user) noexcept {
 
 void OceanPreview::draw(const PassContext& context, void* user) noexcept {
     auto& self = *static_cast<OceanPreview*>(user);
-    if (!self.recorded) {
+    if (self.covered || !self.recorded) {
         return;
     }
     self.recorded = self.surface_.bind(self.device_, *context.executor, self.targets_);
-    if (!self.recorded) {
+    if (self.covered || !self.recorded) {
         return;
     }
     self.begin(context, self.colour_, self.depth_, false, false);
@@ -588,7 +631,7 @@ void OceanPreview::draw(const PassContext& context, void* user) noexcept {
 
 void OceanPreview::motion(const PassContext& context, void* user) noexcept {
     auto& self = *static_cast<OceanPreview*>(user);
-    if (!self.recorded) {
+    if (self.covered || !self.recorded) {
         return;
     }
     self.recorded =

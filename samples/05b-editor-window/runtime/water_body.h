@@ -38,6 +38,8 @@ struct WaterBody {
     /// The level that its waves are about.
     f32 level = 0.0F;
     f32 reach_metres = 0.0F;
+    /// How far down from its surface it is water.
+    f32 depth_metres = 0.0F;
     water::WaterOptics optics;
     f32 ripples = 1.0F;
     f32 foam = 0.0F;

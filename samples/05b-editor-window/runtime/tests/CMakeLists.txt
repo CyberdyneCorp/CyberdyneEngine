@@ -94,10 +94,12 @@ function(cy_editor_window_runtime_declare_tests)
         SOURCES
             "${tests_dir}/test_authored_lakes.cpp"
             "${tests_dir}/test_authored_rivers.cpp"
+            "${tests_dir}/test_under_water.cpp"
             "${tests_dir}/../authored_lakes.cpp"
             "${tests_dir}/../authored_rivers.cpp"
             "${tests_dir}/../authored_wind.cpp"
             "${tests_dir}/../sea_change.cpp"
+            "${tests_dir}/../under_water.cpp"
             "${tests_dir}/../water_body.cpp"
         DEPENDENCIES cy::sample-water-surface cy::rendering-fog cy::scene cy::scene-serialization
                      cy::water
@@ -1313,6 +1315,9 @@ function(cy_editor_window_runtime_declare_tests)
                            "${tests_dir}/../authored_rivers.cpp"
                            "${tests_dir}/../authored_water.cpp"
                            "${tests_dir}/../water_bodies.cpp"
+                           "${tests_dir}/../water_passes.cpp"
+                           "${tests_dir}/../under_water.cpp"
+                           "${tests_dir}/../under_water_pass.cpp"
                            "${tests_dir}/../water_body.cpp")
             target_link_libraries(${target} PRIVATE cy::sample-water-surface)
         endif()

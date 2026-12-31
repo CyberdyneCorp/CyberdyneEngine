@@ -3,6 +3,7 @@
 
 #include "../../10-world/water_surface.h"
 #include "sea_change.h"
+#include "under_water.h"
 
 #include <cy/rendering/assembly/frame_assembly.h>
 #include <cy/rendering/pipeline/frame_bindings.h>
@@ -24,6 +25,13 @@ struct ReflectedSection {
 void light_water(world::WorldPush& push, const rendering::pipeline::FrameUpload& data,
                  Span<const render::LightDescription> lights) noexcept;
 
+/// The mesh of a water's surface, `world::WaterVertex` from the eye, and three indices a triangle.
+struct SurfaceMesh {
+    rhi::BufferHandle corners;
+    rhi::BufferHandle triangles;
+    u32 count = 0;
+};
+
 class OceanPreview {
 public:
     OceanPreview(Allocator& allocator, rhi::Device& device) noexcept;
@@ -38,11 +46,23 @@ public:
                                  Span<const render::LightDescription> lights,
                                  cy::world::WorldVec3d camera) noexcept;
 
+    /// The most that its surface is over or under its level.
+    [[nodiscard]] Expected<f32, Error> highest_wave() const noexcept;
+    /// What the frame was prepared with: the surface about the eye, and what it is drawn with.
+    [[nodiscard]] SurfaceNear surface_about_eye(f32 reach) const;
+    [[nodiscard]] SurfaceMesh mesh() const noexcept;
+    [[nodiscard]] const world::WaterParams& drawn_with() const noexcept { return params_; }
+    [[nodiscard]] const world::WorldPush& pushed() const noexcept { return push_; }
+    /// A frame that draws its sky and not its water.
+    void draw_sky_on(const rendering::ScreenSpaceStageInputs& inputs) noexcept;
+
     water::OceanAuthoring actor;
     std::vector<ReflectedSection> sections;
     rhi::BufferHandle positions;
     rhi::BufferHandle indices;
     Status recorded = ok();
+    /// Nothing of this frame's water is seen from above.
+    bool covered = false;
 
 private:
     struct ScenePush {
@@ -60,6 +80,7 @@ private:
     /// The surface under the sea there is, or under both of a sea that changes.
     [[nodiscard]] Status prepare_mesh(const world::WaterView& view) noexcept;
     /// One vertex of the drawn surface, and how far the wave there breaks, 0 to 1.
+    [[nodiscard]] Vec3 position_at(usize vertex, Vec3 offset) const noexcept;
     [[nodiscard]] world::WaterVertex surface_at(usize vertex, Vec3 offset,
                                                 f32& breaking) const noexcept;
     [[nodiscard]] Status build(water::OceanSurface& surface, const water::OceanParams& sea,
@@ -90,6 +111,9 @@ private:
     world::WaterSurface surface_;
     world::WaterTargets targets_;
     world::WorldPush push_;
+    world::WaterParams params_;
+    /// The mesh's origin from the eye.
+    Vec3 offset_;
     ScenePush sky_;
     Mat4 mirrored_;
     u32 width_ = 0;

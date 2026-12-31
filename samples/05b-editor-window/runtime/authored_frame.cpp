@@ -34,6 +34,7 @@
 #include <cy/terrain/region.h>
 
 #include "ocean_preview.h"
+#include "under_water_pass.h"
 #include "water_bodies.h"
 
 #include <algorithm>
@@ -3235,6 +3236,9 @@ Status AuthoredFrame::render(const ser::World& world, const first_light::Camera&
         return status;
     }
     read_waters(world, static_cast<f64>(seconds));
+    if (Status entered = enter_water(world, camera, field_of_view(camera)); !entered) {
+        return entered;
+    }
     for (const render::LightDescription& light : lights_) {
         sign_shading(light.kind);
         sign_shading(light.transform.rotation.x);
@@ -3388,6 +3392,9 @@ Status AuthoredFrame::prepare_vfx(u32 slot, const vfx::SimulationWorld* preview,
         vfx_published_.particles += preview_report.particles;
         vfx_published_.emitters += preview_report.emitters;
         vfx_published_.dropped += preview_report.dropped;
+    }
+    if (in_water_) {
+        sink_particles(*in_water_, vfx_records_.span());
     }
     if (Status uploaded = vfx_renderer_.upload(slot, vfx_records_.span()); !uploaded) {
         return uploaded;
@@ -3762,13 +3769,8 @@ Status AuthoredFrame::capture(u32 slot, const ser::World& world, const first_lig
             !attached) {
             return attached;
         }
-        if (waters_ != nullptr) {
-            waters_->see_through(view.volumetric_fog);
-        }
     }
-    if (waters_ != nullptr) {
-        waters_->shade_by(fog_shadow(), view.shadow_color);
-    }
+    surround_waters(fog_.active() ? view.volumetric_fog : kInvalidResource, view.shadow_color);
     // A hill or a wall outside the picture still throws its shadow into it.
     ShadowCullView casters;
     ShadowCullView cascade_casters[kMaxSunCascades];
@@ -4253,8 +4255,8 @@ Status AuthoredFrame::execute_capture(AssemblyReport& report) noexcept {
     if (executed && ocean_enabled_) {
         executed = ocean_->recorded;
     }
-    if (executed && waters_ != nullptr) {
-        executed = waters_->recorded;
+    if (executed) {
+        executed = waters_recorded();
     }
     if (executed) {
         executed = copy_motion_readback(motion);

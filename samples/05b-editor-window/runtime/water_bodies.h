@@ -31,6 +31,14 @@ struct ReflectedSky {
     Vec3 ground;
 };
 
+/// Put `sky` where a water's shader has it.
+void reflect_sky(world::WaterParams& params, const ReflectedSky& sky) noexcept;
+
+/// The frame as the waters see it, and its matrix in the push block.
+[[nodiscard]] world::WaterView water_view(const rendering::pipeline::FrameUpload& data,
+                                          cy::world::WorldVec3d camera, u32 width, u32 height,
+                                          world::WorldPush& push) noexcept;
+
 class WaterBodies {
 public:
     explicit WaterBodies(rhi::Device& device) noexcept : device_(device) {}
@@ -67,6 +75,13 @@ public:
                                  const ReflectedSky& sky,
                                  Span<const render::LightDescription> lights,
                                  cy::world::WorldVec3d camera) noexcept;
+
+    /// The lakes', and then the rivers'.
+    [[nodiscard]] const std::vector<WaterBody>& bodies() const noexcept { return bodies_; }
+    /// What `body` is drawn with in the frame `view` is of.
+    [[nodiscard]] Expected<world::WaterParams, Error> parameters(
+        const WaterBody& body, const world::WaterView& view,
+        const ReflectedSky& sky) const noexcept;
 
     Status recorded = ok();
 

@@ -29,6 +29,9 @@ constexpr f32 kLongestCaustic = 4.0F;
 /// Metres of water that has waves as long as a river's.
 constexpr f32 kRiverFetch = 150.0F;
 
+/// Metres that a river's bed may be deeper than its points say: the ground is what it is.
+constexpr f32 kBedUnsure = 1.5F;
+
 /// The slope of a wave: how steep, and so how bright, it is.
 [[nodiscard]] f32 slope_of(const water::WaveTrain& train) noexcept {
     return train.amplitude * 2.0F * std::numbers::pi_v<f32> / train.wavelength;
@@ -109,6 +112,7 @@ WaterBody lake_body(const AuthoredLake& lake) {
     WaterBody body = filled_with(lake);
     body.identity = lake.identity;
     body.level = lake.centre.y;
+    body.depth_metres = lake.depth_metres;
     body.reach_metres = 2.0F * math::min(lake.half_along, lake.half_across);
     std::vector<Vec3> outline;
     lake_outline(lake, outline);
@@ -133,6 +137,7 @@ WaterBody river_body(const AuthoredRiver& river, const std::vector<RiverStation>
         body.reach_metres += share * (station.left + station.right);
         // At the speed of most of its course a mark is as long as it is made.
         body.pattern_speed += share * station.speed;
+        body.depth_metres = math::max(body.depth_metres, station.depth + kBedUnsure);
     }
     body.level = course.front().at.y;
     for (const RiverStation& station : course) {

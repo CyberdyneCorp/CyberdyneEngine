@@ -74,6 +74,9 @@ cy_add_module(
         ocean_preview.cpp
         sea_change.cpp
         water_bodies.cpp
+        water_passes.cpp
+        under_water.cpp
+        under_water_pass.cpp
         water_body.cpp
         authored_gi_world.cpp
         gi_runtime.cpp
