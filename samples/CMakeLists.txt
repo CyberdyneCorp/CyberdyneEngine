@@ -82,6 +82,9 @@ cy_add_module(
 # same plants.
 add_subdirectory(plants)
 
+# The engine's effects, as a world made in the editor asks for them.
+add_subdirectory(effects)
+
 add_subdirectory(05b-editor-window)
 add_subdirectory(05b-agent-authoring)
 # M6's artefact is a FIFTH shape: one C++ target and one driver, and it is the first sample that

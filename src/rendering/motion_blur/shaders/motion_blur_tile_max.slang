@@ -11,8 +11,6 @@
 // REGENERATING: `python3 src/rendering/motion_blur/shaders/regenerate.py --slangc <slangc>`; the
 // script's docstring carries the invocations.
 
-#include "motion_blur_common.slang"
-
 struct CyMotionBlurTileSet
 {
     /// The prepass motion vectors: normalised screen space, pointing at the past.
@@ -23,6 +21,9 @@ struct CyMotionBlurTileSet
 };
 
 [[vk::binding(0, 0)]] ParameterBlock<CyMotionBlurTileSet> cyMotionBlurTileSet;
+
+// After the set, so that on Metal the push constants follow it, where the backend puts them.
+#include "motion_blur_common.slang"
 
 [shader("compute")]
 [numthreads(8, 8, 1)]

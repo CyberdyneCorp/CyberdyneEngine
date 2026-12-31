@@ -557,6 +557,35 @@ the picture it always drew, byte for byte.
 
 `smoke.editor_bloom` draws it. `CY_BLOOM_SHOTS=<directory>` keeps the pictures, and `CY_BLOOM_COST=1` prints what it costs.
 
+## World effects
+
+Ambient occlusion and contact shadows: Create menu, or `scene.create-ambient-occlusion` and `scene.create-contact-shadows` over MCP.
+The [guide](../../docs/guides/world-effects.md) says what they do and cost. The code is [`samples/effects`](../effects), one library
+for the viewport, Play and packaged games; `AuthoredEffects` is what the frame calls.
+
+- What the scene's shaders read of them takes a free slot of the frame's texture table, only while the world has them. A world whose
+  materials fill the table does not get the effect.
+- The number fields have ranges, as the bloom's.
+
+Decals: Create menu, or `scene.create-decal` over MCP with `image`, `at` and `size`. The object's transform is the box it paints.
+`asset.assign` puts an imported texture on one, as it does a material on a mesh.
+
+- The viewport marks each and outlines the selected one's box; a click on the mark selects it. A decal whose image cannot be read is
+  not drawn, and is named on the error output: `material: 'Stain' cannot be drawn with ...`.
+- In Play, a behaviour's `decal_spawn` finds its material by the name of a `Decal` of the world (`src/game_backend/play`).
+
+Colour grading: Create menu, or `scene.create-colour-grading`. Its `look` is a `.cygrade` or `.cube` file of the project, which the
+viewport reads again when it is saved. One that cannot be read is named like a decal's image.
+
+Upscaling: Create menu, or `scene.create-upscaling`. The scene is drawn at `scale` of each side and rebuilt; `runtime/authored_frame.h`
+has both extents (`scene_width` and `scene_height`). The global illumination and the sea are made for the smaller one.
+
+Depth of field and motion blur: `DepthOfField` and `MotionBlur` on the object of a `Camera`, from the Create menu's Camera Effect, or
+`scene.add-depth-of-field` and `scene.add-motion-blur` with an optional `entity`. `AuthoredFrame::see_as` says whose picture it is: the
+Game view's camera has them, the view the world is edited in has not.
+
+`smoke.editor_effects` draws them, and with `CY_EFFECT_SHOTS=<directory>` keeps the pictures.
+
 ## Spot light shadows
 
 A spot light with `casts_shadow` throws the shadow of what stands in its light: on the ground, the terrain, plants, grass,

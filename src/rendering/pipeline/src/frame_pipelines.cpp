@@ -429,6 +429,7 @@ Status FramePipelines::create_layouts(rhi::Device& device, f32 material_anisotro
         return make_unexpected(material_made.error());
     }
     material_sampler_ = *material_made;
+    material_sampler_description_ = material;
     return ok();
 }
 

@@ -422,6 +422,7 @@ PassId OutlinePass::declare(RenderGraph& graph, const ScreenSpaceStageInputs& in
     report_ = OutlineReport{};
     if (highlights_ != nullptr) {
         constants_ = make_outline_constants(*highlights_, settings_, desc_.width, desc_.height);
+        constants_.flags |= scene_texel_flags(desc_.width, inputs.render_width);
     } else {
         constants_ = OutlineConstants{};
     }

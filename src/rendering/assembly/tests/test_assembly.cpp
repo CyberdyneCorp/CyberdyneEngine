@@ -1338,6 +1338,42 @@ CY_TEST_CASE("dynamic resolution moves the render extent between frames, within 
     CY_CHECK(resolved.set_render_extent(kWidth, kHeight).has_value());
 }
 
+CY_TEST_CASE("a frame hands its temporal stage to a producer and takes it back") {
+    OwnedDevice owned;
+    FrameAssembly assembly(allocator());
+    const AssemblyDescription made = make_description();
+    CY_REQUIRE(made.post.temporal_antialiasing);
+    CY_REQUIRE(assembly.initialize(made).has_value());
+    ProducedTemporal producer;
+    AssemblyReport report;
+
+    cy::rendering::JitterConfig finer;
+    finer.length = 32;
+    CY_REQUIRE(assembly.set_temporal_producer(true, finer).has_value());
+    CY_REQUIRE(assembly.set_render_extent(kWidth / 2U, kHeight / 2U).has_value());
+    CY_REQUIRE(run_produced(owned, assembly, producer, report));
+    CY_CHECK_EQ(producer.seen.render_width, kWidth / 2U);
+    CY_CHECK_EQ(producer.seen.width, kWidth);
+    CY_CHECK_EQ(producer.executed, 1U);
+    CY_CHECK_EQ(assembly.temporal().jitter().config().length, 32U);
+    CY_CHECK_EQ(assembly.resources().temporal_history, kInvalidResource);
+
+    // Taken back: the whole extent, the frame's own sequence, and no history from before.
+    CY_REQUIRE(assembly.set_temporal_producer(false, made.temporal.jitter).has_value());
+    CY_CHECK_EQ(assembly.render_width(), kWidth);
+    CY_CHECK_EQ(assembly.render_height(), kHeight);
+    CY_CHECK_EQ(assembly.temporal().jitter().config().length, made.temporal.jitter.length);
+    CY_CHECK_FALSE(assembly.set_render_extent(kWidth / 2U, kHeight / 2U).has_value());
+
+    // Only for a frame that was made with a temporal stage of its own to stand in for.
+    AssemblyDescription still = made;
+    still.post.temporal_antialiasing = false;
+    FrameAssembly without(allocator());
+    CY_CHECK_FALSE(without.set_temporal_producer(true, finer).has_value());
+    CY_REQUIRE(without.initialize(still).has_value());
+    CY_CHECK_FALSE(without.set_temporal_producer(true, finer).has_value());
+}
+
 CY_TEST_CASE("a render extent or a produced temporal stage the frame cannot honour is refused") {
     // Below the output with nothing to reconstruct it.
     AssemblyDescription unproduced = make_upscaled_description();

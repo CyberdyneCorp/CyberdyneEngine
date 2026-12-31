@@ -29,6 +29,7 @@
 
 #include "animated_node.h"
 #include "authored_bloom.h"
+#include "authored_effects.h"
 #include "authored_exposure.h"
 #include "authored_fog.h"
 #include "authored_gi.h"
@@ -228,6 +229,10 @@ public:
     /// Name the camera the next frames look through. A new name is a camera cut: the frame after it
     /// takes nothing from the frames before.
     void look_through(u64 identity) noexcept { view_identity_ = identity; }
+    /// The `Camera` of the world that the next pictures are seen through, 0 for its first: they
+    /// have its depth of field and motion blur. None for a view that is not the world's own, as the
+    /// one it is edited in.
+    void see_as(std::optional<u64> camera) noexcept { effects_.look_through(camera); }
     /// The world is being played, so its objects come, go and change colour as a matter of course.
     /// While it is authored each of those drops the history, so that an edit is seen at once; in a
     /// game that would shake the whole picture each time a soldier is trained.
@@ -244,6 +249,8 @@ public:
     void set_hidden_nodes(Span<const u64> identities);
     /// Draw these too from the next frame on.
     void set_flown(Span<const FlownNode> flown);
+    /// The decals of a playing game, from the next frame on until it says otherwise.
+    void place_decals(Span<const effects::PlacedDecal> placed) { effects_.place_decals(placed); }
     /// The characters the last frame posed.
     [[nodiscard]] u32 characters() const noexcept;
     [[nodiscard]] Status render(const scene::serialization::World& world,
@@ -319,6 +326,10 @@ public:
     [[nodiscard]] f64 gi_device_ms() const noexcept;
     /// The last frame's opaque pass on the device, or zero without timestamps.
     [[nodiscard]] f64 opaque_device_ms() const noexcept;
+    /// Time every pass of the frames from here on, together. Off, no frame has a pass for it.
+    void time_frames(bool timed) noexcept;
+    /// What the device spent on the last frame, first pass to last, or zero where nothing timed it.
+    [[nodiscard]] f64 frame_device_ms() const noexcept;
     /// Device time of the newest frame's spot shadow maps, milliseconds; 0 for none.
     [[nodiscard]] f64 spot_shadow_device_ms() const noexcept { return spot_atlas_.device_ms(); }
     /// The sun's shadow maps of the last frame: how they were fitted, their device time in the
@@ -331,6 +342,15 @@ public:
     [[nodiscard]] const AuthoredExposure& exposure() const noexcept { return exposure_; }
     /// The last frame's bloom: whether it had any, what the world says of it, and what it cost.
     [[nodiscard]] const AuthoredBloom& bloom() const noexcept { return bloom_; }
+    /// The scale and sharpness a player set, in place of the world's, from the next frame on.
+    void prefer_upscaling(const effects::UpscaleChoice& choice) noexcept {
+        effects_.prefer(choice);
+    }
+    /// The size the last frame's scene was drawn at: the picture's, unless it was upscaled.
+    [[nodiscard]] u32 scene_width() const noexcept { return assembly_.render_width(); }
+    [[nodiscard]] u32 scene_height() const noexcept { return assembly_.render_height(); }
+    /// The last frame's other effects (samples/effects): which of them it had.
+    [[nodiscard]] const effects::AuthoredEffects& effects() const noexcept { return effects_; }
     /// The flat ambient radiance the frame shades with where nothing replaces it: the sky's, and
     /// the Editor view's studio fill. What the GI's sky is set to, so the GI that replaces the
     /// ambient holds the same light for an open surface and the bounce and occlusion besides.
@@ -453,6 +473,9 @@ private:
     [[nodiscard]] Status capture(u32 slot, const scene::serialization::World& world,
                                  const first_light::Camera& camera, bool editor_lighting,
                                  std::optional<f32> time_seconds) noexcept;
+    [[nodiscard]] Status make_gi_frame(rendering::gi::IlluminationSystem& system) noexcept;
+    /// Make the device GI again when the scene is drawn at another extent than it was made for.
+    [[nodiscard]] Status fit_global_illumination() noexcept;
     void record_motion_capture(Readback& motion) noexcept;
     void record_pixel_capture(Readback& read) noexcept;
     [[nodiscard]] Status copy_pixels() noexcept;
@@ -470,6 +493,10 @@ private:
     void fit_sun(const first_light::Camera& camera) noexcept;
     /// Those maps, as the fog's march reads them.
     [[nodiscard]] rendering::fog::FogShadow fog_shadow() const noexcept;
+    /// What the frame's effects need to know of it.
+    void note_effects_without_file(const scene::serialization::World& world);
+    [[nodiscard]] effects::EffectView effect_view(const Mat4& projection,
+                                                  const Mat4& relative_view) const noexcept;
     /// The light the fog is in: the surfaces' own sun, and the light of the sky behind it.
     [[nodiscard]] rendering::fog::FogLight fog_light(u32 shadow_light,
                                                      bool editor_lighting) const noexcept;
@@ -503,6 +530,8 @@ private:
     /// Null when a cooked or graph material cannot be read as a colour.
     [[nodiscard]] std::optional<GroundLook> cooked_look(const std::string& reference) noexcept;
     [[nodiscard]] std::optional<GroundLook> graph_look(const std::string& reference) noexcept;
+    static void record_frame_begin(const rendering::PassContext& context, void* user) noexcept;
+    static void record_frame_end(const rendering::PassContext& context, void* user) noexcept;
     static void record_opaque(const rendering::PassContext& context, void* user) noexcept;
     void reflect_sections(usize row, Vec3 eye) noexcept;
     void release_geometry() noexcept;
@@ -605,6 +634,7 @@ private:
     bool terrain_layered_ = false;
     std::vector<std::pair<std::string, std::optional<GroundLook>>> cooked_looks_;
     rendering::FrameTimestamps opaque_timer_;
+    rendering::FrameTimestamps frame_timer_;
     rendering::FramePassCallback opaque_pass_;
     std::vector<Instance> instances_;
     std::vector<std::pair<u64, Mat4>> current_models_;
@@ -685,6 +715,7 @@ private:
     AuthoredFog fog_;
     AuthoredExposure exposure_;
     AuthoredBloom bloom_;
+    effects::AuthoredEffects effects_;
     /// Whether the world has a light of its own, lit or not.
     bool world_lit_ = false;
     rhi::BindlessIndex fog_slot_ = rhi::kInvalidBindlessIndex;

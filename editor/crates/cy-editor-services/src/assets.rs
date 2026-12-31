@@ -50,10 +50,11 @@ use cy_editor_commands::{
     CommandContext, EffectClass, ImportFormat, ImportSetting, ImportedSceneNode, ImportedSubAsset,
     Metadata, Outcome, ParameterSpec, Registry,
 };
-use cy_editor_core::ids::{DocumentId, NodeId};
+use cy_editor_core::ids::{DocumentId, FieldId, NodeId, TypeId};
 use cy_editor_core::problem::{Problem, Result};
 use cy_editor_core::progress::Cancellation;
 use cy_editor_core::value::{Value, ValueKind};
+use cy_editor_documents::Document;
 use cy_editor_documents::operation::Operation;
 use cy_editor_documents::selection::Selection;
 use cy_editor_viewport::gizmo::{Transform3, TransformBinding};
@@ -63,6 +64,7 @@ use crate::OperationService;
 use crate::primitives::{
     MaterialBinding, MeshBinding, create_mesh_instance, material_of, mesh_of, set_material_slots,
 };
+use crate::scene_decals::{image_field, texture_identity};
 
 /// Domain operation used to make a filesystem move eligible for ordinary undo/redo.
 pub const ASSET_MOVE_DOMAIN: &str = "asset.move";
@@ -1211,9 +1213,9 @@ fn assign_asset() -> Command {
             "asset.assign",
             "Assign Asset",
             "Asset",
-            "Assigns an existing mesh or material asset to the matching MeshRenderer field as one \
-             undoable transaction. This is the Inspector's asset-drop intent and is automatically \
-             the MCP tool.",
+            "Assigns an existing mesh or material asset to the matching MeshRenderer field, or an \
+             imported texture to a Decal's image, as one undoable transaction. This is the \
+             Inspector's asset-drop intent and is automatically the MCP tool.",
             EffectClass::ReversibleMutation,
         )
         .with(ParameterSpec::required(
@@ -1233,51 +1235,35 @@ fn assign_asset() -> Command {
                 .trim()
                 .to_string();
             within_scope(context, &path)?;
-            if !context
+            let project = context
                 .project()
-                .ok_or_else(|| Problem::not_found("the project"))?
-                .source_exists(&path)
-            {
+                .ok_or_else(|| Problem::not_found("the project"))?;
+            if !project.source_exists(&path) {
                 return Err(Problem::not_found(format!("asset {path}")));
             }
+            let kind = assignment_kind(&path)?;
             let id = active(context)?;
             let node = parse_node(arguments.text("entity").unwrap_or_default())?
                 .ok_or_else(|| Problem::new("assign an asset", "no entity was named"))?;
             let actor = context.actor();
-            let document = context
-                .document_mut(id)
-                .ok_or_else(|| Problem::not_found("the active document"))?;
-            let (component, field, before) = match assignment_kind(&path)? {
-                AssignmentKind::Mesh => {
-                    let binding = MeshBinding::of_schema(document.schema()).ok_or_else(|| {
-                        Problem::new("assign a mesh", "the scene has no mesh asset field")
-                            .with_remedy("drop the mesh into the scene first")
-                    })?;
-                    let before = mesh_of(document, node).ok_or_else(|| {
-                        Problem::new("assign a mesh", "the entity has no assignable mesh field")
-                    })?;
-                    (binding.component, binding.mesh, before)
-                }
-                AssignmentKind::Material => {
-                    let binding = MaterialBinding::declare(document.schema_mut());
-                    if mesh_of(document, node).is_none() {
-                        return Err(Problem::new(
-                            "assign a material",
-                            "the entity is not a mesh instance",
-                        )
-                        .with_remedy("drop the material onto an entity with a MeshRenderer"));
-                    }
-                    let before = material_of(document, node).unwrap_or_default();
-                    (binding.component, binding.material, before)
-                }
+            let no_document = || Problem::not_found("the active document");
+            let (component, field, before) = assigned_field(
+                context.document_mut(id).ok_or_else(no_document)?,
+                node,
+                kind,
+            )?;
+            let after = match (kind, context.project()) {
+                (AssignmentKind::Image, Some(project)) => texture_identity(project, &path)?,
+                _ => path.clone(),
             };
+            let document = context.document_mut(id).ok_or_else(no_document)?;
             document.with_transaction(format!("Assign {path}"), actor, |document| {
                 document.record(Operation::SetAssetReference {
                     node,
                     component,
                     field,
                     before,
-                    after: path.clone(),
+                    after,
                 })
             })?;
             Ok(Outcome::new(format!("Assigned {path}"))
@@ -1287,10 +1273,43 @@ fn assign_asset() -> Command {
     )
 }
 
+/// The field of `node` that takes an asset of this kind, and what it holds.
+fn assigned_field(
+    document: &mut Document,
+    node: NodeId,
+    kind: AssignmentKind,
+) -> Result<(TypeId, FieldId, String)> {
+    match kind {
+        AssignmentKind::Mesh => {
+            let binding = MeshBinding::of_schema(document.schema()).ok_or_else(|| {
+                Problem::new("assign a mesh", "the scene has no mesh asset field")
+                    .with_remedy("drop the mesh into the scene first")
+            })?;
+            let before = mesh_of(document, node).ok_or_else(|| {
+                Problem::new("assign a mesh", "the entity has no assignable mesh field")
+            })?;
+            Ok((binding.component, binding.mesh, before))
+        }
+        AssignmentKind::Material => {
+            let binding = MaterialBinding::declare(document.schema_mut());
+            if mesh_of(document, node).is_none() {
+                return Err(
+                    Problem::new("assign a material", "the entity is not a mesh instance")
+                        .with_remedy("drop the material onto an entity with a MeshRenderer"),
+                );
+            }
+            let before = material_of(document, node).unwrap_or_default();
+            Ok((binding.component, binding.material, before))
+        }
+        AssignmentKind::Image => image_field(document, node),
+    }
+}
+
 #[derive(Clone, Copy)]
 enum AssignmentKind {
     Mesh,
     Material,
+    Image,
 }
 
 fn assignment_kind(path: &str) -> Result<AssignmentKind> {
@@ -1302,11 +1321,12 @@ fn assignment_kind(path: &str) -> Result<AssignmentKind> {
     match extension.as_str() {
         "cymesh" | "obj" | "fbx" | "gltf" | "glb" | "cyprim" | "cyvg" => Ok(AssignmentKind::Mesh),
         "cymat" | "cygraph" => Ok(AssignmentKind::Material),
+        "png" | "jpg" | "jpeg" | "tga" | "hdr" => Ok(AssignmentKind::Image),
         _ => Err(Problem::new(
             "assign an asset",
-            format!("{path} is neither a mesh nor a material source"),
+            format!("{path} is neither a mesh, a material nor an image"),
         )
-        .with_remedy("assign a mesh source or a .cymat/.cygraph material")),
+        .with_remedy("assign a mesh source, a .cymat/.cygraph material or an image")),
     }
 }
 

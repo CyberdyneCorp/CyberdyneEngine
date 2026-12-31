@@ -1,0 +1,133 @@
+cyworld 1
+type 1 runtime "AmbientOcclusion"
+  field 1 bool "enabled" "The authored enabled value."
+  field 2 float "radius" "The authored radius value."
+  field 3 float "strength" "The authored strength value."
+type 2 runtime "ContactShadows"
+  field 4 bool "enabled" "The authored enabled value."
+  field 5 float "length" "The authored length value."
+  field 6 float "strength" "The authored strength value."
+type 3 runtime "Transform"
+  field 7 vec3 "translation" "The authored translation value."
+  field 8 quat "rotation" "The authored rotation value."
+  field 9 vec3 "scale" "The authored scale value."
+type 4 runtime "Decal"
+  field 10 bool "enabled" "The authored enabled value."
+  field 11 text "image" "The authored image value."
+  field 12 float "colour.r" "The authored colour.r value."
+  field 13 float "colour.g" "The authored colour.g value."
+  field 14 float "colour.b" "The authored colour.b value."
+  field 15 float "roughness" "The authored roughness value."
+  field 16 float "opacity" "The authored opacity value."
+  field 17 float "fade_angle" "The authored fade_angle value."
+  field 18 float "distance_metres" "The authored distance_metres value."
+  field 19 int "order" "The authored order value."
+  field 20 bool "on_characters" "The authored on_characters value."
+type 5 runtime "ColourGrading"
+  field 21 bool "enabled" "The authored enabled value."
+  field 22 float "warmth" "The authored warmth value."
+  field 23 float "tint" "The authored tint value."
+  field 24 float "contrast" "The authored contrast value."
+  field 25 float "saturation" "The authored saturation value."
+  field 26 float "lift.r" "The authored lift.r value."
+  field 27 float "lift.g" "The authored lift.g value."
+  field 28 float "lift.b" "The authored lift.b value."
+  field 29 float "gamma.r" "The authored gamma.r value."
+  field 30 float "gamma.g" "The authored gamma.g value."
+  field 31 float "gamma.b" "The authored gamma.b value."
+  field 32 float "gain.r" "The authored gain.r value."
+  field 33 float "gain.g" "The authored gain.g value."
+  field 34 float "gain.b" "The authored gain.b value."
+  field 35 text "look" "The authored look value."
+  field 36 float "vignette" "The authored vignette value."
+  field 37 float "vignette_softness" "The authored vignette_softness value."
+  field 38 float "grain" "The authored grain value."
+type 6 runtime "Upscaling"
+  field 39 bool "enabled" "The authored enabled value."
+  field 40 float "scale" "The authored scale value."
+  field 41 float "sharpness" "The authored sharpness value."
+type 7 runtime "Camera"
+  field 42 int "projection.kind" "The authored projection.kind value."
+  field 43 float "projection.fov_y" "The authored projection.fov_y value."
+  field 44 float "projection.near" "The authored projection.near value."
+  field 45 float "projection.far" "The authored projection.far value."
+  field 46 bool "enabled" "The authored enabled value."
+type 8 runtime "DepthOfField"
+  field 47 bool "enabled" "The authored enabled value."
+  field 48 float "focus_distance" "The authored focus_distance value."
+  field 49 float "blur" "The authored blur value."
+type 9 runtime "MotionBlur"
+  field 50 bool "enabled" "The authored enabled value."
+  field 51 float "amount" "The authored amount value."
+  field 52 float "camera" "The authored camera value."
+node 0 - "" "Ambient Occlusion"
+  component 1
+    field 1 true
+    field 2 0.75
+    field 3 1.5
+node 1 - "" "Contact Shadows"
+  component 2
+    field 4 true
+    field 5 0.25
+    field 6 0.5
+node 2 - "" "Decal"
+  component 3
+    field 7 0 0 0
+    field 8 0 0 0 1
+    field 9 2 1 2
+  component 4
+    field 10 true
+    field 11 ""
+    field 12 0.5
+    field 13 0.25
+    field 14 0.125
+    field 15 0.5
+    field 16 0.75
+    field 17 45
+    field 18 60
+    field 19 0
+    field 20 false
+node 3 - "" "Colour Grading"
+  component 5
+    field 21 true
+    field 22 0.25
+    field 23 -0.125
+    field 24 1.25
+    field 25 0.75
+    field 26 0
+    field 27 0
+    field 28 0.0625
+    field 29 1
+    field 30 1.5
+    field 31 1
+    field 32 1.125
+    field 33 1
+    field 34 1
+    field 35 ""
+    field 36 0.5
+    field 37 0.75
+    field 38 0.5
+node 4 - "" "Upscaling"
+  component 6
+    field 39 true
+    field 40 0.625
+    field 41 0.75
+node 5 - "" "Camera"
+  component 3
+    field 7 0 0 0
+    field 8 0 0 0 1
+    field 9 1 1 1
+  component 7
+    field 42 0
+    field 43 0.9
+    field 44 0.1
+    field 45 10000
+    field 46 true
+  component 8
+    field 47 true
+    field 48 7.5
+    field 49 1.5
+  component 9
+    field 50 true
+    field 51 0.25
+    field 52 0.5

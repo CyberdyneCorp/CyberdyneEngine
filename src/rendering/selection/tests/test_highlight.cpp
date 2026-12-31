@@ -85,11 +85,13 @@ struct Picture {
 }
 
 [[nodiscard]] std::vector<OutlineDecision> decide(const Picture& picture, const HighlightSet& set,
-                                                  const OutlineSettings& settings) {
+                                                  const OutlineSettings& settings,
+                                                  u32 scene_width = 0) {
     std::vector<GpuOutlineStyle> styles(set.style_count());
     set.write_styles(settings, Span<GpuOutlineStyle>(styles.data(), styles.size()));
-    const OutlineConstants constants =
+    OutlineConstants constants =
         make_outline_constants(set, settings, picture.width, picture.height);
+    constants.flags |= scene_texel_flags(picture.width, scene_width);
     std::vector<OutlineDecision> out(static_cast<usize>(picture.width) * picture.height);
     const Status made = outline_reference(picture.inputs(),
                                           Span<const GpuOutlineStyle>(styles.data(), styles.size()),
@@ -267,6 +269,47 @@ CY_TEST_CASE("the occluded style is drawn only beside the hidden part, and the f
         CY_CHECK(decision.texel != OutlineTexel::OccludedOutline);
         CY_CHECK(decision.texel != OutlineTexel::OccludedFill);
     }
+}
+
+CY_TEST_CASE("a scene drawn smaller than the picture does not hide the surface that it is of") {
+    CY_CHECK_EQ(scene_texel_flags(40, 40), 0U);
+    CY_CHECK_EQ(scene_texel_flags(40, 0), 0U);
+    CY_CHECK_EQ(scene_texel_flags(1920, 1286) >> 8U, 2U);
+    CY_CHECK_EQ(scene_texel_flags(40, 20) >> 8U, 2U);
+
+    Picture picture(40, 20);
+    HighlightSet set(allocator());
+    CY_REQUIRE(set.select(1, kBlue).has_value());
+    picture.mark(10, 5, 30, 15, set.slot_of(1), 0.2F);
+    // A surface that slants away, whose depth the scene has once for every two pixels each way.
+    const auto slanted = [](u32 y) { return 0.2F + (0.004F * static_cast<f32>(y)); };
+    for (u32 y = 0; y < picture.height; ++y) {
+        for (u32 x = 0; x < picture.width; ++x) {
+            const usize index = (static_cast<usize>(y) * picture.width) + x;
+            if (picture.mask[index] != 0U) {
+                picture.mask_depth[index] = slanted(y);
+                picture.scene_depth[index] = slanted(y | 1U);
+            }
+        }
+    }
+    const auto hidden = [&](u32 scene_width, u32 before_column) {
+        const auto out = decide(picture, set, OutlineSettings{}, scene_width);
+        u32 count = 0;
+        for (usize index = 0; index < out.size(); ++index) {
+            const bool counted = index % picture.width < before_column;
+            count += counted && (out[index].texel == OutlineTexel::OccludedFill ||
+                                 out[index].texel == OutlineTexel::OccludedOutline)
+                         ? 1U
+                         : 0U;
+        }
+        return count;
+    };
+    CY_CHECK_GT(hidden(0, 40), 80U);
+    CY_CHECK_EQ(hidden(20, 40), 0U);
+    // What a wall hides is still hidden, but for a texel at the wall's edge.
+    picture.occlude(20, 0, 40, 20, 0.6F);
+    CY_CHECK_EQ(hidden(20, 20), 0U);
+    CY_CHECK_GE(hidden(20, 40), 8U * 6U);
 }
 
 CY_TEST_CASE("between two marked objects the nearer silhouette's style wins, and a tie the first") {

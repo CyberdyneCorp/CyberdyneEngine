@@ -55,6 +55,8 @@ inline constexpr u32 kDecalTableVersion = 1;
 inline constexpr u32 kDecalHeaderWords = 24;
 inline constexpr u32 kDecalRecordWords = 36;
 inline constexpr u32 kDecalTableWidth = 1024;
+/// Set in a record's mask slot when `DecalMaterial::mask_is_image`. No slot is that high.
+inline constexpr u32 kDecalMaskIsImage = 0x8000'0000U;
 
 /// The coverage a decal's material draws over its box. `cy/decal.slang`'s `kCyDecalShape*`.
 ///
@@ -94,6 +96,8 @@ struct DecalMaterial {
     f32 shape_b = 0.0F;
     /// A bindless slot whose ALPHA multiplies the shape's coverage, or `kNoMaterialTexture`.
     u32 mask_texture = pipeline::kNoMaterialTexture;
+    /// Whether that texture is a picture, whose colour multiplies `albedo`, and not only a mask.
+    bool mask_is_image = false;
     /// The decal's height at full coverage, in metres. The normal is tilted by its gradient — a
     /// char crust a couple of millimetres proud of a floor, a moss cushion a centimetre — and
     /// weighted by `DecalBlendWeights::normal` and the decal's `normal_strength`. Zero leaves the

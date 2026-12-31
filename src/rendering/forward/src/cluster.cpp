@@ -245,11 +245,18 @@ bool element_is_cone(f32 outer_half_angle_radians) noexcept {
 }
 
 ClusterAssignment::ClusterAssignment(Allocator& allocator) noexcept
-    : headers(allocator), indices(allocator) {}
+    : headers(allocator),
+      indices(allocator),
+      in_slice(allocator),
+      in_row(allocator),
+      in_run(allocator) {}
 
 void ClusterAssignment::clear() noexcept {
     headers.clear();
     indices.clear();
+    in_slice.clear();
+    in_row.clear();
+    in_run.clear();
     stats = ClusterStatistics{};
 }
 
@@ -312,6 +319,78 @@ struct AssignmentScratch {
     return ok();
 }
 
+/// Those of `elements`, in their order, whose sphere reaches `bounds`.
+///
+/// `element_touches` rejects by the same test first, and the distance to a box is never above the
+/// distance to one inside it: what this leaves out touches no cluster within `bounds`.
+[[nodiscard]] Status keep_near(Span<const ClusterElement> elements, const Aabb& bounds,
+                               Array<ClusterElement>& out) noexcept {
+    out.clear();
+    for (const ClusterElement& element : elements) {
+        if (distance_squared_to(bounds, element.view_position) > element.radius * element.radius) {
+            continue;
+        }
+        if (Status kept = out.push_back(element); !kept) {
+            return kept;
+        }
+    }
+    return ok();
+}
+
+/// What a frame's grid is seen through.
+struct GridView {
+    const ClusterGrid& grid;
+    f32 tan_half_fov_y;
+    f32 aspect;
+
+    /// The box round the clusters of a slice from one tile to another, both included.
+    [[nodiscard]] Aabb bounds(u32 x, u32 y, u32 last_x, u32 last_y, u32 slice) const noexcept {
+        return merge(cluster_bounds(grid, x, y, slice, tan_half_fov_y, aspect),
+                     cluster_bounds(grid, last_x, last_y, slice, tan_half_fov_y, aspect));
+    }
+};
+
+/// The clusters of one row of tiles from `x` to before `end`, which `out.in_run` may touch.
+[[nodiscard]] Status assign_run(const GridView& view, u32 x, u32 end, u32 y, u32 slice,
+                                u32 view_layer_mask, AssignmentScratch scratch,
+                                ClusterAssignment& out) noexcept {
+    for (; x < end; ++x) {
+        const Aabb bounds =
+            cluster_bounds(view.grid, x, y, slice, view.tan_half_fov_y, view.aspect);
+        if (Status assigned =
+                assign_cluster(out.in_run.span(), view_layer_mask, bounds,
+                               cluster_index_of(view.grid, x, y, slice), scratch, out);
+            !assigned) {
+            return assigned;
+        }
+    }
+    return ok();
+}
+
+/// One row of tiles, which `out.in_row` may touch, a few tiles at a time.
+[[nodiscard]] Status assign_row(const GridView& view, u32 y, u32 slice, u32 view_layer_mask,
+                                AssignmentScratch scratch, ClusterAssignment& out) noexcept {
+    constexpr u32 kRun = 8;
+    const u32 tiles = view.grid.dimensions[0];
+    for (u32 x = 0; x < tiles; x += kRun) {
+        const u32 end = math::min(x + kRun, tiles);
+        if (Status kept =
+                keep_near(out.in_row.span(), view.bounds(x, y, end - 1U, y, slice), out.in_run);
+            !kept) {
+            return kept;
+        }
+        // The headers are zero already, and the offset of an empty list is never read.
+        if (out.in_run.empty()) {
+            continue;
+        }
+        if (Status assigned = assign_run(view, x, end, y, slice, view_layer_mask, scratch, out);
+            !assigned) {
+            return assigned;
+        }
+    }
+    return ok();
+}
+
 }  // namespace
 
 Status assign_clusters(const ClusterGrid& grid, Span<const ClusterElement> elements,
@@ -342,16 +421,29 @@ Status assign_clusters(const ClusterGrid& grid, Span<const ClusterElement> eleme
     f32 distances[kMaxElementsPerClusterLimit] = {};
     const AssignmentScratch scratch{payloads, distances, grid.max_elements_per_cluster};
 
+    // A SLICE'S ELEMENTS, THEN A ROW'S, THEN A FEW TILES': most elements reach a few clusters of
+    // the hundred thousand, and trying each on every one cost a frame with 256 decals tens of ms.
+    const GridView view{grid, tan_half_fov_y, aspect};
+    const u32 right = grid.dimensions[0] - 1U;
+    const u32 bottom = grid.dimensions[1] - 1U;
     for (u32 slice = 0; slice < grid.dimensions[2]; ++slice) {
-        for (u32 y = 0; y < grid.dimensions[1]; ++y) {
-            for (u32 x = 0; x < grid.dimensions[0]; ++x) {
-                const Aabb bounds = cluster_bounds(grid, x, y, slice, tan_half_fov_y, aspect);
-                if (Status assigned =
-                        assign_cluster(elements, view_layer_mask, bounds,
-                                       cluster_index_of(grid, x, y, slice), scratch, out);
-                    !assigned) {
-                    return assigned;
-                }
+        if (Status kept =
+                keep_near(elements, view.bounds(0, 0, right, bottom, slice), out.in_slice);
+            !kept) {
+            return kept;
+        }
+        for (u32 y = 0; y <= bottom && !out.in_slice.empty(); ++y) {
+            if (Status kept =
+                    keep_near(out.in_slice.span(), view.bounds(0, y, right, y, slice), out.in_row);
+                !kept) {
+                return kept;
+            }
+            if (out.in_row.empty()) {
+                continue;
+            }
+            if (Status assigned = assign_row(view, y, slice, view_layer_mask, scratch, out);
+                !assigned) {
+                return assigned;
             }
         }
     }

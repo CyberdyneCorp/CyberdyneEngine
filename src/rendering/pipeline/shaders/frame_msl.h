@@ -47,7 +47,7 @@ struct CyInstanceTransform_0
 };
 
 
-#line 487
+#line 496
 float3 transformToRelative_0(const CyInstanceTransform_0 thread* instance_0, float3 modelPosition_0)
 {
     float4 _S1 = float4(modelPosition_0, 1.0);
@@ -172,7 +172,7 @@ struct CyFrameViewSet_default_0
 };
 
 
-#line 461
+#line 470
 struct CyDrawPush_0
 {
     uint drawIndex_0;
@@ -187,7 +187,7 @@ struct KernelContext_0
 };
 
 
-#line 471 "src/rendering/shaders/cy/frame.slang"
+#line 480 "src/rendering/shaders/cy/frame.slang"
 float4 transformToClip_0(float3 relative_0, KernelContext_0 thread* kernelContext_0)
 {
     float4 _S2 = float4(relative_0, 1.0);
@@ -195,34 +195,34 @@ float4 transformToClip_0(float3 relative_0, KernelContext_0 thread* kernelContex
 }
 
 
-#line 681
+#line 690
 float3 previousRelativeOf_0(uint slot_0, const CyInstanceTransform_0 thread* current_0, float3 previousModelPosition_0, KernelContext_0 thread* kernelContext_1)
 {
     uint _S3 = kernelContext_1->cyFrameView_0->frame_0->motionControl_0.x;
 
-#line 683
+#line 692
     CyInstanceTransform_0 _S4;
     if(_S3 == 4294967295U)
     {
 
-#line 684
+#line 693
         _S4 = *current_0;
 
-#line 684
+#line 693
     }
     else
     {
 
-#line 684
+#line 693
         _S4 = kernelContext_1->cyFrameView_0->instances_0[_S3 + slot_0];
 
-#line 684
+#line 693
     }
 
-#line 684
+#line 693
     thread CyInstanceTransform_0 _S5 = _S4;
 
-#line 684
+#line 693
     float3 _S6 = transformToRelative_0(&_S5, previousModelPosition_0);
     return _S6;
 }
@@ -251,14 +251,14 @@ float3 decodeOctahedral_0(float2 encoded_0)
 }
 
 
-#line 496 "src/rendering/shaders/cy/frame.slang"
+#line 505 "src/rendering/shaders/cy/frame.slang"
 float3 rotateToRelative_0(const CyInstanceTransform_0 thread* instance_1, float3 direction_1)
 {
     return normalize(float3(dot(instance_1->row0_0.xyz, direction_1), dot(instance_1->row1_0.xyz, direction_1), dot(instance_1->row2_0.xyz, direction_1)));
 }
 
 
-#line 498
+#line 507
 struct cyDepthVertex_Result_0
 {
     float4 position_0 [[position]];
@@ -268,7 +268,7 @@ struct cyDepthVertex_Result_0
 };
 
 
-#line 498
+#line 507
 struct vertexInput_0
 {
     float3 modelPosition_1 [[attribute(0)]];
@@ -277,7 +277,7 @@ struct vertexInput_0
 };
 
 
-#line 664
+#line 673
 struct CyDepthVertex_0
 {
     float4 position_1;
@@ -287,40 +287,40 @@ struct CyDepthVertex_0
 };
 
 
-#line 664
+#line 673
 [[vertex]] cyDepthVertex_Result_0 cyDepthVertex(vertexInput_0 _S13 [[stage_in]], CyFrameViewSet_default_0 constant* cyFrameView_1 [[buffer(1)]], CyDrawPush_0 constant* cyDraw_1 [[buffer(3)]])
 {
 
-#line 664
+#line 673
     thread KernelContext_0 kernelContext_2;
 
-#line 664
+#line 673
     (&kernelContext_2)->cyFrameView_0 = cyFrameView_1;
 
-#line 664
+#line 673
     (&kernelContext_2)->cyDraw_0 = cyDraw_1;
 
-#line 692
+#line 701
     CyDrawInstance_0 _S14 = cyFrameView_1->drawInstances_0[cyDraw_1->drawIndex_0];
     CyInstanceTransform_0 _S15 = cyFrameView_1->instances_0[_S14.instanceSlot_0];
 
-#line 693
+#line 702
     thread CyInstanceTransform_0 _S16 = _S15;
 
-#line 693
+#line 702
     float3 _S17 = transformToRelative_0(&_S16, _S13.modelPosition_1);
     thread CyDepthVertex_0 output_0;
 
-#line 694
+#line 703
     float4 _S18 = transformToClip_0(_S17, &kernelContext_2);
 
     (&output_0)->position_1 = _S18;
     (&output_0)->currentClip_1 = _S18;
 
-#line 697
+#line 706
     thread CyInstanceTransform_0 _S19 = _S15;
 
-#line 697
+#line 706
     float3 _S20 = previousRelativeOf_0(_S14.instanceSlot_0, &_S19, _S13.previousModelPosition_1, &kernelContext_2);
     float4 _S21 = float4(_S20, 1.0);
     (&output_0)->previousClip_1 = float4(dot((&kernelContext_2)->cyFrameView_0->frame_0->previousRelativeToClipRow0_0, _S21), dot((&kernelContext_2)->cyFrameView_0->frame_0->previousRelativeToClipRow1_0, _S21), dot((&kernelContext_2)->cyFrameView_0->frame_0->previousRelativeToClipRow2_0, _S21), dot((&kernelContext_2)->cyFrameView_0->frame_0->previousRelativeToClipRow3_0, _S21));
@@ -329,31 +329,31 @@ struct CyDepthVertex_0
 
     float3 _S22 = decodeOctahedral_0(_S13.packedNormal_0.xy);
 
-#line 703
+#line 712
     thread CyInstanceTransform_0 _S23 = _S15;
 
-#line 703
+#line 712
     float3 _S24 = rotateToRelative_0(&_S23, _S22);
 
-#line 703
+#line 712
     (&output_0)->normal_2 = _S24;
 
-#line 703
+#line 712
     thread cyDepthVertex_Result_0 _S25;
 
-#line 703
+#line 712
     (&_S25)->position_0 = output_0.position_1;
 
-#line 703
+#line 712
     (&_S25)->normal_1 = output_0.normal_2;
 
-#line 703
+#line 712
     (&_S25)->currentClip_0 = output_0.currentClip_1;
 
-#line 703
+#line 712
     (&_S25)->previousClip_0 = output_0.previousClip_1;
 
-#line 703
+#line 712
     return _S25;
 }
 
@@ -399,7 +399,7 @@ float2 encodeOctahedral_0(float3 normal_0)
 }
 
 
-#line 707 "src/rendering/shaders/cy/frame.slang"
+#line 716 "src/rendering/shaders/cy/frame.slang"
 struct CyDepthOutput_0
 {
     float4 normalRoughness_0 [[color(0)]];
@@ -407,7 +407,7 @@ struct CyDepthOutput_0
 };
 
 
-#line 707
+#line 716
 struct pixelInput_0
 {
     float3 normal_1 [[user(TEXCOORD)]];
@@ -541,13 +541,13 @@ struct CyFrameViewSet_default_0
 };
 
 
-#line 714
+#line 723
 [[fragment]] CyDepthOutput_0 cyDepthFragment(pixelInput_0 _S4 [[stage_in]], float4 position_0 [[position]], CyFrameViewSet_default_0 constant* cyFrameView_0 [[buffer(1)]])
 {
     thread CyDepthOutput_0 output_0;
     (&output_0)->normalRoughness_0 = float4(encodeOctahedral_0(normalize(_S4.normal_1)), 1.0, 1.0);
 
-#line 725
+#line 734
     float2 _S5 = _S4.currentClip_0.xy / float2(_S4.currentClip_0.w)  - cyFrameView_0->frame_0->temporalJitter_0.xy * float2(2.0)  * cyFrameView_0->frame_0->extentAndInverse_0.zw;
 
     float2 _S6 = _S4.previousClip_0.xy / float2(_S4.previousClip_0.w) ;
@@ -574,7 +574,7 @@ struct CyInstanceTransform_0
 };
 
 
-#line 487
+#line 496
 float3 transformToRelative_0(const CyInstanceTransform_0 thread* instance_0, float3 modelPosition_0)
 {
     float4 _S1 = float4(modelPosition_0, 1.0);
@@ -699,7 +699,7 @@ struct CyFrameViewSet_default_0
 };
 
 
-#line 461
+#line 470
 struct CyDrawPush_0
 {
     uint drawIndex_0;
@@ -714,7 +714,7 @@ struct KernelContext_0
 };
 
 
-#line 478 "src/rendering/shaders/cy/frame.slang"
+#line 487 "src/rendering/shaders/cy/frame.slang"
 float4 transformToShadowClip_0(float3 relative_0, KernelContext_0 thread* kernelContext_0)
 {
     float4 _S2 = float4(relative_0, 1.0);
@@ -722,60 +722,60 @@ float4 transformToShadowClip_0(float3 relative_0, KernelContext_0 thread* kernel
 }
 
 
-#line 481
+#line 490
 struct cyShadowVertex_Result_0
 {
     float4 position_0 [[position]];
 };
 
 
-#line 481
+#line 490
 struct vertexInput_0
 {
     float3 modelPosition_1 [[attribute(0)]];
 };
 
 
-#line 639
+#line 648
 struct CyShadowVertex_0
 {
     float4 position_1;
 };
 
 
-#line 639
+#line 648
 [[vertex]] cyShadowVertex_Result_0 cyShadowVertex(vertexInput_0 _S3 [[stage_in]], CyFrameViewSet_default_0 constant* cyFrameView_1 [[buffer(1)]], CyDrawPush_0 constant* cyDraw_1 [[buffer(3)]])
 {
 
-#line 639
+#line 648
     thread KernelContext_0 kernelContext_1;
 
-#line 639
+#line 648
     (&kernelContext_1)->cyFrameView_0 = cyFrameView_1;
 
-#line 639
+#line 648
     (&kernelContext_1)->cyDraw_0 = cyDraw_1;
 
-#line 649
+#line 658
     thread CyShadowVertex_0 output_0;
 
-#line 649
+#line 658
     thread CyInstanceTransform_0 _S4 = cyFrameView_1->instances_0[cyFrameView_1->drawInstances_0[cyDraw_1->drawIndex_0].instanceSlot_0];
 
-#line 649
+#line 658
     float3 _S5 = transformToRelative_0(&_S4, _S3.modelPosition_1);
 
-#line 649
+#line 658
     float4 _S6 = transformToShadowClip_0(_S5, &kernelContext_1);
     (&output_0)->position_1 = _S6;
 
-#line 650
+#line 659
     thread cyShadowVertex_Result_0 _S7;
 
-#line 650
+#line 659
     (&_S7)->position_0 = output_0.position_1;
 
-#line 650
+#line 659
     return _S7;
 }
 
@@ -794,11 +794,11 @@ struct pixelOutput_0
 };
 
 
-#line 655 "src/rendering/shaders/cy/frame.slang"
+#line 664 "src/rendering/shaders/cy/frame.slang"
 [[fragment]] pixelOutput_0 cyShadowFragment(float4 position_0 [[position]])
 {
 
-#line 655
+#line 664
     pixelOutput_0 _S1 = { position_0.z };
 
     return _S1;
@@ -822,7 +822,7 @@ struct CyInstanceTransform_0
 };
 
 
-#line 487
+#line 496
 float3 transformToRelative_0(const CyInstanceTransform_0 thread* instance_0, float3 modelPosition_0)
 {
     float4 _S1 = float4(modelPosition_0, 1.0);
@@ -947,7 +947,7 @@ struct CyFrameViewSet_default_0
 };
 
 
-#line 461
+#line 470
 struct CyDrawPush_0
 {
     uint drawIndex_0;
@@ -962,7 +962,7 @@ struct KernelContext_0
 };
 
 
-#line 471 "src/rendering/shaders/cy/frame.slang"
+#line 480 "src/rendering/shaders/cy/frame.slang"
 float4 transformToClip_0(float3 relative_0, KernelContext_0 thread* kernelContext_0)
 {
     float4 _S2 = float4(relative_0, 1.0);
@@ -993,14 +993,14 @@ float3 decodeOctahedral_0(float2 encoded_0)
 }
 
 
-#line 496 "src/rendering/shaders/cy/frame.slang"
+#line 505 "src/rendering/shaders/cy/frame.slang"
 float3 rotateToRelative_0(const CyInstanceTransform_0 thread* instance_1, float3 direction_1)
 {
     return normalize(float3(dot(instance_1->row0_0.xyz, direction_1), dot(instance_1->row1_0.xyz, direction_1), dot(instance_1->row2_0.xyz, direction_1)));
 }
 
 
-#line 498
+#line 507
 struct cyForwardVertex_Result_0
 {
     float4 position_0 [[position]];
@@ -1012,7 +1012,7 @@ struct cyForwardVertex_Result_0
 };
 
 
-#line 498
+#line 507
 struct vertexInput_0
 {
     float3 modelPosition_1 [[attribute(0)]];
@@ -1022,7 +1022,7 @@ struct vertexInput_0
 };
 
 
-#line 735
+#line 744
 struct CyForwardVertex_0
 {
     float4 position_1;
@@ -1034,32 +1034,32 @@ struct CyForwardVertex_0
 };
 
 
-#line 735
+#line 744
 [[vertex]] cyForwardVertex_Result_0 cyForwardVertex(vertexInput_0 _S9 [[stage_in]], CyFrameViewSet_default_0 constant* cyFrameView_1 [[buffer(1)]], CyDrawPush_0 constant* cyDraw_1 [[buffer(3)]])
 {
 
-#line 735
+#line 744
     thread KernelContext_0 kernelContext_1;
 
-#line 735
+#line 744
     (&kernelContext_1)->cyFrameView_0 = cyFrameView_1;
 
-#line 735
+#line 744
     (&kernelContext_1)->cyDraw_0 = cyDraw_1;
 
-#line 756
+#line 765
     CyInstanceTransform_0 _S10 = cyFrameView_1->instances_0[cyFrameView_1->drawInstances_0[cyDraw_1->drawIndex_0].instanceSlot_0];
 
     thread CyForwardVertex_0 output_0;
 
-#line 758
+#line 767
     thread CyInstanceTransform_0 _S11 = _S10;
 
-#line 758
+#line 767
     float3 _S12 = transformToRelative_0(&_S11, _S9.modelPosition_1);
     (&output_0)->relativePosition_1 = _S12;
 
-#line 759
+#line 768
     float4 _S13 = transformToClip_0(_S12, &kernelContext_1);
     (&output_0)->position_1 = _S13;
 
@@ -1067,53 +1067,53 @@ struct CyForwardVertex_0
 
     float3 _S14 = decodeOctahedral_0(_S9.packedNormal_0.xy);
 
-#line 764
+#line 773
     thread CyInstanceTransform_0 _S15 = _S10;
 
-#line 764
+#line 773
     float3 _S16 = rotateToRelative_0(&_S15, _S14);
 
-#line 764
+#line 773
     (&output_0)->normal_2 = _S16;
     (&output_0)->uv_2 = _S9.uv_1;
     (&output_0)->drawIndex_2 = cyDraw_1->drawIndex_0;
     (&output_0)->lightmapUv_2 = _S9.lightmapUv_1;
 
-#line 767
+#line 776
     thread cyForwardVertex_Result_0 _S17;
 
-#line 767
+#line 776
     (&_S17)->position_0 = output_0.position_1;
 
-#line 767
+#line 776
     (&_S17)->relativePosition_0 = output_0.relativePosition_1;
 
-#line 767
+#line 776
     (&_S17)->normal_1 = output_0.normal_2;
 
-#line 767
+#line 776
     (&_S17)->uv_0 = output_0.uv_2;
 
-#line 767
+#line 776
     (&_S17)->drawIndex_1 = output_0.drawIndex_2;
 
-#line 767
+#line 776
     (&_S17)->lightmapUv_0 = output_0.lightmapUv_2;
 
-#line 767
+#line 776
     return _S17;
 }
 
 )cy_msl";
 
-/// ForwardFragment.metal, 126240 bytes.
+/// ForwardFragment.metal, 129646 bytes.
 inline constexpr auto kFrameForwardFragmentMslText = detail::join_msl(
     R"cy_msl(#include <metal_stdlib>
 #include <metal_math>
 #include <metal_texture>
 using namespace metal;
 
-#line 1717 "src/rendering/shaders/cy/frame.slang"
+#line 1742 "src/rendering/shaders/cy/frame.slang"
 struct CyFrameFogVolume_0
 {
     uint slot_0;
@@ -1256,7 +1256,7 @@ struct CyGlobalsData_0
 };
 
 
-#line 4463 "hlsl.meta.slang"
+#line 3387 "hlsl.meta.slang"
 struct _Array_default_Texture2D128_0
 {
     array<texture2d<float, access::sample>, int(128)> data_0;
@@ -1280,13 +1280,13 @@ struct KernelContext_0
 };
 
 
-#line 1720 "src/rendering/shaders/cy/frame.slang"
+#line 1745 "src/rendering/shaders/cy/frame.slang"
 float4 CyFrameFogVolume_texel_0(const CyFrameFogVolume_0 thread* this_0, int2 coordinate_0, KernelContext_0 thread* kernelContext_0)
 {
 
     int3 _S1 = int3(coordinate_0, int(0));
 
-#line 1723
+#line 1748
     return ((kernelContext_0->cyFrameGlobals_0->textures_0[this_0->slot_0]).read(vec<uint,2>(((_S1)).xy), uint(((_S1)).z)));
 }
 
@@ -1364,13 +1364,13 @@ struct CyFogAtPoint_0
 };
 
 
-#line 1720 "src/rendering/shaders/cy/frame.slang"
+#line 1745 "src/rendering/shaders/cy/frame.slang"
 float4 CyFrameFogVolume_texel_1(const CyFrameFogVolume_0 thread* this_1, int2 coordinate_1, KernelContext_0 thread* kernelContext_2)
 {
 
     int3 _S16 = int3(coordinate_1, int(0));
 
-#line 1723
+#line 1748
     return ((kernelContext_2->cyFrameGlobals_0->textures_0[this_1->slot_0]).read(vec<uint,2>(((_S16)).xy), uint(((_S16)).z)));
 }
 
@@ -1549,7 +1549,7 @@ CyFogAtPoint_0 cyFogAt_0(const CyFrameFogVolume_0 thread* source_1, float3 relat
 }
 
 
-#line 773 "src/rendering/shaders/cy/frame.slang"
+#line 782 "src/rendering/shaders/cy/frame.slang"
 struct CyFrameShadowMap_0
 {
     uint slot_1;
@@ -1598,11 +1598,11 @@ float4 cyMaterialSampleTextureLevel_0(uint bindlessIndex_0, float2 uv_0, float l
 }
 
 
-#line 776
+#line 785
 float CyFrameShadowMap_storedDepth_0(const CyFrameShadowMap_0 thread* this_2, float2 uv_1, KernelContext_0 thread* kernelContext_5)
 {
 
-#line 776
+#line 785
     float4 _S42 = cyMaterialSampleTextureLevel_0(this_2->slot_1, uv_1, 0.0, kernelContext_5);
 
     return _S42.x;
@@ -1685,11 +1685,11 @@ struct PcssBlockers_0
 };
 
 
-#line 776 "src/rendering/shaders/cy/frame.slang"
+#line 785 "src/rendering/shaders/cy/frame.slang"
 float CyFrameShadowMap_storedDepth_1(const CyFrameShadowMap_0 thread* this_3, float2 uv_3, KernelContext_0 thread* kernelContext_7)
 {
 
-#line 776
+#line 785
     float4 _S47 = cyMaterialSampleTextureLevel_0(this_3->slot_1, uv_3, 0.0, kernelContext_7);
 
     return _S47.x;
@@ -1755,7 +1755,15 @@ PcssBlockers_0 pcssBlockerSearch_0(const CyFrameShadowMap_0 thread* source_3, fl
 }
 
 
-#line 128 "src/rendering/shaders/cy/decal.slang"
+#line 1638 "src/rendering/shaders/cy/frame.slang"
+struct CyFrameDecalSource_0
+{
+    float3 acrossX_0;
+    float3 acrossY_0;
+};
+
+
+#line 134 "src/rendering/shaders/cy/decal.slang"
 float2 cyDecalWordUv_0(uint index_5, uint rows_0)
 {
 
@@ -1763,7 +1771,7 @@ float2 cyDecalWordUv_0(uint index_5, uint rows_0)
 }
 
 
-#line 121
+#line 127
 uint cyDecalWordFromTexel_0(float4 texel_2)
 {
     uint4 _S51 = uint4(round(saturate(texel_2) * float4(255.0) ));
@@ -1771,11 +1779,11 @@ uint cyDecalWordFromTexel_0(float4 texel_2)
 }
 
 
-#line 1631 "src/rendering/shaders/cy/frame.slang"
-uint CyFrameDecalSource_word_0(uint index_6, KernelContext_0 thread* kernelContext_9)
+#line 1644 "src/rendering/shaders/cy/frame.slang"
+uint CyFrameDecalSource_word_0(const CyFrameDecalSource_0 thread* this_4, uint index_6, KernelContext_0 thread* kernelContext_9)
 {
 
-#line 1631
+#line 1644
     float4 _S52 = cyMaterialSampleTextureLevel_0(kernelContext_9->cyFrameView_0->frame_0->decalControl_0.x, cyDecalWordUv_0(index_6, kernelContext_9->cyFrameView_0->frame_0->decalControl_0.y), 0.0, kernelContext_9);
 
 
@@ -1783,47 +1791,47 @@ uint CyFrameDecalSource_word_0(uint index_6, KernelContext_0 thread* kernelConte
 }
 
 
-#line 113 "src/rendering/shaders/cy/decal.slang"
-float3 wordFloat3_0(uint index_7, KernelContext_0 thread* kernelContext_10)
+#line 119 "src/rendering/shaders/cy/decal.slang"
+)cy_msl",
+    R"cy_msl(float3 wordFloat3_0(const CyFrameDecalSource_0 thread* source_4, uint index_7, KernelContext_0 thread* kernelContext_10)
 {
 
-#line 113
-    uint _S53 = CyFrameDecalSource_word_0(index_7, kernelContext_10);
+#line 119
+    uint _S53 = CyFrameDecalSource_word_0(source_4, index_7, kernelContext_10);
 
     float _S54 = (as_type<float>((_S53)));
 
-#line 115
-)cy_msl",
-    R"cy_msl(    uint _S55 = CyFrameDecalSource_word_0(index_7 + 1U, kernelContext_10);
+#line 121
+    uint _S55 = CyFrameDecalSource_word_0(source_4, index_7 + 1U, kernelContext_10);
 
-#line 115
+#line 121
     float _S56 = (as_type<float>((_S55)));
 
-#line 115
-    uint _S57 = CyFrameDecalSource_word_0(index_7 + 2U, kernelContext_10);
+#line 121
+    uint _S57 = CyFrameDecalSource_word_0(source_4, index_7 + 2U, kernelContext_10);
 
-#line 115
+#line 121
     return float3(_S54, _S56, (as_type<float>((_S57))));
 }
 
 
-#line 108
-float wordFloat_0(uint index_8, KernelContext_0 thread* kernelContext_11)
+#line 114
+float wordFloat_0(const CyFrameDecalSource_0 thread* source_5, uint index_8, KernelContext_0 thread* kernelContext_11)
 {
 
-#line 108
-    uint _S58 = CyFrameDecalSource_word_0(index_8, kernelContext_11);
+#line 114
+    uint _S58 = CyFrameDecalSource_word_0(source_5, index_8, kernelContext_11);
 
     return (as_type<float>((_S58)));
 }
 
 
 #line 151 "src/rendering/shaders/cy/volumetric_fog.slang"
-float3 cyApplyFog_0(const CyFrameFogVolume_0 thread* source_4, float3 radiance_0, float3 relativePosition_1, KernelContext_0 thread* kernelContext_12)
+float3 cyApplyFog_0(const CyFrameFogVolume_0 thread* source_6, float3 radiance_0, float3 relativePosition_1, KernelContext_0 thread* kernelContext_12)
 {
 
 #line 151
-    CyFogAtPoint_0 _S59 = cyFogAt_0(source_4, relativePosition_1, kernelContext_12);
+    CyFogAtPoint_0 _S59 = cyFogAt_0(source_6, relativePosition_1, kernelContext_12);
 
 
     return radiance_0 * _S59.transmittance_0 + _S59.inScattering_0;
@@ -1849,7 +1857,7 @@ float pcssPenumbraRadius_0(float receiver_2, float averageBlocker_0, float penum
 
 
 #line 181
-float pcssVisibility_0(const CyFrameShadowMap_0 thread* source_5, float2 uv_5, float receiver_3, const PcssShape_0 thread* shape_2, float rotation_2, KernelContext_0 thread* kernelContext_13)
+float pcssVisibility_0(const CyFrameShadowMap_0 thread* source_7, float2 uv_5, float receiver_3, const PcssShape_0 thread* shape_2, float rotation_2, KernelContext_0 thread* kernelContext_13)
 {
 
 #line 182
@@ -1862,7 +1870,7 @@ float pcssVisibility_0(const CyFrameShadowMap_0 thread* source_5, float2 uv_5, f
     float _S62 = shape_2->maxRadius_0;
 
 #line 182
-    PcssBlockers_0 _S63 = pcssBlockerSearch_0(source_5, uv_5, receiver_3, clamp((1.0 - receiver_3) * shape_2->penumbraPerDepth_0, shape_2->minRadius_0, shape_2->maxRadius_0), rotation_2, shape_2->blockerTaps_0, kernelContext_13);
+    PcssBlockers_0 _S63 = pcssBlockerSearch_0(source_7, uv_5, receiver_3, clamp((1.0 - receiver_3) * shape_2->penumbraPerDepth_0, shape_2->minRadius_0, shape_2->maxRadius_0), rotation_2, shape_2->blockerTaps_0, kernelContext_13);
 
 #line 189
     if((_S63.count_2) == 0.0)
@@ -1871,7 +1879,7 @@ float pcssVisibility_0(const CyFrameShadowMap_0 thread* source_5, float2 uv_5, f
     }
 
 #line 191
-    float _S64 = pcssFilter_0(source_5, uv_5, receiver_3, clamp(pcssPenumbraRadius_0(receiver_3, _S63.averageDepth_0, _S60), _S61, _S62), rotation_2, shape_2->filterTaps_0, kernelContext_13);
+    float _S64 = pcssFilter_0(source_7, uv_5, receiver_3, clamp(pcssPenumbraRadius_0(receiver_3, _S63.averageDepth_0, _S60), _S61, _S62), rotation_2, shape_2->filterTaps_0, kernelContext_13);
 
 
 
@@ -1879,7 +1887,7 @@ float pcssVisibility_0(const CyFrameShadowMap_0 thread* source_5, float2 uv_5, f
 }
 
 
-#line 71 "src/rendering/shaders/cy/decal.slang"
+#line 75 "src/rendering/shaders/cy/decal.slang"
 struct CyDecalReceiver_0
 {
     float3 relativePosition_2;
@@ -1889,7 +1897,7 @@ struct CyDecalReceiver_0
 };
 
 
-#line 85
+#line 89
 struct CyDecalSurface_0
 {
     float3 albedo_0;
@@ -1900,11 +1908,11 @@ struct CyDecalSurface_0
 };
 
 
-#line 1631 "src/rendering/shaders/cy/frame.slang"
-uint CyFrameDecalSource_word_1(uint index_9, KernelContext_0 thread* kernelContext_14)
+#line 1644 "src/rendering/shaders/cy/frame.slang"
+uint CyFrameDecalSource_word_1(const CyFrameDecalSource_0 thread* this_5, uint index_9, KernelContext_0 thread* kernelContext_14)
 {
 
-#line 1631
+#line 1644
     float4 _S65 = cyMaterialSampleTextureLevel_0(kernelContext_14->cyFrameView_0->frame_0->decalControl_0.x, cyDecalWordUv_0(index_9, kernelContext_14->cyFrameView_0->frame_0->decalControl_0.y), 0.0, kernelContext_14);
 
 
@@ -1912,31 +1920,31 @@ uint CyFrameDecalSource_word_1(uint index_9, KernelContext_0 thread* kernelConte
 }
 
 
-#line 192 "src/rendering/shaders/cy/decal.slang"
+#line 198 "src/rendering/shaders/cy/decal.slang"
 float cyDecalAngleFade_0(float cosine_1, float limit_0)
 {
 
-#line 192
+#line 198
     bool _S66;
 
     if(cosine_1 <= 0.0)
     {
 
-#line 194
+#line 200
         _S66 = true;
 
-#line 194
+#line 200
     }
     else
     {
 
-#line 194
+#line 200
         _S66 = cosine_1 <= limit_0;
 
-#line 194
+#line 200
     }
 
-#line 194
+#line 200
     if(_S66)
     {
         return 0.0;
@@ -1962,39 +1970,83 @@ float cyDecalDistanceFade_0(float metres_0, float start_0, float end_0)
 }
 
 
-#line 443 "src/rendering/shaders/cy/frame.slang"
-float4 cyMaterialSampleTextureLevel_1(uint bindlessIndex_1, float2 uv_6, float level_1, KernelContext_0 thread* kernelContext_15)
+#line 460 "src/rendering/shaders/cy/frame.slang"
+float2 cyMaterialTextureSize_0(uint bindlessIndex_1, KernelContext_0 thread* kernelContext_15)
 {
-    return ((kernelContext_15->cyFrameGlobals_0->textures_0[bindlessIndex_1]).sample((kernelContext_15->cyFrameGlobals_0->sampler_0), (uv_6), level((level_1))));
+
+#line 460
+    texture2d<float, access::sample> _S70 = kernelContext_15->cyFrameGlobals_0->textures_0[bindlessIndex_1];
+
+    thread uint width_1;
+    thread uint height_1;
+    (*((&width_1)) = (_S70).get_width(0)),(*((&height_1)) = (_S70).get_height(0));
+    return float2(float(width_1), float(height_1));
 }
 
 
-#line 1636
-float CyFrameDecalSource_mask_0(uint slot_2, float2 uv_7, KernelContext_0 thread* kernelContext_16)
+#line 448
+float4 cyMaterialSampleTextureGrad_0(uint bindlessIndex_2, float2 uv_6, float2 uvDdx_0, float2 uvDdy_0, KernelContext_0 thread* kernelContext_16)
+{
+    return ((kernelContext_16->cyFrameGlobals_0->textures_0[bindlessIndex_2]).sample((kernelContext_16->cyFrameGlobals_0->sampler_0), (uv_6), gradient2d((uvDdx_0), (uvDdy_0))));
+}
+
+
+#line 1653
+float4 CyFrameDecalSource_image_0(const CyFrameDecalSource_0 thread* this_6, uint slot_2, float2 uv_7, float3 axisX_0, float3 axisY_0, KernelContext_0 thread* kernelContext_17)
 {
 
-#line 1636
-    float4 _S70 = cyMaterialSampleTextureLevel_1(slot_2, uv_7, 0.0, kernelContext_16);
+#line 1653
+    float2 _S71 = float2(0.5) ;
 
-    return _S70.w;
+    float2 _S72 = float2(dot(this_6->acrossX_0, axisX_0), dot(this_6->acrossX_0, axisY_0)) * _S71;
+    float2 _S73 = float2(dot(this_6->acrossY_0, axisX_0), dot(this_6->acrossY_0, axisY_0)) * _S71;
+
+    float2 _S74 = max(abs(_S72), abs(_S73));
+
+#line 1658
+    float2 _S75 = cyMaterialTextureSize_0(slot_2, kernelContext_17);
+    float2 _S76 = min(max(_S74, _S71 / _S75), float2(0.5) );
+
+#line 1659
+    float4 _S77 = cyMaterialSampleTextureGrad_0(slot_2, clamp(uv_7, _S76, float2(1.0)  - _S76), _S72, _S73, kernelContext_17);
+
+    return _S77;
+}
+
+
+#line 443
+float4 cyMaterialSampleTextureLevel_1(uint bindlessIndex_3, float2 uv_8, float level_1, KernelContext_0 thread* kernelContext_18)
+{
+    return ((kernelContext_18->cyFrameGlobals_0->textures_0[bindlessIndex_3]).sample((kernelContext_18->cyFrameGlobals_0->sampler_0), (uv_8), level((level_1))));
+}
+
+
+#line 1649
+float CyFrameDecalSource_mask_0(const CyFrameDecalSource_0 thread* this_7, uint slot_3, float2 uv_9, KernelContext_0 thread* kernelContext_19)
+{
+
+#line 1649
+    float4 _S78 = cyMaterialSampleTextureLevel_1(slot_3, uv_9, 0.0, kernelContext_19);
+
+    return _S78.w;
 }
 
 
 #line 15 "src/rendering/shaders/cy/noise.slang"
 uint3 hashPcg3d_0(uint3 value_0)
 {
-    uint3 _S71 = value_0 * uint3(1664525U)  + uint3(1013904223U) ;
+    uint3 _S79 = value_0 * uint3(1664525U)  + uint3(1013904223U) ;
 
 #line 17
-    thread uint3 v_0 = _S71;
-    v_0.x = v_0.x + _S71.y * _S71.z;
+    thread uint3 v_0 = _S79;
+    v_0.x = v_0.x + _S79.y * _S79.z;
     v_0.y = v_0.y + v_0.z * v_0.x;
     v_0.z = v_0.z + v_0.x * v_0.y;
-    uint3 _S72 = v_0 ^ (v_0 >> (uint3(16U) ));
+    uint3 _S80 = v_0 ^ (v_0 >> (uint3(16U) ));
 
 #line 21
-    v_0 = _S72;
-    v_0.x = v_0.x + _S72.y * _S72.z;
+    v_0 = _S80;
+    v_0.x = v_0.x + _S80.y * _S80.z;
     v_0.y = v_0.y + v_0.z * v_0.x;
     v_0.z = v_0.z + v_0.x * v_0.y;
     return v_0;
@@ -2004,10 +2056,10 @@ uint3 hashPcg3d_0(uint3 value_0)
 #line 36
 float valueNoise_0(float3 position_0)
 {
-    float3 _S73 = floor(position_0);
-    float3 _S74 = position_0 - _S73;
-    float3 _S75 = _S74 * _S74 * (float3(3.0)  - float3(2.0)  * _S74);
-    uint3 _S76 = uint3(int3(_S73) + int3(int(1024)) );
+    float3 _S81 = floor(position_0);
+    float3 _S82 = position_0 - _S81;
+    float3 _S83 = _S82 * _S82 * (float3(3.0)  - float3(2.0)  * _S82);
+    uint3 _S84 = uint3(int3(_S81) + int3(int(1024)) );
 
 #line 41
     uint corner_0 = 0U;
@@ -2029,10 +2081,10 @@ float valueNoise_0(float3 position_0)
 #line 44
             break;
         }
-        uint3 _S77 = uint3(corner_0 & 1U, (corner_0 >> 1U) & 1U, (corner_0 >> 2U) & 1U);
+        uint3 _S85 = uint3(corner_0 & 1U, (corner_0 >> 1U) & 1U, (corner_0 >> 2U) & 1U);
 
-        float3 _S78 = mix(float3(1.0)  - _S75, _S75, float3(_S77));
-        float result_3 = result_2 + float((hashPcg3d_0(_S76 + _S77).x) >> 8U) * 5.9604644775390625e-08 * _S78.x * _S78.y * _S78.z;
+        float3 _S86 = mix(float3(1.0)  - _S83, _S83, float3(_S85));
+        float result_3 = result_2 + float((hashPcg3d_0(_S84 + _S85).x) >> 8U) * 5.9604644775390625e-08 * _S86.x * _S86.y * _S86.z;
 
 #line 44
         corner_0 = corner_0 + 1U;
@@ -2048,21 +2100,21 @@ float valueNoise_0(float3 position_0)
 }
 
 
-#line 147 "src/rendering/shaders/cy/decal.slang"
-float decalFbm_0(float2 uv_8, float frequency_0, uint seed_0)
+#line 153 "src/rendering/shaders/cy/decal.slang"
+float decalFbm_0(float2 uv_10, float frequency_0, uint seed_0)
 {
-    float _S79 = float(seed_0 % 4096U) * 1.61800003051757812;
+    float _S87 = float(seed_0 % 4096U) * 1.61800003051757812;
 
-#line 149
+#line 155
     uint octave_0 = 0U;
 
-#line 149
+#line 155
     float scale_0 = frequency_0;
 
-#line 149
+#line 155
     float amplitude_0 = 0.5;
 
-#line 149
+#line 155
     float sum_0 = 0.0;
 
 
@@ -2070,152 +2122,152 @@ float decalFbm_0(float2 uv_8, float frequency_0, uint seed_0)
     for(;;)
     {
 
-#line 153
+#line 159
         if(octave_0 < 3U)
         {
         }
         else
         {
 
-#line 153
+#line 159
             break;
         }
-        float sum_1 = sum_0 + valueNoise_0(float3(uv_8 * float2(scale_0) , _S79)) * amplitude_0;
+        float sum_1 = sum_0 + valueNoise_0(float3(uv_10 * float2(scale_0) , _S87)) * amplitude_0;
         float amplitude_1 = amplitude_0 * 0.5;
         float scale_1 = scale_0 * 2.02999997138977051;
 
-#line 153
+#line 159
         octave_0 = octave_0 + 1U;
 
-#line 153
+#line 159
         scale_0 = scale_1;
 
-#line 153
+#line 159
         amplitude_0 = amplitude_1;
 
-#line 153
+#line 159
         sum_0 = sum_1;
 
-#line 153
+#line 159
     }
 
-#line 159
+#line 165
     return sum_0 / 0.875;
 }
 
 
-#line 167
-float cyDecalShapeCoverage_0(uint shape_3, float2 uv_9, float a_1, float b_1, uint seed_1)
+#line 173
+float cyDecalShapeCoverage_0(uint shape_3, float2 uv_11, float a_1, float b_1, uint seed_1)
 {
-    float _S80 = length(uv_9 - float2(0.5) ) * 2.0;
+    float _S88 = length(uv_11 - float2(0.5) ) * 2.0;
     if(shape_3 == 1U)
     {
 
-        return 1.0 - smoothstep(0.44999998807907104, 0.94999998807907104, _S80 + (decalFbm_0(uv_9, a_1, seed_1) - 0.5) * b_1);
+        return 1.0 - smoothstep(0.44999998807907104, 0.94999998807907104, _S88 + (decalFbm_0(uv_11, a_1, seed_1) - 0.5) * b_1);
     }
     if(shape_3 == 2U)
     {
 
-        return 1.0 - smoothstep(b_1 * 0.69999998807907104, b_1, abs(_S80 - a_1));
+        return 1.0 - smoothstep(b_1 * 0.69999998807907104, b_1, abs(_S88 - a_1));
     }
     if(shape_3 == 3U)
     {
 
-        return smoothstep(b_1, b_1 + 0.11999999731779099, decalFbm_0(uv_9, a_1, seed_1)) * (1.0 - smoothstep(0.75, 1.0, _S80));
+        return smoothstep(b_1, b_1 + 0.11999999731779099, decalFbm_0(uv_11, a_1, seed_1)) * (1.0 - smoothstep(0.75, 1.0, _S88));
     }
     return 1.0;
 }
 
 
-#line 220
-void cyApplyDecal_0(uint rank_0, const CyDecalReceiver_0 thread* receiver_4, CyDecalSurface_0 thread* surface_1, KernelContext_0 thread* kernelContext_17)
+#line 226
+void cyApplyDecal_0(const CyFrameDecalSource_0 thread* source_8, uint rank_0, const CyDecalReceiver_0 thread* receiver_4, CyDecalSurface_0 thread* surface_1, KernelContext_0 thread* kernelContext_20)
 {
 
-#line 221
-    uint _S81 = CyFrameDecalSource_word_1(4U, kernelContext_17);
+#line 227
+    uint _S89 = CyFrameDecalSource_word_1(source_8, 4U, kernelContext_20);
 
-    uint _S82 = _S81 + rank_0 * 36U;
+    uint _S90 = _S89 + rank_0 * 36U;
 
-#line 223
-    uint _S83 = CyFrameDecalSource_word_1(_S82 + 28U, kernelContext_17);
-    if((_S83 & (receiver_4->channels_0)) == 0U)
+#line 229
+    uint _S91 = CyFrameDecalSource_word_1(source_8, _S90 + 28U, kernelContext_20);
+    if((_S91 & (receiver_4->channels_0)) == 0U)
     {
         return;
     }
 
-#line 226
-    float3 _S84 = wordFloat3_0(_S82 + 4U, kernelContext_17);
-
-#line 226
-    float3 _S85 = wordFloat3_0(_S82 + 8U, kernelContext_17);
-
-#line 226
-    float3 _S86 = wordFloat3_0(_S82 + 12U, kernelContext_17);
-
-#line 226
-    float3 _S87 = receiver_4->relativePosition_2;
-
-#line 226
-    float3 _S88 = wordFloat3_0(_S82, kernelContext_17);
-
-#line 231
-    float3 _S89 = _S87 - _S88;
-    float _S90 = dot(_S89, _S84);
+#line 232
+    float3 _S92 = wordFloat3_0(source_8, _S90 + 4U, kernelContext_20);
 
 #line 232
-    float _S91 = dot(_S89, _S85);
+    float3 _S93 = wordFloat3_0(source_8, _S90 + 8U, kernelContext_20);
 
 #line 232
-    float _S92 = dot(_S89, _S86);
+    float3 _S94 = wordFloat3_0(source_8, _S90 + 12U, kernelContext_20);
+
+#line 232
+    float3 _S95 = receiver_4->relativePosition_2;
+
+#line 232
+    float3 _S96 = wordFloat3_0(source_8, _S90, kernelContext_20);
+
+#line 237
+    float3 _S97 = _S95 - _S96;
+    float _S98 = dot(_S97, _S92);
+
+#line 238
+    float _S99 = dot(_S97, _S93);
+
+#line 238
+    float _S100 = dot(_S97, _S94);
 
 
-    if(any((abs(float3(_S90, _S91, _S92))) > (float3(1.0) )))
+    if(any((abs(float3(_S98, _S99, _S100))) > (float3(1.0) )))
     {
         return;
     }
 
 
 
-    float _S93 = dot(receiver_4->geometricNormal_0, normalize(_S86));
+    float _S101 = dot(receiver_4->geometricNormal_0, normalize(_S94));
 
-#line 242
-    float _S94 = wordFloat_0(_S82 + 3U, kernelContext_17);
+#line 248
+    float _S102 = wordFloat_0(source_8, _S90 + 3U, kernelContext_20);
 
-#line 242
-    float weight_0 = cyDecalAngleFade_0(_S93, _S94);
+#line 248
+    float weight_0 = cyDecalAngleFade_0(_S101, _S102);
 
-#line 242
-    float _S95 = receiver_4->eyeDistance_0;
+#line 248
+    float _S103 = receiver_4->eyeDistance_0;
 
-#line 242
-    float _S96 = wordFloat_0(_S82 + 24U, kernelContext_17);
+#line 248
+    float _S104 = wordFloat_0(source_8, _S90 + 24U, kernelContext_20);
 
-#line 242
-    float _S97 = wordFloat_0(_S82 + 25U, kernelContext_17);
-    float weight_1 = weight_0 * cyDecalDistanceFade_0(_S95, _S96, _S97);
+#line 248
+    float _S105 = wordFloat_0(source_8, _S90 + 25U, kernelContext_20);
+    float weight_1 = weight_0 * cyDecalDistanceFade_0(_S103, _S104, _S105);
 
-#line 243
-    float _S98 = wordFloat_0(_S82 + 34U, kernelContext_17);
+#line 249
+    float _S106 = wordFloat_0(source_8, _S90 + 34U, kernelContext_20);
 
-#line 243
+#line 249
     float weight_2;
 
 
-    if(_S98 > 0.0)
+    if(_S106 > 0.0)
     {
 
-#line 246
-        weight_2 = weight_1 * (1.0 - smoothstep(1.0 - _S98, 1.0, abs(_S92)));
+#line 252
+        weight_2 = weight_1 * (1.0 - smoothstep(1.0 - _S106, 1.0, abs(_S100)));
 
-#line 246
+#line 252
     }
     else
     {
 
-#line 246
+#line 252
         weight_2 = weight_1;
 
-#line 246
+#line 252
     }
 
 
@@ -2225,139 +2277,147 @@ void cyApplyDecal_0(uint rank_0, const CyDecalReceiver_0 thread* receiver_4, CyD
         return;
     }
 
-#line 252
-    float2 _S99 = float2(0.5) ;
+#line 258
+    float2 _S107 = float2(0.5) ;
 
 
-    float2 _S100 = float2(_S90, _S91) * _S99 + _S99;
-
-#line 255
-    uint _S101 = CyFrameDecalSource_word_1(_S82 + 29U, kernelContext_17);
-
-#line 255
-    float _S102 = wordFloat_0(_S82 + 30U, kernelContext_17);
-
-#line 255
-    float _S103 = wordFloat_0(_S82 + 31U, kernelContext_17);
-
-#line 255
-    uint _S104 = CyFrameDecalSource_word_1(_S82 + 35U, kernelContext_17);
-
-#line 255
-    uint _S105 = CyFrameDecalSource_word_1(_S82 + 32U, kernelContext_17);
-
-#line 255
-    float _S106;
+    float2 _S108 = float2(_S98, _S99) * _S107 + _S107;
 
 #line 261
-    if(_S105 == 4294967295U)
+    uint _S109 = CyFrameDecalSource_word_1(source_8, _S90 + 29U, kernelContext_20);
+
+#line 261
+    float _S110 = wordFloat_0(source_8, _S90 + 30U, kernelContext_20);
+
+#line 261
+    float _S111 = wordFloat_0(source_8, _S90 + 31U, kernelContext_20);
+
+#line 261
+    uint _S112 = CyFrameDecalSource_word_1(source_8, _S90 + 35U, kernelContext_20);
+
+#line 261
+    uint _S113 = CyFrameDecalSource_word_1(source_8, _S90 + 32U, kernelContext_20);
+
+#line 267
+    thread float4 painted_0 = float4(1.0) ;
+    if(_S113 != 4294967295U)
     {
+        if((_S113 & 2147483648U) != 0U)
+        {
 
-#line 261
-        _S106 = 1.0;
+#line 270
+            float4 _S114 = CyFrameDecalSource_image_0(source_8, _S113 & 2147483647U, _S108, _S92, _S93, kernelContext_20);
 
-#line 261
+            painted_0 = _S114;
+
+#line 270
+        }
+        else
+        {
+
+#line 270
+            float _S115 = CyFrameDecalSource_mask_0(source_8, _S113, _S108, kernelContext_20);
+
+#line 276
+            painted_0.w = _S115;
+
+#line 270
+        }
+
+#line 268
     }
-    else
-    {
 
-#line 261
-        float _S107 = CyFrameDecalSource_mask_0(_S105, _S100, kernelContext_17);
-
-#line 261
-        _S106 = _S107;
-
-#line 261
-    }
-
-    float _S108 = weight_2 * (cyDecalShapeCoverage_0(_S101, _S100, _S102, _S103, _S104) * _S106);
-    if(_S108 <= 0.0)
+#line 280
+    float _S116 = weight_2 * (cyDecalShapeCoverage_0(_S109, _S108, _S110, _S111, _S112) * painted_0.w);
+    if(_S116 <= 0.0)
     {
         return;
     }
 
-#line 266
-    float3 _S109 = wordFloat3_0(_S82 + 16U, kernelContext_17);
+#line 283
+    float3 _S117 = wordFloat3_0(source_8, _S90 + 16U, kernelContext_20);
 
-#line 266
-    float3 _S110 = wordFloat3_0(_S82 + 20U, kernelContext_17);
 
-#line 271
-    float3 _S111 = surface_1->albedo_0;
+    float3 _S118 = _S117 * painted_0.xyz;
 
-#line 271
-    float _S112 = wordFloat_0(_S82 + 7U, kernelContext_17);
+#line 286
+    float3 _S119 = wordFloat3_0(source_8, _S90 + 20U, kernelContext_20);
 
-#line 271
-    surface_1->albedo_0 = mix(_S111, _S109, float3((_S108 * _S112)) );
-    float _S113 = surface_1->roughness_0;
+    float3 _S120 = surface_1->albedo_0;
 
-#line 272
-    float _S114 = wordFloat_0(_S82 + 19U, kernelContext_17);
+#line 288
+    float _S121 = wordFloat_0(source_8, _S90 + 7U, kernelContext_20);
 
-#line 272
-    float _S115 = wordFloat_0(_S82 + 11U, kernelContext_17);
+#line 288
+    surface_1->albedo_0 = mix(_S120, _S118, float3((_S116 * _S121)) );
+    float _S122 = surface_1->roughness_0;
 
-#line 272
-    surface_1->roughness_0 = mix(_S113, _S114, _S108 * _S115);
+#line 289
+    float _S123 = wordFloat_0(source_8, _S90 + 19U, kernelContext_20);
 
-    float _S116 = surface_1->metallic_0;
+#line 289
+    float _S124 = wordFloat_0(source_8, _S90 + 11U, kernelContext_20);
 
-#line 274
-    float _S117 = wordFloat_0(_S82 + 23U, kernelContext_17);
+#line 289
+    surface_1->roughness_0 = mix(_S122, _S123, _S116 * _S124);
 
-#line 274
-    float _S118 = wordFloat_0(_S82 + 26U, kernelContext_17);
+    float _S125 = surface_1->metallic_0;
 
-#line 274
-    surface_1->metallic_0 = mix(_S116, _S117, _S108 * _S118);
+#line 291
+    float _S126 = wordFloat_0(source_8, _S90 + 23U, kernelContext_20);
 
-    float3 _S119 = surface_1->emission_0;
+#line 291
+    float _S127 = wordFloat_0(source_8, _S90 + 26U, kernelContext_20);
 
-#line 276
-    float _S120 = wordFloat_0(_S82 + 27U, kernelContext_17);
+#line 291
+    surface_1->metallic_0 = mix(_S125, _S126, _S116 * _S127);
 
-#line 276
-    surface_1->emission_0 = mix(_S119, _S110, float3((_S108 * _S120)) );
+    float3 _S128 = surface_1->emission_0;
 
-#line 276
-    float _S121 = wordFloat_0(_S82 + 33U, kernelContext_17);
+#line 293
+    float _S129 = wordFloat_0(source_8, _S90 + 27U, kernelContext_20);
 
-#line 276
-    float _S122 = wordFloat_0(_S82 + 15U, kernelContext_17);
+#line 293
+    surface_1->emission_0 = mix(_S128, _S119, float3((_S116 * _S129)) );
 
-#line 284
-    float _S123 = _S121 * _S122 * weight_2;
-    if(_S123 > 0.0)
+#line 293
+    float _S130 = wordFloat_0(source_8, _S90 + 33U, kernelContext_20);
+
+#line 293
+    float _S131 = wordFloat_0(source_8, _S90 + 15U, kernelContext_20);
+
+#line 301
+    float _S132 = _S130 * _S131 * weight_2;
+    if(_S132 > 0.0)
     {
 
-        float2 _S124 = float2(0.00390625, 0.0);
+        float2 _S133 = float2(0.00390625, 0.0);
 
-        float2 _S125 = float2(0.0, 0.00390625);
-
-
-
-        float3 _S126 = float3(_S123)  * (float3(((cyDecalShapeCoverage_0(_S101, _S100 + _S124, _S102, _S103, _S104) - cyDecalShapeCoverage_0(_S101, _S100 - _S124, _S102, _S103, _S104)) / 0.0078125 * (length(_S84) * 0.5)))  * normalize(_S84) + float3(((cyDecalShapeCoverage_0(_S101, _S100 + _S125, _S102, _S103, _S104) - cyDecalShapeCoverage_0(_S101, _S100 - _S125, _S102, _S103, _S104)) / 0.0078125 * (length(_S85) * 0.5)))  * normalize(_S85));
+        float2 _S134 = float2(0.0, 0.00390625);
 
 
-        surface_1->normal_0 = normalize(surface_1->normal_0 - (_S126 - surface_1->normal_0 * float3(dot(surface_1->normal_0, _S126)) ));
 
-#line 285
+        float3 _S135 = float3(_S132)  * (float3(((cyDecalShapeCoverage_0(_S109, _S108 + _S133, _S110, _S111, _S112) - cyDecalShapeCoverage_0(_S109, _S108 - _S133, _S110, _S111, _S112)) / 0.0078125 * (length(_S92) * 0.5)))  * normalize(_S92) + float3(((cyDecalShapeCoverage_0(_S109, _S108 + _S134, _S110, _S111, _S112) - cyDecalShapeCoverage_0(_S109, _S108 - _S134, _S110, _S111, _S112)) / 0.0078125 * (length(_S93) * 0.5)))  * normalize(_S93));
+
+
+        surface_1->normal_0 = normalize(surface_1->normal_0 - (_S135 - surface_1->normal_0 * float3(dot(surface_1->normal_0, _S135)) ));
+
+#line 302
     }
 
-#line 299
+#line 316
     return;
 }
 
 
-#line 334
-uint cyDecalTableListEntry_0(uint index_10, KernelContext_0 thread* kernelContext_18)
+#line 351
+uint cyDecalTableListEntry_0(const CyFrameDecalSource_0 thread* source_9, uint index_10, KernelContext_0 thread* kernelContext_21)
 {
 
-#line 334
-    uint _S127 = CyFrameDecalSource_word_0(index_10, kernelContext_18);
+#line 351
+    uint _S136 = CyFrameDecalSource_word_0(source_9, index_10, kernelContext_21);
 
-    return _S127;
+    return _S136;
 }
 
 
@@ -2371,14 +2431,14 @@ uint clusterSliceOf_0(const ClusterGrid_0 thread* grid_0, float viewDepth_0)
 
 uint3 clusterCoordOf_0(const ClusterGrid_0 thread* grid_1, uint2 pixel_0, uint2 renderExtent_0, float viewDepth_1)
 {
-    uint2 _S128 = grid_1->dimensions_0.xy;
-    uint2 _S129 = min(uint2(float2(pixel_0) / float2(renderExtent_0) * float2(_S128)), _S128 - uint2(1U) );
+    uint2 _S137 = grid_1->dimensions_0.xy;
+    uint2 _S138 = min(uint2(float2(pixel_0) / float2(renderExtent_0) * float2(_S137)), _S137 - uint2(1U) );
 
 #line 31
-    uint _S130 = clusterSliceOf_0(grid_1, viewDepth_1);
+    uint _S139 = clusterSliceOf_0(grid_1, viewDepth_1);
 
 #line 31
-    return uint3(_S129, _S130);
+    return uint3(_S138, _S139);
 }
 
 
@@ -2389,227 +2449,227 @@ uint clusterIndexOf_0(const ClusterGrid_0 thread* grid_2, uint3 coord_0)
 }
 
 
-#line 306 "src/rendering/shaders/cy/decal.slang"
-uint2 cyDecalTableList_0(float3 relativePosition_3, float2 pixel_1, KernelContext_0 thread* kernelContext_19)
+#line 323 "src/rendering/shaders/cy/decal.slang"
+uint2 cyDecalTableList_0(const CyFrameDecalSource_0 thread* source_10, float3 relativePosition_3, float2 pixel_1, KernelContext_0 thread* kernelContext_22)
 {
 
-#line 306
-    uint _S131 = CyFrameDecalSource_word_1(5U, kernelContext_19);
+#line 323
+)cy_msl",
+    R"cy_msl(    uint _S140 = CyFrameDecalSource_word_1(source_10, 5U, kernelContext_22);
 
-    if(_S131 == 0U)
+    if(_S140 == 0U)
     {
         return uint2(0U, 0U);
     }
     thread ClusterGrid_0 grid_3;
 
-#line 312
-    uint _S132 = CyFrameDecalSource_word_1(8U, kernelContext_19);
+#line 329
+    uint _S141 = CyFrameDecalSource_word_1(source_10, 8U, kernelContext_22);
 
-#line 312
-    uint _S133 = CyFrameDecalSource_word_1(9U, kernelContext_19);
+#line 329
+    uint _S142 = CyFrameDecalSource_word_1(source_10, 9U, kernelContext_22);
 
-#line 312
-    uint _S134 = CyFrameDecalSource_word_1(10U, kernelContext_19);
-    (&grid_3)->dimensions_0 = uint3(_S132, _S133, _S134);
+#line 329
+    uint _S143 = CyFrameDecalSource_word_1(source_10, 10U, kernelContext_22);
+    (&grid_3)->dimensions_0 = uint3(_S141, _S142, _S143);
 
-#line 313
-    uint _S135 = CyFrameDecalSource_word_1(11U, kernelContext_19);
-    (&grid_3)->maxLightsPerCluster_0 = _S135;
+#line 330
+    uint _S144 = CyFrameDecalSource_word_1(source_10, 11U, kernelContext_22);
+    (&grid_3)->maxLightsPerCluster_0 = _S144;
 
-#line 314
-    float _S136 = wordFloat_0(12U, kernelContext_19);
-    (&grid_3)->sliceScale_0 = _S136;
+#line 331
+    float _S145 = wordFloat_0(source_10, 12U, kernelContext_22);
+    (&grid_3)->sliceScale_0 = _S145;
 
-#line 315
-    float _S137 = wordFloat_0(13U, kernelContext_19);
-    (&grid_3)->sliceBias_0 = _S137;
+#line 332
+    float _S146 = wordFloat_0(source_10, 13U, kernelContext_22);
+    (&grid_3)->sliceBias_0 = _S146;
 
-#line 316
-    float _S138 = wordFloat_0(14U, kernelContext_19);
-    (&grid_3)->nearPlane_0 = _S138;
+#line 333
+    float _S147 = wordFloat_0(source_10, 14U, kernelContext_22);
+    (&grid_3)->nearPlane_0 = _S147;
 
-#line 317
-    float _S139 = wordFloat_0(15U, kernelContext_19);
-    (&grid_3)->farPlane_0 = _S139;
-    if(_S134 == 0U)
+#line 334
+    float _S148 = wordFloat_0(source_10, 15U, kernelContext_22);
+    (&grid_3)->farPlane_0 = _S148;
+    if(_S143 == 0U)
     {
         return uint2(0U, 0U);
     }
 
-#line 321
-    uint _S140 = CyFrameDecalSource_word_1(16U, kernelContext_19);
+#line 338
+    uint _S149 = CyFrameDecalSource_word_1(source_10, 16U, kernelContext_22);
 
-#line 321
-    uint _S141 = CyFrameDecalSource_word_1(17U, kernelContext_19);
+#line 338
+    uint _S150 = CyFrameDecalSource_word_1(source_10, 17U, kernelContext_22);
 
-    uint2 _S142 = uint2(_S140, _S141);
+    uint2 _S151 = uint2(_S149, _S150);
 
-#line 323
-    float3 _S143 = wordFloat3_0(18U, kernelContext_19);
+#line 340
+    float3 _S152 = wordFloat3_0(source_10, 18U, kernelContext_22);
 
-#line 323
-    float _S144 = wordFloat_0(21U, kernelContext_19);
-    float4 _S145 = float4(_S143, _S144);
-    float _S146 = dot(_S145.xyz, relativePosition_3) + _S145.w;
-    uint2 _S147 = uint2(pixel_1);
+#line 340
+    float _S153 = wordFloat_0(source_10, 21U, kernelContext_22);
+    float4 _S154 = float4(_S152, _S153);
+    float _S155 = dot(_S154.xyz, relativePosition_3) + _S154.w;
+    uint2 _S156 = uint2(pixel_1);
 
-#line 326
-    thread ClusterGrid_0 _S148 = grid_3;
+#line 343
+    thread ClusterGrid_0 _S157 = grid_3;
 
-#line 326
-    uint3 _S149 = clusterCoordOf_0(&_S148, _S147, _S142, _S146);
+#line 343
+    uint3 _S158 = clusterCoordOf_0(&_S157, _S156, _S151, _S155);
 
-#line 326
-    thread ClusterGrid_0 _S150 = grid_3;
+#line 343
+    thread ClusterGrid_0 _S159 = grid_3;
 
-#line 326
-    uint _S151 = clusterIndexOf_0(&_S150, _S149);
+#line 343
+    uint _S160 = clusterIndexOf_0(&_S159, _S158);
 
-#line 326
-    uint _S152 = CyFrameDecalSource_word_1(6U, kernelContext_19);
+#line 343
+    uint _S161 = CyFrameDecalSource_word_1(source_10, 6U, kernelContext_22);
 
-    uint _S153 = _S152 + _S151 * 2U;
+    uint _S162 = _S161 + _S160 * 2U;
 
-#line 328
-    uint _S154 = CyFrameDecalSource_word_1(_S153, kernelContext_19);
+#line 345
+    uint _S163 = CyFrameDecalSource_word_1(source_10, _S162, kernelContext_22);
 
-#line 328
-    uint _S155 = CyFrameDecalSource_word_1(_S153 + 1U, kernelContext_19);
-    return uint2(_S154, _S155);
+#line 345
+    uint _S164 = CyFrameDecalSource_word_1(source_10, _S162 + 1U, kernelContext_22);
+    return uint2(_S163, _S164);
 }
 
 
-#line 135
-uint cyDecalCount_0(KernelContext_0 thread* kernelContext_20)
+#line 141
+uint cyDecalCount_0(const CyFrameDecalSource_0 thread* source_11, KernelContext_0 thread* kernelContext_23)
 {
 
-#line 135
-    uint _S156 = CyFrameDecalSource_word_0(0U, kernelContext_20);
+#line 141
+    uint _S165 = CyFrameDecalSource_word_0(source_11, 0U, kernelContext_23);
 
-#line 135
-    uint _S157;
+#line 141
+    uint _S166;
 
-    if(_S156 == 1129923651U)
+    if(_S165 == 1129923651U)
     {
 
-#line 137
-        uint _S158 = CyFrameDecalSource_word_0(2U, kernelContext_20);
+#line 143
+        uint _S167 = CyFrameDecalSource_word_0(source_11, 2U, kernelContext_23);
 
-#line 137
-        _S157 = _S158;
+#line 143
+        _S166 = _S167;
 
-#line 137
+#line 143
     }
     else
     {
 
-#line 137
-        _S157 = 0U;
+#line 143
+        _S166 = 0U;
 
-#line 137
+#line 143
     }
 
-#line 137
-    return _S157;
+#line 143
+    return _S166;
 }
 
 
-#line 525 "src/rendering/shaders/cy/frame.slang"
-uint readMaterialUint_0(uint material_1, uint wordOffset_0, KernelContext_0 thread* kernelContext_21)
+#line 534 "src/rendering/shaders/cy/frame.slang"
+uint readMaterialUint_0(uint material_1, uint wordOffset_0, KernelContext_0 thread* kernelContext_24)
 {
-)cy_msl",
-    R"cy_msl(    return kernelContext_21->cyFrameView_0->materialWords_0[material_1 * kernelContext_21->cyFrameView_0->frame_0->counts_0.y + wordOffset_0];
+    return kernelContext_24->cyFrameView_0->materialWords_0[material_1 * kernelContext_24->cyFrameView_0->frame_0->counts_0.y + wordOffset_0];
 }
 
 
-#line 535
-uint materialTextureSlot_0(uint material_2, uint wordOffset_1, KernelContext_0 thread* kernelContext_22)
+#line 544
+uint materialTextureSlot_0(uint material_2, uint wordOffset_1, KernelContext_0 thread* kernelContext_25)
 {
     if(wordOffset_1 == 4294967295U)
     {
         return 4294967295U;
     }
 
-#line 539
-    uint _S159 = readMaterialUint_0(material_2, wordOffset_1, kernelContext_22);
+#line 548
+    uint _S168 = readMaterialUint_0(material_2, wordOffset_1, kernelContext_25);
 
-    return _S159;
+    return _S168;
 }
 
 
 #line 438
-float4 cyMaterialSampleTexture_0(uint bindlessIndex_2, float2 uv_10, KernelContext_0 thread* kernelContext_23)
+float4 cyMaterialSampleTexture_0(uint bindlessIndex_4, float2 uv_12, KernelContext_0 thread* kernelContext_26)
 {
-    return ((kernelContext_23->cyFrameGlobals_0->textures_0[bindlessIndex_2]).sample((kernelContext_23->cyFrameGlobals_0->sampler_0), (uv_10)));
+    return ((kernelContext_26->cyFrameGlobals_0->textures_0[bindlessIndex_4]).sample((kernelContext_26->cyFrameGlobals_0->sampler_0), (uv_12)));
 }
 
 
-#line 735
+#line 744
 struct CyForwardVertex_0
 {
     float4 position_1;
     float3 relativePosition_4;
     float3 normal_1;
-    float2 uv_11;
+    float2 uv_13;
     [[flat]] uint drawIndex_0;
     float2 lightmapUv_0;
 };
 
 
-#line 609
-float3 surfaceNormalOf_0(uint material_3, const CyForwardVertex_0 thread* input_0, KernelContext_0 thread* kernelContext_24)
+#line 618
+float3 surfaceNormalOf_0(uint material_3, const CyForwardVertex_0 thread* input_0, KernelContext_0 thread* kernelContext_27)
 {
-    float3 _S160 = normalize(input_0->normal_1);
+    float3 _S169 = normalize(input_0->normal_1);
 
-#line 611
-    uint _S161 = materialTextureSlot_0(material_3, kernelContext_24->cyFrameView_0->frame_0->materialTextures_0.y, kernelContext_24);
+#line 620
+    uint _S170 = materialTextureSlot_0(material_3, kernelContext_27->cyFrameView_0->frame_0->materialTextures_0.y, kernelContext_27);
 
-    if(_S161 == 4294967295U)
+    if(_S170 == 4294967295U)
     {
-        return _S160;
+        return _S169;
     }
 
-#line 615
-    float2 _S162 = input_0->uv_11;
+#line 624
+    float2 _S171 = input_0->uv_13;
 
-#line 615
-    float4 _S163 = cyMaterialSampleTexture_0(_S161, input_0->uv_11, kernelContext_24);
+#line 624
+    float4 _S172 = cyMaterialSampleTexture_0(_S170, input_0->uv_13, kernelContext_27);
 
-    float3 _S164 = _S163.xyz * float3(2.0)  - float3(1.0) ;
-    float3 _S165 = dfdx(input_0->relativePosition_4);
+    float3 _S173 = _S172.xyz * float3(2.0)  - float3(1.0) ;
+    float3 _S174 = dfdx(input_0->relativePosition_4);
 
-    float2 _S166 = dfdx(_S162);
-    float2 _S167 = dfdy(_S162);
-    float3 _S168 = cross(dfdy(input_0->relativePosition_4), _S160);
-    float3 _S169 = cross(_S160, _S165);
+    float2 _S175 = dfdx(_S171);
+    float2 _S176 = dfdy(_S171);
+    float3 _S177 = cross(dfdy(input_0->relativePosition_4), _S169);
+    float3 _S178 = cross(_S169, _S174);
 
-#line 623
-    float _S170;
-    if((dot(_S165, _S168)) < 0.0)
+#line 632
+    float _S179;
+    if((dot(_S174, _S177)) < 0.0)
     {
 
-#line 624
-        _S170 = -1.0;
+#line 633
+        _S179 = -1.0;
 
-#line 624
+#line 633
     }
     else
     {
 
-#line 624
-        _S170 = 1.0;
+#line 633
+        _S179 = 1.0;
 
-#line 624
+#line 633
     }
-    float3 _S171 = (_S168 * float3(_S166.x)  + _S169 * float3(_S167.x) ) * float3(_S170) ;
-    float3 _S172 = (_S168 * float3(_S166.y)  + _S169 * float3(_S167.y) ) * float3(_S170) ;
-    float _S173 = max(dot(_S171, _S171), dot(_S172, _S172));
-    if(_S173 <= 0.0)
+    float3 _S180 = (_S177 * float3(_S175.x)  + _S178 * float3(_S176.x) ) * float3(_S179) ;
+    float3 _S181 = (_S177 * float3(_S175.y)  + _S178 * float3(_S176.y) ) * float3(_S179) ;
+    float _S182 = max(dot(_S180, _S180), dot(_S181, _S181));
+    if(_S182 <= 0.0)
     {
-        return _S160;
+        return _S169;
     }
-    float _S174 = rsqrt(_S173);
-    return normalize(_S171 * float3((_S164.x * _S174))  - _S172 * float3((_S164.y * _S174))  + _S160 * float3(_S164.z) );
+    float _S183 = rsqrt(_S182);
+    return normalize(_S180 * float3((_S173.x * _S183))  - _S181 * float3((_S173.y * _S183))  + _S169 * float3(_S173.z) );
 }
 
 
@@ -2642,88 +2702,88 @@ Surface_0 defaultSurface_0()
 }
 
 
-#line 515 "src/rendering/shaders/cy/frame.slang"
-float3 readMaterialFloat3_0(uint material_4, uint wordOffset_2, KernelContext_0 thread* kernelContext_25)
+#line 524 "src/rendering/shaders/cy/frame.slang"
+float3 readMaterialFloat3_0(uint material_4, uint wordOffset_2, KernelContext_0 thread* kernelContext_28)
 {
-    uint _S175 = material_4 * kernelContext_25->cyFrameView_0->frame_0->counts_0.y + wordOffset_2;
-    return float3((as_type<float>((kernelContext_25->cyFrameView_0->materialWords_0[_S175]))), (as_type<float>((kernelContext_25->cyFrameView_0->materialWords_0[_S175 + 1U]))), (as_type<float>((kernelContext_25->cyFrameView_0->materialWords_0[_S175 + 2U]))));
+    uint _S184 = material_4 * kernelContext_28->cyFrameView_0->frame_0->counts_0.y + wordOffset_2;
+    return float3((as_type<float>((kernelContext_28->cyFrameView_0->materialWords_0[_S184]))), (as_type<float>((kernelContext_28->cyFrameView_0->materialWords_0[_S184 + 1U]))), (as_type<float>((kernelContext_28->cyFrameView_0->materialWords_0[_S184 + 2U]))));
 }
 
 
-#line 510
-float readMaterialFloat_0(uint material_5, uint wordOffset_3, KernelContext_0 thread* kernelContext_26)
+#line 519
+float readMaterialFloat_0(uint material_5, uint wordOffset_3, KernelContext_0 thread* kernelContext_29)
 {
-    return (as_type<float>((kernelContext_26->cyFrameView_0->materialWords_0[material_5 * kernelContext_26->cyFrameView_0->frame_0->counts_0.y + wordOffset_3])));
+    return (as_type<float>((kernelContext_29->cyFrameView_0->materialWords_0[material_5 * kernelContext_29->cyFrameView_0->frame_0->counts_0.y + wordOffset_3])));
 }
 
 
-#line 571
-Surface_0 surfaceOf_0(uint material_6, float3 tint_1, float2 uv_12, KernelContext_0 thread* kernelContext_27)
+#line 580
+Surface_0 surfaceOf_0(uint material_6, float3 tint_1, float2 uv_14, KernelContext_0 thread* kernelContext_30)
 {
     thread Surface_0 surface_3 = defaultSurface_0();
 
-#line 573
-    float3 _S176 = readMaterialFloat3_0(material_6, kernelContext_27->cyFrameView_0->frame_0->materialOffsets_0.x, kernelContext_27);
-    (&surface_3)->albedo_1 = _S176 * tint_1;
+#line 582
+    float3 _S185 = readMaterialFloat3_0(material_6, kernelContext_30->cyFrameView_0->frame_0->materialOffsets_0.x, kernelContext_30);
+    (&surface_3)->albedo_1 = _S185 * tint_1;
 
-#line 574
-    float _S177 = readMaterialFloat_0(material_6, kernelContext_27->cyFrameView_0->frame_0->materialOffsets_0.y, kernelContext_27);
-    (&surface_3)->roughness_1 = clamp(_S177, 0.01999999955296516, 1.0);
+#line 583
+    float _S186 = readMaterialFloat_0(material_6, kernelContext_30->cyFrameView_0->frame_0->materialOffsets_0.y, kernelContext_30);
+    (&surface_3)->roughness_1 = clamp(_S186, 0.01999999955296516, 1.0);
 
-#line 575
-    float _S178 = readMaterialFloat_0(material_6, kernelContext_27->cyFrameView_0->frame_0->materialOffsets_0.z, kernelContext_27);
-    (&surface_3)->metallic_1 = saturate(_S178);
+#line 584
+    float _S187 = readMaterialFloat_0(material_6, kernelContext_30->cyFrameView_0->frame_0->materialOffsets_0.z, kernelContext_30);
+    (&surface_3)->metallic_1 = saturate(_S187);
 
-#line 576
-    float3 _S179 = readMaterialFloat3_0(material_6, kernelContext_27->cyFrameView_0->frame_0->materialOffsets_0.w, kernelContext_27);
-    (&surface_3)->emission_1 = _S179;
+#line 585
+    float3 _S188 = readMaterialFloat3_0(material_6, kernelContext_30->cyFrameView_0->frame_0->materialOffsets_0.w, kernelContext_30);
+    (&surface_3)->emission_1 = _S188;
 
-#line 577
-    uint _S180 = materialTextureSlot_0(material_6, kernelContext_27->cyFrameView_0->frame_0->materialTextures_0.x, kernelContext_27);
+#line 586
+    uint _S189 = materialTextureSlot_0(material_6, kernelContext_30->cyFrameView_0->frame_0->materialTextures_0.x, kernelContext_30);
 
 
-    if(_S180 != 4294967295U)
+    if(_S189 != 4294967295U)
     {
 
-#line 580
-        float4 _S181 = cyMaterialSampleTexture_0(_S180, uv_12, kernelContext_27);
+#line 589
+        float4 _S190 = cyMaterialSampleTexture_0(_S189, uv_14, kernelContext_30);
 
-        (&surface_3)->albedo_1 = (&surface_3)->albedo_1 * _S181.xyz;
+        (&surface_3)->albedo_1 = (&surface_3)->albedo_1 * _S190.xyz;
 
-#line 580
+#line 589
     }
 
-#line 580
-    uint _S182 = materialTextureSlot_0(material_6, kernelContext_27->cyFrameView_0->frame_0->materialTextures_0.z, kernelContext_27);
+#line 589
+    uint _S191 = materialTextureSlot_0(material_6, kernelContext_30->cyFrameView_0->frame_0->materialTextures_0.z, kernelContext_30);
 
-#line 585
-    if(_S182 != 4294967295U)
+#line 594
+    if(_S191 != 4294967295U)
     {
 
-#line 585
-        float4 _S183 = cyMaterialSampleTexture_0(_S182, uv_12, kernelContext_27);
+#line 594
+        float4 _S192 = cyMaterialSampleTexture_0(_S191, uv_14, kernelContext_30);
 
-        float3 _S184 = _S183.xyz;
-        (&surface_3)->occlusion_0 = _S184.x;
-        (&surface_3)->roughness_1 = clamp((&surface_3)->roughness_1 * _S184.y, 0.01999999955296516, 1.0);
-        (&surface_3)->metallic_1 = (&surface_3)->metallic_1 * _S184.z;
+        float3 _S193 = _S192.xyz;
+        (&surface_3)->occlusion_0 = _S193.x;
+        (&surface_3)->roughness_1 = clamp((&surface_3)->roughness_1 * _S193.y, 0.01999999955296516, 1.0);
+        (&surface_3)->metallic_1 = (&surface_3)->metallic_1 * _S193.z;
 
-#line 585
+#line 594
     }
 
-#line 585
-    uint _S185 = materialTextureSlot_0(material_6, kernelContext_27->cyFrameView_0->frame_0->materialTextures_0.w, kernelContext_27);
+#line 594
+    uint _S194 = materialTextureSlot_0(material_6, kernelContext_30->cyFrameView_0->frame_0->materialTextures_0.w, kernelContext_30);
 
-#line 593
-    if(_S185 != 4294967295U)
+#line 602
+    if(_S194 != 4294967295U)
     {
 
-#line 593
-        float4 _S186 = cyMaterialSampleTexture_0(_S185, uv_12, kernelContext_27);
+#line 602
+        float4 _S195 = cyMaterialSampleTexture_0(_S194, uv_14, kernelContext_30);
 
-        (&surface_3)->emission_1 = (&surface_3)->emission_1 * _S186.xyz;
+        (&surface_3)->emission_1 = (&surface_3)->emission_1 * _S195.xyz;
 
-#line 593
+#line 602
     }
 
 
@@ -2732,23 +2792,23 @@ Surface_0 surfaceOf_0(uint material_6, float3 tint_1, float2 uv_12, KernelContex
 }
 
 
-#line 1740
-float2 lightmapCoordinate_0(uint address_0, float2 uv2_0, KernelContext_0 thread* kernelContext_28)
+#line 1765
+float2 lightmapCoordinate_0(uint address_0, float2 uv2_0, KernelContext_0 thread* kernelContext_31)
 {
-    float _S187 = float(kernelContext_28->cyFrameView_0->frame_0->lightmapLayout_0.x);
+    float _S196 = float(kernelContext_31->cyFrameView_0->frame_0->lightmapLayout_0.x);
 
-    float _S188 = float(kernelContext_28->cyFrameView_0->frame_0->lightmapLayout_0.z);
+    float _S197 = float(kernelContext_31->cyFrameView_0->frame_0->lightmapLayout_0.z);
 
-#line 1744
-    float2 _S189 = float2(float(kernelContext_28->cyFrameView_0->frame_0->lightmapLayout_0.x / 128U)) ;
+#line 1769
+    float2 _S198 = float2(float(kernelContext_31->cyFrameView_0->frame_0->lightmapLayout_0.x / 128U)) ;
 
-#line 1750
-    return (float2(float(address_0 & 127U), float((address_0 >> 7U) & 127U)) * _S189 + float2(_S188)  + uv2_0 * (float2(float(((address_0 >> 14U) & 127U) + 1U), float(((address_0 >> 21U) & 127U) + 1U)) * _S189 - float2((2.0 * _S188)) ) + float2(0.0, float((address_0 >> 28U) - 1U) * _S187)) / float2(_S187, _S187 * float(kernelContext_28->cyFrameView_0->frame_0->lightmapLayout_0.y));
+#line 1775
+    return (float2(float(address_0 & 127U), float((address_0 >> 7U) & 127U)) * _S198 + float2(_S197)  + uv2_0 * (float2(float(((address_0 >> 14U) & 127U) + 1U), float(((address_0 >> 21U) & 127U) + 1U)) * _S198 - float2((2.0 * _S197)) ) + float2(0.0, float((address_0 >> 28U) - 1U) * _S196)) / float2(_S196, _S196 * float(kernelContext_31->cyFrameView_0->frame_0->lightmapLayout_0.y));
 }
 
 
-#line 1827
-float3 lightmapDensityHue_0(bool lightmapped_0, float2 uv_13, float3 relativePosition_5, KernelContext_0 thread* kernelContext_29)
+#line 1852
+float3 lightmapDensityHue_0(bool lightmapped_0, float2 uv_15, float3 relativePosition_5, KernelContext_0 thread* kernelContext_32)
 {
     if(!lightmapped_0)
     {
@@ -2756,184 +2816,184 @@ float3 lightmapDensityHue_0(bool lightmapped_0, float2 uv_13, float3 relativePos
     }
 
 
-    float2 _S190 = uv_13 * float2(float(kernelContext_29->cyFrameView_0->frame_0->lightmapLayout_0.x), float(kernelContext_29->cyFrameView_0->frame_0->lightmapLayout_0.x * kernelContext_29->cyFrameView_0->frame_0->lightmapLayout_0.y));
-    float2 _S191 = dfdx(_S190);
+    float2 _S199 = uv_15 * float2(float(kernelContext_32->cyFrameView_0->frame_0->lightmapLayout_0.x), float(kernelContext_32->cyFrameView_0->frame_0->lightmapLayout_0.x * kernelContext_32->cyFrameView_0->frame_0->lightmapLayout_0.y));
+    float2 _S200 = dfdx(_S199);
+
+#line 1861
+    float2 _S201 = dfdy(_S199);
+    float3 _S202 = dfdx(relativePosition_5);
+    float3 _S203 = dfdy(relativePosition_5);
+
+    float _S204 = clamp(log2(max(sqrt(dot(_S200, _S200) + dot(_S201, _S201)) / max(sqrt(dot(_S202, _S202) + dot(_S203, _S203)), 9.99999971718068537e-10), 9.99999971718068537e-10) / max((as_type<float>((kernelContext_32->cyFrameView_0->frame_0->lightmapDebug_0.y))), 9.99999997475242708e-07)), -1.0, 1.0);
+
+#line 1865
+    float3 _S205;
+    if(_S204 < 0.0)
+    {
+
+#line 1866
+        _S205 = mix(float3(0.10000000149011612, 0.89999997615814209, 0.20000000298023224), float3(0.10000000149011612, 0.25, 1.0), float3(- _S204) );
+
+#line 1866
+    }
+    else
+    {
+
+#line 1866
+        _S205 = mix(float3(0.10000000149011612, 0.89999997615814209, 0.20000000298023224), float3(1.0, 0.15000000596046448, 0.10000000149011612), float3(_S204) );
+
+#line 1866
+    }
+
+    uint2 _S206 = uint2(floor(_S199));
+    if(((_S206.x + _S206.y) & 1U) == 0U)
+    {
+    }
+    else
+    {
+
+#line 1869
+        _S205 = _S205 * float3(0.55000001192092896) ;
+
+#line 1869
+    }
+
+#line 1869
+    return _S205;
+}
+
 
 #line 1836
-    float2 _S192 = dfdy(_S190);
-    float3 _S193 = dfdx(relativePosition_5);
-    float3 _S194 = dfdy(relativePosition_5);
-
-    float _S195 = clamp(log2(max(sqrt(dot(_S191, _S191) + dot(_S192, _S192)) / max(sqrt(dot(_S193, _S193) + dot(_S194, _S194)), 9.99999971718068537e-10), 9.99999971718068537e-10) / max((as_type<float>((kernelContext_29->cyFrameView_0->frame_0->lightmapDebug_0.y))), 9.99999997475242708e-07)), -1.0, 1.0);
-
-#line 1840
-    float3 _S196;
-    if(_S195 < 0.0)
-    {
-
-#line 1841
-        _S196 = mix(float3(0.10000000149011612, 0.89999997615814209, 0.20000000298023224), float3(0.10000000149011612, 0.25, 1.0), float3(- _S195) );
-
-#line 1841
-    }
-    else
-    {
-
-#line 1841
-        _S196 = mix(float3(0.10000000149011612, 0.89999997615814209, 0.20000000298023224), float3(1.0, 0.15000000596046448, 0.10000000149011612), float3(_S195) );
-
-#line 1841
-    }
-
-    uint2 _S197 = uint2(floor(_S190));
-    if(((_S197.x + _S197.y) & 1U) == 0U)
-    {
-    }
-    else
-    {
-
-#line 1844
-        _S196 = _S196 * float3(0.55000001192092896) ;
-
-#line 1844
-    }
-
-#line 1844
-    return _S196;
-}
-
-
-#line 1811
-float frameExposureStops_0(KernelContext_0 thread* kernelContext_30)
+float frameExposureStops_0(KernelContext_0 thread* kernelContext_33)
 {
 
-    return kernelContext_30->cyFrameGlobals_0->globals_0->exposureStops_0;
+    return kernelContext_33->cyFrameGlobals_0->globals_0->exposureStops_0;
 }
 
 
-#line 1811
-float frameExposureStops_1(KernelContext_0 thread* kernelContext_31)
+#line 1836
+float frameExposureStops_1(KernelContext_0 thread* kernelContext_34)
 {
 
-    return kernelContext_31->cyFrameGlobals_0->globals_0->exposureStops_0;
+    return kernelContext_34->cyFrameGlobals_0->globals_0->exposureStops_0;
 }
 
 
-#line 1822
-float3 lightmapDensityColour_0(bool lightmapped_1, float2 uv_14, float3 relativePosition_6, KernelContext_0 thread* kernelContext_32)
+#line 1847
+float3 lightmapDensityColour_0(bool lightmapped_1, float2 uv_16, float3 relativePosition_6, KernelContext_0 thread* kernelContext_35)
 {
 
-#line 1822
-    float3 _S198 = lightmapDensityHue_0(lightmapped_1, uv_14, relativePosition_6, kernelContext_32);
+#line 1847
+    float3 _S207 = lightmapDensityHue_0(lightmapped_1, uv_16, relativePosition_6, kernelContext_35);
 
-#line 1822
-    float _S199 = frameExposureStops_1(kernelContext_32);
+#line 1847
+    float _S208 = frameExposureStops_1(kernelContext_35);
 
-    return _S198 * float3(exp2(- _S199)) ;
+    return _S207 * float3(exp2(- _S208)) ;
 }
 
 
-#line 1849
-float3 lightmapChartColour_0(bool lightmapped_2, uint address_1, float2 uv_15, KernelContext_0 thread* kernelContext_33)
+#line 1874
+float3 lightmapChartColour_0(bool lightmapped_2, uint address_1, float2 uv_17, KernelContext_0 thread* kernelContext_36)
 {
     if(!lightmapped_2)
     {
 
-#line 1851
-        float _S200 = frameExposureStops_0(kernelContext_33);
+#line 1876
+        float _S209 = frameExposureStops_0(kernelContext_36);
 
-        return float3(0.18000000715255737, 0.18000000715255737, 0.18000000715255737) * float3(exp2(- _S200)) ;
+        return float3(0.18000000715255737, 0.18000000715255737, 0.18000000715255737) * float3(exp2(- _S209)) ;
     }
 
 
 
-    float _S201 = float(((address_1 * 2654435761U) ^ (address_1 >> 15U)) >> 8U) * 3.5762786865234375e-07;
-    float _S202 = fract(_S201);
-    uint _S203 = uint(_S201) % 6U;
-    float _S204 = 0.89999997615814209 * (1.0 - 0.64999997615814209 * (1.0 - _S202));
+    float _S210 = float(((address_1 * 2654435761U) ^ (address_1 >> 15U)) >> 8U) * 3.5762786865234375e-07;
+    float _S211 = fract(_S210);
+    uint _S212 = uint(_S210) % 6U;
+    float _S213 = 0.89999997615814209 * (1.0 - 0.64999997615814209 * (1.0 - _S211));
 
-#line 1861
-    float3 _S205 = float3(0.89999997615814209, _S204, 0.31499999761581421);
+#line 1886
+    float3 _S214 = float3(0.89999997615814209, _S213, 0.31499999761581421);
 
-#line 1861
+#line 1886
     float3 colour_0;
-    if(_S203 == 1U)
+    if(_S212 == 1U)
     {
 
-#line 1862
-        colour_0 = float3(0.89999997615814209 * (1.0 - 0.64999997615814209 * _S202), 0.89999997615814209, 0.31499999761581421);
+#line 1887
+        colour_0 = float3(0.89999997615814209 * (1.0 - 0.64999997615814209 * _S211), 0.89999997615814209, 0.31499999761581421);
 
-#line 1862
+#line 1887
     }
     else
     {
 
-#line 1862
-        colour_0 = _S205;
+#line 1887
+        colour_0 = _S214;
 
-#line 1862
+#line 1887
     }
-    if(_S203 == 2U)
+    if(_S212 == 2U)
     {
 
-#line 1863
-        colour_0 = float3(0.31499999761581421, 0.89999997615814209, _S204);
+#line 1888
+        colour_0 = float3(0.31499999761581421, 0.89999997615814209, _S213);
 
-#line 1863
+#line 1888
     }
-    if(_S203 == 3U)
+    if(_S212 == 3U)
     {
 
-#line 1864
-        colour_0 = float3(0.31499999761581421, 0.89999997615814209 * (1.0 - 0.64999997615814209 * _S202), 0.89999997615814209);
+#line 1889
+        colour_0 = float3(0.31499999761581421, 0.89999997615814209 * (1.0 - 0.64999997615814209 * _S211), 0.89999997615814209);
 
-#line 1864
+#line 1889
     }
-    if(_S203 == 4U)
+    if(_S212 == 4U)
     {
 
-#line 1865
-        colour_0 = float3(_S204, 0.31499999761581421, 0.89999997615814209);
+#line 1890
+        colour_0 = float3(_S213, 0.31499999761581421, 0.89999997615814209);
 
-#line 1865
+#line 1890
     }
-    if(_S203 == 5U)
+    if(_S212 == 5U)
     {
 
-#line 1866
-        colour_0 = float3(0.89999997615814209, 0.31499999761581421, 0.89999997615814209 * (1.0 - 0.64999997615814209 * _S202));
+#line 1891
+        colour_0 = float3(0.89999997615814209, 0.31499999761581421, 0.89999997615814209 * (1.0 - 0.64999997615814209 * _S211));
 
-#line 1866
+#line 1891
     }
 
 
-    uint2 _S206 = uint2(floor(uv_15 * float2(float(kernelContext_33->cyFrameView_0->frame_0->lightmapLayout_0.x), float(kernelContext_33->cyFrameView_0->frame_0->lightmapLayout_0.x * kernelContext_33->cyFrameView_0->frame_0->lightmapLayout_0.y))));
+    uint2 _S215 = uint2(floor(uv_17 * float2(float(kernelContext_36->cyFrameView_0->frame_0->lightmapLayout_0.x), float(kernelContext_36->cyFrameView_0->frame_0->lightmapLayout_0.x * kernelContext_36->cyFrameView_0->frame_0->lightmapLayout_0.y))));
 
-#line 1869
-    float _S207;
-    if(((_S206.x + _S206.y) & 1U) == 0U)
+#line 1894
+    float _S216;
+    if(((_S215.x + _S215.y) & 1U) == 0U)
     {
 
-#line 1870
-        _S207 = 1.0;
+#line 1895
+        _S216 = 1.0;
 
-#line 1870
+#line 1895
     }
     else
     {
 
-#line 1870
-        _S207 = 0.69999998807907104;
+#line 1895
+        _S216 = 0.69999998807907104;
 
-#line 1870
+#line 1895
     }
-    float3 _S208 = colour_0 * float3(_S207) ;
+    float3 _S217 = colour_0 * float3(_S216) ;
 
-#line 1871
-    float _S209 = frameExposureStops_0(kernelContext_33);
+#line 1896
+    float _S218 = frameExposureStops_0(kernelContext_36);
 
-#line 1871
-    return _S208 * float3(exp2(- _S209)) ;
+#line 1896
+    return _S217 * float3(exp2(- _S218)) ;
 }
 
 
@@ -2947,14 +3007,14 @@ uint clusterSliceOf_1(const ClusterGrid_0 constant* grid_4, float viewDepth_2)
 
 uint3 clusterCoordOf_1(const ClusterGrid_0 constant* grid_5, uint2 pixel_2, uint2 renderExtent_1, float viewDepth_3)
 {
-    uint2 _S210 = grid_5->dimensions_0.xy;
-    uint2 _S211 = min(uint2(float2(pixel_2) / float2(renderExtent_1) * float2(_S210)), _S210 - uint2(1U) );
+    uint2 _S219 = grid_5->dimensions_0.xy;
+    uint2 _S220 = min(uint2(float2(pixel_2) / float2(renderExtent_1) * float2(_S219)), _S219 - uint2(1U) );
 
 #line 31
-    uint _S212 = clusterSliceOf_1(grid_5, viewDepth_3);
+    uint _S221 = clusterSliceOf_1(grid_5, viewDepth_3);
 
 #line 31
-    return uint3(_S211, _S212);
+    return uint3(_S220, _S221);
 }
 
 
@@ -2965,24 +3025,27 @@ uint clusterIndexOf_1(const ClusterGrid_0 constant* grid_6, uint3 coord_1)
 }
 
 
-#line 502 "src/rendering/shaders/cy/frame.slang"
-float viewDepthOf_0(float3 relative_0, KernelContext_0 thread* kernelContext_34)
+#line 511 "src/rendering/shaders/cy/frame.slang"
+float viewDepthOf_0(float3 relative_0, KernelContext_0 thread* kernelContext_37)
 {
 
 
 
-    return - dot(kernelContext_34->cyFrameView_0->frame_0->relativeToViewRow2_0, float4(relative_0, 1.0));
+    return - dot(kernelContext_37->cyFrameView_0->frame_0->relativeToViewRow2_0, float4(relative_0, 1.0));
 }
 
 
-#line 1644
-void applyFrameDecals_0(Surface_0 thread* surface_4, float3 thread* normal_3, float3 relativePosition_7, float2 fragmentCentre_0, uint receiverChannels_0, KernelContext_0 thread* kernelContext_35)
+#line 1667
+void applyFrameDecals_0(Surface_0 thread* surface_4, float3 thread* normal_3, float3 relativePosition_7, float2 fragmentCentre_0, uint receiverChannels_0, KernelContext_0 thread* kernelContext_38)
 {
 
-
+    thread CyFrameDecalSource_0 source_12;
+    (&source_12)->acrossX_0 = dfdx(relativePosition_7);
+    (&source_12)->acrossY_0 = dfdy(relativePosition_7);
     thread CyDecalReceiver_0 receiver_5;
     (&receiver_5)->relativePosition_2 = relativePosition_7;
-    (&receiver_5)->geometricNormal_0 = *normal_3;
+)cy_msl",
+    R"cy_msl(    (&receiver_5)->geometricNormal_0 = *normal_3;
     (&receiver_5)->eyeDistance_0 = length(relativePosition_7);
     (&receiver_5)->channels_0 = receiverChannels_0;
     thread CyDecalSurface_0 decalled_0;
@@ -2992,204 +3055,216 @@ void applyFrameDecals_0(Surface_0 thread* surface_4, float3 thread* normal_3, fl
     (&decalled_0)->emission_0 = surface_4->emission_1;
     (&decalled_0)->normal_0 = *normal_3;
 
-#line 1663
-    uint _S213 = kernelContext_35->cyFrameView_0->frame_0->decalControl_0.z;
+#line 1688
+    uint _S222 = kernelContext_38->cyFrameView_0->frame_0->decalControl_0.z;
 
-#line 1663
-    uint _S214 = cyDecalCount_0(kernelContext_35);
+#line 1688
+    thread CyFrameDecalSource_0 _S223 = source_12;
+
+#line 1688
+    uint _S224 = cyDecalCount_0(&_S223, kernelContext_38);
 
 
-    uint2 _S215 = uint2(0U, _S214);
+    uint2 _S225 = uint2(0U, _S224);
 
-#line 1666
+#line 1691
     uint2 list_0;
 
-#line 1666
+#line 1691
     uint mode_0;
-    if((_S213 & 2U) != 0U)
+    if((_S222 & 2U) != 0U)
     {
 
-#line 1667
-        list_0 = _S215;
+#line 1692
+        list_0 = _S225;
 
-#line 1667
+#line 1692
         mode_0 = 0U;
 
-#line 1667
+#line 1692
     }
     else
     {
 
-        if((_S213 & 1U) != 0U)
+        if((_S222 & 1U) != 0U)
         {
 
-            if(_S214 != 0U)
+            if(_S224 != 0U)
             {
 
-#line 1674
-                uint2 _S216 = cyDecalTableList_0(relativePosition_7, fragmentCentre_0, kernelContext_35);
+#line 1699
+                thread CyFrameDecalSource_0 _S226 = source_12;
 
-#line 1674
-                list_0 = _S216;
+#line 1699
+                uint2 _S227 = cyDecalTableList_0(&_S226, relativePosition_7, fragmentCentre_0, kernelContext_38);
 
-#line 1674
+#line 1699
+                list_0 = _S227;
+
+#line 1699
             }
             else
             {
 
-#line 1674
+#line 1699
                 list_0 = uint2(0U) ;
 
-#line 1674
+#line 1699
             }
 
-#line 1674
+#line 1699
             mode_0 = 1U;
 
-#line 1671
+#line 1696
         }
         else
         {
 
-#line 1671
-            bool _S217;
+#line 1696
+            bool _S228;
 
-#line 1676
-            if((kernelContext_35->cyFrameView_0->frame_0->counts_0.w) != 0U)
+#line 1701
+            if((kernelContext_38->cyFrameView_0->frame_0->counts_0.w) != 0U)
             {
 
-#line 1676
-                _S217 = ((&kernelContext_35->cyFrameView_0->frame_0->clusterGrid_0)->dimensions_0.z) != 0U;
+#line 1701
+                _S228 = ((&kernelContext_38->cyFrameView_0->frame_0->clusterGrid_0)->dimensions_0.z) != 0U;
 
-#line 1676
+#line 1701
             }
             else
             {
 
-#line 1676
-                _S217 = false;
+#line 1701
+                _S228 = false;
 
-#line 1676
+#line 1701
             }
 
-#line 1676
-            if(_S217)
+#line 1701
+            if(_S228)
             {
-                uint2 _S218 = uint2(kernelContext_35->cyFrameView_0->frame_0->extentAndInverse_0.xy);
-                uint2 _S219 = uint2(fragmentCentre_0);
+                uint2 _S229 = uint2(kernelContext_38->cyFrameView_0->frame_0->extentAndInverse_0.xy);
+                uint2 _S230 = uint2(fragmentCentre_0);
 
-#line 1679
-                float _S220 = viewDepthOf_0(relativePosition_7, kernelContext_35);
+#line 1704
+                float _S231 = viewDepthOf_0(relativePosition_7, kernelContext_38);
 
-#line 1679
-                uint3 _S221 = clusterCoordOf_1(&kernelContext_35->cyFrameView_0->frame_0->clusterGrid_0, _S219, _S218, _S220);
+#line 1704
+                uint3 _S232 = clusterCoordOf_1(&kernelContext_38->cyFrameView_0->frame_0->clusterGrid_0, _S230, _S229, _S231);
 
-#line 1679
-                uint _S222 = clusterIndexOf_1(&kernelContext_35->cyFrameView_0->frame_0->clusterGrid_0, _S221);
+#line 1704
+                uint _S233 = clusterIndexOf_1(&kernelContext_38->cyFrameView_0->frame_0->clusterGrid_0, _S232);
 
-#line 1679
-                list_0 = kernelContext_35->cyFrameView_0->clusterHeaders_0[_S222 * kernelContext_35->cyFrameView_0->frame_0->counts_0.z + 1U];
+#line 1704
+                list_0 = kernelContext_38->cyFrameView_0->clusterHeaders_0[_S233 * kernelContext_38->cyFrameView_0->frame_0->counts_0.z + 1U];
 
-#line 1679
+#line 1704
                 mode_0 = 2U;
 
-#line 1676
+#line 1701
             }
             else
             {
 
-#line 1676
-                list_0 = _S215;
+#line 1701
+                list_0 = _S225;
 
-#line 1676
+#line 1701
                 mode_0 = 0U;
 
-#line 1676
+#line 1701
             }
 
-#line 1671
+#line 1696
         }
 
-#line 1667
+#line 1692
     }
 
-#line 1667
-    uint slot_3 = 0U;
+#line 1692
+    uint slot_4 = 0U;
 
-#line 1687
+#line 1712
     for(;;)
     {
 
-#line 1687
-        if(slot_3 < (list_0.y))
+#line 1712
+        if(slot_4 < (list_0.y))
         {
         }
         else
         {
 
-#line 1687
+#line 1712
             break;
         }
 
-#line 1687
+#line 1712
         uint rank_1;
 
 
         if(mode_0 == 1U)
         {
+            uint _S234 = list_0.x + slot_4;
 
-#line 1690
-            uint _S223 = cyDecalTableListEntry_0(list_0.x + slot_3, kernelContext_35);
+#line 1717
+            thread CyFrameDecalSource_0 _S235 = source_12;
 
-#line 1690
-            rank_1 = _S223;
+#line 1717
+            uint _S236 = cyDecalTableListEntry_0(&_S235, _S234, kernelContext_38);
 
-#line 1690
+#line 1717
+            rank_1 = _S236;
+
+#line 1715
         }
         else
         {
 
-)cy_msl",
-    R"cy_msl(            if(mode_0 == 2U)
+            if(mode_0 == 2U)
             {
 
-#line 1694
-                rank_1 = kernelContext_35->cyFrameView_0->clusterIndices_0[list_0.x + slot_3];
+#line 1719
+                rank_1 = kernelContext_38->cyFrameView_0->clusterIndices_0[list_0.x + slot_4];
 
-#line 1694
+#line 1719
             }
             else
             {
 
-#line 1694
-                rank_1 = slot_3;
+#line 1719
+                rank_1 = slot_4;
 
-#line 1694
+#line 1719
             }
 
-#line 1690
+#line 1715
         }
 
-#line 1698
-        if(rank_1 < _S214)
+#line 1723
+        if(rank_1 < _S224)
         {
 
-#line 1698
-            thread CyDecalReceiver_0 _S224 = receiver_5;
+#line 1723
+            thread CyFrameDecalSource_0 _S237 = source_12;
 
-#line 1698
-            cyApplyDecal_0(rank_1, &_S224, &decalled_0, kernelContext_35);
+#line 1723
+            thread CyDecalReceiver_0 _S238 = receiver_5;
 
-#line 1698
+#line 1723
+            cyApplyDecal_0(&_S237, rank_1, &_S238, &decalled_0, kernelContext_38);
+
+#line 1723
         }
 
-#line 1687
-        slot_3 = slot_3 + 1U;
+#line 1712
+        slot_4 = slot_4 + 1U;
 
-#line 1687
+#line 1712
     }
 
-#line 1704
+#line 1729
     surface_4->albedo_1 = (&decalled_0)->albedo_0;
     surface_4->roughness_1 = clamp((&decalled_0)->roughness_0, 0.01999999955296516, 1.0);
     surface_4->metallic_1 = saturate((&decalled_0)->metallic_0);
@@ -3199,7 +3274,7 @@ void applyFrameDecals_0(Surface_0 thread* surface_4, float3 thread* normal_3, fl
 }
 
 
-#line 1111
+#line 1120
 struct CyBakedLights_0
 {
     bool active_0;
@@ -3207,42 +3282,42 @@ struct CyBakedLights_0
 };
 
 
-#line 1783
-CyBakedLights_0 bakedLightsOf_0(bool lightmapped_3, float2 uv_16, KernelContext_0 thread* kernelContext_36)
+#line 1808
+CyBakedLights_0 bakedLightsOf_0(bool lightmapped_3, float2 uv_18, KernelContext_0 thread* kernelContext_39)
 {
     thread CyBakedLights_0 baked_0;
     (&baked_0)->active_0 = lightmapped_3;
     (&baked_0)->mask_0 = float4(1.0) ;
 
-#line 1787
-    bool _S225;
+#line 1812
+    bool _S239;
     if(lightmapped_3)
     {
 
-#line 1788
-        _S225 = (kernelContext_36->cyFrameView_0->frame_0->lightmapLayout_0.w) != 4294967295U;
+#line 1813
+        _S239 = (kernelContext_39->cyFrameView_0->frame_0->lightmapLayout_0.w) != 4294967295U;
 
-#line 1788
+#line 1813
     }
     else
     {
 
-#line 1788
-        _S225 = false;
+#line 1813
+        _S239 = false;
 
-#line 1788
+#line 1813
     }
 
-#line 1788
-    if(_S225)
+#line 1813
+    if(_S239)
     {
 
-#line 1788
-        float4 _S226 = cyMaterialSampleTexture_0(kernelContext_36->cyFrameView_0->frame_0->lightmapLayout_0.w, uv_16, kernelContext_36);
+#line 1813
+        float4 _S240 = cyMaterialSampleTexture_0(kernelContext_39->cyFrameView_0->frame_0->lightmapLayout_0.w, uv_18, kernelContext_39);
 
-        (&baked_0)->mask_0 = _S226;
+        (&baked_0)->mask_0 = _S240;
 
-#line 1788
+#line 1813
     }
 
 
@@ -3251,118 +3326,118 @@ CyBakedLights_0 bakedLightsOf_0(bool lightmapped_3, float2 uv_16, KernelContext_
 }
 
 
-#line 471
-float4 transformToClip_0(float3 relative_1, KernelContext_0 thread* kernelContext_37)
+#line 480
+float4 transformToClip_0(float3 relative_1, KernelContext_0 thread* kernelContext_40)
 {
-    float4 _S227 = float4(relative_1, 1.0);
-    return float4(dot(kernelContext_37->cyFrameView_0->frame_0->relativeToClipRow0_0, _S227), dot(kernelContext_37->cyFrameView_0->frame_0->relativeToClipRow1_0, _S227), dot(kernelContext_37->cyFrameView_0->frame_0->relativeToClipRow2_0, _S227), dot(kernelContext_37->cyFrameView_0->frame_0->relativeToClipRow3_0, _S227));
+    float4 _S241 = float4(relative_1, 1.0);
+    return float4(dot(kernelContext_40->cyFrameView_0->frame_0->relativeToClipRow0_0, _S241), dot(kernelContext_40->cyFrameView_0->frame_0->relativeToClipRow1_0, _S241), dot(kernelContext_40->cyFrameView_0->frame_0->relativeToClipRow2_0, _S241), dot(kernelContext_40->cyFrameView_0->frame_0->relativeToClipRow3_0, _S241));
 }
 
 
-#line 1299
-float2 frameClusterPixel_0(uint instanceFlags_0, float3 relativePosition_8, float2 fragmentCentre_1, KernelContext_0 thread* kernelContext_38)
+#line 1308
+float2 frameClusterPixel_0(uint instanceFlags_0, float3 relativePosition_8, float2 fragmentCentre_1, KernelContext_0 thread* kernelContext_41)
 {
     if((instanceFlags_0 & 256U) == 0U)
     {
         return fragmentCentre_1;
     }
 
-#line 1303
-    float4 _S228 = transformToClip_0(relativePosition_8, kernelContext_38);
+#line 1312
+    float4 _S242 = transformToClip_0(relativePosition_8, kernelContext_41);
 
 
-    float _S229 = _S228.w;
+    float _S243 = _S242.w;
 
-#line 1306
-    bool _S230;
+#line 1315
+    bool _S244;
 
-#line 1306
-    if(_S229 <= 0.0)
+#line 1315
+    if(_S243 <= 0.0)
     {
 
-#line 1306
-        _S230 = true;
+#line 1315
+        _S244 = true;
 
-#line 1306
+#line 1315
     }
     else
     {
 
-#line 1306
-        float _S231 = viewDepthOf_0(relativePosition_8, kernelContext_38);
+#line 1315
+        float _S245 = viewDepthOf_0(relativePosition_8, kernelContext_41);
 
-#line 1306
-        _S230 = _S231 < ((&kernelContext_38->cyFrameView_0->frame_0->clusterGrid_0)->nearPlane_0);
+#line 1315
+        _S244 = _S245 < ((&kernelContext_41->cyFrameView_0->frame_0->clusterGrid_0)->nearPlane_0);
 
-#line 1306
+#line 1315
     }
 
-#line 1306
-    if(_S230)
+#line 1315
+    if(_S244)
     {
         return float2(-1.0, -1.0);
     }
-    float2 _S232 = _S228.xy / float2(_S229) ;
-    float _S233 = _S232.x;
+    float2 _S246 = _S242.xy / float2(_S243) ;
+    float _S247 = _S246.x;
 
-#line 1311
-    if((abs(_S233)) > 1.0)
+#line 1320
+    if((abs(_S247)) > 1.0)
     {
 
-#line 1311
-        _S230 = true;
+#line 1320
+        _S244 = true;
 
-#line 1311
+#line 1320
     }
     else
     {
 
-#line 1311
-        _S230 = (abs(_S232.y)) > 1.0;
+#line 1320
+        _S244 = (abs(_S246.y)) > 1.0;
 
-#line 1311
+#line 1320
     }
 
-#line 1311
-    if(_S230)
+#line 1320
+    if(_S244)
     {
         return float2(-1.0, -1.0);
     }
-    return float2(_S233 * 0.5 + 0.5, 0.5 - _S232.y * 0.5) * kernelContext_38->cyFrameView_0->frame_0->extentAndInverse_0.xy;
+    return float2(_S247 * 0.5 + 0.5, 0.5 - _S246.y * 0.5) * kernelContext_41->cyFrameView_0->frame_0->extentAndInverse_0.xy;
 }
 
 
-#line 1031
+#line 1040
 float3 receiverPlane_0(float3 relativePosition_9, float3 fallback_0)
 {
-    float3 _S234 = cross(dfdx(relativePosition_9), dfdy(relativePosition_9));
-    float _S235 = dot(_S234, _S234);
+    float3 _S248 = cross(dfdx(relativePosition_9), dfdy(relativePosition_9));
+    float _S249 = dot(_S248, _S248);
 
-#line 1034
-    float3 _S236;
-    if(_S235 > 0.0)
+#line 1043
+    float3 _S250;
+    if(_S249 > 0.0)
     {
 
-#line 1035
-        _S236 = _S234 * float3(rsqrt(_S235)) ;
+#line 1044
+        _S250 = _S248 * float3(rsqrt(_S249)) ;
 
-#line 1035
+#line 1044
     }
     else
     {
 
-#line 1035
-        _S236 = fallback_0;
+#line 1044
+        _S250 = fallback_0;
 
-#line 1035
+#line 1044
     }
 
-#line 1035
-    return _S236;
+#line 1044
+    return _S250;
 }
 
 
-#line 1049
+#line 1058
 struct CySpotReceiver_0
 {
     bool active_1;
@@ -3371,40 +3446,40 @@ struct CySpotReceiver_0
 };
 
 
-#line 1135
-CySpotReceiver_0 spotReceiverOf_0(uint instanceFlags_1, float3 relativePosition_10, float3 normal_5, KernelContext_0 thread* kernelContext_39)
+#line 1144
+CySpotReceiver_0 spotReceiverOf_0(uint instanceFlags_1, float3 relativePosition_10, float3 normal_5, KernelContext_0 thread* kernelContext_42)
 {
     thread CySpotReceiver_0 receiver_6;
 
-#line 1137
-    bool _S237;
-    if((kernelContext_39->cyFrameView_0->frame_0->spotShadowControl_0.y) != 0U)
+#line 1146
+    bool _S251;
+    if((kernelContext_42->cyFrameView_0->frame_0->spotShadowControl_0.y) != 0U)
     {
 
-#line 1138
-        _S237 = (instanceFlags_1 & 8U) != 0U;
+#line 1147
+        _S251 = (instanceFlags_1 & 8U) != 0U;
 
-#line 1138
+#line 1147
     }
     else
     {
 
-#line 1138
-        _S237 = false;
+#line 1147
+        _S251 = false;
 
-#line 1138
+#line 1147
     }
 
-#line 1138
-    (&receiver_6)->active_1 = _S237;
+#line 1147
+    (&receiver_6)->active_1 = _S251;
 
     (&receiver_6)->plane_0 = normal_5;
     (&receiver_6)->normal_4 = normal_5;
-    if(_S237)
+    if(_S251)
     {
         (&receiver_6)->plane_0 = receiverPlane_0(relativePosition_10, normal_5);
 
-#line 1142
+#line 1151
     }
 
 
@@ -3416,9 +3491,9 @@ CySpotReceiver_0 spotReceiverOf_0(uint instanceFlags_1, float3 relativePosition_
 #line 61 "src/rendering/shaders/cy/light.slang"
 float distanceAttenuation_0(float distanceSquared_0, float range_1)
 {
-    float _S238 = distanceSquared_0 / max(range_1 * range_1, 9.99999997475242708e-07);
-    float _S239 = saturate(1.0 - _S238 * _S238);
-    return _S239 * _S239 / max(distanceSquared_0, 0.00009999999747379);
+    float _S252 = distanceSquared_0 / max(range_1 * range_1, 9.99999997475242708e-07);
+    float _S253 = saturate(1.0 - _S252 * _S252);
+    return _S253 * _S253 / max(distanceSquared_0, 0.00009999999747379);
 }
 
 
@@ -3437,7 +3512,7 @@ LightSample_0 evaluateLight_0(const Light_0 thread* light_0, float3 surfaceRelat
     thread LightSample_0 result_4;
 
 #line 70
-    uint _S240 = light_0->kind_0;
+    uint _S254 = light_0->kind_0;
     if((light_0->kind_0) == 0U)
     {
         (&result_4)->direction_1 = - light_0->direction_0;
@@ -3446,16 +3521,16 @@ LightSample_0 evaluateLight_0(const Light_0 thread* light_0, float3 surfaceRelat
         return result_4;
     }
 
-    float3 _S241 = light_0->positionRelativeToCamera_0 - surfaceRelativeToCamera_0;
-    float _S242 = dot(_S241, _S241);
-    (&result_4)->direction_1 = _S241 * float3(rsqrt(max(_S242, 9.99999993922529029e-09))) ;
-    (&result_4)->attenuation_0 = distanceAttenuation_0(_S242, light_0->range_0);
+    float3 _S255 = light_0->positionRelativeToCamera_0 - surfaceRelativeToCamera_0;
+    float _S256 = dot(_S255, _S255);
+    (&result_4)->direction_1 = _S255 * float3(rsqrt(max(_S256, 9.99999993922529029e-09))) ;
+    (&result_4)->attenuation_0 = distanceAttenuation_0(_S256, light_0->range_0);
 
-    if(_S240 == 2U)
+    if(_S254 == 2U)
     {
 
-        float _S243 = saturate(dot(- (&result_4)->direction_1, light_0->direction_0) * light_0->spotScaleBias_0.x + light_0->spotScaleBias_0.y);
-        (&result_4)->attenuation_0 = (&result_4)->attenuation_0 * (_S243 * _S243);
+        float _S257 = saturate(dot(- (&result_4)->direction_1, light_0->direction_0) * light_0->spotScaleBias_0.x + light_0->spotScaleBias_0.y);
+        (&result_4)->attenuation_0 = (&result_4)->attenuation_0 * (_S257 * _S257);
 
 #line 84
     }
@@ -3464,7 +3539,7 @@ LightSample_0 evaluateLight_0(const Light_0 thread* light_0, float3 surfaceRelat
 
 
 
-        if(_S240 == 3U)
+        if(_S254 == 3U)
         {
 
             (&result_4)->attenuation_0 = (&result_4)->attenuation_0 * saturate(dot(- (&result_4)->direction_1, light_0->direction_0) * light_0->spotScaleBias_0.x + light_0->spotScaleBias_0.y);
@@ -3481,7 +3556,7 @@ LightSample_0 evaluateLight_0(const Light_0 thread* light_0, float3 surfaceRelat
 }
 
 
-#line 821 "src/rendering/shaders/cy/frame.slang"
+#line 830 "src/rendering/shaders/cy/frame.slang"
 struct CySunMaps_0
 {
     uint count_3;
@@ -3490,42 +3565,42 @@ struct CySunMaps_0
 };
 
 
-CySunMaps_0 cySunShadowMaps_0(float3 relativePosition_11, KernelContext_0 thread* kernelContext_40)
+CySunMaps_0 cySunShadowMaps_0(float3 relativePosition_11, KernelContext_0 thread* kernelContext_43)
 {
     thread CySunMaps_0 maps_0;
-    uint _S244 = min((kernelContext_40->cyFrameView_0->frame_0->sunCascadeControl_0.x) & 255U, 4U);
+    uint _S258 = min((kernelContext_43->cyFrameView_0->frame_0->sunCascadeControl_0.x) & 255U, 4U);
 
-#line 832
-    (&maps_0)->count_3 = _S244;
-    (&maps_0)->index_11 = _S244;
+#line 841
+    (&maps_0)->count_3 = _S258;
+    (&maps_0)->index_11 = _S258;
     (&maps_0)->next_0 = 0.0;
-    float _S245 = length(relativePosition_11);
+    float _S259 = length(relativePosition_11);
 
-#line 835
+#line 844
     uint candidate_0 = 0U;
     for(;;)
     {
 
-#line 836
+#line 845
         if(candidate_0 < ((&maps_0)->count_3))
         {
         }
         else
         {
 
-#line 836
+#line 845
             break;
         }
-        float _S246 = kernelContext_40->cyFrameView_0->frame_0->sunCascades_0[candidate_0].w;
-        if(_S245 < _S246)
+        float _S260 = kernelContext_43->cyFrameView_0->frame_0->sunCascades_0[candidate_0].w;
+        if(_S259 < _S260)
         {
-            float _S247 = max(_S246 * kernelContext_40->cyFrameView_0->frame_0->sunCascadeBlend_0.x, 0.00100000004749745);
-            (&maps_0)->next_0 = saturate((_S245 - (_S246 - _S247)) / _S247);
+            float _S261 = max(_S260 * kernelContext_43->cyFrameView_0->frame_0->sunCascadeBlend_0.x, 0.00100000004749745);
+            (&maps_0)->next_0 = saturate((_S259 - (_S260 - _S261)) / _S261);
             if((candidate_0 + 1U) == ((&maps_0)->count_3))
             {
-                (&maps_0)->next_0 = 1.0 - (1.0 - (&maps_0)->next_0) * kernelContext_40->cyFrameView_0->frame_0->sunCascadeBlend_0.y;
+                (&maps_0)->next_0 = 1.0 - (1.0 - (&maps_0)->next_0) * kernelContext_43->cyFrameView_0->frame_0->sunCascadeBlend_0.y;
 
-#line 843
+#line 852
             }
 
 
@@ -3534,13 +3609,13 @@ CySunMaps_0 cySunShadowMaps_0(float3 relativePosition_11, KernelContext_0 thread
             break;
         }
 
-#line 836
+#line 845
         candidate_0 = candidate_0 + 1U;
 
-#line 836
+#line 845
     }
 
-#line 851
+#line 860
     return maps_0;
 }
 
@@ -3558,228 +3633,229 @@ struct CySunPlace_0
 
 
 
-CySunPlace_0 cySunPlace_0(uint map_0, float3 relativePosition_12, KernelContext_0 thread* kernelContext_41)
+CySunPlace_0 cySunPlace_0(uint map_0, float3 relativePosition_12, KernelContext_0 thread* kernelContext_44)
 {
-    float4 _S248 = float4(relativePosition_12, 1.0);
-    float2 at_0 = float2(dot(kernelContext_41->cyFrameView_0->frame_0->shadowToClipRow0_0, _S248), dot(kernelContext_41->cyFrameView_0->frame_0->shadowToClipRow1_0, _S248));
+    float4 _S262 = float4(relativePosition_12, 1.0);
+    float2 at_0 = float2(dot(kernelContext_44->cyFrameView_0->frame_0->shadowToClipRow0_0, _S262), dot(kernelContext_44->cyFrameView_0->frame_0->shadowToClipRow1_0, _S262));
     thread CySunPlace_0 place_0;
-    uint _S249 = kernelContext_41->cyFrameView_0->frame_0->sunCascadeControl_0.y;
-    uint side_1 = kernelContext_41->cyFrameView_0->frame_0->shadowControl_0.z;
+    uint _S263 = kernelContext_44->cyFrameView_0->frame_0->sunCascadeControl_0.y;
+    uint side_1 = kernelContext_44->cyFrameView_0->frame_0->shadowControl_0.z;
 
-    float _S250 = 0.5 / float(max(side_1, 1U));
+    float _S264 = 0.5 / float(max(side_1, 1U));
 
-#line 876
+#line 885
     uint corner_2;
 
-#line 876
+#line 885
     uint side_2;
 
-#line 876
+#line 885
     float texelDepth_1;
 
-#line 876
+#line 885
     float2 at_1;
-    if(map_0 < (min((kernelContext_41->cyFrameView_0->frame_0->sunCascadeControl_0.x) & 255U, 4U)))
+    if(map_0 < (min((kernelContext_44->cyFrameView_0->frame_0->sunCascadeControl_0.x) & 255U, 4U)))
     {
 
-        float _S251 = kernelContext_41->cyFrameView_0->frame_0->sunCascades_0[map_0].x;
+        float _S265 = kernelContext_44->cyFrameView_0->frame_0->sunCascades_0[map_0].x;
 
-#line 880
-        float2 _S252 = at_0 * float2(_S251)  + kernelContext_41->cyFrameView_0->frame_0->sunCascades_0[map_0].yz;
+#line 889
+        float2 _S266 = at_0 * float2(_S265)  + kernelContext_44->cyFrameView_0->frame_0->sunCascades_0[map_0].yz;
 
-        uint side_3 = kernelContext_41->cyFrameView_0->frame_0->sunCascadeControl_0.z;
-        float _S253 = 0.5 / (_S251 * float(max(side_3, 1U)));
+        uint side_3 = kernelContext_44->cyFrameView_0->frame_0->sunCascadeControl_0.z;
+        float _S267 = 0.5 / (_S265 * float(max(side_3, 1U)));
 
-#line 883
-        corner_2 = kernelContext_41->cyFrameView_0->frame_0->sunCascadeCorners_0[map_0];
+#line 892
+        corner_2 = kernelContext_44->cyFrameView_0->frame_0->sunCascadeCorners_0[map_0];
 
-#line 883
+#line 892
         side_2 = side_3;
 
-#line 883
-        texelDepth_1 = _S253;
+#line 892
+        texelDepth_1 = _S267;
 
-#line 883
-        at_1 = _S252;
+#line 892
+        at_1 = _S266;
 
-#line 877
+#line 886
     }
     else
     {
 
-#line 877
-        corner_2 = _S249;
+#line 886
+        corner_2 = _S263;
 
-#line 877
+#line 886
         side_2 = side_1;
 
-#line 877
-        texelDepth_1 = _S250;
+#line 886
+        texelDepth_1 = _S264;
 
-#line 877
+#line 886
         at_1 = at_0;
 
-#line 877
+#line 886
     }
 
-#line 885
+#line 894
     (&place_0)->corner_1 = int2(int(corner_2 & 65535U), int(corner_2 >> 16U));
     (&place_0)->side_0 = int(side_2);
     (&place_0)->texelDepth_0 = texelDepth_1;
     (&place_0)->inside_0 = all((abs(at_1)) <= (float2(1.0) ));
 
-#line 888
-    float2 _S254 = float2(0.5) ;
-    (&place_0)->texel_3 = (float2(at_1.x, - at_1.y) * _S254 + _S254) * float2(float(side_2))  - _S254;
-    (&place_0)->reference_0 = dot(kernelContext_41->cyFrameView_0->frame_0->shadowToClipRow2_0, _S248) + 2.0 * texelDepth_1;
+#line 897
+    float2 _S268 = float2(0.5) ;
+    (&place_0)->texel_3 = (float2(at_1.x, - at_1.y) * _S268 + _S268) * float2(float(side_2))  - _S268;
+    (&place_0)->reference_0 = dot(kernelContext_44->cyFrameView_0->frame_0->shadowToClipRow2_0, _S262) + 2.0 * texelDepth_1;
     return place_0;
 }
 
 
 #line 454
-float4 cyMaterialLoadTexture_0(uint bindlessIndex_3, uint2 texel_4, KernelContext_0 thread* kernelContext_42)
+float4 cyMaterialLoadTexture_0(uint bindlessIndex_5, uint2 texel_4, KernelContext_0 thread* kernelContext_45)
 {
-    int3 _S255 = int3(int2(texel_4), int(0));
+    int3 _S269 = int3(int2(texel_4), int(0));
 
 #line 456
-    return ((kernelContext_42->cyFrameGlobals_0->textures_0[bindlessIndex_3]).read(vec<uint,2>(((_S255)).xy), uint(((_S255)).z)));
+    return ((kernelContext_45->cyFrameGlobals_0->textures_0[bindlessIndex_5]).read(vec<uint,2>(((_S269)).xy), uint(((_S269)).z)));
 }
 
 
-#line 895
-float cySunDepth_0(const CySunPlace_0 thread* place_1, int2 texel_5, KernelContext_0 thread* kernelContext_43)
+#line 904
+float cySunDepth_0(const CySunPlace_0 thread* place_1, int2 texel_5, KernelContext_0 thread* kernelContext_46)
 {
-    int _S256 = place_1->side_0 - int(1);
+    int _S270 = place_1->side_0 - int(1);
 
-#line 897
-    float4 _S257 = cyMaterialLoadTexture_0(kernelContext_43->cyFrameView_0->frame_0->shadowControl_0.x, uint2(place_1->corner_1 + clamp(texel_5, int2(int(0), int(0)), int2(_S256, _S256))), kernelContext_43);
-    return _S257.x;
+#line 906
+    float4 _S271 = cyMaterialLoadTexture_0(kernelContext_46->cyFrameView_0->frame_0->shadowControl_0.x, uint2(place_1->corner_1 + clamp(texel_5, int2(int(0), int(0)), int2(_S270, _S270))), kernelContext_46);
+    return _S271.x;
 }
 
 
-float sunMapVisibility_0(uint map_1, float3 relativePosition_13, KernelContext_0 thread* kernelContext_44)
+float sunMapVisibility_0(uint map_1, float3 relativePosition_13, KernelContext_0 thread* kernelContext_47)
 {
 
-#line 902
-    CySunPlace_0 _S258 = cySunPlace_0(map_1, relativePosition_13, kernelContext_44);
+#line 911
+    CySunPlace_0 _S272 = cySunPlace_0(map_1, relativePosition_13, kernelContext_47);
 
 
-    if(!_S258.inside_0)
+    if(!_S272.inside_0)
     {
         return 1.0;
     }
-    float2 _S259 = floor(_S258.texel_3);
-    float2 _S260 = _S258.texel_3 - _S259;
-    float _S261 = _S260.x;
+    float2 _S273 = floor(_S272.texel_3);
+    float2 _S274 = _S272.texel_3 - _S273;
+    float _S275 = _S274.x;
 
-#line 911
-    float4 _S262 = float4(3.0) ;
+#line 920
+    float4 _S276 = float4(3.0) ;
 
-#line 911
-    float4 _S263 = float4(1.0 - _S261, 1.0, 1.0, _S261) / _S262;
-    float _S264 = _S260.y;
+#line 920
+    float4 _S277 = float4(1.0 - _S275, 1.0, 1.0, _S275) / _S276;
+    float _S278 = _S274.y;
 
-#line 912
-    float4 _S265 = float4(1.0 - _S264, 1.0, 1.0, _S264) / _S262;
+#line 921
+    float4 _S279 = float4(1.0 - _S278, 1.0, 1.0, _S278) / _S276;
 
-#line 912
+#line 921
     int y_0 = int(0);
 
-#line 912
+#line 921
     float visible_0 = 0.0;
 
     for(;;)
     {
 
-#line 914
+#line 923
         if(y_0 < int(4))
         {
         }
         else
         {
 
-#line 914
+#line 923
             break;
         }
 
-#line 914
+#line 923
         int x_0 = int(0);
 
         for(;;)
         {
 
-#line 916
+#line 925
             if(x_0 < int(4))
             {
             }
             else
             {
 
-#line 916
+#line 925
                 break;
             }
-            int2 _S266 = int2(_S259) + int2(x_0 - int(1), y_0 - int(1));
+            int2 _S280 = int2(_S273) + int2(x_0 - int(1), y_0 - int(1));
 
-#line 918
-            thread CySunPlace_0 _S267 = _S258;
+#line 927
+            thread CySunPlace_0 _S281 = _S272;
 
-#line 918
-            float _S268 = cySunDepth_0(&_S267, _S266, kernelContext_44);
+#line 927
+            float _S282 = cySunDepth_0(&_S281, _S280, kernelContext_47);
 
-#line 918
-            float _S269;
-            if((_S258.reference_0) >= _S268)
+#line 927
+            float _S283;
+            if((_S272.reference_0) >= _S282)
             {
 
-#line 919
-                _S269 = _S263[x_0] * _S265[y_0];
+#line 928
+                _S283 = _S277[x_0] * _S279[y_0];
 
-#line 919
+#line 928
             }
             else
             {
 
-#line 919
-                _S269 = 0.0;
+#line 928
+                _S283 = 0.0;
 
-#line 919
+#line 928
             }
 
-#line 919
-            float visible_1 = visible_0 + _S269;
+)cy_msl",
+    R"cy_msl(#line 928
+            float visible_1 = visible_0 + _S283;
 
-#line 916
+#line 925
             x_0 = x_0 + int(1);
 
-#line 916
+#line 925
             visible_0 = visible_1;
 
-#line 916
+#line 925
         }
 
-#line 914
+#line 923
         y_0 = y_0 + int(1);
 
-#line 914
+#line 923
     }
 
-#line 922
+#line 931
     return visible_0;
 }
 
-float sunCascadeVisibility_0(float3 relativePosition_14, float3 normal_6, KernelContext_0 thread* kernelContext_45)
+float sunCascadeVisibility_0(float3 relativePosition_14, float3 normal_6, KernelContext_0 thread* kernelContext_48)
 {
 
-#line 925
-    CySunMaps_0 _S270 = cySunShadowMaps_0(relativePosition_14, kernelContext_45);
+#line 934
+    CySunMaps_0 _S284 = cySunShadowMaps_0(relativePosition_14, kernelContext_48);
 
 
-    float3 _S271 = relativePosition_14 + normal_6 * float3(0.00499999988824129) ;
+    float3 _S285 = relativePosition_14 + normal_6 * float3(0.00499999988824129) ;
 
-#line 928
+#line 937
     uint step_0 = 0U;
 
-#line 928
+#line 937
     float visible_2 = 0.0;
 
 
@@ -3787,64 +3863,64 @@ float sunCascadeVisibility_0(float3 relativePosition_14, float3 normal_6, Kernel
     for(;;)
     {
 
-#line 932
+#line 941
         if(step_0 < 2U)
         {
         }
         else
         {
 
-#line 932
+#line 941
             break;
         }
 
-#line 932
-        float _S272;
+#line 941
+        float _S286;
 
         if(step_0 == 0U)
         {
 
-#line 934
-            _S272 = 1.0 - _S270.next_0;
+#line 943
+            _S286 = 1.0 - _S284.next_0;
 
-#line 934
+#line 943
         }
         else
         {
 
-#line 934
-            _S272 = _S270.next_0;
+#line 943
+            _S286 = _S284.next_0;
 
-#line 934
+#line 943
         }
-        if(_S272 > 0.0)
+        if(_S286 > 0.0)
         {
 
-#line 935
-            float _S273 = sunMapVisibility_0(_S270.index_11 + step_0, _S271, kernelContext_45);
+#line 944
+            float _S287 = sunMapVisibility_0(_S284.index_11 + step_0, _S285, kernelContext_48);
 
-#line 935
-            visible_2 = visible_2 + _S272 * _S273;
+#line 944
+            visible_2 = visible_2 + _S286 * _S287;
 
-#line 935
+#line 944
         }
 
-#line 932
+#line 941
         step_0 = step_0 + 1U;
 
-#line 932
+#line 941
     }
 
-#line 940
+#line 949
     return visible_2;
 }
 
 
-#line 478
-float4 transformToShadowClip_0(float3 relative_2, KernelContext_0 thread* kernelContext_46)
+#line 487
+float4 transformToShadowClip_0(float3 relative_2, KernelContext_0 thread* kernelContext_49)
 {
-    float4 _S274 = float4(relative_2, 1.0);
-    return float4(dot(kernelContext_46->cyFrameView_0->frame_0->shadowToClipRow0_0, _S274), dot(kernelContext_46->cyFrameView_0->frame_0->shadowToClipRow1_0, _S274), dot(kernelContext_46->cyFrameView_0->frame_0->shadowToClipRow2_0, _S274), dot(kernelContext_46->cyFrameView_0->frame_0->shadowToClipRow3_0, _S274));
+    float4 _S288 = float4(relative_2, 1.0);
+    return float4(dot(kernelContext_49->cyFrameView_0->frame_0->shadowToClipRow0_0, _S288), dot(kernelContext_49->cyFrameView_0->frame_0->shadowToClipRow1_0, _S288), dot(kernelContext_49->cyFrameView_0->frame_0->shadowToClipRow2_0, _S288), dot(kernelContext_49->cyFrameView_0->frame_0->shadowToClipRow3_0, _S288));
 }
 
 
@@ -3856,381 +3932,380 @@ float shadowDiscRotation_0(float2 pixel_3)
 }
 
 
-#line 784 "src/rendering/shaders/cy/frame.slang"
-float softShadowVisibility_0(float2 uv_17, float reference_1, float2 pixel_4, KernelContext_0 thread* kernelContext_47)
+#line 793 "src/rendering/shaders/cy/frame.slang"
+float softShadowVisibility_0(float2 uv_19, float reference_1, float2 pixel_4, KernelContext_0 thread* kernelContext_50)
 {
     thread CyFrameShadowMap_0 map_2;
-    (&map_2)->slot_1 = kernelContext_47->cyFrameView_0->frame_0->shadowControl_0.x;
+    (&map_2)->slot_1 = kernelContext_50->cyFrameView_0->frame_0->shadowControl_0.x;
     thread PcssShape_0 shape_4;
-    (&shape_4)->penumbraPerDepth_0 = kernelContext_47->cyFrameView_0->frame_0->softShadowShape_0.x;
-    (&shape_4)->minRadius_0 = kernelContext_47->cyFrameView_0->frame_0->softShadowShape_0.y;
-    (&shape_4)->maxRadius_0 = kernelContext_47->cyFrameView_0->frame_0->softShadowShape_0.z;
-    (&shape_4)->blockerTaps_0 = int(max(kernelContext_47->cyFrameView_0->frame_0->softShadowControl_0.z, 1U));
-    (&shape_4)->filterTaps_0 = int(max(kernelContext_47->cyFrameView_0->frame_0->softShadowControl_0.w, 1U));
-    float _S275 = shadowDiscRotation_0(pixel_4);
+    (&shape_4)->penumbraPerDepth_0 = kernelContext_50->cyFrameView_0->frame_0->softShadowShape_0.x;
+    (&shape_4)->minRadius_0 = kernelContext_50->cyFrameView_0->frame_0->softShadowShape_0.y;
+    (&shape_4)->maxRadius_0 = kernelContext_50->cyFrameView_0->frame_0->softShadowShape_0.z;
+    (&shape_4)->blockerTaps_0 = int(max(kernelContext_50->cyFrameView_0->frame_0->softShadowControl_0.z, 1U));
+    (&shape_4)->filterTaps_0 = int(max(kernelContext_50->cyFrameView_0->frame_0->softShadowControl_0.w, 1U));
+    float _S289 = shadowDiscRotation_0(pixel_4);
 
-#line 794
-    thread CyFrameShadowMap_0 _S276 = map_2;
+#line 803
+    thread CyFrameShadowMap_0 _S290 = map_2;
 
-#line 794
-    thread PcssShape_0 _S277 = shape_4;
+#line 803
+    thread PcssShape_0 _S291 = shape_4;
 
-#line 794
-    float _S278 = pcssVisibility_0(&_S276, uv_17, reference_1, &_S277, _S275, kernelContext_47);
+#line 803
+    float _S292 = pcssVisibility_0(&_S290, uv_19, reference_1, &_S291, _S289, kernelContext_50);
 
-#line 794
-    return _S278;
+#line 803
+    return _S292;
 }
 
 
-#line 971
-float directionalShadowVisibility_0(float3 relativePosition_15, float3 normal_7, float2 fragmentCentre_2, KernelContext_0 thread* kernelContext_48)
+#line 980
+float directionalShadowVisibility_0(float3 relativePosition_15, float3 normal_7, float2 fragmentCentre_2, KernelContext_0 thread* kernelContext_51)
 {
 
-#line 971
-    bool _S279;
+#line 980
+    bool _S293;
 
-    if((kernelContext_48->cyFrameView_0->frame_0->shadowControl_0.w) == 0U)
+    if((kernelContext_51->cyFrameView_0->frame_0->shadowControl_0.w) == 0U)
     {
-
-#line 973
-        _S279 = true;
-
-)cy_msl",
-    R"cy_msl(#line 973
-    }
-    else
-    {
-
-#line 973
-        _S279 = (kernelContext_48->cyFrameView_0->frame_0->shadowControl_0.x) == 4294967295U;
-
-#line 973
-    }
-
-#line 973
-    if(_S279)
-    {
-        return 1.0;
-    }
-    if(((kernelContext_48->cyFrameView_0->frame_0->sunCascadeControl_0.x) & 2147483648U) != 0U)
-    {
-
-#line 977
-        float _S280 = sunCascadeVisibility_0(relativePosition_15, normal_7, kernelContext_48);
-
-        return _S280;
-    }
-
-#line 979
-    float4 _S281 = transformToShadowClip_0(relativePosition_15 + normal_7 * float3(0.00499999988824129) , kernelContext_48);
-
-
-    float _S282 = _S281.w;
 
 #line 982
-    if(_S282 <= 0.0)
+        _S293 = true;
+
+#line 982
+    }
+    else
+    {
+
+#line 982
+        _S293 = (kernelContext_51->cyFrameView_0->frame_0->shadowControl_0.x) == 4294967295U;
+
+#line 982
+    }
+
+#line 982
+    if(_S293)
     {
         return 1.0;
     }
-    float3 _S283 = _S281.xyz / float3(_S282) ;
-    float _S284 = _S283.x * 0.5 + 0.5;
-
-#line 987
-    float _S285 = 0.5 - _S283.y * 0.5;
-
-#line 987
-    float2 _S286 = float2(_S284, _S285);
-    if(_S284 < 0.0)
+    if(((kernelContext_51->cyFrameView_0->frame_0->sunCascadeControl_0.x) & 2147483648U) != 0U)
     {
 
-#line 988
-        _S279 = true;
+#line 986
+        float _S294 = sunCascadeVisibility_0(relativePosition_15, normal_7, kernelContext_51);
 
-#line 988
-    }
-    else
-    {
-
-#line 988
-        _S279 = _S284 > 1.0;
-
-#line 988
+        return _S294;
     }
 
 #line 988
-    if(_S279)
-    {
+    float4 _S295 = transformToShadowClip_0(relativePosition_15 + normal_7 * float3(0.00499999988824129) , kernelContext_51);
 
-#line 988
-        _S279 = true;
 
-#line 988
-    }
-    else
-    {
+    float _S296 = _S295.w;
 
-#line 988
-        _S279 = _S285 < 0.0;
-
-#line 988
-    }
-
-#line 988
-    if(_S279)
-    {
-
-#line 988
-        _S279 = true;
-
-#line 988
-    }
-    else
-    {
-
-#line 988
-        _S279 = _S285 > 1.0;
-
-#line 988
-    }
-
-#line 988
-    if(_S279)
+#line 991
+    if(_S296 <= 0.0)
     {
         return 1.0;
     }
-    float _S287 = 1.0 / float(max(kernelContext_48->cyFrameView_0->frame_0->shadowControl_0.z, 1U));
-    float _S288 = _S283.z + 0.00050000002374873;
-    if(((kernelContext_48->cyFrameView_0->frame_0->softShadowControl_0.x) & 1U) != 0U)
-    {
-
-#line 994
-        float _S289 = softShadowVisibility_0(_S286, _S288, fragmentCentre_2, kernelContext_48);
-
-        return _S289;
-    }
+    float3 _S297 = _S295.xyz / float3(_S296) ;
+    float _S298 = _S297.x * 0.5 + 0.5;
 
 #line 996
+    float _S299 = 0.5 - _S297.y * 0.5;
+
+#line 996
+    float2 _S300 = float2(_S298, _S299);
+    if(_S298 < 0.0)
+    {
+
+#line 997
+        _S293 = true;
+
+#line 997
+    }
+    else
+    {
+
+#line 997
+        _S293 = _S298 > 1.0;
+
+#line 997
+    }
+
+#line 997
+    if(_S293)
+    {
+
+#line 997
+        _S293 = true;
+
+#line 997
+    }
+    else
+    {
+
+#line 997
+        _S293 = _S299 < 0.0;
+
+#line 997
+    }
+
+#line 997
+    if(_S293)
+    {
+
+#line 997
+        _S293 = true;
+
+#line 997
+    }
+    else
+    {
+
+#line 997
+        _S293 = _S299 > 1.0;
+
+#line 997
+    }
+
+#line 997
+    if(_S293)
+    {
+        return 1.0;
+    }
+    float _S301 = 1.0 / float(max(kernelContext_51->cyFrameView_0->frame_0->shadowControl_0.z, 1U));
+    float _S302 = _S297.z + 0.00050000002374873;
+    if(((kernelContext_51->cyFrameView_0->frame_0->softShadowControl_0.x) & 1U) != 0U)
+    {
+
+#line 1003
+        float _S303 = softShadowVisibility_0(_S300, _S302, fragmentCentre_2, kernelContext_51);
+
+        return _S303;
+    }
+
+#line 1005
     int y_1 = int(-1);
 
-#line 996
+#line 1005
     float visible_3 = 0.0;
 
 
     for(;;)
     {
 
-#line 999
+#line 1008
         if(y_1 <= int(1))
         {
         }
         else
         {
 
-#line 999
+#line 1008
             break;
         }
 
-#line 999
+#line 1008
         int x_1 = int(-1);
 
         for(;;)
         {
 
-#line 1001
+#line 1010
             if(x_1 <= int(1))
             {
             }
             else
             {
 
-#line 1001
+#line 1010
                 break;
             }
 
-#line 1001
-            float4 _S290 = cyMaterialSampleTextureLevel_0(kernelContext_48->cyFrameView_0->frame_0->shadowControl_0.x, _S286 + float2(float(x_1), float(y_1)) * float2(_S287) , 0.0, kernelContext_48);
+#line 1010
+            float4 _S304 = cyMaterialSampleTextureLevel_0(kernelContext_51->cyFrameView_0->frame_0->shadowControl_0.x, _S300 + float2(float(x_1), float(y_1)) * float2(_S301) , 0.0, kernelContext_51);
 
-#line 1001
-            float _S291;
+#line 1010
+            float _S305;
 
 
 
-            if(_S288 >= (_S290.x))
+            if(_S302 >= (_S304.x))
             {
 
-#line 1005
-                _S291 = 1.0;
+#line 1014
+                _S305 = 1.0;
 
-#line 1005
+#line 1014
             }
             else
             {
 
-#line 1005
-                _S291 = 0.0;
+#line 1014
+                _S305 = 0.0;
 
-#line 1005
+#line 1014
             }
 
-#line 1005
-            float visible_4 = visible_3 + _S291;
+#line 1014
+            float visible_4 = visible_3 + _S305;
 
-#line 1001
+#line 1010
             x_1 = x_1 + int(1);
 
-#line 1001
+#line 1010
             visible_3 = visible_4;
 
-#line 1001
+#line 1010
         }
 
-#line 999
+#line 1008
         y_1 = y_1 + int(1);
 
-#line 999
+#line 1008
     }
 
-#line 1008
+#line 1017
     return visible_3 / 9.0;
 }
 
 
-#line 800
-float contactShadowVisibility_0(float2 fragmentCentre_3, KernelContext_0 thread* kernelContext_49)
+#line 809
+float contactShadowVisibility_0(float2 fragmentCentre_3, KernelContext_0 thread* kernelContext_52)
 {
 
-#line 800
-    bool _S292;
+#line 809
+    bool _S306;
 
-    if(((kernelContext_49->cyFrameView_0->frame_0->softShadowControl_0.x) & 2U) == 0U)
+    if(((kernelContext_52->cyFrameView_0->frame_0->softShadowControl_0.x) & 2U) == 0U)
     {
 
-#line 802
-        _S292 = true;
+#line 811
+        _S306 = true;
 
-#line 802
+#line 811
     }
     else
     {
 
-#line 802
-        _S292 = (kernelContext_49->cyFrameView_0->frame_0->softShadowControl_0.y) == 4294967295U;
+#line 811
+        _S306 = (kernelContext_52->cyFrameView_0->frame_0->softShadowControl_0.y) == 4294967295U;
 
-#line 802
+#line 811
     }
 
-#line 802
-    if(_S292)
+#line 811
+    if(_S306)
     {
 
         return 1.0;
     }
 
-#line 805
-    float4 _S293 = cyMaterialSampleTextureLevel_0(kernelContext_49->cyFrameView_0->frame_0->softShadowControl_0.y, fragmentCentre_3 * kernelContext_49->cyFrameView_0->frame_0->extentAndInverse_0.zw, 0.0, kernelContext_49);
+#line 814
+    float4 _S307 = cyMaterialSampleTextureLevel_0(kernelContext_52->cyFrameView_0->frame_0->softShadowControl_0.y, fragmentCentre_3 * kernelContext_52->cyFrameView_0->frame_0->extentAndInverse_0.zw, 0.0, kernelContext_52);
 
 
-    return _S293.x;
+    return _S307.x;
 }
 
 
-#line 1244
-float frameContactVisibility_0(uint instanceFlags_2, float2 fragmentCentre_4, KernelContext_0 thread* kernelContext_50)
+#line 1253
+float frameContactVisibility_0(uint instanceFlags_2, float2 fragmentCentre_4, KernelContext_0 thread* kernelContext_53)
 {
 
-#line 1244
-    bool _S294;
+#line 1253
+    bool _S308;
 
     if((instanceFlags_2 & 256U) != 0U)
     {
 
-#line 1246
-        _S294 = ((kernelContext_50->cyFrameView_0->frame_0->viewmodelControl_0.x) & 1U) == 0U;
+#line 1255
+        _S308 = ((kernelContext_53->cyFrameView_0->frame_0->viewmodelControl_0.x) & 1U) == 0U;
 
-#line 1246
+#line 1255
     }
     else
     {
 
-#line 1246
-        _S294 = false;
+#line 1255
+        _S308 = false;
 
-#line 1246
+#line 1255
     }
 
-#line 1246
-    if(_S294)
+#line 1255
+    if(_S308)
     {
 
         return 1.0;
     }
 
-#line 1249
-    float _S295 = contactShadowVisibility_0(fragmentCentre_4, kernelContext_50);
+#line 1258
+    float _S309 = contactShadowVisibility_0(fragmentCentre_4, kernelContext_53);
 
-    return _S295;
+    return _S309;
 }
 
 
-#line 1119
-float bakedLightFactor_0(uint index_12, float4 mask_1, KernelContext_0 thread* kernelContext_51)
+#line 1128
+float bakedLightFactor_0(uint index_12, float4 mask_1, KernelContext_0 thread* kernelContext_54)
 {
 
-#line 1119
-    bool _S296;
+#line 1128
+    bool _S310;
 
     if(index_12 < 128U)
     {
 
-#line 1121
-        _S296 = (((kernelContext_51->cyFrameView_0->frame_0->lightmapDirectLights_0[index_12 >> 5U]) >> (index_12 & 31U)) & 1U) != 0U;
+#line 1130
+        _S310 = (((kernelContext_54->cyFrameView_0->frame_0->lightmapDirectLights_0[index_12 >> 5U]) >> (index_12 & 31U)) & 1U) != 0U;
 
-#line 1121
+#line 1130
     }
     else
     {
 
-#line 1121
-        _S296 = false;
+#line 1130
+        _S310 = false;
 
-#line 1121
+#line 1130
     }
 
-#line 1121
-    if(_S296)
+#line 1130
+    if(_S310)
     {
         return 0.0;
     }
 
-#line 1123
+#line 1132
     uint channel_0 = 0U;
 
     for(;;)
     {
 
-#line 1125
+#line 1134
         if(channel_0 < 4U)
         {
         }
         else
         {
 
-#line 1125
+#line 1134
             break;
         }
-        if((kernelContext_51->cyFrameView_0->frame_0->lightmapShadowLights_0[channel_0]) == index_12)
+        if((kernelContext_54->cyFrameView_0->frame_0->lightmapShadowLights_0[channel_0]) == index_12)
         {
             return mask_1[channel_0];
         }
 
-#line 1125
+#line 1134
         channel_0 = channel_0 + 1U;
 
-#line 1125
+#line 1134
     }
 
-#line 1132
+#line 1141
     return 1.0;
 }
 
@@ -4252,23 +4327,23 @@ float3 diffuseLambert_0(float3 albedo_3)
 #line 11
 float distributionGgx_0(float normalDotHalf_0, float roughness_2)
 {
-    float _S297 = roughness_2 * roughness_2;
-    float _S298 = _S297 * _S297;
-    float _S299 = normalDotHalf_0 * normalDotHalf_0 * (_S298 - 1.0) + 1.0;
-    return _S298 / max(3.14159274101257324 * _S299 * _S299, 1.00000001168609742e-07);
+    float _S311 = roughness_2 * roughness_2;
+    float _S312 = _S311 * _S311;
+    float _S313 = normalDotHalf_0 * normalDotHalf_0 * (_S312 - 1.0) + 1.0;
+    return _S312 / max(3.14159274101257324 * _S313 * _S313, 1.00000001168609742e-07);
 }
 
 
 float visibilitySmithGgxCorrelated_0(float normalDotView_0, float normalDotLight_0, float roughness_3)
 {
 
-    float _S300 = roughness_3 * roughness_3;
-    float _S301 = _S300 * _S300;
-    float _S302 = 1.0 - _S301;
+    float _S314 = roughness_3 * roughness_3;
+    float _S315 = _S314 * _S314;
+    float _S316 = 1.0 - _S315;
 
 
 
-    return 0.5 / max(normalDotLight_0 * sqrt(normalDotView_0 * normalDotView_0 * _S302 + _S301) + normalDotView_0 * sqrt(normalDotLight_0 * normalDotLight_0 * _S302 + _S301), 1.00000001168609742e-07);
+    return 0.5 / max(normalDotLight_0 * sqrt(normalDotView_0 * normalDotView_0 * _S316 + _S315) + normalDotView_0 * sqrt(normalDotLight_0 * normalDotLight_0 * _S316 + _S315), 1.00000001168609742e-07);
 }
 
 float3 fresnelSchlick_0(float3 f0_0, float viewDotHalf_0)
@@ -4281,10 +4356,10 @@ float3 fresnelSchlick_0(float3 f0_0, float viewDotHalf_0)
 #line 45
 float3 specularGgx_0(float3 normal_8, float3 view_0, float3 light_1, float roughness_4, float3 f0_1)
 {
-    float3 _S303 = normalize(view_0 + light_1);
+    float3 _S317 = normalize(view_0 + light_1);
 
 #line 56
-    return float3((distributionGgx_0(saturate(dot(normal_8, _S303)), roughness_4) * visibilitySmithGgxCorrelated_0(saturate(dot(normal_8, view_0)) + 0.00000999999974738, saturate(dot(normal_8, light_1)), roughness_4)))  * fresnelSchlick_0(f0_1, saturate(dot(view_0, _S303)));
+    return float3((distributionGgx_0(saturate(dot(normal_8, _S317)), roughness_4) * visibilitySmithGgxCorrelated_0(saturate(dot(normal_8, view_0)) + 0.00000999999974738, saturate(dot(normal_8, light_1)), roughness_4)))  * fresnelSchlick_0(f0_1, saturate(dot(view_0, _S317)));
 }
 
 
@@ -4293,99 +4368,99 @@ float3 shadeSurfaceWithLight_0(const Surface_0 thread* surface_5, float3 worldNo
 {
 
 #line 109
-    float3 _S304 = sample_0->direction_1;
+    float3 _S318 = sample_0->direction_1;
 
-    float _S305 = saturate(dot(worldNormal_0, sample_0->direction_1));
-    if(_S305 <= 0.0)
+    float _S319 = saturate(dot(worldNormal_0, sample_0->direction_1));
+    if(_S319 <= 0.0)
     {
         return float3(0.0) ;
     }
 
 #line 120
-    return (diffuseLambert_0(surface_5->albedo_1 * float3((1.0 - surface_5->metallic_1)) ) + specularGgx_0(worldNormal_0, viewDirection_0, _S304, surface_5->roughness_1, computeF0_0(surface_5->albedo_1, surface_5->metallic_1))) * sample_0->illuminance_0 * float3(_S305) ;
+    return (diffuseLambert_0(surface_5->albedo_1 * float3((1.0 - surface_5->metallic_1)) ) + specularGgx_0(worldNormal_0, viewDirection_0, _S318, surface_5->roughness_1, computeF0_0(surface_5->albedo_1, surface_5->metallic_1))) * sample_0->illuminance_0 * float3(_S319) ;
 }
 
 
-#line 1255 "src/rendering/shaders/cy/frame.slang"
-float3 directionalContribution_0(uint global_0, const Surface_0 thread* surface_6, float3 relativePosition_16, float3 normal_9, float3 viewDir_0, float2 fragmentCentre_5, uint instanceFlags_3, const CyBakedLights_0 thread* baked_1, KernelContext_0 thread* kernelContext_52)
+#line 1264 "src/rendering/shaders/cy/frame.slang"
+float3 directionalContribution_0(uint global_0, const Surface_0 thread* surface_6, float3 relativePosition_16, float3 normal_9, float3 viewDir_0, float2 fragmentCentre_5, uint instanceFlags_3, const CyBakedLights_0 thread* baked_1, KernelContext_0 thread* kernelContext_55)
 {
-    thread Light_0 _S306 = kernelContext_52->cyFrameView_0->lights_0[global_0];
+    thread Light_0 _S320 = kernelContext_55->cyFrameView_0->lights_0[global_0];
 
-#line 1257
-    LightSample_0 _S307 = evaluateLight_0(&_S306, relativePosition_16);
+#line 1266
+    LightSample_0 _S321 = evaluateLight_0(&_S320, relativePosition_16);
 
-#line 1257
-    bool _S308;
+#line 1266
+    bool _S322;
 
-#line 1263
-    if(global_0 == (kernelContext_52->cyFrameView_0->frame_0->shadowControl_0.y))
+#line 1272
+    if(global_0 == (kernelContext_55->cyFrameView_0->frame_0->shadowControl_0.y))
     {
 
-#line 1263
-        _S308 = (instanceFlags_3 & 8U) != 0U;
+#line 1272
+        _S322 = (instanceFlags_3 & 8U) != 0U;
 
-#line 1263
+#line 1272
     }
     else
     {
 
-#line 1263
-        _S308 = false;
+#line 1272
+        _S322 = false;
 
-#line 1263
+#line 1272
     }
 
-#line 1263
+#line 1272
     float visibility_0;
-    if(_S308)
+    if(_S322)
     {
 
-#line 1264
-        float _S309 = directionalShadowVisibility_0(relativePosition_16, normal_9, fragmentCentre_5, kernelContext_52);
+#line 1273
+        float _S323 = directionalShadowVisibility_0(relativePosition_16, normal_9, fragmentCentre_5, kernelContext_55);
 
-#line 1264
-        float _S310 = frameContactVisibility_0(instanceFlags_3, fragmentCentre_5, kernelContext_52);
+#line 1273
+        float _S324 = frameContactVisibility_0(instanceFlags_3, fragmentCentre_5, kernelContext_55);
 
-#line 1264
-        visibility_0 = min(_S309, _S310);
+#line 1273
+        visibility_0 = min(_S323, _S324);
 
-#line 1264
+#line 1273
     }
     else
     {
 
-#line 1264
+#line 1273
         visibility_0 = 1.0;
 
-#line 1264
+#line 1273
     }
 
-#line 1271
+#line 1280
     if(baked_1->active_0)
     {
 
-#line 1271
-        float _S311 = bakedLightFactor_0(global_0, baked_1->mask_0, kernelContext_52);
+#line 1280
+        float _S325 = bakedLightFactor_0(global_0, baked_1->mask_0, kernelContext_55);
 
-#line 1271
-        visibility_0 = min(visibility_0, _S311);
+#line 1280
+        visibility_0 = min(visibility_0, _S325);
 
-#line 1271
+#line 1280
     }
 
-#line 1271
-    thread LightSample_0 _S312 = _S307;
+#line 1280
+    thread LightSample_0 _S326 = _S321;
 
-#line 1271
-    float3 _S313 = shadeSurfaceWithLight_0(surface_6, normal_9, viewDir_0, &_S312);
+#line 1280
+    float3 _S327 = shadeSurfaceWithLight_0(surface_6, normal_9, viewDir_0, &_S326);
 
 
 
-    return _S313 * float3(visibility_0) ;
+    return _S327 * float3(visibility_0) ;
 }
 
 
-#line 1283
+#line 1292
 struct LocalLightWalk_0
 {
     uint count_4;
@@ -4397,215 +4472,216 @@ struct LocalLightWalk_0
 };
 
 
-#line 1318
-LocalLightWalk_0 localLightWalk_0(float3 relativePosition_17, float2 clusterPixel_0, float2 fragmentCentre_6, KernelContext_0 thread* kernelContext_53)
+#line 1327
+LocalLightWalk_0 localLightWalk_0(float3 relativePosition_17, float2 clusterPixel_0, float2 fragmentCentre_6, KernelContext_0 thread* kernelContext_56)
 {
     thread LocalLightWalk_0 walk_0;
-    (&walk_0)->count_4 = kernelContext_53->cyFrameView_0->frame_0->counts_0.x;
+    (&walk_0)->count_4 = kernelContext_56->cyFrameView_0->frame_0->counts_0.x;
     (&walk_0)->offset_1 = 0U;
     (&walk_0)->clustered_0 = false;
     (&walk_0)->stochastic_0 = false;
     (&walk_0)->selected_0 = 0U;
     (&walk_0)->weight_3 = 0.0;
 
-#line 1326
-    bool _S314;
+#line 1335
+    bool _S328;
 
 
-    if(((kernelContext_53->cyFrameView_0->frame_0->lightingControl_0.w) & 1U) != 0U)
+    if(((kernelContext_56->cyFrameView_0->frame_0->lightingControl_0.w) & 1U) != 0U)
     {
 
-#line 1329
-        float4 _S315 = cyMaterialSampleTextureLevel_0(kernelContext_53->cyFrameView_0->frame_0->lightingControl_0.z, fragmentCentre_6 * kernelContext_53->cyFrameView_0->frame_0->extentAndInverse_0.zw, 0.0, kernelContext_53);
+#line 1338
+        float4 _S329 = cyMaterialSampleTextureLevel_0(kernelContext_56->cyFrameView_0->frame_0->lightingControl_0.z, fragmentCentre_6 * kernelContext_56->cyFrameView_0->frame_0->extentAndInverse_0.zw, 0.0, kernelContext_56);
 
 
 
         (&walk_0)->stochastic_0 = true;
-        (&walk_0)->weight_3 = _S315.y;
-        float _S316 = _S315.x;
+        (&walk_0)->weight_3 = _S329.y;
+        float _S330 = _S329.x;
 
-#line 1335
-        if(_S316 >= 0.0)
+#line 1344
+        if(_S330 >= 0.0)
         {
 
-#line 1335
-            _S314 = ((&walk_0)->weight_3) > 0.0;
+#line 1344
+            _S328 = ((&walk_0)->weight_3) > 0.0;
 
-#line 1335
+#line 1344
         }
         else
         {
 
-#line 1335
-            _S314 = false;
+#line 1344
+            _S328 = false;
 
-#line 1335
+#line 1344
         }
 
-#line 1335
-        if(_S314)
+#line 1344
+        if(_S328)
         {
 
-#line 1335
-            _S314 = _S316 < float((&walk_0)->count_4);
+#line 1344
+            _S328 = _S330 < float((&walk_0)->count_4);
 
-#line 1335
+#line 1344
         }
         else
         {
 
-#line 1335
-            _S314 = false;
+#line 1344
+            _S328 = false;
 
-#line 1335
+#line 1344
         }
 
-#line 1335
-        uint _S317;
-        if(_S314)
+#line 1344
+        uint _S331;
+        if(_S328)
         {
 
-#line 1336
-            _S317 = uint(_S316);
+#line 1345
+            _S331 = uint(_S330);
 
-#line 1336
+#line 1345
         }
         else
         {
 
-#line 1336
-            _S317 = 0U;
+#line 1345
+            _S331 = 0U;
 
-#line 1336
+#line 1345
         }
 
-#line 1336
-        (&walk_0)->selected_0 = _S317;
-        if(_S314)
+#line 1345
+        (&walk_0)->selected_0 = _S331;
+        if(_S328)
         {
 
-#line 1337
-            _S317 = 1U;
+#line 1346
+            _S331 = 1U;
 
-#line 1337
+#line 1346
         }
         else
         {
 
-#line 1337
-            _S317 = 0U;
+#line 1346
+            _S331 = 0U;
 
-#line 1337
+#line 1346
         }
 
-#line 1337
-        (&walk_0)->count_4 = _S317;
+#line 1346
+        (&walk_0)->count_4 = _S331;
         return walk_0;
     }
-    if((kernelContext_53->cyFrameView_0->frame_0->counts_0.w) == 0U)
+    if((kernelContext_56->cyFrameView_0->frame_0->counts_0.w) == 0U)
     {
 
-#line 1340
-        _S314 = true;
+#line 1349
+        _S328 = true;
 
-#line 1340
+#line 1349
     }
     else
     {
 
-#line 1340
-        _S314 = ((&kernelContext_53->cyFrameView_0->frame_0->clusterGrid_0)->dimensions_0.z) == 0U;
+#line 1349
+        _S328 = ((&kernelContext_56->cyFrameView_0->frame_0->clusterGrid_0)->dimensions_0.z) == 0U;
 
-#line 1340
+#line 1349
     }
 
-#line 1340
-    if(_S314)
+#line 1349
+    if(_S328)
     {
 
-#line 1340
-        _S314 = true;
+#line 1349
+        _S328 = true;
 
-#line 1340
+#line 1349
     }
     else
     {
 
-#line 1340
-        _S314 = (clusterPixel_0.x) < 0.0;
+#line 1349
+        _S328 = (clusterPixel_0.x) < 0.0;
 
-#line 1340
+#line 1349
     }
 
-#line 1340
-    if(_S314)
+#line 1349
+    if(_S328)
     {
         return walk_0;
     }
-    uint2 _S318 = uint2(kernelContext_53->cyFrameView_0->frame_0->extentAndInverse_0.xy);
-    uint2 _S319 = uint2(clusterPixel_0);
+    uint2 _S332 = uint2(kernelContext_56->cyFrameView_0->frame_0->extentAndInverse_0.xy);
+    uint2 _S333 = uint2(clusterPixel_0);
 
-#line 1345
-    float _S320 = viewDepthOf_0(relativePosition_17, kernelContext_53);
+#line 1354
+    float _S334 = viewDepthOf_0(relativePosition_17, kernelContext_56);
 
-#line 1345
-    uint3 _S321 = clusterCoordOf_1(&kernelContext_53->cyFrameView_0->frame_0->clusterGrid_0, _S319, _S318, _S320);
+#line 1354
+    uint3 _S335 = clusterCoordOf_1(&kernelContext_56->cyFrameView_0->frame_0->clusterGrid_0, _S333, _S332, _S334);
 
-#line 1345
-    uint _S322 = clusterIndexOf_1(&kernelContext_53->cyFrameView_0->frame_0->clusterGrid_0, _S321);
+#line 1354
+    uint _S336 = clusterIndexOf_1(&kernelContext_56->cyFrameView_0->frame_0->clusterGrid_0, _S335);
 
-#line 1350
-    uint2 _S323 = kernelContext_53->cyFrameView_0->clusterHeaders_0[_S322 * kernelContext_53->cyFrameView_0->frame_0->counts_0.z];
+#line 1359
+    uint2 _S337 = kernelContext_56->cyFrameView_0->clusterHeaders_0[_S336 * kernelContext_56->cyFrameView_0->frame_0->counts_0.z];
     (&walk_0)->clustered_0 = true;
-    (&walk_0)->offset_1 = _S323.x;
-    (&walk_0)->count_4 = _S323.y;
+    (&walk_0)->offset_1 = _S337.x;
+    (&walk_0)->count_4 = _S337.y;
     return walk_0;
 }
 
-uint localLightIndex_0(const LocalLightWalk_0 thread* walk_1, uint slot_4, KernelContext_0 thread* kernelContext_54)
+uint localLightIndex_0(const LocalLightWalk_0 thread* walk_1, uint slot_5, KernelContext_0 thread* kernelContext_57)
 {
     if(walk_1->stochastic_0)
     {
         return walk_1->selected_0;
     }
 
-#line 1361
-    uint _S324;
+#line 1370
+    uint _S338;
 
-    if(walk_1->clustered_0)
+)cy_msl",
+    R"cy_msl(    if(walk_1->clustered_0)
     {
 
-#line 1363
-        _S324 = kernelContext_54->cyFrameView_0->clusterIndices_0[walk_1->offset_1 + slot_4];
+#line 1372
+        _S338 = kernelContext_57->cyFrameView_0->clusterIndices_0[walk_1->offset_1 + slot_5];
 
-#line 1363
+#line 1372
     }
     else
     {
 
-#line 1363
-        _S324 = slot_4;
+#line 1372
+        _S338 = slot_5;
 
-#line 1363
+#line 1372
     }
 
-#line 1363
-    return _S324;
+#line 1372
+    return _S338;
 }
 
 
 #line 114 "src/rendering/shaders/cy/light.slang"
 bool isAreaLight_0(uint kind_1)
 {
-    uint _S325 = kind_1 & 255U;
+    uint _S339 = kind_1 & 255U;
 
 #line 116
-    bool _S326;
-    if(_S325 >= 4U)
+    bool _S340;
+    if(_S339 >= 4U)
     {
 
 #line 117
-        _S326 = _S325 <= 7U;
+        _S340 = _S339 <= 7U;
 
 #line 117
     }
@@ -4613,26 +4689,26 @@ bool isAreaLight_0(uint kind_1)
     {
 
 #line 117
-        _S326 = false;
+        _S340 = false;
 
 #line 117
     }
 
 #line 117
-    return _S326;
+    return _S340;
 }
 
 
-#line 1160 "src/rendering/shaders/cy/frame.slang"
-float4 frameLtcTexel_0(uint x_2, uint y_2, KernelContext_0 thread* kernelContext_55)
+#line 1169 "src/rendering/shaders/cy/frame.slang"
+float4 frameLtcTexel_0(uint x_2, uint y_2, KernelContext_0 thread* kernelContext_58)
 {
 
-#line 1160
-    float4 _S327 = cyMaterialSampleTextureLevel_0(kernelContext_55->cyFrameView_0->frame_0->lightingControl_0.x, float2((float(x_2) + 0.5) / 24.0, (float(y_2) + 0.5) / 48.0), 0.0, kernelContext_55);
+#line 1169
+    float4 _S341 = cyMaterialSampleTextureLevel_0(kernelContext_58->cyFrameView_0->frame_0->lightingControl_0.x, float2((float(x_2) + 0.5) / 24.0, (float(y_2) + 0.5) / 48.0), 0.0, kernelContext_58);
 
 
 
-    return _S327;
+    return _S341;
 }
 
 
@@ -4644,62 +4720,62 @@ struct AreaLtc_0
 };
 
 
-#line 1168 "src/rendering/shaders/cy/frame.slang"
-AreaLtc_0 frameAreaLtc_0(float roughness_5, float cosTheta_0, KernelContext_0 thread* kernelContext_56)
+#line 1177 "src/rendering/shaders/cy/frame.slang"
+AreaLtc_0 frameAreaLtc_0(float roughness_5, float cosTheta_0, KernelContext_0 thread* kernelContext_59)
 {
 
 
 
-    float _S328 = clamp(sqrt(saturate(roughness_5)) * 24.0 - 0.5, 0.0, 23.0);
-    float _S329 = clamp(sqrt(saturate(1.0 - cosTheta_0)) * 24.0 - 0.5, 0.0, 23.0);
-    uint _S330 = uint(_S328);
-    uint _S331 = uint(_S329);
-    uint _S332 = min(_S330 + 1U, 23U);
-    uint _S333 = min(_S331 + 1U, 23U);
-    float _S334 = _S328 - float(_S330);
-    float _S335 = _S329 - float(_S331);
+    float _S342 = clamp(sqrt(saturate(roughness_5)) * 24.0 - 0.5, 0.0, 23.0);
+    float _S343 = clamp(sqrt(saturate(1.0 - cosTheta_0)) * 24.0 - 0.5, 0.0, 23.0);
+    uint _S344 = uint(_S342);
+    uint _S345 = uint(_S343);
+    uint _S346 = min(_S344 + 1U, 23U);
+    uint _S347 = min(_S345 + 1U, 23U);
+    float _S348 = _S342 - float(_S344);
+    float _S349 = _S343 - float(_S345);
 
-#line 1180
-    float4 _S336 = frameLtcTexel_0(_S330, _S331, kernelContext_56);
+#line 1189
+    float4 _S350 = frameLtcTexel_0(_S344, _S345, kernelContext_59);
 
-#line 1180
-    float4 _S337 = frameLtcTexel_0(_S332, _S331, kernelContext_56);
-    float4 _S338 = float4(_S334) ;
+#line 1189
+    float4 _S351 = frameLtcTexel_0(_S346, _S345, kernelContext_59);
+    float4 _S352 = float4(_S348) ;
 
-#line 1181
-    float4 _S339 = mix(_S336, _S337, _S338);
+#line 1190
+    float4 _S353 = mix(_S350, _S351, _S352);
 
-#line 1181
-    float4 _S340 = frameLtcTexel_0(_S330, _S333, kernelContext_56);
+#line 1190
+    float4 _S354 = frameLtcTexel_0(_S344, _S347, kernelContext_59);
 
-#line 1181
-    float4 _S341 = frameLtcTexel_0(_S332, _S333, kernelContext_56);
-    float4 _S342 = mix(_S340, _S341, _S338);
-    uint _S343 = _S331 + 24U;
+#line 1190
+    float4 _S355 = frameLtcTexel_0(_S346, _S347, kernelContext_59);
+    float4 _S356 = mix(_S354, _S355, _S352);
+    uint _S357 = _S345 + 24U;
 
-#line 1183
-    float4 _S344 = frameLtcTexel_0(_S330, _S343, kernelContext_56);
+#line 1192
+    float4 _S358 = frameLtcTexel_0(_S344, _S357, kernelContext_59);
 
-#line 1183
-    float4 _S345 = frameLtcTexel_0(_S332, _S343, kernelContext_56);
+#line 1192
+    float4 _S359 = frameLtcTexel_0(_S346, _S357, kernelContext_59);
 
-#line 1183
-    float4 _S346 = mix(_S344, _S345, _S338);
+#line 1192
+    float4 _S360 = mix(_S358, _S359, _S352);
 
-    uint _S347 = _S333 + 24U;
+    uint _S361 = _S347 + 24U;
 
-#line 1185
-    float4 _S348 = frameLtcTexel_0(_S330, _S347, kernelContext_56);
+#line 1194
+    float4 _S362 = frameLtcTexel_0(_S344, _S361, kernelContext_59);
 
-#line 1185
-    float4 _S349 = frameLtcTexel_0(_S332, _S347, kernelContext_56);
-    float4 _S350 = float4(_S335) ;
+#line 1194
+    float4 _S363 = frameLtcTexel_0(_S346, _S361, kernelContext_59);
+    float4 _S364 = float4(_S349) ;
 
-#line 1186
-    float4 _S351 = mix(_S346, mix(_S348, _S349, _S338), _S350);
+#line 1195
+    float4 _S365 = mix(_S360, mix(_S362, _S363, _S352), _S364);
     thread AreaLtc_0 entry_0;
-    (&entry_0)->transform_0 = mix(_S339, _S342, _S350);
-    (&entry_0)->magnitude_0 = _S351.x;
+    (&entry_0)->transform_0 = mix(_S353, _S356, _S364);
+    (&entry_0)->magnitude_0 = _S365.x;
     return entry_0;
 }
 
@@ -4707,40 +4783,39 @@ AreaLtc_0 frameAreaLtc_0(float roughness_5, float cosTheta_0, KernelContext_0 th
 #line 362 "src/rendering/shaders/cy/light.slang"
 float areaLightWindow_0(const Light_0 thread* light_2, float3 surfaceRelativeToCamera_1)
 {
-    float3 _S352 = light_2->positionRelativeToCamera_0 - surfaceRelativeToCamera_1;
-    float _S353 = dot(_S352, _S352) / max(light_2->range_0 * light_2->range_0, 9.99999997475242708e-07);
-    float _S354 = saturate(1.0 - _S353 * _S353);
-    return _S354 * _S354;
+    float3 _S366 = light_2->positionRelativeToCamera_0 - surfaceRelativeToCamera_1;
+    float _S367 = dot(_S366, _S366) / max(light_2->range_0 * light_2->range_0, 9.99999997475242708e-07);
+    float _S368 = saturate(1.0 - _S367 * _S367);
+    return _S368 * _S368;
 }
 
 
 #line 161
 float3 unitOr_0(float3 value_1, float3 fallback_1)
 {
-    float _S355 = dot(value_1, value_1);
+    float _S369 = dot(value_1, value_1);
 
 #line 163
-    float3 _S356;
-    if(_S355 > 9.99999968265522539e-21)
+    float3 _S370;
+    if(_S369 > 9.99999968265522539e-21)
     {
 
 #line 164
-        _S356 = value_1 * float3(rsqrt(_S355)) ;
+        _S370 = value_1 * float3(rsqrt(_S369)) ;
 
 #line 164
     }
     else
     {
 
-)cy_msl",
-    R"cy_msl(#line 164
-        _S356 = fallback_1;
+#line 164
+        _S370 = fallback_1;
 
 #line 164
     }
 
 #line 164
-    return _S356;
+    return _S370;
 }
 
 
@@ -4749,13 +4824,13 @@ float signNotZero_0(float value_2)
 {
 
 #line 120
-    float _S357;
+    float _S371;
 
     if(value_2 >= 0.0)
     {
 
 #line 122
-        _S357 = 1.0;
+        _S371 = 1.0;
 
 #line 122
     }
@@ -4763,44 +4838,44 @@ float signNotZero_0(float value_2)
     {
 
 #line 122
-        _S357 = -1.0;
+        _S371 = -1.0;
 
 #line 122
     }
 
 #line 122
-    return _S357;
+    return _S371;
 }
 
 
 float3 decodeAreaTangent_0(uint word_0)
 {
-    float _S358 = max(float(int(word_0 << 16U) >> 16U) / 32767.0, -1.0);
-    float _S359 = max(float(int(word_0) >> 16U) / 32767.0, -1.0);
-    float _S360 = 1.0 - abs(_S358) - abs(_S359);
+    float _S372 = max(float(int(word_0 << 16U) >> 16U) / 32767.0, -1.0);
+    float _S373 = max(float(int(word_0) >> 16U) / 32767.0, -1.0);
+    float _S374 = 1.0 - abs(_S372) - abs(_S373);
 
 #line 130
-    thread float3 unit_0 = float3(_S358, _S359, _S360);
-    if(_S360 < 0.0)
+    thread float3 unit_0 = float3(_S372, _S373, _S374);
+    if(_S374 < 0.0)
     {
 
-        float _S361 = (1.0 - abs(unit_0.x)) * signNotZero_0(unit_0.y);
+        float _S375 = (1.0 - abs(unit_0.x)) * signNotZero_0(unit_0.y);
         unit_0.x = (1.0 - abs(unit_0.y)) * signNotZero_0(unit_0.x);
-        unit_0.y = _S361;
+        unit_0.y = _S375;
 
 #line 131
     }
 
 #line 138
-    float _S362 = dot(unit_0, unit_0);
+    float _S376 = dot(unit_0, unit_0);
 
 #line 138
-    float3 _S363;
-    if(_S362 > 0.0)
+    float3 _S377;
+    if(_S376 > 0.0)
     {
 
 #line 139
-        _S363 = unit_0 * float3(rsqrt(_S362)) ;
+        _S377 = unit_0 * float3(rsqrt(_S376)) ;
 
 #line 139
     }
@@ -4808,13 +4883,13 @@ float3 decodeAreaTangent_0(uint word_0)
     {
 
 #line 139
-        _S363 = float3(1.0, 0.0, 0.0);
+        _S377 = float3(1.0, 0.0, 0.0);
 
 #line 139
     }
 
 #line 139
-    return _S363;
+    return _S377;
 }
 
 
@@ -4823,13 +4898,13 @@ float3 facingPerpendicular_0(float3 axis_0, float3 towards_0)
 {
 
 #line 168
-    float3 _S364;
+    float3 _S378;
 
     if((abs(axis_0.y)) < 0.99000000953674316)
     {
 
 #line 170
-        _S364 = float3(0.0, 1.0, 0.0);
+        _S378 = float3(0.0, 1.0, 0.0);
 
 #line 170
     }
@@ -4837,11 +4912,11 @@ float3 facingPerpendicular_0(float3 axis_0, float3 towards_0)
     {
 
 #line 170
-        _S364 = float3(1.0, 0.0, 0.0);
+        _S378 = float3(1.0, 0.0, 0.0);
 
 #line 170
     }
-    return unitOr_0(cross(axis_0, towards_0), normalize(cross(axis_0, _S364)));
+    return unitOr_0(cross(axis_0, towards_0), normalize(cross(axis_0, _S378)));
 }
 
 
@@ -4860,18 +4935,18 @@ struct AreaQuad_0
 AreaQuad_0 areaLightQuad_0(const Light_0 thread* light_3, float3 surfaceRelativeToCamera_2)
 {
 
-    uint _S365 = (light_3->kind_0) & 255U;
-    float3 _S366 = light_3->positionRelativeToCamera_0 - surfaceRelativeToCamera_2;
-    float3 _S367 = unitOr_0(light_3->direction_0, float3(0.0, -1.0, 0.0));
+    uint _S379 = (light_3->kind_0) & 255U;
+    float3 _S380 = light_3->positionRelativeToCamera_0 - surfaceRelativeToCamera_2;
+    float3 _S381 = unitOr_0(light_3->direction_0, float3(0.0, -1.0, 0.0));
 
 
     float extentX_0 = light_3->spotScaleBias_0.x;
     float extentY_0 = light_3->spotScaleBias_0.y;
-    bool _S368 = ((light_3->kind_0) & 256U) == 0U;
+    bool _S382 = ((light_3->kind_0) & 256U) == 0U;
 
 #line 185
     bool singleSided_0;
-    if(_S365 == 4U)
+    if(_S379 == 4U)
     {
 
 #line 186
@@ -4883,16 +4958,16 @@ AreaQuad_0 areaLightQuad_0(const Light_0 thread* light_3, float3 surfaceRelative
     {
 
 #line 186
-        singleSided_0 = _S365 == 5U;
+        singleSided_0 = _S379 == 5U;
 
 #line 186
     }
 
 #line 186
-    float3 axisX_0;
+    float3 axisX_1;
 
 #line 186
-    float3 axisY_0;
+    float3 axisY_1;
 
 #line 186
     float extentX_1;
@@ -4903,10 +4978,10 @@ AreaQuad_0 areaLightQuad_0(const Light_0 thread* light_3, float3 surfaceRelative
 #line 186
     if(singleSided_0)
     {
-        float3 _S369 = decodeAreaTangent_0(light_3->shapeWord_0);
-        float3 axisX_1 = unitOr_0(_S369 - _S367 * float3(dot(_S369, _S367)) , facingPerpendicular_0(_S367, _S366));
-        float3 _S370 = cross(_S367, axisX_1);
-        if(_S365 == 5U)
+        float3 _S383 = decodeAreaTangent_0(light_3->shapeWord_0);
+        float3 axisX_2 = unitOr_0(_S383 - _S381 * float3(dot(_S383, _S381)) , facingPerpendicular_0(_S381, _S380));
+        float3 _S384 = cross(_S381, axisX_2);
+        if(_S379 == 5U)
         {
 
             float extentY_2 = extentY_0 * 0.88622695207595825;
@@ -4932,13 +5007,13 @@ AreaQuad_0 areaLightQuad_0(const Light_0 thread* light_3, float3 surfaceRelative
         }
 
 #line 191
-        axisX_0 = axisX_1;
+        axisX_1 = axisX_2;
 
 #line 191
-        axisY_0 = _S370;
+        axisY_1 = _S384;
 
 #line 191
-        singleSided_0 = _S368;
+        singleSided_0 = _S382;
 
 #line 186
     }
@@ -4946,14 +5021,14 @@ AreaQuad_0 areaLightQuad_0(const Light_0 thread* light_3, float3 surfaceRelative
     {
 
 #line 197
-        if(_S365 == 7U)
+        if(_S379 == 7U)
         {
 
 #line 197
-            axisX_0 = facingPerpendicular_0(_S367, _S366);
+            axisX_1 = facingPerpendicular_0(_S381, _S380);
 
 #line 197
-            axisY_0 = _S367;
+            axisY_1 = _S381;
 
 #line 197
             extentX_1 = extentY_0;
@@ -4969,18 +5044,18 @@ AreaQuad_0 areaLightQuad_0(const Light_0 thread* light_3, float3 surfaceRelative
 #line 210
             float extentX_2 = extentX_0 * 0.88622695207595825;
 
-            float3 _S371 = float3(0.0, 0.0, 1.0);
+            float3 _S385 = float3(0.0, 0.0, 1.0);
 
 #line 212
-            float3 _S372 = unitOr_0(_S366, _S371);
-            float3 axisX_2 = unitOr_0(cross(_S371, _S372), float3(1.0, 0.0, 0.0));
-            float3 _S373 = cross(_S372, axisX_2);
+            float3 _S386 = unitOr_0(_S380, _S385);
+            float3 axisX_3 = unitOr_0(cross(_S385, _S386), float3(1.0, 0.0, 0.0));
+            float3 _S387 = cross(_S386, axisX_3);
 
 #line 214
-            axisX_0 = axisX_2;
+            axisX_1 = axisX_3;
 
 #line 214
-            axisY_0 = _S373;
+            axisY_1 = _S387;
 
 #line 214
             extentX_1 = extentX_2;
@@ -4999,22 +5074,22 @@ AreaQuad_0 areaLightQuad_0(const Light_0 thread* light_3, float3 surfaceRelative
 
 #line 217
     thread AreaQuad_0 quad_0;
-    float3 _S374 = axisX_0 * float3(extentX_1) ;
+    float3 _S388 = axisX_1 * float3(extentX_1) ;
 
 #line 218
-    float3 _S375 = _S366 - _S374;
+    float3 _S389 = _S380 - _S388;
 
 #line 218
-    float3 _S376 = axisY_0 * float3(extentY_1) ;
+    float3 _S390 = axisY_1 * float3(extentY_1) ;
 
 #line 218
-    (&quad_0)->corner0_0 = _S375 - _S376;
-    float3 _S377 = _S366 + _S374;
+    (&quad_0)->corner0_0 = _S389 - _S390;
+    float3 _S391 = _S380 + _S388;
 
 #line 219
-    (&quad_0)->corner1_0 = _S377 - _S376;
-    (&quad_0)->corner2_0 = _S377 + _S376;
-    (&quad_0)->corner3_0 = _S375 + _S376;
+    (&quad_0)->corner1_0 = _S391 - _S390;
+    (&quad_0)->corner2_0 = _S391 + _S390;
+    (&quad_0)->corner3_0 = _S389 + _S390;
 
 
     if(!singleSided_0)
@@ -5029,7 +5104,7 @@ AreaQuad_0 areaLightQuad_0(const Light_0 thread* light_3, float3 surfaceRelative
     {
 
 #line 224
-        singleSided_0 = (dot(cross(axisX_0, axisY_0), _S366)) <= 0.0;
+        singleSided_0 = (dot(cross(axisX_1, axisY_1), _S380)) <= 0.0;
 
 #line 224
     }
@@ -5043,17 +5118,17 @@ AreaQuad_0 areaLightQuad_0(const Light_0 thread* light_3, float3 surfaceRelative
 float3 edgeVector_0(float3 a_2, float3 b_2)
 {
 
-    float _S378 = acos(clamp(dot(a_2, b_2), -1.0, 1.0));
-    float3 _S379 = cross(a_2, b_2);
-    float _S380 = length(_S379);
+    float _S392 = acos(clamp(dot(a_2, b_2), -1.0, 1.0));
+    float3 _S393 = cross(a_2, b_2);
+    float _S394 = length(_S393);
 
 #line 234
-    float _S381;
-    if(_S380 > 9.99999997475242708e-07)
+    float _S395;
+    if(_S394 > 9.99999997475242708e-07)
     {
 
 #line 235
-        _S381 = _S378 / _S380;
+        _S395 = _S392 / _S394;
 
 #line 235
     }
@@ -5061,11 +5136,11 @@ float3 edgeVector_0(float3 a_2, float3 b_2)
     {
 
 #line 235
-        _S381 = 1.0;
+        _S395 = 1.0;
 
 #line 235
     }
-    return _S379 * float3(_S381) ;
+    return _S393 * float3(_S395) ;
 }
 
 
@@ -5080,11 +5155,11 @@ PolygonIntegral_0 cosinePolygonVector_0(float3 c0_0, float3 c1_0, float3 c2_0, f
 {
     thread PolygonIntegral_0 result_5;
     (&result_5)->integral_0 = 0.0;
-    float3 _S382 = float3(0.0, 0.0, 1.0);
+    float3 _S396 = float3(0.0, 0.0, 1.0);
 
 #line 253
-    (&result_5)->direction_2 = _S382;
-    array<float3, int(4)> _S383 = { unitOr_0(c0_0, _S382), unitOr_0(c1_0, _S382), unitOr_0(c2_0, _S382), unitOr_0(c3_0, _S382) };
+    (&result_5)->direction_2 = _S396;
+    array<float3, int(4)> _S397 = { unitOr_0(c0_0, _S396), unitOr_0(c1_0, _S396), unitOr_0(c2_0, _S396), unitOr_0(c3_0, _S396) };
 
     thread array<float3, int(5)> clipped_0;
 
@@ -5109,27 +5184,27 @@ PolygonIntegral_0 cosinePolygonVector_0(float3 c0_0, float3 c1_0, float3 c2_0, f
         }
 
 #line 258
-        uint _S384 = index_13;
+        uint _S398 = index_13;
 
 
-        uint _S385 = index_13 + 1U;
+        uint _S399 = index_13 + 1U;
 
 #line 261
-        uint _S386 = _S385 % 4U;
-        float _S387 = _S383[index_13].z;
+        uint _S400 = _S399 % 4U;
+        float _S401 = _S397[index_13].z;
 
 #line 262
-        bool _S388 = _S387 > 0.0;
-        float _S389 = _S383[_S386].z;
+        bool _S402 = _S401 > 0.0;
+        float _S403 = _S397[_S400].z;
 
 #line 263
-        bool _S390 = _S389 > 0.0;
+        bool _S404 = _S403 > 0.0;
 
 #line 263
         uint written_1;
-        if(_S388)
+        if(_S402)
         {
-            clipped_0[written_0] = _S383[_S384];
+            clipped_0[written_0] = _S397[_S398];
 
 #line 266
             written_1 = written_0 + 1U;
@@ -5146,10 +5221,10 @@ PolygonIntegral_0 cosinePolygonVector_0(float3 c0_0, float3 c1_0, float3 c2_0, f
         }
 
 #line 269
-        if(_S388 != _S390)
+        if(_S402 != _S404)
         {
 
-            clipped_0[written_1] = _S383[_S384] + (_S383[_S386] - _S383[_S384]) * float3((_S387 / (_S387 - _S389))) ;
+            clipped_0[written_1] = _S397[_S398] + (_S397[_S400] - _S397[_S398]) * float3((_S401 / (_S401 - _S403))) ;
 
 #line 272
             written_0 = written_1 + 1U;
@@ -5166,7 +5241,7 @@ PolygonIntegral_0 cosinePolygonVector_0(float3 c0_0, float3 c1_0, float3 c2_0, f
         }
 
 #line 258
-        index_13 = _S385;
+        index_13 = _S399;
 
 #line 258
     }
@@ -5176,13 +5251,13 @@ PolygonIntegral_0 cosinePolygonVector_0(float3 c0_0, float3 c1_0, float3 c2_0, f
     {
         return result_5;
     }
-    float3 _S391 = float3(0.0) ;
+    float3 _S405 = float3(0.0) ;
 
 #line 280
     index_13 = 0U;
 
 #line 280
-    float3 sum_2 = _S391;
+    float3 sum_2 = _S405;
     for(;;)
     {
 
@@ -5196,15 +5271,15 @@ PolygonIntegral_0 cosinePolygonVector_0(float3 c0_0, float3 c1_0, float3 c2_0, f
 #line 281
             break;
         }
-        float3 _S392 = unitOr_0(clipped_0[index_13], _S382);
-        uint _S393 = index_13 + 1U;
+        float3 _S406 = unitOr_0(clipped_0[index_13], _S396);
+        uint _S407 = index_13 + 1U;
 
 #line 284
-        uint _S394 = _S393 % written_0;
-        float3 sum_3 = sum_2 + edgeVector_0(_S392, unitOr_0(clipped_0[_S394], _S382));
+        uint _S408 = _S407 % written_0;
+        float3 sum_3 = sum_2 + edgeVector_0(_S406, unitOr_0(clipped_0[_S408], _S396));
 
 #line 281
-        index_13 = _S393;
+        index_13 = _S407;
 
 #line 281
         sum_2 = sum_3;
@@ -5225,17 +5300,17 @@ PolygonIntegral_0 cosinePolygonVector_0(float3 c0_0, float3 c1_0, float3 c2_0, f
 
 
     (&result_5)->integral_0 = sum_2.z / 6.28318548202514648;
-    (&result_5)->direction_2 = unitOr_0(sum_2, _S382);
+    (&result_5)->direction_2 = unitOr_0(sum_2, _S396);
     return result_5;
 }
 
 
 float cosinePolygonIntegral_0(float3 c0_1, float3 c1_1, float3 c2_1, float3 c3_1)
 {
-    PolygonIntegral_0 _S395 = cosinePolygonVector_0(c0_1, c1_1, c2_1, c3_1);
+    PolygonIntegral_0 _S409 = cosinePolygonVector_0(c0_1, c1_1, c2_1, c3_1);
 
 #line 299
-    return _S395.integral_0;
+    return _S409.integral_0;
 }
 
 
@@ -5247,13 +5322,13 @@ float areaFormFactor_0(const AreaQuad_0 thread* quad_1, float3 normal_10)
     }
 
 #line 307
-    float3 _S396;
+    float3 _S410;
 
     if((abs(normal_10.z)) < 0.99900001287460327)
     {
 
 #line 309
-        _S396 = float3(0.0, 0.0, 1.0);
+        _S410 = float3(0.0, 0.0, 1.0);
 
 #line 309
     }
@@ -5261,16 +5336,16 @@ float areaFormFactor_0(const AreaQuad_0 thread* quad_1, float3 normal_10)
     {
 
 #line 309
-        _S396 = float3(1.0, 0.0, 0.0);
+        _S410 = float3(1.0, 0.0, 0.0);
 
 #line 309
     }
-    float3 _S397 = unitOr_0(cross(_S396, normal_10), float3(1.0, 0.0, 0.0));
-    float3 _S398 = cross(normal_10, _S397);
-    float _S399 = cosinePolygonIntegral_0(float3(dot(quad_1->corner0_0, _S397), dot(quad_1->corner0_0, _S398), dot(quad_1->corner0_0, normal_10)), float3(dot(quad_1->corner1_0, _S397), dot(quad_1->corner1_0, _S398), dot(quad_1->corner1_0, normal_10)), float3(dot(quad_1->corner2_0, _S397), dot(quad_1->corner2_0, _S398), dot(quad_1->corner2_0, normal_10)), float3(dot(quad_1->corner3_0, _S397), dot(quad_1->corner3_0, _S398), dot(quad_1->corner3_0, normal_10)));
+    float3 _S411 = unitOr_0(cross(_S410, normal_10), float3(1.0, 0.0, 0.0));
+    float3 _S412 = cross(normal_10, _S411);
+    float _S413 = cosinePolygonIntegral_0(float3(dot(quad_1->corner0_0, _S411), dot(quad_1->corner0_0, _S412), dot(quad_1->corner0_0, normal_10)), float3(dot(quad_1->corner1_0, _S411), dot(quad_1->corner1_0, _S412), dot(quad_1->corner1_0, normal_10)), float3(dot(quad_1->corner2_0, _S411), dot(quad_1->corner2_0, _S412), dot(quad_1->corner2_0, normal_10)), float3(dot(quad_1->corner3_0, _S411), dot(quad_1->corner3_0, _S412), dot(quad_1->corner3_0, normal_10)));
 
 #line 312
-    return _S399;
+    return _S413;
 }
 
 
@@ -5285,14 +5360,14 @@ PolygonIntegral_0 areaSpecularIntegral_0(const AreaQuad_0 thread* quad_2, float3
         return result_6;
     }
 
-    float3 _S400 = unitOr_0(view_1 - normal_11 * float3(clamp(dot(normal_11, view_1), 0.00100000004749745, 1.0)) , float3(1.0, 0.0, 0.0));
-    float3 _S401 = cross(normal_11, _S400);
+    float3 _S414 = unitOr_0(view_1 - normal_11 * float3(clamp(dot(normal_11, view_1), 0.00100000004749745, 1.0)) , float3(1.0, 0.0, 0.0));
+    float3 _S415 = cross(normal_11, _S414);
 
 #line 333
-    float4 _S402 = ltc_0->transform_0;
+    float4 _S416 = ltc_0->transform_0;
 
     thread array<float3, int(4)> local_0;
-    array<float3, int(4)> _S403 = { quad_2->corner0_0, quad_2->corner1_0, quad_2->corner2_0, quad_2->corner3_0 };
+    array<float3, int(4)> _S417 = { quad_2->corner0_0, quad_2->corner1_0, quad_2->corner2_0, quad_2->corner3_0 };
 
 #line 336
     uint index_14 = 0U;
@@ -5310,12 +5385,12 @@ PolygonIntegral_0 areaSpecularIntegral_0(const AreaQuad_0 thread* quad_2, float3
             break;
         }
 
-        float _S404 = dot(_S403[index_14], _S400);
+        float _S418 = dot(_S417[index_14], _S414);
 
 #line 340
-        float _S405 = dot(_S403[index_14], normal_11);
+        float _S419 = dot(_S417[index_14], normal_11);
 
-        local_0[index_14] = float3(_S402.x * _S404 + _S402.y * _S405, _S402.z * dot(_S403[index_14], _S401), _S402.w * _S404 + _S405);
+        local_0[index_14] = float3(_S416.x * _S418 + _S416.y * _S419, _S416.z * dot(_S417[index_14], _S415), _S416.w * _S418 + _S419);
 
 #line 337
         index_14 = index_14 + 1U;
@@ -5324,27 +5399,27 @@ PolygonIntegral_0 areaSpecularIntegral_0(const AreaQuad_0 thread* quad_2, float3
     }
 
 #line 345
-    PolygonIntegral_0 _S406 = cosinePolygonVector_0(local_0[int(0)], local_0[int(1)], local_0[int(2)], local_0[int(3)]);
+    PolygonIntegral_0 _S420 = cosinePolygonVector_0(local_0[int(0)], local_0[int(1)], local_0[int(2)], local_0[int(3)]);
 
 
-    float _S407 = _S402.x;
-
-#line 348
-    float _S408 = _S402.y;
+    float _S421 = _S416.x;
 
 #line 348
-    float _S409 = _S402.w;
+    float _S422 = _S416.y;
 
 #line 348
-    float _S410 = _S407 - _S408 * _S409;
+    float _S423 = _S416.w;
 
 #line 348
-    bool _S411;
-    if((abs(_S410)) >= 9.99999993922529029e-09)
+    float _S424 = _S421 - _S422 * _S423;
+
+#line 348
+    bool _S425;
+    if((abs(_S424)) >= 9.99999993922529029e-09)
     {
 
 #line 349
-        _S411 = (abs(_S402.z)) >= 9.99999993922529029e-09;
+        _S425 = (abs(_S416.z)) >= 9.99999993922529029e-09;
 
 #line 349
     }
@@ -5352,7 +5427,7 @@ PolygonIntegral_0 areaSpecularIntegral_0(const AreaQuad_0 thread* quad_2, float3
     {
 
 #line 349
-        _S411 = false;
+        _S425 = false;
 
 #line 349
     }
@@ -5361,15 +5436,15 @@ PolygonIntegral_0 areaSpecularIntegral_0(const AreaQuad_0 thread* quad_2, float3
     float3 gathered_0;
 
 #line 349
-    if(_S411)
+    if(_S425)
     {
-        float _S412 = _S406.direction_2.x;
+        float _S426 = _S420.direction_2.x;
 
 #line 351
-        float _S413 = _S406.direction_2.z;
+        float _S427 = _S420.direction_2.z;
 
 #line 351
-        gathered_0 = unitOr_0(float3((_S412 - _S408 * _S413) / _S410, _S406.direction_2.y / _S402.z, (_S407 * _S413 - _S409 * _S412) / _S410), _S406.direction_2);
+        gathered_0 = unitOr_0(float3((_S426 - _S422 * _S427) / _S424, _S420.direction_2.y / _S416.z, (_S421 * _S427 - _S423 * _S426) / _S424), _S420.direction_2);
 
 #line 349
     }
@@ -5377,14 +5452,14 @@ PolygonIntegral_0 areaSpecularIntegral_0(const AreaQuad_0 thread* quad_2, float3
     {
 
 #line 349
-        gathered_0 = _S406.direction_2;
+        gathered_0 = _S420.direction_2;
 
 #line 349
     }
 
 #line 355
-    (&result_6)->integral_0 = _S406.integral_0;
-    (&result_6)->direction_2 = unitOr_0(_S400 * float3(gathered_0.x)  + _S401 * float3(gathered_0.y)  + normal_11 * float3(gathered_0.z) , normal_11);
+    (&result_6)->integral_0 = _S420.integral_0;
+    (&result_6)->direction_2 = unitOr_0(_S414 * float3(gathered_0.x)  + _S415 * float3(gathered_0.y)  + normal_11 * float3(gathered_0.z) , normal_11);
 
     return result_6;
 }
@@ -5403,108 +5478,109 @@ AreaShading_0 shadeAreaLight_0(const Light_0 thread* light_4, float3 surfaceRela
 
 
     thread AreaShading_0 result_7;
-    float3 _S414 = float3(0.0) ;
+    float3 _S428 = float3(0.0) ;
 
 #line 383
-    (&result_7)->diffuse_0 = _S414;
-    (&result_7)->specular_0 = _S414;
+    (&result_7)->diffuse_0 = _S428;
+    (&result_7)->specular_0 = _S428;
 
 #line 384
-    float _S415 = areaLightWindow_0(light_4, surfaceRelativeToCamera_3);
+    float _S429 = areaLightWindow_0(light_4, surfaceRelativeToCamera_3);
 
-    if(_S415 <= 0.0)
+    if(_S429 <= 0.0)
     {
         return result_7;
     }
 
 #line 388
-    AreaQuad_0 _S416 = areaLightQuad_0(light_4, surfaceRelativeToCamera_3);
+    AreaQuad_0 _S430 = areaLightQuad_0(light_4, surfaceRelativeToCamera_3);
 
 
-    float3 _S417 = light_4->color_0 * float3((light_4->intensity_0 * _S415)) ;
-    float3 _S418 = albedo_4 * float3((1.0 - metallic_3))  * _S417;
-
-#line 392
-    thread AreaQuad_0 _S419 = _S416;
+    float3 _S431 = light_4->color_0 * float3((light_4->intensity_0 * _S429)) ;
+    float3 _S432 = albedo_4 * float3((1.0 - metallic_3))  * _S431;
 
 #line 392
-    float _S420 = areaFormFactor_0(&_S419, normal_12);
+    thread AreaQuad_0 _S433 = _S430;
 
 #line 392
-    (&result_7)->diffuse_0 = _S418 * float3(_S420) ;
+    float _S434 = areaFormFactor_0(&_S433, normal_12);
+
+#line 392
+    (&result_7)->diffuse_0 = _S432 * float3(_S434) ;
     if(!hasLtc_0)
     {
         return result_7;
     }
 
 #line 395
-    thread AreaQuad_0 _S421 = _S416;
+    thread AreaQuad_0 _S435 = _S430;
 
 #line 395
-    PolygonIntegral_0 _S422 = areaSpecularIntegral_0(&_S421, normal_12, view_2, ltc_1);
+)cy_msl",
+    R"cy_msl(    PolygonIntegral_0 _S436 = areaSpecularIntegral_0(&_S435, normal_12, view_2, ltc_1);
 
 #line 402
-    float3 _S423 = mix(float3(0.03999999910593033) , albedo_4, float3(metallic_3) );
+    float3 _S437 = mix(float3(0.03999999910593033) , albedo_4, float3(metallic_3) );
 
-    (&result_7)->specular_0 = (_S423 + (float3(1.0)  - _S423) * float3(pow(1.0 - saturate(dot(view_2, unitOr_0(view_2 + _S422.direction_2, normal_12))), 5.0)) ) * _S417 * float3((_S422.integral_0 * ltc_1->magnitude_0)) ;
+    (&result_7)->specular_0 = (_S437 + (float3(1.0)  - _S437) * float3(pow(1.0 - saturate(dot(view_2, unitOr_0(view_2 + _S436.direction_2, normal_12))), 5.0)) ) * _S431 * float3((_S436.integral_0 * ltc_1->magnitude_0)) ;
     return result_7;
 }
 
 
-#line 1194 "src/rendering/shaders/cy/frame.slang"
-AreaShading_0 frameAreaShading_0(uint index_15, const Surface_0 thread* surface_7, float3 relativePosition_18, float3 normal_13, float3 viewDir_1, KernelContext_0 thread* kernelContext_57)
+#line 1203 "src/rendering/shaders/cy/frame.slang"
+AreaShading_0 frameAreaShading_0(uint index_15, const Surface_0 thread* surface_7, float3 relativePosition_18, float3 normal_13, float3 viewDir_1, KernelContext_0 thread* kernelContext_60)
 {
 
-    bool _S424 = (kernelContext_57->cyFrameView_0->frame_0->lightingControl_0.x) != 4294967295U;
+    bool _S438 = (kernelContext_60->cyFrameView_0->frame_0->lightingControl_0.x) != 4294967295U;
     thread AreaLtc_0 ltc_2;
     (&ltc_2)->transform_0 = float4(1.0, 0.0, 1.0, 0.0);
     (&ltc_2)->magnitude_0 = 1.0;
-    if(_S424)
+    if(_S438)
     {
 
-#line 1201
-        AreaLtc_0 _S425 = frameAreaLtc_0(surface_7->roughness_1, clamp(dot(normal_13, viewDir_1), 0.00100000004749745, 1.0), kernelContext_57);
+#line 1210
+        AreaLtc_0 _S439 = frameAreaLtc_0(surface_7->roughness_1, clamp(dot(normal_13, viewDir_1), 0.00100000004749745, 1.0), kernelContext_60);
 
-        ltc_2 = _S425;
+        ltc_2 = _S439;
 
-#line 1201
+#line 1210
     }
 
-#line 1201
-    thread Light_0 _S426 = kernelContext_57->cyFrameView_0->lights_0[index_15];
+#line 1210
+    thread Light_0 _S440 = kernelContext_60->cyFrameView_0->lights_0[index_15];
 
-#line 1201
-    thread AreaLtc_0 _S427 = ltc_2;
+#line 1210
+    thread AreaLtc_0 _S441 = ltc_2;
 
-#line 1201
-    AreaShading_0 _S428 = shadeAreaLight_0(&_S426, relativePosition_18, normal_13, viewDir_1, surface_7->albedo_1, surface_7->roughness_1, surface_7->metallic_1, _S424, &_S427);
+#line 1210
+    AreaShading_0 _S442 = shadeAreaLight_0(&_S440, relativePosition_18, normal_13, viewDir_1, surface_7->albedo_1, surface_7->roughness_1, surface_7->metallic_1, _S438, &_S441);
 
 
 
-    return _S428;
+    return _S442;
 }
 
 
 #line 21 "src/rendering/shaders/cy/spot_shadow_bias.slang"
 float slopeSine_0(float3 plane_1, float3 towards_1)
 {
-    float _S429 = dot(plane_1, towards_1);
-    return sqrt(saturate(1.0 - _S429 * _S429));
+    float _S443 = dot(plane_1, towards_1);
+    return sqrt(saturate(1.0 - _S443 * _S443));
 }
 
 
 
 float3 cySpotShadowOffset_0(float3 plane_2, float3 normal_14, float3 towards_2, float reach_0)
 {
-    float _S430 = dot(plane_2, normal_14);
+    float _S444 = dot(plane_2, normal_14);
 
 #line 31
-    float _S431;
-    if((abs(_S430)) > 0.5)
+    float _S445;
+    if((abs(_S444)) > 0.5)
     {
 
 #line 32
-        _S431 = _S430;
+        _S445 = _S444;
 
 #line 32
     }
@@ -5512,21 +5588,21 @@ float3 cySpotShadowOffset_0(float3 plane_2, float3 normal_14, float3 towards_2, 
     {
 
 #line 32
-        _S431 = dot(plane_2, towards_2);
+        _S445 = dot(plane_2, towards_2);
 
 #line 32
     }
-    bool _S432 = _S431 < 0.0;
+    bool _S446 = _S445 < 0.0;
 
 #line 33
-    float3 _S433;
+    float3 _S447;
 
 #line 33
-    if(_S432)
+    if(_S446)
     {
 
 #line 33
-        _S433 = - plane_2;
+        _S447 = - plane_2;
 
 #line 33
     }
@@ -5534,15 +5610,15 @@ float3 cySpotShadowOffset_0(float3 plane_2, float3 normal_14, float3 towards_2, 
     {
 
 #line 33
-        _S433 = plane_2;
+        _S447 = plane_2;
 
 #line 33
     }
-    if(_S432)
+    if(_S446)
     {
 
 #line 34
-        _S431 = - _S430;
+        _S445 = - _S444;
 
 #line 34
     }
@@ -5550,339 +5626,338 @@ float3 cySpotShadowOffset_0(float3 plane_2, float3 normal_14, float3 towards_2, 
     {
 
 #line 34
-        _S431 = _S430;
+        _S445 = _S444;
 
 #line 34
     }
-    float _S434 = reach_0 * slopeSine_0(plane_2, towards_2);
-    float _S435 = reach_0 * slopeSine_0(normal_14, towards_2);
-    float _S436 = 1.0 - _S431 * _S431;
-    if(_S436 < 0.00100000004749745)
+    float _S448 = reach_0 * slopeSine_0(plane_2, towards_2);
+    float _S449 = reach_0 * slopeSine_0(normal_14, towards_2);
+    float _S450 = 1.0 - _S445 * _S445;
+    if(_S450 < 0.00100000004749745)
     {
-        return _S433 * float3(max(_S434, _S435)) ;
+        return _S447 * float3(max(_S448, _S449)) ;
     }
 
-    float _S437 = _S434 - _S431 * _S435;
-    float _S438 = _S435 - _S431 * _S434;
-    if(_S438 <= 0.0)
-    {
-        return _S433 * float3(_S434) ;
-    }
-    if(_S437 <= 0.0)
-    {
-        return normal_14 * float3(_S435) ;
-    }
-    return (_S433 * float3(_S437)  + normal_14 * float3(_S438) ) / float3(_S436) ;
-}
-
-
-#line 1038 "src/rendering/shaders/cy/frame.slang"
-float spotShadowDepth_0(uint map_3, int2 texel_6, KernelContext_0 thread* kernelContext_58)
-{
-
-#line 1038
-    float4 _S439 = cyMaterialLoadTexture_0(kernelContext_58->cyFrameView_0->frame_0->spotShadowControl_0.x, uint2(int2(int(map_3 % 4U), int(map_3 / 4U)) * int2(int(512))  + clamp(texel_6, int2(int(0), int(0)), int2(int(511), int(511)))), kernelContext_58);
-
-#line 1044
-    return _S439.x;
-}
-
-
-#line 1058
-)cy_msl",
-    R"cy_msl(float spotShadowVisibility_0(uint map_4, float3 relativePosition_19, const CySpotReceiver_0 thread* receiver_7, float3 towards_3, KernelContext_0 thread* kernelContext_59)
-{
-
-#line 1059
-    bool _S440;
-
-    if(map_4 >= (min(kernelContext_59->cyFrameView_0->frame_0->spotShadowControl_0.y, 8U)))
-    {
-
-#line 1061
-        _S440 = true;
-
-#line 1061
-    }
-    else
-    {
-
-#line 1061
-        _S440 = (kernelContext_59->cyFrameView_0->frame_0->spotShadowControl_0.x) == 4294967295U;
-
-#line 1061
-    }
-
-#line 1061
-    if(_S440)
-    {
-
-        return 1.0;
-    }
-    uint _S441 = map_4 * 4U;
-    float4 _S442 = kernelContext_59->cyFrameView_0->frame_0->spotShadowToClip_0[_S441];
-    float4 _S443 = kernelContext_59->cyFrameView_0->frame_0->spotShadowToClip_0[_S441 + 1U];
-    float4 _S444 = kernelContext_59->cyFrameView_0->frame_0->spotShadowToClip_0[_S441 + 2U];
-    float4 _S445 = kernelContext_59->cyFrameView_0->frame_0->spotShadowToClip_0[_S441 + 3U];
-    float _S446 = dot(kernelContext_59->cyFrameView_0->frame_0->spotShadowToClip_0[_S441 + 3U], float4(relativePosition_19, 1.0));
-    if(_S446 <= 0.0)
-    {
-        return 1.0;
-    }
-
-
-    float3 _S447 = _S442.xyz;
-
-    float4 _S448 = float4(relativePosition_19 + (cySpotShadowOffset_0(receiver_7->plane_0, receiver_7->normal_4, towards_3, 2.0) + towards_3 * float3(0.5) ) * float3((2.0 * _S446 * rsqrt(max(dot(_S447, _S447), 9.999999960041972e-13)) / 512.0)) , 1.0);
-    float _S449 = dot(_S442, _S448);
-
-#line 1081
-    float _S450 = dot(_S443, _S448);
-
-#line 1081
-    float _S451 = dot(_S444, _S448);
-
-#line 1081
-    float _S452 = dot(_S445, _S448);
+    float _S451 = _S448 - _S445 * _S449;
+    float _S452 = _S449 - _S445 * _S448;
     if(_S452 <= 0.0)
     {
-        return 1.0;
+        return _S447 * float3(_S448) ;
     }
-    float3 _S453 = float3(_S449, _S450, _S451) / float3(_S452) ;
-    float _S454 = _S453.x;
+    if(_S451 <= 0.0)
+    {
+        return normal_14 * float3(_S449) ;
+    }
+    return (_S447 * float3(_S451)  + normal_14 * float3(_S452) ) / float3(_S450) ;
+}
 
-#line 1087
-    if((abs(_S454)) > 1.0)
+
+#line 1047 "src/rendering/shaders/cy/frame.slang"
+float spotShadowDepth_0(uint map_3, int2 texel_6, KernelContext_0 thread* kernelContext_61)
+{
+
+#line 1047
+    float4 _S453 = cyMaterialLoadTexture_0(kernelContext_61->cyFrameView_0->frame_0->spotShadowControl_0.x, uint2(int2(int(map_3 % 4U), int(map_3 / 4U)) * int2(int(512))  + clamp(texel_6, int2(int(0), int(0)), int2(int(511), int(511)))), kernelContext_61);
+
+#line 1053
+    return _S453.x;
+}
+
+
+#line 1067
+float spotShadowVisibility_0(uint map_4, float3 relativePosition_19, const CySpotReceiver_0 thread* receiver_7, float3 towards_3, KernelContext_0 thread* kernelContext_62)
+{
+
+#line 1068
+    bool _S454;
+
+    if(map_4 >= (min(kernelContext_62->cyFrameView_0->frame_0->spotShadowControl_0.y, 8U)))
     {
 
-#line 1087
-        _S440 = true;
+#line 1070
+        _S454 = true;
 
-#line 1087
+#line 1070
     }
     else
     {
 
-#line 1087
-        _S440 = (abs(_S453.y)) > 1.0;
+#line 1070
+        _S454 = (kernelContext_62->cyFrameView_0->frame_0->spotShadowControl_0.x) == 4294967295U;
 
-#line 1087
+#line 1070
     }
 
-#line 1087
-    if(_S440)
+#line 1070
+    if(_S454)
+    {
+
+        return 1.0;
+    }
+    uint _S455 = map_4 * 4U;
+    float4 _S456 = kernelContext_62->cyFrameView_0->frame_0->spotShadowToClip_0[_S455];
+    float4 _S457 = kernelContext_62->cyFrameView_0->frame_0->spotShadowToClip_0[_S455 + 1U];
+    float4 _S458 = kernelContext_62->cyFrameView_0->frame_0->spotShadowToClip_0[_S455 + 2U];
+    float4 _S459 = kernelContext_62->cyFrameView_0->frame_0->spotShadowToClip_0[_S455 + 3U];
+    float _S460 = dot(kernelContext_62->cyFrameView_0->frame_0->spotShadowToClip_0[_S455 + 3U], float4(relativePosition_19, 1.0));
+    if(_S460 <= 0.0)
     {
         return 1.0;
     }
-    float2 _S455 = float2(_S454 * 0.5 + 0.5, 0.5 - _S453.y * 0.5) * float2(512.0)  - float2(0.5) ;
-    float2 _S456 = floor(_S455);
-    float2 _S457 = _S455 - _S456;
 
-    float _S458 = _S457.x;
 
-#line 1095
-    float4 _S459 = float4(3.0) ;
+    float3 _S461 = _S456.xyz;
 
-#line 1095
-    float4 _S460 = float4(1.0 - _S458, 1.0, 1.0, _S458) / _S459;
-    float _S461 = _S457.y;
+    float4 _S462 = float4(relativePosition_19 + (cySpotShadowOffset_0(receiver_7->plane_0, receiver_7->normal_4, towards_3, 2.0) + towards_3 * float3(0.5) ) * float3((2.0 * _S460 * rsqrt(max(dot(_S461, _S461), 9.999999960041972e-13)) / 512.0)) , 1.0);
+    float _S463 = dot(_S456, _S462);
+
+#line 1090
+    float _S464 = dot(_S457, _S462);
+
+#line 1090
+    float _S465 = dot(_S458, _S462);
+
+#line 1090
+    float _S466 = dot(_S459, _S462);
+    if(_S466 <= 0.0)
+    {
+        return 1.0;
+    }
+    float3 _S467 = float3(_S463, _S464, _S465) / float3(_S466) ;
+    float _S468 = _S467.x;
 
 #line 1096
-    float4 _S462 = float4(1.0 - _S461, 1.0, 1.0, _S461) / _S459;
+    if((abs(_S468)) > 1.0)
+    {
 
 #line 1096
+        _S454 = true;
+
+#line 1096
+    }
+    else
+    {
+
+#line 1096
+        _S454 = (abs(_S467.y)) > 1.0;
+
+#line 1096
+    }
+
+#line 1096
+    if(_S454)
+    {
+        return 1.0;
+    }
+    float2 _S469 = float2(_S468 * 0.5 + 0.5, 0.5 - _S467.y * 0.5) * float2(512.0)  - float2(0.5) ;
+    float2 _S470 = floor(_S469);
+    float2 _S471 = _S469 - _S470;
+
+    float _S472 = _S471.x;
+
+#line 1104
+    float4 _S473 = float4(3.0) ;
+
+#line 1104
+    float4 _S474 = float4(1.0 - _S472, 1.0, 1.0, _S472) / _S473;
+    float _S475 = _S471.y;
+
+#line 1105
+    float4 _S476 = float4(1.0 - _S475, 1.0, 1.0, _S475) / _S473;
+
+#line 1105
     int y_3 = int(0);
 
-#line 1096
+#line 1105
     float visible_5 = 0.0;
 
     for(;;)
     {
 
-#line 1098
+#line 1107
         if(y_3 < int(4))
         {
         }
         else
         {
 
-#line 1098
+#line 1107
             break;
         }
 
-#line 1098
+#line 1107
         int x_3 = int(0);
 
         for(;;)
         {
 
-#line 1100
+#line 1109
             if(x_3 < int(4))
             {
             }
             else
             {
 
-#line 1100
+#line 1109
                 break;
             }
 
-#line 1100
-            float _S463 = spotShadowDepth_0(map_4, int2(_S456) + int2(x_3 - int(1), y_3 - int(1)), kernelContext_59);
+#line 1109
+            float _S477 = spotShadowDepth_0(map_4, int2(_S470) + int2(x_3 - int(1), y_3 - int(1)), kernelContext_62);
 
-#line 1100
-            float _S464;
+#line 1109
+            float _S478;
 
 
-            if((_S453.z) >= _S463)
+            if((_S467.z) >= _S477)
             {
 
-#line 1103
-                _S464 = _S460[x_3] * _S462[y_3];
+#line 1112
+                _S478 = _S474[x_3] * _S476[y_3];
 
-#line 1103
+#line 1112
             }
             else
             {
 
-#line 1103
-                _S464 = 0.0;
+#line 1112
+                _S478 = 0.0;
 
-#line 1103
+#line 1112
             }
 
-#line 1103
-            float visible_6 = visible_5 + _S464;
+#line 1112
+            float visible_6 = visible_5 + _S478;
 
-#line 1100
+#line 1109
             x_3 = x_3 + int(1);
 
-#line 1100
+#line 1109
             visible_5 = visible_6;
 
-#line 1100
+#line 1109
         }
 
-#line 1098
+#line 1107
         y_3 = y_3 + int(1);
 
-#line 1098
+#line 1107
     }
 
-#line 1106
+#line 1115
     return visible_5;
 }
 
 
-#line 1220
-LightSample_0 shadowedLightSample_0(uint index_16, float3 relativePosition_20, const CySpotReceiver_0 thread* receiver_8, const CyBakedLights_0 thread* baked_2, KernelContext_0 thread* kernelContext_60)
+#line 1229
+LightSample_0 shadowedLightSample_0(uint index_16, float3 relativePosition_20, const CySpotReceiver_0 thread* receiver_8, const CyBakedLights_0 thread* baked_2, KernelContext_0 thread* kernelContext_63)
 {
 
-#line 1221
-    thread Light_0 _S465 = kernelContext_60->cyFrameView_0->lights_0[index_16];
+#line 1230
+    thread Light_0 _S479 = kernelContext_63->cyFrameView_0->lights_0[index_16];
 
-#line 1221
-    LightSample_0 _S466 = evaluateLight_0(&_S465, relativePosition_20);
+#line 1230
+    LightSample_0 _S480 = evaluateLight_0(&_S479, relativePosition_20);
 
-    thread LightSample_0 sample_1 = _S466;
+    thread LightSample_0 sample_1 = _S480;
 
-#line 1223
+#line 1232
     float visibility_1;
     if(baked_2->active_0)
     {
 
-#line 1224
-        float _S467 = bakedLightFactor_0(index_16, baked_2->mask_0, kernelContext_60);
+#line 1233
+        float _S481 = bakedLightFactor_0(index_16, baked_2->mask_0, kernelContext_63);
 
-#line 1224
-        visibility_1 = _S467;
+#line 1233
+        visibility_1 = _S481;
 
-#line 1224
+#line 1233
     }
     else
     {
 
-#line 1224
+#line 1233
         visibility_1 = 1.0;
 
-#line 1224
+#line 1233
     }
 
-#line 1224
-    bool _S468;
+#line 1233
+    bool _S482;
 
     if(receiver_8->active_1)
     {
 
-#line 1226
-        _S468 = (kernelContext_60->cyFrameView_0->lights_0[index_16].kind_0) == 2U;
+#line 1235
+        _S482 = (kernelContext_63->cyFrameView_0->lights_0[index_16].kind_0) == 2U;
 
-#line 1226
+#line 1235
     }
     else
     {
 
-#line 1226
-        _S468 = false;
+#line 1235
+        _S482 = false;
 
-#line 1226
+#line 1235
     }
 
-#line 1226
-    if(_S468)
+#line 1235
+    if(_S482)
     {
 
-#line 1226
-        _S468 = ((&sample_1)->attenuation_0) > 0.0;
+#line 1235
+        _S482 = ((&sample_1)->attenuation_0) > 0.0;
 
-#line 1226
+#line 1235
     }
     else
     {
 
-#line 1226
-        _S468 = false;
+#line 1235
+        _S482 = false;
 
-#line 1226
+#line 1235
     }
 
-#line 1226
-    if(_S468)
+#line 1235
+    if(_S482)
     {
 
-#line 1226
-        _S468 = (dot(receiver_8->normal_4, (&sample_1)->direction_1)) > 0.0;
+#line 1235
+        _S482 = (dot(receiver_8->normal_4, (&sample_1)->direction_1)) > 0.0;
 
-#line 1226
+#line 1235
     }
     else
     {
 
-#line 1226
-        _S468 = false;
+#line 1235
+        _S482 = false;
 
-#line 1226
+#line 1235
     }
 
-#line 1226
-    if(_S468)
+#line 1235
+    if(_S482)
     {
 
-#line 1226
-        float _S469 = spotShadowVisibility_0(kernelContext_60->cyFrameView_0->lights_0[index_16].shapeWord_0, relativePosition_20, receiver_8, (&sample_1)->direction_1, kernelContext_60);
+#line 1235
+        float _S483 = spotShadowVisibility_0(kernelContext_63->cyFrameView_0->lights_0[index_16].shapeWord_0, relativePosition_20, receiver_8, (&sample_1)->direction_1, kernelContext_63);
 
-#line 1226
-        visibility_1 = min(visibility_1, _S469);
+#line 1235
+        visibility_1 = min(visibility_1, _S483);
 
-#line 1226
+#line 1235
     }
 
-#line 1233
+#line 1242
     if(visibility_1 != 1.0)
     {
         (&sample_1)->illuminance_0 = (&sample_1)->illuminance_0 * float3(visibility_1) ;
 
-#line 1233
+#line 1242
     }
 
 
@@ -5891,551 +5966,551 @@ LightSample_0 shadowedLightSample_0(uint index_16, float3 relativePosition_20, c
 }
 
 
-#line 1366
-float3 accumulateLights_0(const Surface_0 thread* surface_8, float3 relativePosition_21, float3 normal_15, float3 viewDir_2, float2 fragmentCentre_7, uint instanceFlags_4, const CyBakedLights_0 thread* baked_3, KernelContext_0 thread* kernelContext_61)
+#line 1375
+float3 accumulateLights_0(const Surface_0 thread* surface_8, float3 relativePosition_21, float3 normal_15, float3 viewDir_2, float2 fragmentCentre_7, uint instanceFlags_4, const CyBakedLights_0 thread* baked_3, KernelContext_0 thread* kernelContext_64)
 {
 
-#line 1367
-    bool _S470;
+#line 1376
+    bool _S484;
 
-#line 1367
-    float2 _S471 = frameClusterPixel_0(instanceFlags_4, relativePosition_21, fragmentCentre_7, kernelContext_61);
+#line 1376
+    float2 _S485 = frameClusterPixel_0(instanceFlags_4, relativePosition_21, fragmentCentre_7, kernelContext_64);
 
-#line 1367
-    CySpotReceiver_0 _S472 = spotReceiverOf_0(instanceFlags_4, relativePosition_21, normal_15, kernelContext_61);
+#line 1376
+    CySpotReceiver_0 _S486 = spotReceiverOf_0(instanceFlags_4, relativePosition_21, normal_15, kernelContext_64);
 
 
 
-    float3 _S473 = float3(0.0) ;
-    uint _S474 = kernelContext_61->cyFrameView_0->frame_0->counts_0.x;
+    float3 _S487 = float3(0.0) ;
+    uint _S488 = kernelContext_64->cyFrameView_0->frame_0->counts_0.x;
 
-#line 1387
-    bool _S475 = ((kernelContext_61->cyFrameView_0->frame_0->directionalLights_0.w) & 2147483648U) != 0U;
+#line 1396
+    bool _S489 = ((kernelContext_64->cyFrameView_0->frame_0->directionalLights_0.w) & 2147483648U) != 0U;
 
-#line 1387
-    uint _S476;
-    if(_S475)
+#line 1396
+    uint _S490;
+    if(_S489)
     {
 
-#line 1388
-        _S476 = min((kernelContext_61->cyFrameView_0->frame_0->directionalLights_0.w) & 255U, 3U);
+#line 1397
+        _S490 = min((kernelContext_64->cyFrameView_0->frame_0->directionalLights_0.w) & 255U, 3U);
 
-#line 1388
+#line 1397
     }
     else
     {
 
-#line 1388
-        _S476 = _S474;
+#line 1397
+        _S490 = _S488;
 
-#line 1388
+#line 1397
     }
 
-#line 1388
-    uint slot_5 = 0U;
+#line 1397
+    uint slot_6 = 0U;
 
-#line 1388
-    float3 lit_3 = _S473;
+#line 1397
+    float3 lit_3 = _S487;
     for(;;)
     {
 
-#line 1389
-        if(slot_5 < _S476)
+#line 1398
+        if(slot_6 < _S490)
         {
         }
         else
         {
 
-#line 1389
+#line 1398
             break;
         }
 
-#line 1389
-        uint _S477;
+#line 1398
+        uint _S491;
 
-        if(_S475)
+        if(_S489)
         {
 
-#line 1391
-            _S477 = kernelContext_61->cyFrameView_0->frame_0->directionalLights_0[slot_5];
+#line 1400
+            _S491 = kernelContext_64->cyFrameView_0->frame_0->directionalLights_0[slot_6];
 
-#line 1391
+#line 1400
         }
         else
         {
 
-#line 1391
-            _S477 = slot_5;
+#line 1400
+            _S491 = slot_6;
 
-#line 1391
+#line 1400
         }
-        if(!_S475)
+        if(!_S489)
         {
 
-#line 1392
-            _S470 = (kernelContext_61->cyFrameView_0->lights_0[_S477].kind_0) != 0U;
+#line 1401
+            _S484 = (kernelContext_64->cyFrameView_0->lights_0[_S491].kind_0) != 0U;
 
-#line 1392
+#line 1401
         }
         else
         {
 
-#line 1392
-            _S470 = false;
+#line 1401
+            _S484 = false;
 
-#line 1392
+#line 1401
         }
 
-#line 1392
-        if(_S470)
+#line 1401
+        if(_S484)
         {
-            slot_5 = slot_5 + 1U;
+            slot_6 = slot_6 + 1U;
 
-#line 1389
+#line 1398
             continue;
         }
 
-#line 1389
-        float3 _S478 = directionalContribution_0(_S477, surface_8, relativePosition_21, normal_15, viewDir_2, fragmentCentre_7, instanceFlags_4, baked_3, kernelContext_61);
+#line 1398
+        float3 _S492 = directionalContribution_0(_S491, surface_8, relativePosition_21, normal_15, viewDir_2, fragmentCentre_7, instanceFlags_4, baked_3, kernelContext_64);
 
-#line 1389
-        lit_3 = lit_3 + _S478;
+#line 1398
+        lit_3 = lit_3 + _S492;
 
-#line 1389
-        slot_5 = slot_5 + 1U;
+#line 1398
+        slot_6 = slot_6 + 1U;
 
-#line 1389
+#line 1398
     }
 
-#line 1389
-    LocalLightWalk_0 _S479 = localLightWalk_0(relativePosition_21, _S471, fragmentCentre_7, kernelContext_61);
+#line 1398
+    LocalLightWalk_0 _S493 = localLightWalk_0(relativePosition_21, _S485, fragmentCentre_7, kernelContext_64);
 
-#line 1389
+#line 1398
     float3 sampled_0;
 
-#line 1406
-    if(_S479.stochastic_0)
+#line 1415
+    if(_S493.stochastic_0)
     {
 
-#line 1406
-        float4 _S480 = cyMaterialSampleTextureLevel_0(kernelContext_61->cyFrameView_0->frame_0->lightingControl_0.y, fragmentCentre_7 * kernelContext_61->cyFrameView_0->frame_0->extentAndInverse_0.zw, 0.0, kernelContext_61);
+#line 1415
+        float4 _S494 = cyMaterialSampleTextureLevel_0(kernelContext_64->cyFrameView_0->frame_0->lightingControl_0.y, fragmentCentre_7 * kernelContext_64->cyFrameView_0->frame_0->extentAndInverse_0.zw, 0.0, kernelContext_64);
 
-#line 1406
-        sampled_0 = surface_8->albedo_1 * float3((1.0 - surface_8->metallic_1))  * float3(0.31830987334251404)  * _S480.xyz;
+#line 1415
+        sampled_0 = surface_8->albedo_1 * float3((1.0 - surface_8->metallic_1))  * float3(0.31830987334251404)  * _S494.xyz;
 
-#line 1406
+#line 1415
     }
     else
     {
 
-#line 1406
-        sampled_0 = _S473;
+#line 1415
+        sampled_0 = _S487;
 
-#line 1406
+#line 1415
     }
 
-#line 1406
-    slot_5 = 0U;
+#line 1415
+    slot_6 = 0U;
 
-#line 1412
+#line 1421
     for(;;)
     {
 
-#line 1412
-        if(slot_5 < (_S479.count_4))
+#line 1421
+        if(slot_6 < (_S493.count_4))
         {
         }
         else
         {
 
-#line 1412
+#line 1421
             break;
         }
 
-#line 1412
-        thread LocalLightWalk_0 _S481 = _S479;
+#line 1421
+        thread LocalLightWalk_0 _S495 = _S493;
 
-#line 1412
-        uint _S482 = localLightIndex_0(&_S481, slot_5, kernelContext_61);
+#line 1421
+        uint _S496 = localLightIndex_0(&_S495, slot_6, kernelContext_64);
 
 
-        if(_S482 >= _S474)
+        if(_S496 >= _S488)
         {
 
-#line 1415
-            _S470 = true;
+#line 1424
+            _S484 = true;
 
-#line 1415
+#line 1424
         }
         else
         {
 
-#line 1415
-            _S470 = (kernelContext_61->cyFrameView_0->lights_0[_S482].kind_0) == 0U;
+#line 1424
+            _S484 = (kernelContext_64->cyFrameView_0->lights_0[_S496].kind_0) == 0U;
 
-#line 1415
-        }
-
-#line 1415
-        bool _S483;
-
-#line 1415
-        if(_S470)
-        {
-
-#line 1415
-            _S483 = true;
-
-#line 1415
-        }
-        else
-        {
-
-#line 1415
-            _S483 = (kernelContext_61->cyFrameView_0->lights_0[_S482].kind_0) == 8U;
-
-#line 1415
-        }
-
-#line 1415
-        if(_S483)
-        {
-
-            slot_5 = slot_5 + 1U;
-
-#line 1412
-            continue;
+#line 1424
         }
 
 #line 1424
-        float3 _S484 = kernelContext_61->cyFrameView_0->lights_0[_S482].positionRelativeToCamera_0 - relativePosition_21;
+        bool _S497;
 
 #line 1424
-        bool _S485;
-        if(_S479.clustered_0)
+        if(_S484)
         {
 
-#line 1425
-            _S485 = (dot(_S484, _S484)) >= (kernelContext_61->cyFrameView_0->lights_0[_S482].range_0 * kernelContext_61->cyFrameView_0->lights_0[_S482].range_0);
+#line 1424
+            _S497 = true;
 
-#line 1425
+#line 1424
         }
         else
         {
 
-#line 1425
-            _S485 = false;
+#line 1424
+            _S497 = (kernelContext_64->cyFrameView_0->lights_0[_S496].kind_0) == 8U;
 
-#line 1425
+#line 1424
         }
 
-#line 1425
-        if(_S485)
+#line 1424
+        if(_S497)
         {
-            slot_5 = slot_5 + 1U;
 
-#line 1412
+            slot_6 = slot_6 + 1U;
+
+#line 1421
             continue;
         }
 
-#line 1429
-        if(isAreaLight_0(kernelContext_61->cyFrameView_0->lights_0[_S482].kind_0))
+#line 1433
+        float3 _S498 = kernelContext_64->cyFrameView_0->lights_0[_S496].positionRelativeToCamera_0 - relativePosition_21;
+
+#line 1433
+        bool _S499;
+        if(_S493.clustered_0)
         {
 
-#line 1429
-            AreaShading_0 _S486 = frameAreaShading_0(_S482, surface_8, relativePosition_21, normal_15, viewDir_2, kernelContext_61);
+#line 1434
+            _S499 = (dot(_S498, _S498)) >= (kernelContext_64->cyFrameView_0->lights_0[_S496].range_0 * kernelContext_64->cyFrameView_0->lights_0[_S496].range_0);
+
+#line 1434
+        }
+        else
+        {
+
+#line 1434
+            _S499 = false;
+
+#line 1434
+        }
+
+#line 1434
+        if(_S499)
+        {
+            slot_6 = slot_6 + 1U;
+
+#line 1421
+            continue;
+        }
+
+#line 1438
+        if(isAreaLight_0(kernelContext_64->cyFrameView_0->lights_0[_S496].kind_0))
+        {
+
+#line 1438
+            AreaShading_0 _S500 = frameAreaShading_0(_S496, surface_8, relativePosition_21, normal_15, viewDir_2, kernelContext_64);
 
 
-            if(_S479.stochastic_0)
+            if(_S493.stochastic_0)
             {
 
-#line 1432
-                sampled_0 = sampled_0 + _S486.specular_0 * float3(_S479.weight_3) ;
+#line 1441
+                sampled_0 = sampled_0 + _S500.specular_0 * float3(_S493.weight_3) ;
 
 
-                slot_5 = slot_5 + 1U;
+                slot_6 = slot_6 + 1U;
 
-#line 1412
+#line 1421
                 continue;
             }
 
-#line 1412
-            float _S487;
+#line 1421
+            float _S501;
 
-#line 1438
+#line 1447
             if(baked_3->active_0)
             {
 
-#line 1438
-                float _S488 = bakedLightFactor_0(_S482, baked_3->mask_0, kernelContext_61);
+#line 1447
+                float _S502 = bakedLightFactor_0(_S496, baked_3->mask_0, kernelContext_64);
 
-#line 1438
-                _S487 = _S488;
+#line 1447
+                _S501 = _S502;
 
-#line 1438
+#line 1447
             }
             else
             {
 
-#line 1438
-                _S487 = 1.0;
+#line 1447
+                _S501 = 1.0;
 
-#line 1438
+#line 1447
             }
 
-#line 1438
-            lit_3 = lit_3 + (_S486.diffuse_0 + _S486.specular_0) * float3(_S487) ;
+#line 1447
+            lit_3 = lit_3 + (_S500.diffuse_0 + _S500.specular_0) * float3(_S501) ;
 
-            slot_5 = slot_5 + 1U;
+            slot_6 = slot_6 + 1U;
 
-#line 1412
+#line 1421
             continue;
         }
 
-#line 1442
-        if(_S479.stochastic_0)
+#line 1451
+        if(_S493.stochastic_0)
         {
 
-#line 1442
-            thread Light_0 _S489 = kernelContext_61->cyFrameView_0->lights_0[_S482];
+#line 1451
+            thread Light_0 _S503 = kernelContext_64->cyFrameView_0->lights_0[_S496];
 
-#line 1442
-            LightSample_0 _S490 = evaluateLight_0(&_S489, relativePosition_21);
+#line 1451
+            LightSample_0 _S504 = evaluateLight_0(&_S503, relativePosition_21);
 
-#line 1442
-            sampled_0 = sampled_0 + specularGgx_0(normal_15, viewDir_2, _S490.direction_1, surface_8->roughness_1, computeF0_0(surface_8->albedo_1, surface_8->metallic_1)) * _S490.illuminance_0 * float3(saturate(dot(normal_15, _S490.direction_1)))  * float3(_S479.weight_3) ;
+#line 1451
+            sampled_0 = sampled_0 + specularGgx_0(normal_15, viewDir_2, _S504.direction_1, surface_8->roughness_1, computeF0_0(surface_8->albedo_1, surface_8->metallic_1)) * _S504.illuminance_0 * float3(saturate(dot(normal_15, _S504.direction_1)))  * float3(_S493.weight_3) ;
 
-#line 1449
-            slot_5 = slot_5 + 1U;
+#line 1458
+            slot_6 = slot_6 + 1U;
 
-#line 1412
+#line 1421
             continue;
         }
 
-#line 1412
-        thread CySpotReceiver_0 _S491 = _S472;
+#line 1421
+        thread CySpotReceiver_0 _S505 = _S486;
 
-#line 1412
-        LightSample_0 _S492 = shadowedLightSample_0(_S482, relativePosition_21, &_S491, baked_3, kernelContext_61);
+#line 1421
+        LightSample_0 _S506 = shadowedLightSample_0(_S496, relativePosition_21, &_S505, baked_3, kernelContext_64);
 
-#line 1412
-        thread LightSample_0 _S493 = _S492;
+#line 1421
+        thread LightSample_0 _S507 = _S506;
 
-#line 1412
-        float3 _S494 = shadeSurfaceWithLight_0(surface_8, normal_15, viewDir_2, &_S493);
+#line 1421
+        float3 _S508 = shadeSurfaceWithLight_0(surface_8, normal_15, viewDir_2, &_S507);
 
-#line 1412
-        lit_3 = lit_3 + _S494;
+#line 1421
+        lit_3 = lit_3 + _S508;
 
-#line 1412
-        slot_5 = slot_5 + 1U;
+#line 1421
+        slot_6 = slot_6 + 1U;
 
-#line 1412
+#line 1421
     }
 
-#line 1454
-    if(_S479.stochastic_0)
+#line 1463
+    if(_S493.stochastic_0)
     {
 
-#line 1454
+#line 1463
         lit_3 = lit_3 + sampled_0;
 
-#line 1454
+#line 1463
     }
 
-#line 1454
+#line 1463
     return lit_3;
 }
 
 
-#line 1760
-float3 lightmapAmbient_0(float2 uv_18, float3 normal_16, KernelContext_0 thread* kernelContext_62)
+#line 1785
+float3 lightmapAmbient_0(float2 uv_20, float3 normal_16, KernelContext_0 thread* kernelContext_65)
 {
 
-#line 1760
-    float4 _S495 = cyMaterialSampleTexture_0(kernelContext_62->cyFrameView_0->frame_0->lightmapControl_0.x, uv_18, kernelContext_62);
+#line 1785
+    float4 _S509 = cyMaterialSampleTexture_0(kernelContext_65->cyFrameView_0->frame_0->lightmapControl_0.x, uv_20, kernelContext_65);
 
 
-    uint _S496 = kernelContext_62->cyFrameView_0->frame_0->lightmapControl_0.w;
-    if(_S496 == 2U)
+    uint _S510 = kernelContext_65->cyFrameView_0->frame_0->lightmapControl_0.w;
+    if(_S510 == 2U)
     {
 
-#line 1764
-        float4 _S497 = cyMaterialSampleTexture_0(kernelContext_62->cyFrameView_0->frame_0->lightmapControl_0.y, uv_18, kernelContext_62);
+#line 1789
+        float4 _S511 = cyMaterialSampleTexture_0(kernelContext_65->cyFrameView_0->frame_0->lightmapControl_0.y, uv_20, kernelContext_65);
 
 
 
-        return _S495.xyz * float3((max(0.0, 1.0 + dot(_S497.xyz, normal_16)) / max(_S497.w, 0.00100000004749745))) ;
-    }
-    if(_S496 == 3U)
-    {
-
-#line 1770
-        float4 _S498 = cyMaterialSampleTexture_0(kernelContext_62->cyFrameView_0->frame_0->lightmapControl_0.y, uv_18, kernelContext_62);
-
-#line 1770
-        float4 _S499 = cyMaterialSampleTexture_0(kernelContext_62->cyFrameView_0->frame_0->lightmapControl_0.z, uv_18, kernelContext_62);
-
-
-
-        return float3(max(0.0, _S495.w + dot(_S495.xyz, normal_16)), max(0.0, _S498.w + dot(_S498.xyz, normal_16)), max(0.0, _S499.w + dot(_S499.xyz, normal_16)));
-    }
-
-
-    return _S495.xyz;
-}
-
-
-#line 1538
-float4 probeVolumeTexel_0(uint3 probe_0, uint texel_7, KernelContext_0 thread* kernelContext_63)
-{
-    uint3 _S500 = kernelContext_63->cyFrameView_0->frame_0->probeVolumeControl_0.yzw;
-
-    uint _S501 = _S500.y;
-
-#line 1542
-    float4 _S502 = cyMaterialSampleTextureLevel_0(kernelContext_63->cyFrameView_0->frame_0->probeVolumeControl_0.x, (float2(float(probe_0.x * 5U + texel_7), float(probe_0.y + _S501 * probe_0.z)) + float2(0.5) ) / float2(float(_S500.x * 5U), float(_S501 * _S500.z)), 0.0, kernelContext_63);
-
-
-    return _S502;
-}
-
-
-
-float probeVisibility_0(float4 distances0_0, float4 distances1_0, float3 probePosition_0, float3 position_2, float3 normal_17, float3 query_0, KernelContext_0 thread* kernelContext_64)
-{
-
-    float3 _S503 = probePosition_0 - position_2;
-    float _S504 = dot(_S503, _S503);
-
-#line 1554
-    float3 _S505;
-    if(_S504 > 9.999999960041972e-13)
-    {
-
-#line 1555
-        _S505 = _S503 * float3(rsqrt(_S504)) ;
-
-#line 1555
-    }
-    else
-    {
-
-#line 1555
-        _S505 = normal_17;
-
-#line 1555
-    }
-    float _S506 = max(0.00009999999747379, (dot(_S505, normal_17) + 1.0) * 0.5);
-    float _S507 = _S506 * _S506 + 0.20000000298023224;
-
-
-
-    float3 _S508 = query_0 - probePosition_0;
-
-#line 1561
-    float _S509;
-    if((_S508.x) >= 0.0)
-    {
-
-#line 1562
-        _S509 = distances0_0.y;
-
-#line 1562
-    }
-    else
-    {
-
-#line 1562
-        _S509 = distances0_0.z;
-
-#line 1562
-    }
-
-#line 1562
-    float _S510;
-    if((_S508.y) >= 0.0)
-    {
-
-#line 1563
-        _S510 = distances0_0.w;
-
-#line 1563
-    }
-    else
-    {
-
-#line 1563
-        _S510 = distances1_0.x;
-
-#line 1563
-    }
-
-#line 1563
-    float _S511;
-    if((_S508.z) >= 0.0)
-    {
-
-#line 1564
-        _S511 = distances1_0.y;
-
-#line 1564
-    }
-    else
-    {
-
-#line 1564
-        _S511 = distances1_0.z;
-
-#line 1564
-    }
-
-#line 1564
-    float3 _S512 = float3(kernelContext_64->cyFrameView_0->frame_0->probeVolumeParams_0.z) ;
-
-    float3 _S513 = saturate((float3(_S509, _S510, _S511) + _S512 - abs(_S508)) / _S512);
-    return _S507 * min(_S513.x, min(_S513.y, _S513.z));
-}
-
-
-
-float3 probeVolumeAmbient_0(float3 position_3, float3 normal_18, float3 flat_0, KernelContext_0 thread* kernelContext_65)
-{
-    uint3 _S514 = kernelContext_65->cyFrameView_0->frame_0->probeVolumeControl_0.yzw;
-
-    float3 _S515 = position_3 + normal_18 * float3(kernelContext_65->cyFrameView_0->frame_0->probeVolumeParams_0.y) ;
-
-#line 1576
-    float3 _S516 = float3(kernelContext_65->cyFrameView_0->frame_0->probeVolumeOrigin_0.w) ;
-    float3 _S517 = (_S515 - kernelContext_65->cyFrameView_0->frame_0->probeVolumeOrigin_0.xyz) / _S516;
-
-#line 1577
-    float3 _S518 = float3(1.0) ;
-    float3 _S519 = float3(_S514) - _S518;
-    float3 _S520 = float3(0.0) ;
-
-#line 1579
-    float3 _S521 = max(max(- _S517, _S517 - _S519), _S520);
 )cy_msl",
-    R"cy_msl(    float _S522 = saturate(1.0 - max(_S521.x, max(_S521.y, _S521.z)));
-    if(_S522 <= 0.0)
+    R"cy_msl(        return _S509.xyz * float3((max(0.0, 1.0 + dot(_S511.xyz, normal_16)) / max(_S511.w, 0.00100000004749745))) ;
+    }
+    if(_S510 == 3U)
+    {
+
+#line 1795
+        float4 _S512 = cyMaterialSampleTexture_0(kernelContext_65->cyFrameView_0->frame_0->lightmapControl_0.y, uv_20, kernelContext_65);
+
+#line 1795
+        float4 _S513 = cyMaterialSampleTexture_0(kernelContext_65->cyFrameView_0->frame_0->lightmapControl_0.z, uv_20, kernelContext_65);
+
+
+
+        return float3(max(0.0, _S509.w + dot(_S509.xyz, normal_16)), max(0.0, _S512.w + dot(_S512.xyz, normal_16)), max(0.0, _S513.w + dot(_S513.xyz, normal_16)));
+    }
+
+
+    return _S509.xyz;
+}
+
+
+#line 1547
+float4 probeVolumeTexel_0(uint3 probe_0, uint texel_7, KernelContext_0 thread* kernelContext_66)
+{
+    uint3 _S514 = kernelContext_66->cyFrameView_0->frame_0->probeVolumeControl_0.yzw;
+
+    uint _S515 = _S514.y;
+
+#line 1551
+    float4 _S516 = cyMaterialSampleTextureLevel_0(kernelContext_66->cyFrameView_0->frame_0->probeVolumeControl_0.x, (float2(float(probe_0.x * 5U + texel_7), float(probe_0.y + _S515 * probe_0.z)) + float2(0.5) ) / float2(float(_S514.x * 5U), float(_S515 * _S514.z)), 0.0, kernelContext_66);
+
+
+    return _S516;
+}
+
+
+
+float probeVisibility_0(float4 distances0_0, float4 distances1_0, float3 probePosition_0, float3 position_2, float3 normal_17, float3 query_0, KernelContext_0 thread* kernelContext_67)
+{
+
+    float3 _S517 = probePosition_0 - position_2;
+    float _S518 = dot(_S517, _S517);
+
+#line 1563
+    float3 _S519;
+    if(_S518 > 9.999999960041972e-13)
+    {
+
+#line 1564
+        _S519 = _S517 * float3(rsqrt(_S518)) ;
+
+#line 1564
+    }
+    else
+    {
+
+#line 1564
+        _S519 = normal_17;
+
+#line 1564
+    }
+    float _S520 = max(0.00009999999747379, (dot(_S519, normal_17) + 1.0) * 0.5);
+    float _S521 = _S520 * _S520 + 0.20000000298023224;
+
+
+
+    float3 _S522 = query_0 - probePosition_0;
+
+#line 1570
+    float _S523;
+    if((_S522.x) >= 0.0)
+    {
+
+#line 1571
+        _S523 = distances0_0.y;
+
+#line 1571
+    }
+    else
+    {
+
+#line 1571
+        _S523 = distances0_0.z;
+
+#line 1571
+    }
+
+#line 1571
+    float _S524;
+    if((_S522.y) >= 0.0)
+    {
+
+#line 1572
+        _S524 = distances0_0.w;
+
+#line 1572
+    }
+    else
+    {
+
+#line 1572
+        _S524 = distances1_0.x;
+
+#line 1572
+    }
+
+#line 1572
+    float _S525;
+    if((_S522.z) >= 0.0)
+    {
+
+#line 1573
+        _S525 = distances1_0.y;
+
+#line 1573
+    }
+    else
+    {
+
+#line 1573
+        _S525 = distances1_0.z;
+
+#line 1573
+    }
+
+#line 1573
+    float3 _S526 = float3(kernelContext_67->cyFrameView_0->frame_0->probeVolumeParams_0.z) ;
+
+    float3 _S527 = saturate((float3(_S523, _S524, _S525) + _S526 - abs(_S522)) / _S526);
+    return _S521 * min(_S527.x, min(_S527.y, _S527.z));
+}
+
+
+
+float3 probeVolumeAmbient_0(float3 position_3, float3 normal_18, float3 flat_0, KernelContext_0 thread* kernelContext_68)
+{
+    uint3 _S528 = kernelContext_68->cyFrameView_0->frame_0->probeVolumeControl_0.yzw;
+
+    float3 _S529 = position_3 + normal_18 * float3(kernelContext_68->cyFrameView_0->frame_0->probeVolumeParams_0.y) ;
+
+#line 1585
+    float3 _S530 = float3(kernelContext_68->cyFrameView_0->frame_0->probeVolumeOrigin_0.w) ;
+    float3 _S531 = (_S529 - kernelContext_68->cyFrameView_0->frame_0->probeVolumeOrigin_0.xyz) / _S530;
+
+#line 1586
+    float3 _S532 = float3(1.0) ;
+    float3 _S533 = float3(_S528) - _S532;
+    float3 _S534 = float3(0.0) ;
+
+#line 1588
+    float3 _S535 = max(max(- _S531, _S531 - _S533), _S534);
+    float _S536 = saturate(1.0 - max(_S535.x, max(_S535.y, _S535.z)));
+    if(_S536 <= 0.0)
     {
         return flat_0;
     }
-    float3 _S523 = clamp(_S517, _S520, _S519);
-    uint3 _S524 = min(uint3(floor(_S523)), uint3(max(int3(_S514) - int3(int(2)) , int3(int(0)) )));
-    float3 _S525 = _S523 - float3(_S524);
+    float3 _S537 = clamp(_S531, _S534, _S533);
+    uint3 _S538 = min(uint3(floor(_S537)), uint3(max(int3(_S528) - int3(int(2)) , int3(int(0)) )));
+    float3 _S539 = _S537 - float3(_S538);
 
 
-    float4 _S526 = float4(0.28209498524665833, 0.32573533058166504 * normal_18.y, 0.32573533058166504 * normal_18.z, 0.32573533058166504 * normal_18.x);
+    float4 _S540 = float4(0.28209498524665833, 0.32573533058166504 * normal_18.y, 0.32573533058166504 * normal_18.z, 0.32573533058166504 * normal_18.x);
 
-#line 1590
+#line 1599
     uint corner_3 = 0U;
 
-#line 1590
-    float3 total_0 = _S520;
+#line 1599
+    float3 total_0 = _S534;
 
-#line 1590
+#line 1599
     float weightSum_0 = 0.0;
 
 
@@ -6443,196 +6518,196 @@ float3 probeVolumeAmbient_0(float3 position_3, float3 normal_18, float3 flat_0, 
     for(;;)
     {
 
-#line 1594
+#line 1603
         if(corner_3 < 8U)
         {
         }
         else
         {
 
-#line 1594
+#line 1603
             break;
         }
-        uint3 _S527 = uint3(corner_3 & 1U, (corner_3 >> 1U) & 1U, (corner_3 >> 2U) & 1U);
-        uint3 _S528 = min(_S524 + _S527, _S514 - uint3(1U) );
-        float3 _S529 = float3(_S527);
-        float3 _S530 = _S529 * _S525 + (_S518 - _S529) * (_S518 - _S525);
+        uint3 _S541 = uint3(corner_3 & 1U, (corner_3 >> 1U) & 1U, (corner_3 >> 2U) & 1U);
+        uint3 _S542 = min(_S538 + _S541, _S528 - uint3(1U) );
+        float3 _S543 = float3(_S541);
+        float3 _S544 = _S543 * _S539 + (_S532 - _S543) * (_S532 - _S539);
 
-#line 1599
-        float4 _S531 = probeVolumeTexel_0(_S528, 3U, kernelContext_65);
+#line 1608
+        float4 _S545 = probeVolumeTexel_0(_S542, 3U, kernelContext_68);
 
-        float _S532 = _S530.x * _S530.y * _S530.z * _S531.x;
-        if(_S532 <= 0.0)
+        float _S546 = _S544.x * _S544.y * _S544.z * _S545.x;
+        if(_S546 <= 0.0)
         {
             corner_3 = corner_3 + 1U;
 
-#line 1594
+#line 1603
             continue;
         }
 
-#line 1594
-        float4 _S533 = probeVolumeTexel_0(_S528, 4U, kernelContext_65);
+#line 1603
+        float4 _S547 = probeVolumeTexel_0(_S542, 4U, kernelContext_68);
 
-#line 1594
-        float _S534 = probeVisibility_0(_S531, _S533, kernelContext_65->cyFrameView_0->frame_0->probeVolumeOrigin_0.xyz + float3(_S528) * _S516, position_3, normal_18, _S515, kernelContext_65);
+#line 1603
+        float _S548 = probeVisibility_0(_S545, _S547, kernelContext_68->cyFrameView_0->frame_0->probeVolumeOrigin_0.xyz + float3(_S542) * _S530, position_3, normal_18, _S529, kernelContext_68);
 
-#line 1609
-        float _S535 = _S532 * _S534;
+#line 1618
+        float _S549 = _S546 * _S548;
 
-#line 1609
-        float4 _S536 = probeVolumeTexel_0(_S528, 0U, kernelContext_65);
-        float _S537 = dot(_S536, _S526);
+#line 1618
+        float4 _S550 = probeVolumeTexel_0(_S542, 0U, kernelContext_68);
+        float _S551 = dot(_S550, _S540);
 
-#line 1610
-        float4 _S538 = probeVolumeTexel_0(_S528, 1U, kernelContext_65);
-        float _S539 = dot(_S538, _S526);
+#line 1619
+        float4 _S552 = probeVolumeTexel_0(_S542, 1U, kernelContext_68);
+        float _S553 = dot(_S552, _S540);
 
-#line 1611
-        float4 _S540 = probeVolumeTexel_0(_S528, 2U, kernelContext_65);
+#line 1620
+        float4 _S554 = probeVolumeTexel_0(_S542, 2U, kernelContext_68);
 
 
 
-        float weightSum_1 = weightSum_0 + _S535;
+        float weightSum_1 = weightSum_0 + _S549;
 
-#line 1615
-        total_0 = total_0 + max(float3(_S537, _S539, dot(_S540, _S526)) * float3(kernelContext_65->cyFrameView_0->frame_0->probeVolumeParams_0.x) , _S520) * float3(_S535) ;
+#line 1624
+        total_0 = total_0 + max(float3(_S551, _S553, dot(_S554, _S540)) * float3(kernelContext_68->cyFrameView_0->frame_0->probeVolumeParams_0.x) , _S534) * float3(_S549) ;
 
-#line 1615
+#line 1624
         weightSum_0 = weightSum_1;
 
-#line 1594
+#line 1603
         corner_3 = corner_3 + 1U;
 
-#line 1594
+#line 1603
     }
 
-#line 1617
+#line 1626
     if(weightSum_0 > 9.99999997475242708e-07)
     {
 
-#line 1617
+#line 1626
         total_0 = total_0 / float3(weightSum_0) ;
 
-#line 1617
+#line 1626
     }
     else
     {
 
-#line 1617
+#line 1626
         total_0 = flat_0;
 
-#line 1617
+#line 1626
     }
-    return mix(flat_0, total_0, float3(_S522) );
+    return mix(flat_0, total_0, float3(_S536) );
 }
 
 
-#line 1472
-float3 frameGiSample_0(uint slot_6, float2 fragmentCentre_8, KernelContext_0 thread* kernelContext_66)
+#line 1481
+float3 frameGiSample_0(uint slot_7, float2 fragmentCentre_8, KernelContext_0 thread* kernelContext_69)
 {
 
-#line 1472
-    float4 _S541 = cyMaterialSampleTextureLevel_0(slot_6, fragmentCentre_8 * kernelContext_66->cyFrameView_0->frame_0->extentAndInverse_0.zw, 0.0, kernelContext_66);
+#line 1481
+    float4 _S555 = cyMaterialSampleTextureLevel_0(slot_7, fragmentCentre_8 * kernelContext_69->cyFrameView_0->frame_0->extentAndInverse_0.zw, 0.0, kernelContext_69);
 
-    return _S541.xyz;
+    return _S555.xyz;
 }
 
 
-#line 1483
-float3 frameGiAmbient_0(bool lightmapped_4, float2 fragmentCentre_9, float3 relativePosition_22, float3 normal_19, float3 ambient_0, KernelContext_0 thread* kernelContext_67)
+#line 1492
+float3 frameGiAmbient_0(bool lightmapped_4, float2 fragmentCentre_9, float3 relativePosition_22, float3 normal_19, float3 ambient_0, KernelContext_0 thread* kernelContext_70)
 {
 
-    uint _S542 = kernelContext_67->cyFrameView_0->frame_0->giControl_0.z;
+    uint _S556 = kernelContext_70->cyFrameView_0->frame_0->giControl_0.z;
 
-#line 1486
-    float3 _S543 = frameGiSample_0(kernelContext_67->cyFrameView_0->frame_0->giControl_0.x, fragmentCentre_9, kernelContext_67);
+#line 1495
+    float3 _S557 = frameGiSample_0(kernelContext_70->cyFrameView_0->frame_0->giControl_0.x, fragmentCentre_9, kernelContext_70);
 
-#line 1486
-    float3 _S544;
+#line 1495
+    float3 _S558;
 
     if(lightmapped_4)
     {
-        if((_S542 & 2U) != 0U)
+        if((_S556 & 2U) != 0U)
         {
 
-#line 1490
-            _S544 = _S543;
+#line 1499
+            _S558 = _S557;
 
-#line 1490
+#line 1499
         }
         else
         {
 
-#line 1490
-            _S544 = ambient_0;
+#line 1499
+            _S558 = ambient_0;
 
-#line 1490
+#line 1499
         }
 
-#line 1490
-        return _S544;
+#line 1499
+        return _S558;
     }
-    if((kernelContext_67->cyFrameView_0->frame_0->probeVolumeControl_0.x) != 4294967295U)
+    if((kernelContext_70->cyFrameView_0->frame_0->probeVolumeControl_0.x) != 4294967295U)
     {
-        if((_S542 & 4U) != 0U)
+        if((_S556 & 4U) != 0U)
         {
-            return _S543;
+            return _S557;
         }
-        if((_S542 & 1U) != 0U)
+        if((_S556 & 1U) != 0U)
         {
 
-#line 1498
-            float3 _S545 = probeVolumeAmbient_0(relativePosition_22, normal_19, _S543, kernelContext_67);
+#line 1507
+            float3 _S559 = probeVolumeAmbient_0(relativePosition_22, normal_19, _S557, kernelContext_70);
 
-#line 1498
-            _S544 = _S545;
+#line 1507
+            _S558 = _S559;
 
-#line 1498
+#line 1507
         }
         else
         {
 
-#line 1498
-            _S544 = ambient_0;
+#line 1507
+            _S558 = ambient_0;
 
-#line 1498
+#line 1507
         }
 
-#line 1498
-        return _S544;
+#line 1507
+        return _S558;
     }
 
-    if((_S542 & 1U) != 0U)
+    if((_S556 & 1U) != 0U)
     {
 
-#line 1501
-        _S544 = _S543;
+#line 1510
+        _S558 = _S557;
 
-#line 1501
+#line 1510
     }
     else
     {
 
-#line 1501
-        _S544 = ambient_0;
+#line 1510
+        _S558 = ambient_0;
 
-#line 1501
+#line 1510
     }
 
-#line 1501
-    return _S544;
+#line 1510
+    return _S558;
 }
 
 
 
-bool frameGiAdmits_0(bool lightmapped_5, KernelContext_0 thread* kernelContext_68)
+bool frameGiAdmits_0(bool lightmapped_5, KernelContext_0 thread* kernelContext_71)
 {
-    uint _S546 = kernelContext_68->cyFrameView_0->frame_0->giControl_0.z;
+    uint _S560 = kernelContext_71->cyFrameView_0->frame_0->giControl_0.z;
     if(lightmapped_5)
     {
-        return (_S546 & 2U) != 0U;
+        return (_S560 & 2U) != 0U;
     }
-    return (_S546 & 5U) != 0U;
+    return (_S560 & 5U) != 0U;
 }
 
 
@@ -6642,451 +6717,452 @@ float3 frameEnvironmentBrdf_0(float3 f0_2, float roughness_7, float normalDotVie
 {
 
 
-    float4 _S547 = float4(roughness_7)  * float4(-1.0, -0.02749999985098839, -0.57200002670288086, 0.02199999988079071) + float4(1.0, 0.04250000044703484, 1.03999996185302734, -0.03999999910593033);
-    float _S548 = _S547.x;
-    float2 _S549 = float2(-1.03999996185302734, 1.03999996185302734) * float2((min(_S548 * _S548, exp2(-9.27999973297119141 * normalDotView_1)) * _S548 + _S547.y))  + _S547.zw;
-    return f0_2 * float3(_S549.x)  + float3(_S549.y) ;
+    float4 _S561 = float4(roughness_7)  * float4(-1.0, -0.02749999985098839, -0.57200002670288086, 0.02199999988079071) + float4(1.0, 0.04250000044703484, 1.03999996185302734, -0.03999999910593033);
+    float _S562 = _S561.x;
+    float2 _S563 = float2(-1.03999996185302734, 1.03999996185302734) * float2((min(_S562 * _S562, exp2(-9.27999973297119141 * normalDotView_1)) * _S562 + _S561.y))  + _S561.zw;
+    return f0_2 * float3(_S563.x)  + float3(_S563.y) ;
 }
 
 
-#line 1459
-float occlusionVisibility_0(float2 fragmentCentre_10, KernelContext_0 thread* kernelContext_69)
+#line 1468
+float occlusionVisibility_0(float2 fragmentCentre_10, KernelContext_0 thread* kernelContext_72)
 {
 
-#line 1459
-    float4 _S550 = cyMaterialSampleTextureLevel_0(kernelContext_69->cyFrameView_0->frame_0->occlusionControl_0.x, fragmentCentre_10 * kernelContext_69->cyFrameView_0->frame_0->extentAndInverse_0.zw, 0.0, kernelContext_69);
+#line 1468
+    float4 _S564 = cyMaterialSampleTextureLevel_0(kernelContext_72->cyFrameView_0->frame_0->occlusionControl_0.x, fragmentCentre_10 * kernelContext_72->cyFrameView_0->frame_0->extentAndInverse_0.zw, 0.0, kernelContext_72);
 
 
-    return _S550.w;
+    return _S564.w;
 }
 
 
-#line 1877
-float4 cyShadeForward_0(const Surface_0 thread* resolved_0, const CyForwardVertex_0 thread* input_1, KernelContext_0 thread* kernelContext_70)
+#line 1902
+float4 cyShadeForward_0(const Surface_0 thread* resolved_0, const CyForwardVertex_0 thread* input_1, KernelContext_0 thread* kernelContext_73)
 {
-    CyDrawInstance_0 _S551 = kernelContext_70->cyFrameView_0->drawInstances_0[input_1->drawIndex_0];
+    CyDrawInstance_0 _S565 = kernelContext_73->cyFrameView_0->drawInstances_0[input_1->drawIndex_0];
     thread Surface_0 surface_9 = *resolved_0;
 
-#line 1880
-    bool _S552;
+#line 1905
+    bool _S566;
 
 
-    if((_S551.giAddress_0) != 0U)
+    if((_S565.giAddress_0) != 0U)
     {
 
-#line 1883
-        _S552 = (kernelContext_70->cyFrameView_0->frame_0->lightmapControl_0.w) != 0U;
+#line 1908
+        _S566 = (kernelContext_73->cyFrameView_0->frame_0->lightmapControl_0.w) != 0U;
 
-#line 1883
+#line 1908
     }
     else
     {
 
-#line 1883
-        _S552 = false;
+#line 1908
+        _S566 = false;
 
-#line 1883
+#line 1908
     }
 
-#line 1883
-    float2 _S553;
-    if(_S552)
+#line 1908
+    float2 _S567;
+    if(_S566)
     {
 
-#line 1884
-        float2 _S554 = lightmapCoordinate_0(_S551.giAddress_0, input_1->lightmapUv_0, kernelContext_70);
+#line 1909
+        float2 _S568 = lightmapCoordinate_0(_S565.giAddress_0, input_1->lightmapUv_0, kernelContext_73);
 
-#line 1884
-        _S553 = _S554;
+#line 1909
+        _S567 = _S568;
 
-#line 1884
+#line 1909
     }
     else
     {
 
-#line 1884
-        _S553 = float2(0.0) ;
+#line 1909
+        _S567 = float2(0.0) ;
 
-#line 1884
+#line 1909
     }
 
-    if((kernelContext_70->cyFrameView_0->frame_0->lightmapDebug_0.x) == 1U)
+    if((kernelContext_73->cyFrameView_0->frame_0->lightmapDebug_0.x) == 1U)
     {
 
-#line 1886
-        float3 _S555 = lightmapDensityColour_0(_S552, _S553, input_1->relativePosition_4, kernelContext_70);
+#line 1911
+        float3 _S569 = lightmapDensityColour_0(_S566, _S567, input_1->relativePosition_4, kernelContext_73);
 
-        return float4(_S555, 1.0);
+        return float4(_S569, 1.0);
     }
-    if((kernelContext_70->cyFrameView_0->frame_0->lightmapDebug_0.x) == 2U)
+    if((kernelContext_73->cyFrameView_0->frame_0->lightmapDebug_0.x) == 2U)
     {
 
-#line 1890
-        float3 _S556 = lightmapChartColour_0(_S552, _S551.giAddress_0, _S553, kernelContext_70);
+#line 1915
+        float3 _S570 = lightmapChartColour_0(_S566, _S565.giAddress_0, _S567, kernelContext_73);
 
-        return float4(_S556, 1.0);
+        return float4(_S570, 1.0);
     }
-    if((kernelContext_70->cyFrameView_0->frame_0->lightmapDebug_0.x) == 3U)
+    if((kernelContext_73->cyFrameView_0->frame_0->lightmapDebug_0.x) == 3U)
     {
 
-#line 1894
-        float4 _S557 = cyMaterialSampleTextureLevel_0(kernelContext_70->cyFrameView_0->frame_0->lightmapDebug_0.z, input_1->position_1.xy * kernelContext_70->cyFrameView_0->frame_0->extentAndInverse_0.zw, 0.0, kernelContext_70);
+#line 1919
+        float4 _S571 = cyMaterialSampleTextureLevel_0(kernelContext_73->cyFrameView_0->frame_0->lightmapDebug_0.z, input_1->position_1.xy * kernelContext_73->cyFrameView_0->frame_0->extentAndInverse_0.zw, 0.0, kernelContext_73);
 
-#line 1900
-        if((_S557.w) > 0.0)
+#line 1925
+        if((_S571.w) > 0.0)
         {
-            float3 _S558 = _S557.xyz;
+            float3 _S572 = _S571.xyz;
 
-#line 1902
-            float _S559 = frameExposureStops_0(kernelContext_70);
+#line 1927
+            float _S573 = frameExposureStops_0(kernelContext_73);
 
-#line 1902
-            return float4(_S558 * float3(exp2(- _S559)) , 1.0);
+#line 1927
+            return float4(_S572 * float3(exp2(- _S573)) , 1.0);
         }
 
-#line 1894
+#line 1919
     }
 
-#line 1906
+#line 1931
     thread float3 normal_20 = normalize(input_1->normal_1);
 
 
 
-    if((kernelContext_70->cyFrameView_0->frame_0->decalControl_0.x) != 4294967295U)
+    if((kernelContext_73->cyFrameView_0->frame_0->decalControl_0.x) != 4294967295U)
     {
 
-#line 1910
-        applyFrameDecals_0(&surface_9, &normal_20, input_1->relativePosition_4, input_1->position_1.xy, _S551.layerMask_1, kernelContext_70);
+#line 1935
+        applyFrameDecals_0(&surface_9, &normal_20, input_1->relativePosition_4, input_1->position_1.xy, _S565.layerMask_1, kernelContext_73);
 
-#line 1910
+#line 1935
     }
 
-#line 1910
-    float3 _S560 = input_1->relativePosition_4;
+#line 1935
+    float3 _S574 = input_1->relativePosition_4;
 
-#line 1917
-    float3 _S561 = normalize(- input_1->relativePosition_4);
+#line 1942
+    float3 _S575 = normalize(- input_1->relativePosition_4);
 
-#line 1917
-    CyBakedLights_0 _S562 = bakedLightsOf_0(_S552, _S553, kernelContext_70);
+#line 1942
+    CyBakedLights_0 _S576 = bakedLightsOf_0(_S566, _S567, kernelContext_73);
 
-#line 1924
-    float2 _S563 = input_1->position_1.xy;
+#line 1949
+    float2 _S577 = input_1->position_1.xy;
 
-#line 1924
-    thread Surface_0 _S564 = surface_9;
+#line 1949
+    thread Surface_0 _S578 = surface_9;
 
-#line 1924
-    thread CyBakedLights_0 _S565 = _S562;
+#line 1949
+    thread CyBakedLights_0 _S579 = _S576;
 
-#line 1924
-    float3 _S566 = accumulateLights_0(&_S564, _S560, normal_20, _S561, _S563, _S551.flags_0, &_S565, kernelContext_70);
+#line 1949
+    float3 _S580 = accumulateLights_0(&_S578, _S574, normal_20, _S575, _S577, _S565.flags_0, &_S579, kernelContext_73);
 
-#line 1938
-    float3 ambientRadiance_0 = kernelContext_70->cyFrameView_0->frame_0->ambientAndOcclusion_0.xyz;
+#line 1963
+    float3 ambientRadiance_0 = kernelContext_73->cyFrameView_0->frame_0->ambientAndOcclusion_0.xyz;
 
-#line 1938
+#line 1963
     float3 ambientRadiance_1;
-    if(_S552)
+    if(_S566)
     {
 
-#line 1939
-        float3 _S567 = lightmapAmbient_0(_S553, normal_20, kernelContext_70);
+#line 1964
+        float3 _S581 = lightmapAmbient_0(_S567, normal_20, kernelContext_73);
 
-#line 1939
-        ambientRadiance_1 = _S567;
+#line 1964
+        ambientRadiance_1 = _S581;
 
-#line 1939
+#line 1964
     }
     else
     {
 
-        if((kernelContext_70->cyFrameView_0->frame_0->probeVolumeControl_0.x) != 4294967295U)
+        if((kernelContext_73->cyFrameView_0->frame_0->probeVolumeControl_0.x) != 4294967295U)
         {
 
-#line 1943
-            float3 _S568 = probeVolumeAmbient_0(_S560, normal_20, ambientRadiance_0, kernelContext_70);
+#line 1968
+            float3 _S582 = probeVolumeAmbient_0(_S574, normal_20, ambientRadiance_0, kernelContext_73);
 
-#line 1943
-            ambientRadiance_1 = _S568;
+#line 1968
+            ambientRadiance_1 = _S582;
 
-#line 1943
+#line 1968
         }
         else
         {
 
-#line 1943
+#line 1968
             ambientRadiance_1 = ambientRadiance_0;
 
-#line 1943
+#line 1968
         }
 
-#line 1939
+#line 1964
     }
 
-#line 1950
-    float3 _S569 = float3(0.0) ;
-    bool _S570 = (kernelContext_70->cyFrameView_0->frame_0->giControl_0.x) != 4294967295U;
+#line 1975
+    float3 _S583 = float3(0.0) ;
+    bool _S584 = (kernelContext_73->cyFrameView_0->frame_0->giControl_0.x) != 4294967295U;
 
-#line 1951
+#line 1976
     float3 indirectSpecular_0;
-    if(_S570)
+    if(_S584)
     {
 
-#line 1952
-        float3 _S571 = frameGiAmbient_0(_S552, _S563, _S560, normal_20, ambientRadiance_1, kernelContext_70);
+#line 1977
+        float3 _S585 = frameGiAmbient_0(_S566, _S577, _S574, normal_20, ambientRadiance_1, kernelContext_73);
 
 
 
-        if((kernelContext_70->cyFrameView_0->frame_0->giControl_0.y) != 4294967295U)
+        if((kernelContext_73->cyFrameView_0->frame_0->giControl_0.y) != 4294967295U)
         {
 
-#line 1956
-            bool _S572 = frameGiAdmits_0(_S552, kernelContext_70);
+#line 1981
+            bool _S586 = frameGiAdmits_0(_S566, kernelContext_73);
 
-#line 1956
-            _S552 = _S572;
+#line 1981
+            _S566 = _S586;
 
-#line 1956
+#line 1981
         }
         else
         {
 
-#line 1956
-            _S552 = false;
+#line 1981
+            _S566 = false;
 
-#line 1956
+#line 1981
         }
 
-#line 1956
-        if(_S552)
+#line 1981
+        if(_S566)
         {
-            float3 _S573 = frameEnvironmentBrdf_0(computeF0_0((&surface_9)->albedo_1, (&surface_9)->metallic_1), (&surface_9)->roughness_1, saturate(dot(normal_20, _S561)));
+            float3 _S587 = frameEnvironmentBrdf_0(computeF0_0((&surface_9)->albedo_1, (&surface_9)->metallic_1), (&surface_9)->roughness_1, saturate(dot(normal_20, _S575)));
 
-#line 1958
-            float3 _S574 = frameGiSample_0(kernelContext_70->cyFrameView_0->frame_0->giControl_0.y, _S563, kernelContext_70);
+#line 1983
+            float3 _S588 = frameGiSample_0(kernelContext_73->cyFrameView_0->frame_0->giControl_0.y, _S577, kernelContext_73);
 
-#line 1958
-            indirectSpecular_0 = _S574 * _S573 * float3((&surface_9)->occlusion_0) ;
+#line 1983
+            indirectSpecular_0 = _S588 * _S587 * float3((&surface_9)->occlusion_0) ;
 
-#line 1956
+#line 1981
         }
         else
         {
 
-#line 1956
-            indirectSpecular_0 = _S569;
+#line 1981
+            indirectSpecular_0 = _S583;
 
-#line 1956
+#line 1981
         }
 
-#line 1956
-        ambientRadiance_1 = _S571;
+#line 1981
+        ambientRadiance_1 = _S585;
 
-#line 1952
+#line 1977
     }
     else
     {
 
-#line 1952
-        indirectSpecular_0 = _S569;
+#line 1977
+        indirectSpecular_0 = _S583;
 
-#line 1952
+#line 1977
     }
 
-#line 1965
+#line 1990
     float3 ambient_1 = (&surface_9)->albedo_1 * ambientRadiance_1 * float3((&surface_9)->occlusion_0) ;
 
-#line 1965
+#line 1990
     float3 color_1;
 
-#line 1965
+#line 1990
     float3 ambient_2;
-    if((kernelContext_70->cyFrameView_0->frame_0->occlusionControl_0.x) != 4294967295U)
+    if((kernelContext_73->cyFrameView_0->frame_0->occlusionControl_0.x) != 4294967295U)
     {
 
-#line 1966
-        float _S575 = occlusionVisibility_0(_S563, kernelContext_70);
+#line 1991
+        float _S589 = occlusionVisibility_0(_S577, kernelContext_73);
 
-#line 1966
-        float3 _S576 = float3(_S575) ;
+#line 1991
+        float3 _S590 = float3(_S589) ;
 
 
-        float3 ambient_3 = ambient_1 * _S576;
+        float3 ambient_3 = ambient_1 * _S590;
 
-        float3 indirectSpecular_1 = indirectSpecular_0 * _S576;
-        if((kernelContext_70->cyFrameView_0->frame_0->occlusionControl_0.y) != 0U)
+        float3 indirectSpecular_1 = indirectSpecular_0 * _S590;
+        if((kernelContext_73->cyFrameView_0->frame_0->occlusionControl_0.y) != 0U)
         {
 
-#line 1972
-            color_1 = _S566 * float3(mix(1.0, _S575, (as_type<float>((kernelContext_70->cyFrameView_0->frame_0->occlusionControl_0.z))))) ;
+#line 1997
+            color_1 = _S580 * float3(mix(1.0, _S589, (as_type<float>((kernelContext_73->cyFrameView_0->frame_0->occlusionControl_0.z))))) ;
 
-#line 1972
+#line 1997
         }
         else
         {
 
-#line 1972
-            color_1 = _S566;
+#line 1997
+            color_1 = _S580;
 
-#line 1972
+#line 1997
         }
 
-#line 1972
+#line 1997
         ambient_2 = ambient_3;
 
-#line 1972
+#line 1997
         indirectSpecular_0 = indirectSpecular_1;
 
-#line 1966
+#line 1991
     }
     else
     {
 
-#line 1966
-        color_1 = _S566;
+#line 1991
+        color_1 = _S580;
 
-#line 1966
+#line 1991
         ambient_2 = ambient_1;
 
-#line 1966
+#line 1991
     }
 
-#line 1978
+#line 2003
     float3 color_2 = color_1 + (&surface_9)->emission_1 + ambient_2;
-    if(_S570)
+    if(_S584)
     {
 
-#line 1979
+#line 2004
         color_1 = color_2 + indirectSpecular_0;
 
-#line 1979
+#line 2004
     }
     else
     {
 
-#line 1979
+#line 2004
         color_1 = color_2;
 
-#line 1979
+#line 2004
     }
 
-#line 1986
-    if((kernelContext_70->cyFrameView_0->frame_0->volumetricFogControl_0.x) != 4294967295U)
+#line 2011
+    if((kernelContext_73->cyFrameView_0->frame_0->volumetricFogControl_0.x) != 4294967295U)
     {
         thread CyFrameFogVolume_0 fog_0;
-        (&fog_0)->slot_0 = kernelContext_70->cyFrameView_0->frame_0->volumetricFogControl_0.x;
+        (&fog_0)->slot_0 = kernelContext_73->cyFrameView_0->frame_0->volumetricFogControl_0.x;
 
-#line 1989
-        thread CyFrameFogVolume_0 _S577 = fog_0;
+#line 2014
+        thread CyFrameFogVolume_0 _S591 = fog_0;
 
-#line 1989
-        float3 _S578 = cyApplyFog_0(&_S577, color_1, _S560, kernelContext_70);
+#line 2014
+        float3 _S592 = cyApplyFog_0(&_S591, color_1, _S574, kernelContext_73);
 
-#line 1989
-        color_1 = _S578;
+#line 2014
+        color_1 = _S592;
 
-#line 1986
+#line 2011
     }
 
-#line 1992
+#line 2017
     return float4(color_1, (&surface_9)->opacity_0);
 }
 
 
-#line 1992
+#line 2017
 struct pixelOutput_0
 {
     float4 output_0 [[color(0)]];
 };
 
 
-#line 1992
+#line 2017
 struct pixelInput_0
 {
     float3 relativePosition_23 [[user(TEXCOORD)]];
     float3 normal_21 [[user(TEXCOORD_1)]];
-    float2 uv_19 [[user(TEXCOORD_2)]];
+    float2 uv_21 [[user(TEXCOORD_2)]];
     [[flat]] uint drawIndex_1 [[user(TEXCOORD_3)]];
-    float2 lightmapUv_1 [[user(TEXCOORD_4)]];
+)cy_msl",
+    R"cy_msl(    float2 lightmapUv_1 [[user(TEXCOORD_4)]];
 };
 
 
-#line 1996
-[[fragment]] pixelOutput_0 cyForwardFragment(pixelInput_0 _S579 [[stage_in]], float4 position_4 [[position]], CyFrameViewSet_default_0 constant* cyFrameView_1 [[buffer(1)]], CyFrameGlobalSet_default_0 constant& cyFrameGlobals_1 [[buffer(0)]])
+#line 2021
+[[fragment]] pixelOutput_0 cyForwardFragment(pixelInput_0 _S593 [[stage_in]], float4 position_4 [[position]], CyFrameViewSet_default_0 constant* cyFrameView_1 [[buffer(1)]], CyFrameGlobalSet_default_0 constant& cyFrameGlobals_1 [[buffer(0)]])
 {
 
-#line 1996
-    thread KernelContext_0 kernelContext_71;
+#line 2021
+    thread KernelContext_0 kernelContext_74;
 
-#line 1996
-    (&kernelContext_71)->cyFrameView_0 = cyFrameView_1;
+#line 2021
+    (&kernelContext_74)->cyFrameView_0 = cyFrameView_1;
 
-#line 1996
-    (&kernelContext_71)->cyFrameGlobals_0 = &cyFrameGlobals_1;
+#line 2021
+    (&kernelContext_74)->cyFrameGlobals_0 = &cyFrameGlobals_1;
 
-    CyDrawInstance_0 _S580 = cyFrameView_1->drawInstances_0[_S579.drawIndex_1];
-    CyInstanceTransform_0 _S581 = cyFrameView_1->instances_0[_S580.instanceSlot_0];
+    CyDrawInstance_0 _S594 = cyFrameView_1->drawInstances_0[_S593.drawIndex_1];
+    CyInstanceTransform_0 _S595 = cyFrameView_1->instances_0[_S594.instanceSlot_0];
     thread CyForwardVertex_0 shaded_0;
 
-#line 2000
+#line 2025
     (&shaded_0)->position_1 = position_4;
 
-#line 2000
-    (&shaded_0)->relativePosition_4 = _S579.relativePosition_23;
+#line 2025
+    (&shaded_0)->relativePosition_4 = _S593.relativePosition_23;
 
-#line 2000
-    (&shaded_0)->normal_1 = _S579.normal_21;
+#line 2025
+    (&shaded_0)->normal_1 = _S593.normal_21;
 
-#line 2000
-    (&shaded_0)->uv_11 = _S579.uv_19;
+#line 2025
+    (&shaded_0)->uv_13 = _S593.uv_21;
 
-#line 2000
-    (&shaded_0)->drawIndex_0 = _S579.drawIndex_1;
+#line 2025
+    (&shaded_0)->drawIndex_0 = _S593.drawIndex_1;
 
-#line 2000
-    (&shaded_0)->lightmapUv_0 = _S579.lightmapUv_1;
+#line 2025
+    (&shaded_0)->lightmapUv_0 = _S593.lightmapUv_1;
 
-#line 2000
-    thread CyForwardVertex_0 _S582;
+#line 2025
+    thread CyForwardVertex_0 _S596;
 
-#line 2000
-    (&_S582)->position_1 = position_4;
+#line 2025
+    (&_S596)->position_1 = position_4;
 
-#line 2000
-    (&_S582)->relativePosition_4 = _S579.relativePosition_23;
+#line 2025
+    (&_S596)->relativePosition_4 = _S593.relativePosition_23;
 
-#line 2000
-    (&_S582)->normal_1 = _S579.normal_21;
+#line 2025
+    (&_S596)->normal_1 = _S593.normal_21;
 
-#line 2000
-    (&_S582)->uv_11 = _S579.uv_19;
+#line 2025
+    (&_S596)->uv_13 = _S593.uv_21;
 
-#line 2000
-    (&_S582)->drawIndex_0 = _S579.drawIndex_1;
+#line 2025
+    (&_S596)->drawIndex_0 = _S593.drawIndex_1;
 
-#line 2000
-    (&_S582)->lightmapUv_0 = _S579.lightmapUv_1;
+#line 2025
+    (&_S596)->lightmapUv_0 = _S593.lightmapUv_1;
 
-#line 2000
-    float3 _S583 = surfaceNormalOf_0(_S580.material_0, &_S582, &kernelContext_71);
-    (&shaded_0)->normal_1 = _S583;
+#line 2025
+    float3 _S597 = surfaceNormalOf_0(_S594.material_0, &_S596, &kernelContext_74);
+    (&shaded_0)->normal_1 = _S597;
 
-#line 2001
-    Surface_0 _S584 = surfaceOf_0(_S580.material_0, _S581.tint_0.xyz, _S579.uv_19, &kernelContext_71);
+#line 2026
+    Surface_0 _S598 = surfaceOf_0(_S594.material_0, _S595.tint_0.xyz, _S593.uv_21, &kernelContext_74);
 
-#line 2001
-    thread Surface_0 _S585 = _S584;
+#line 2026
+    thread Surface_0 _S599 = _S598;
 
-#line 2001
-    thread CyForwardVertex_0 _S586 = shaded_0;
+#line 2026
+    thread CyForwardVertex_0 _S600 = shaded_0;
 
-#line 2001
-    float4 _S587 = cyShadeForward_0(&_S585, &_S586, &kernelContext_71);
+#line 2026
+    float4 _S601 = cyShadeForward_0(&_S599, &_S600, &kernelContext_74);
 
-#line 2001
-    pixelOutput_0 _S588 = { _S587 };
-    return _S588;
+#line 2026
+    pixelOutput_0 _S602 = { _S601 };
+    return _S602;
 }
 
 )cy_msl");
@@ -7108,7 +7184,7 @@ struct CyInstanceTransform_0
 };
 
 
-#line 487
+#line 496
 float3 transformToRelative_0(const CyInstanceTransform_0 thread* instance_0, float3 modelPosition_0)
 {
     float4 _S1 = float4(modelPosition_0, 1.0);
@@ -7233,7 +7309,7 @@ struct CyFrameViewSet_default_0
 };
 
 
-#line 461
+#line 470
 struct CyDrawPush_0
 {
     uint drawIndex_0;
@@ -7248,7 +7324,7 @@ struct KernelContext_0
 };
 
 
-#line 471 "src/rendering/shaders/cy/frame.slang"
+#line 480 "src/rendering/shaders/cy/frame.slang"
 float4 transformToClip_0(float3 relative_0, KernelContext_0 thread* kernelContext_0)
 {
     float4 _S2 = float4(relative_0, 1.0);
@@ -7256,44 +7332,44 @@ float4 transformToClip_0(float3 relative_0, KernelContext_0 thread* kernelContex
 }
 
 
-#line 681
+#line 690
 float3 previousRelativeOf_0(uint slot_0, const CyInstanceTransform_0 thread* current_0, float3 previousModelPosition_0, KernelContext_0 thread* kernelContext_1)
 {
     uint _S3 = kernelContext_1->cyFrameView_0->frame_0->motionControl_0.x;
 
-#line 683
+#line 692
     CyInstanceTransform_0 _S4;
     if(_S3 == 4294967295U)
     {
 
-#line 684
+#line 693
         _S4 = *current_0;
 
-#line 684
+#line 693
     }
     else
     {
 
-#line 684
+#line 693
         _S4 = kernelContext_1->cyFrameView_0->instances_0[_S3 + slot_0];
 
-#line 684
+#line 693
     }
 
-#line 684
+#line 693
     thread CyInstanceTransform_0 _S5 = _S4;
 
-#line 684
+#line 693
     float3 _S6 = transformToRelative_0(&_S5, previousModelPosition_0);
     return _S6;
 }
 
 
-#line 2028
+#line 2053
 float2 cySkinnedNormalToStream_0(float4 frame_1)
 {
 
-#line 2028
+#line 2053
     float2 _S7 = float2(0.5) ;
 
     return frame_1.xy * _S7 + _S7;
@@ -7323,14 +7399,14 @@ float3 decodeOctahedral_0(float2 encoded_0)
 }
 
 
-#line 496 "src/rendering/shaders/cy/frame.slang"
+#line 505 "src/rendering/shaders/cy/frame.slang"
 float3 rotateToRelative_0(const CyInstanceTransform_0 thread* instance_1, float3 direction_1)
 {
     return normalize(float3(dot(instance_1->row0_0.xyz, direction_1), dot(instance_1->row1_0.xyz, direction_1), dot(instance_1->row2_0.xyz, direction_1)));
 }
 
 
-#line 498
+#line 507
 struct cySkinnedDepthVertex_Result_0
 {
     float4 position_0 [[position]];
@@ -7340,7 +7416,7 @@ struct cySkinnedDepthVertex_Result_0
 };
 
 
-#line 498
+#line 507
 struct vertexInput_0
 {
     float3 modelPosition_1 [[attribute(0)]];
@@ -7349,7 +7425,7 @@ struct vertexInput_0
 };
 
 
-#line 664
+#line 673
 struct CyDepthVertex_0
 {
     float4 position_1;
@@ -7359,40 +7435,40 @@ struct CyDepthVertex_0
 };
 
 
-#line 664
+#line 673
 [[vertex]] cySkinnedDepthVertex_Result_0 cySkinnedDepthVertex(vertexInput_0 _S14 [[stage_in]], CyFrameViewSet_default_0 constant* cyFrameView_1 [[buffer(1)]], CyDrawPush_0 constant* cyDraw_1 [[buffer(3)]])
 {
 
-#line 664
+#line 673
     thread KernelContext_0 kernelContext_2;
 
-#line 664
+#line 673
     (&kernelContext_2)->cyFrameView_0 = cyFrameView_1;
 
-#line 664
+#line 673
     (&kernelContext_2)->cyDraw_0 = cyDraw_1;
 
-#line 2037
+#line 2062
     CyDrawInstance_0 _S15 = cyFrameView_1->drawInstances_0[cyDraw_1->drawIndex_0];
     CyInstanceTransform_0 _S16 = cyFrameView_1->instances_0[_S15.instanceSlot_0];
 
-#line 2038
+#line 2063
     thread CyInstanceTransform_0 _S17 = _S16;
 
-#line 2038
+#line 2063
     float3 _S18 = transformToRelative_0(&_S17, _S14.modelPosition_1);
     thread CyDepthVertex_0 output_0;
 
-#line 2039
+#line 2064
     float4 _S19 = transformToClip_0(_S18, &kernelContext_2);
 
     (&output_0)->position_1 = _S19;
     (&output_0)->currentClip_1 = _S19;
 
-#line 2042
+#line 2067
     thread CyInstanceTransform_0 _S20 = _S16;
 
-#line 2042
+#line 2067
     float3 _S21 = previousRelativeOf_0(_S15.instanceSlot_0, &_S20, _S14.previousModelPosition_1, &kernelContext_2);
     float4 _S22 = float4(_S21, 1.0);
     (&output_0)->previousClip_1 = float4(dot((&kernelContext_2)->cyFrameView_0->frame_0->previousRelativeToClipRow0_0, _S22), dot((&kernelContext_2)->cyFrameView_0->frame_0->previousRelativeToClipRow1_0, _S22), dot((&kernelContext_2)->cyFrameView_0->frame_0->previousRelativeToClipRow2_0, _S22), dot((&kernelContext_2)->cyFrameView_0->frame_0->previousRelativeToClipRow3_0, _S22));
@@ -7401,31 +7477,31 @@ struct CyDepthVertex_0
 
     float3 _S23 = decodeOctahedral_0(cySkinnedNormalToStream_0(_S14.frame_2));
 
-#line 2048
+#line 2073
     thread CyInstanceTransform_0 _S24 = _S16;
 
-#line 2048
+#line 2073
     float3 _S25 = rotateToRelative_0(&_S24, _S23);
 
-#line 2048
+#line 2073
     (&output_0)->normal_2 = _S25;
 
-#line 2048
+#line 2073
     thread cySkinnedDepthVertex_Result_0 _S26;
 
-#line 2048
+#line 2073
     (&_S26)->position_0 = output_0.position_1;
 
-#line 2048
+#line 2073
     (&_S26)->normal_1 = output_0.normal_2;
 
-#line 2048
+#line 2073
     (&_S26)->currentClip_0 = output_0.currentClip_1;
 
-#line 2048
+#line 2073
     (&_S26)->previousClip_0 = output_0.previousClip_1;
 
-#line 2048
+#line 2073
     return _S26;
 }
 
@@ -7447,7 +7523,7 @@ struct CyInstanceTransform_0
 };
 
 
-#line 487
+#line 496
 float3 transformToRelative_0(const CyInstanceTransform_0 thread* instance_0, float3 modelPosition_0)
 {
     float4 _S1 = float4(modelPosition_0, 1.0);
@@ -7572,7 +7648,7 @@ struct CyFrameViewSet_default_0
 };
 
 
-#line 461
+#line 470
 struct CyDrawPush_0
 {
     uint drawIndex_0;
@@ -7587,7 +7663,7 @@ struct KernelContext_0
 };
 
 
-#line 471 "src/rendering/shaders/cy/frame.slang"
+#line 480 "src/rendering/shaders/cy/frame.slang"
 float4 transformToClip_0(float3 relative_0, KernelContext_0 thread* kernelContext_0)
 {
     float4 _S2 = float4(relative_0, 1.0);
@@ -7595,11 +7671,11 @@ float4 transformToClip_0(float3 relative_0, KernelContext_0 thread* kernelContex
 }
 
 
-#line 2028
+#line 2053
 float2 cySkinnedNormalToStream_0(float4 frame_1)
 {
 
-#line 2028
+#line 2053
     float2 _S3 = float2(0.5) ;
 
     return frame_1.xy * _S3 + _S3;
@@ -7629,14 +7705,14 @@ float3 decodeOctahedral_0(float2 encoded_0)
 }
 
 
-#line 496 "src/rendering/shaders/cy/frame.slang"
+#line 505 "src/rendering/shaders/cy/frame.slang"
 float3 rotateToRelative_0(const CyInstanceTransform_0 thread* instance_1, float3 direction_1)
 {
     return normalize(float3(dot(instance_1->row0_0.xyz, direction_1), dot(instance_1->row1_0.xyz, direction_1), dot(instance_1->row2_0.xyz, direction_1)));
 }
 
 
-#line 498
+#line 507
 struct cySkinnedForwardVertex_Result_0
 {
     float4 position_0 [[position]];
@@ -7648,7 +7724,7 @@ struct cySkinnedForwardVertex_Result_0
 };
 
 
-#line 498
+#line 507
 struct vertexInput_0
 {
     float3 modelPosition_1 [[attribute(0)]];
@@ -7658,7 +7734,7 @@ struct vertexInput_0
 };
 
 
-#line 735
+#line 744
 struct CyForwardVertex_0
 {
     float4 position_1;
@@ -7670,70 +7746,70 @@ struct CyForwardVertex_0
 };
 
 
-#line 735
+#line 744
 [[vertex]] cySkinnedForwardVertex_Result_0 cySkinnedForwardVertex(vertexInput_0 _S10 [[stage_in]], CyFrameViewSet_default_0 constant* cyFrameView_1 [[buffer(1)]], CyDrawPush_0 constant* cyDraw_1 [[buffer(3)]])
 {
 
-#line 735
+#line 744
     thread KernelContext_0 kernelContext_1;
 
-#line 735
+#line 744
     (&kernelContext_1)->cyFrameView_0 = cyFrameView_1;
 
-#line 735
+#line 744
     (&kernelContext_1)->cyDraw_0 = cyDraw_1;
 
-#line 2057
+#line 2082
     CyInstanceTransform_0 _S11 = cyFrameView_1->instances_0[cyFrameView_1->drawInstances_0[cyDraw_1->drawIndex_0].instanceSlot_0];
 
     thread CyForwardVertex_0 output_0;
 
-#line 2059
+#line 2084
     thread CyInstanceTransform_0 _S12 = _S11;
 
-#line 2059
+#line 2084
     float3 _S13 = transformToRelative_0(&_S12, _S10.modelPosition_1);
     (&output_0)->relativePosition_1 = _S13;
 
-#line 2060
+#line 2085
     float4 _S14 = transformToClip_0(_S13, &kernelContext_1);
     (&output_0)->position_1 = _S14;
     float3 _S15 = decodeOctahedral_0(cySkinnedNormalToStream_0(_S10.frame_2));
 
-#line 2062
+#line 2087
     thread CyInstanceTransform_0 _S16 = _S11;
 
-#line 2062
+#line 2087
     float3 _S17 = rotateToRelative_0(&_S16, _S15);
 
-#line 2062
+#line 2087
     (&output_0)->normal_2 = _S17;
     (&output_0)->uv_2 = _S10.uv_1;
     (&output_0)->drawIndex_2 = cyDraw_1->drawIndex_0;
     (&output_0)->lightmapUv_2 = _S10.lightmapUv_1;
 
-#line 2065
+#line 2090
     thread cySkinnedForwardVertex_Result_0 _S18;
 
-#line 2065
+#line 2090
     (&_S18)->position_0 = output_0.position_1;
 
-#line 2065
+#line 2090
     (&_S18)->relativePosition_0 = output_0.relativePosition_1;
 
-#line 2065
+#line 2090
     (&_S18)->normal_1 = output_0.normal_2;
 
-#line 2065
+#line 2090
     (&_S18)->uv_0 = output_0.uv_2;
 
-#line 2065
+#line 2090
     (&_S18)->drawIndex_1 = output_0.drawIndex_2;
 
-#line 2065
+#line 2090
     (&_S18)->lightmapUv_0 = output_0.lightmapUv_2;
 
-#line 2065
+#line 2090
     return _S18;
 }
 
@@ -7755,7 +7831,7 @@ struct CyInstanceTransform_0
 };
 
 
-#line 487
+#line 496
 float3 transformToRelative_0(const CyInstanceTransform_0 thread* instance_0, float3 modelPosition_0)
 {
     float4 _S1 = float4(modelPosition_0, 1.0);
@@ -7880,7 +7956,7 @@ struct CyFrameViewSet_default_0
 };
 
 
-#line 461
+#line 470
 struct CyDrawPush_0
 {
     uint drawIndex_0;
@@ -7895,7 +7971,7 @@ struct KernelContext_0
 };
 
 
-#line 2097 "src/rendering/shaders/cy/frame.slang"
+#line 2122 "src/rendering/shaders/cy/frame.slang"
 float4 transformToViewmodelClip_0(float3 relative_0, KernelContext_0 thread* kernelContext_0)
 {
     float4 _S2 = float4(relative_0, 1.0);
@@ -7903,40 +7979,40 @@ float4 transformToViewmodelClip_0(float3 relative_0, KernelContext_0 thread* ker
 }
 
 
-#line 681
+#line 690
 float3 previousRelativeOf_0(uint slot_0, const CyInstanceTransform_0 thread* current_0, float3 previousModelPosition_0, KernelContext_0 thread* kernelContext_1)
 {
     uint _S3 = kernelContext_1->cyFrameView_0->frame_0->motionControl_0.x;
 
-#line 683
+#line 692
     CyInstanceTransform_0 _S4;
     if(_S3 == 4294967295U)
     {
 
-#line 684
+#line 693
         _S4 = *current_0;
 
-#line 684
+#line 693
     }
     else
     {
 
-#line 684
+#line 693
         _S4 = kernelContext_1->cyFrameView_0->instances_0[_S3 + slot_0];
 
-#line 684
+#line 693
     }
 
-#line 684
+#line 693
     thread CyInstanceTransform_0 _S5 = _S4;
 
-#line 684
+#line 693
     float3 _S6 = transformToRelative_0(&_S5, previousModelPosition_0);
     return _S6;
 }
 
 
-#line 2104
+#line 2129
 float4 transformToPreviousViewmodelClip_0(float3 relative_1, KernelContext_0 thread* kernelContext_2)
 {
     float4 _S7 = float4(relative_1, 1.0);
@@ -7967,14 +8043,14 @@ float3 decodeOctahedral_0(float2 encoded_0)
 }
 
 
-#line 496 "src/rendering/shaders/cy/frame.slang"
+#line 505 "src/rendering/shaders/cy/frame.slang"
 float3 rotateToRelative_0(const CyInstanceTransform_0 thread* instance_1, float3 direction_1)
 {
     return normalize(float3(dot(instance_1->row0_0.xyz, direction_1), dot(instance_1->row1_0.xyz, direction_1), dot(instance_1->row2_0.xyz, direction_1)));
 }
 
 
-#line 498
+#line 507
 struct cyViewmodelDepthVertex_Result_0
 {
     float4 position_0 [[position]];
@@ -7984,7 +8060,7 @@ struct cyViewmodelDepthVertex_Result_0
 };
 
 
-#line 498
+#line 507
 struct vertexInput_0
 {
     float3 modelPosition_1 [[attribute(0)]];
@@ -7993,7 +8069,7 @@ struct vertexInput_0
 };
 
 
-#line 664
+#line 673
 struct CyDepthVertex_0
 {
     float4 position_1;
@@ -8003,73 +8079,73 @@ struct CyDepthVertex_0
 };
 
 
-#line 664
+#line 673
 [[vertex]] cyViewmodelDepthVertex_Result_0 cyViewmodelDepthVertex(vertexInput_0 _S14 [[stage_in]], CyFrameViewSet_default_0 constant* cyFrameView_1 [[buffer(1)]], CyDrawPush_0 constant* cyDraw_1 [[buffer(3)]])
 {
 
-#line 664
+#line 673
     thread KernelContext_0 kernelContext_3;
 
-#line 664
+#line 673
     (&kernelContext_3)->cyFrameView_0 = cyFrameView_1;
 
-#line 664
+#line 673
     (&kernelContext_3)->cyDraw_0 = cyDraw_1;
 
-#line 2118
+#line 2143
     CyDrawInstance_0 _S15 = cyFrameView_1->drawInstances_0[cyDraw_1->drawIndex_0];
     CyInstanceTransform_0 _S16 = cyFrameView_1->instances_0[_S15.instanceSlot_0];
 
-#line 2119
+#line 2144
     thread CyInstanceTransform_0 _S17 = _S16;
 
-#line 2119
+#line 2144
     float3 _S18 = transformToRelative_0(&_S17, _S14.modelPosition_1);
     thread CyDepthVertex_0 output_0;
 
-#line 2120
+#line 2145
     float4 _S19 = transformToViewmodelClip_0(_S18, &kernelContext_3);
 
     (&output_0)->position_1 = _S19;
     (&output_0)->currentClip_1 = _S19;
 
-#line 2123
+#line 2148
     thread CyInstanceTransform_0 _S20 = _S16;
 
-#line 2123
+#line 2148
     float3 _S21 = previousRelativeOf_0(_S15.instanceSlot_0, &_S20, _S14.previousModelPosition_1, &kernelContext_3);
 
-#line 2123
+#line 2148
     float4 _S22 = transformToPreviousViewmodelClip_0(_S21, &kernelContext_3);
     (&output_0)->previousClip_1 = _S22;
 
     float3 _S23 = decodeOctahedral_0(_S14.packedNormal_0.xy);
 
-#line 2126
+#line 2151
     thread CyInstanceTransform_0 _S24 = _S16;
 
-#line 2126
+#line 2151
     float3 _S25 = rotateToRelative_0(&_S24, _S23);
 
-#line 2126
+#line 2151
     (&output_0)->normal_2 = _S25;
 
-#line 2126
+#line 2151
     thread cyViewmodelDepthVertex_Result_0 _S26;
 
-#line 2126
+#line 2151
     (&_S26)->position_0 = output_0.position_1;
 
-#line 2126
+#line 2151
     (&_S26)->normal_1 = output_0.normal_2;
 
-#line 2126
+#line 2151
     (&_S26)->currentClip_0 = output_0.currentClip_1;
 
-#line 2126
+#line 2151
     (&_S26)->previousClip_0 = output_0.previousClip_1;
 
-#line 2126
+#line 2151
     return _S26;
 }
 
@@ -8091,7 +8167,7 @@ struct CyInstanceTransform_0
 };
 
 
-#line 487
+#line 496
 float3 transformToRelative_0(const CyInstanceTransform_0 thread* instance_0, float3 modelPosition_0)
 {
     float4 _S1 = float4(modelPosition_0, 1.0);
@@ -8216,7 +8292,7 @@ struct CyFrameViewSet_default_0
 };
 
 
-#line 461
+#line 470
 struct CyDrawPush_0
 {
     uint drawIndex_0;
@@ -8231,7 +8307,7 @@ struct KernelContext_0
 };
 
 
-#line 2097 "src/rendering/shaders/cy/frame.slang"
+#line 2122 "src/rendering/shaders/cy/frame.slang"
 float4 transformToViewmodelClip_0(float3 relative_0, KernelContext_0 thread* kernelContext_0)
 {
     float4 _S2 = float4(relative_0, 1.0);
@@ -8262,14 +8338,14 @@ float3 decodeOctahedral_0(float2 encoded_0)
 }
 
 
-#line 496 "src/rendering/shaders/cy/frame.slang"
+#line 505 "src/rendering/shaders/cy/frame.slang"
 float3 rotateToRelative_0(const CyInstanceTransform_0 thread* instance_1, float3 direction_1)
 {
     return normalize(float3(dot(instance_1->row0_0.xyz, direction_1), dot(instance_1->row1_0.xyz, direction_1), dot(instance_1->row2_0.xyz, direction_1)));
 }
 
 
-#line 498
+#line 507
 struct cyViewmodelForwardVertex_Result_0
 {
     float4 position_0 [[position]];
@@ -8281,7 +8357,7 @@ struct cyViewmodelForwardVertex_Result_0
 };
 
 
-#line 498
+#line 507
 struct vertexInput_0
 {
     float3 modelPosition_1 [[attribute(0)]];
@@ -8291,7 +8367,7 @@ struct vertexInput_0
 };
 
 
-#line 735
+#line 744
 struct CyForwardVertex_0
 {
     float4 position_1;
@@ -8303,70 +8379,70 @@ struct CyForwardVertex_0
 };
 
 
-#line 735
+#line 744
 [[vertex]] cyViewmodelForwardVertex_Result_0 cyViewmodelForwardVertex(vertexInput_0 _S9 [[stage_in]], CyFrameViewSet_default_0 constant* cyFrameView_1 [[buffer(1)]], CyDrawPush_0 constant* cyDraw_1 [[buffer(3)]])
 {
 
-#line 735
+#line 744
     thread KernelContext_0 kernelContext_1;
 
-#line 735
+#line 744
     (&kernelContext_1)->cyFrameView_0 = cyFrameView_1;
 
-#line 735
+#line 744
     (&kernelContext_1)->cyDraw_0 = cyDraw_1;
 
-#line 2137
+#line 2162
     CyInstanceTransform_0 _S10 = cyFrameView_1->instances_0[cyFrameView_1->drawInstances_0[cyDraw_1->drawIndex_0].instanceSlot_0];
 
     thread CyForwardVertex_0 output_0;
 
-#line 2139
+#line 2164
     thread CyInstanceTransform_0 _S11 = _S10;
 
-#line 2139
+#line 2164
     float3 _S12 = transformToRelative_0(&_S11, _S9.modelPosition_1);
     (&output_0)->relativePosition_1 = _S12;
 
-#line 2140
+#line 2165
     float4 _S13 = transformToViewmodelClip_0(_S12, &kernelContext_1);
     (&output_0)->position_1 = _S13;
     float3 _S14 = decodeOctahedral_0(_S9.packedNormal_0.xy);
 
-#line 2142
+#line 2167
     thread CyInstanceTransform_0 _S15 = _S10;
 
-#line 2142
+#line 2167
     float3 _S16 = rotateToRelative_0(&_S15, _S14);
 
-#line 2142
+#line 2167
     (&output_0)->normal_2 = _S16;
     (&output_0)->uv_2 = _S9.uv_1;
     (&output_0)->drawIndex_2 = cyDraw_1->drawIndex_0;
     (&output_0)->lightmapUv_2 = _S9.lightmapUv_1;
 
-#line 2145
+#line 2170
     thread cyViewmodelForwardVertex_Result_0 _S17;
 
-#line 2145
+#line 2170
     (&_S17)->position_0 = output_0.position_1;
 
-#line 2145
+#line 2170
     (&_S17)->relativePosition_0 = output_0.relativePosition_1;
 
-#line 2145
+#line 2170
     (&_S17)->normal_1 = output_0.normal_2;
 
-#line 2145
+#line 2170
     (&_S17)->uv_0 = output_0.uv_2;
 
-#line 2145
+#line 2170
     (&_S17)->drawIndex_1 = output_0.drawIndex_2;
 
-#line 2145
+#line 2170
     (&_S17)->lightmapUv_0 = output_0.lightmapUv_2;
 
-#line 2145
+#line 2170
     return _S17;
 }
 
@@ -8388,7 +8464,7 @@ struct CyInstanceTransform_0
 };
 
 
-#line 487
+#line 496
 float3 transformToRelative_0(const CyInstanceTransform_0 thread* instance_0, float3 modelPosition_0)
 {
     float4 _S1 = float4(modelPosition_0, 1.0);
@@ -8513,7 +8589,7 @@ struct CyFrameViewSet_default_0
 };
 
 
-#line 461
+#line 470
 struct CyDrawPush_0
 {
     uint drawIndex_0;
@@ -8528,7 +8604,7 @@ struct KernelContext_0
 };
 
 
-#line 2097 "src/rendering/shaders/cy/frame.slang"
+#line 2122 "src/rendering/shaders/cy/frame.slang"
 float4 transformToViewmodelClip_0(float3 relative_0, KernelContext_0 thread* kernelContext_0)
 {
     float4 _S2 = float4(relative_0, 1.0);
@@ -8536,40 +8612,40 @@ float4 transformToViewmodelClip_0(float3 relative_0, KernelContext_0 thread* ker
 }
 
 
-#line 681
+#line 690
 float3 previousRelativeOf_0(uint slot_0, const CyInstanceTransform_0 thread* current_0, float3 previousModelPosition_0, KernelContext_0 thread* kernelContext_1)
 {
     uint _S3 = kernelContext_1->cyFrameView_0->frame_0->motionControl_0.x;
 
-#line 683
+#line 692
     CyInstanceTransform_0 _S4;
     if(_S3 == 4294967295U)
     {
 
-#line 684
+#line 693
         _S4 = *current_0;
 
-#line 684
+#line 693
     }
     else
     {
 
-#line 684
+#line 693
         _S4 = kernelContext_1->cyFrameView_0->instances_0[_S3 + slot_0];
 
-#line 684
+#line 693
     }
 
-#line 684
+#line 693
     thread CyInstanceTransform_0 _S5 = _S4;
 
-#line 684
+#line 693
     float3 _S6 = transformToRelative_0(&_S5, previousModelPosition_0);
     return _S6;
 }
 
 
-#line 2104
+#line 2129
 float4 transformToPreviousViewmodelClip_0(float3 relative_1, KernelContext_0 thread* kernelContext_2)
 {
     float4 _S7 = float4(relative_1, 1.0);
@@ -8577,11 +8653,11 @@ float4 transformToPreviousViewmodelClip_0(float3 relative_1, KernelContext_0 thr
 }
 
 
-#line 2028
+#line 2053
 float2 cySkinnedNormalToStream_0(float4 frame_1)
 {
 
-#line 2028
+#line 2053
     float2 _S8 = float2(0.5) ;
 
     return frame_1.xy * _S8 + _S8;
@@ -8611,14 +8687,14 @@ float3 decodeOctahedral_0(float2 encoded_0)
 }
 
 
-#line 496 "src/rendering/shaders/cy/frame.slang"
+#line 505 "src/rendering/shaders/cy/frame.slang"
 float3 rotateToRelative_0(const CyInstanceTransform_0 thread* instance_1, float3 direction_1)
 {
     return normalize(float3(dot(instance_1->row0_0.xyz, direction_1), dot(instance_1->row1_0.xyz, direction_1), dot(instance_1->row2_0.xyz, direction_1)));
 }
 
 
-#line 498
+#line 507
 struct cySkinnedViewmodelDepthVertex_Result_0
 {
     float4 position_0 [[position]];
@@ -8628,7 +8704,7 @@ struct cySkinnedViewmodelDepthVertex_Result_0
 };
 
 
-#line 498
+#line 507
 struct vertexInput_0
 {
     float3 modelPosition_1 [[attribute(0)]];
@@ -8637,7 +8713,7 @@ struct vertexInput_0
 };
 
 
-#line 664
+#line 673
 struct CyDepthVertex_0
 {
     float4 position_1;
@@ -8647,73 +8723,73 @@ struct CyDepthVertex_0
 };
 
 
-#line 664
+#line 673
 [[vertex]] cySkinnedViewmodelDepthVertex_Result_0 cySkinnedViewmodelDepthVertex(vertexInput_0 _S15 [[stage_in]], CyFrameViewSet_default_0 constant* cyFrameView_1 [[buffer(1)]], CyDrawPush_0 constant* cyDraw_1 [[buffer(3)]])
 {
 
-#line 664
+#line 673
     thread KernelContext_0 kernelContext_3;
 
-#line 664
+#line 673
     (&kernelContext_3)->cyFrameView_0 = cyFrameView_1;
 
-#line 664
+#line 673
     (&kernelContext_3)->cyDraw_0 = cyDraw_1;
 
-#line 2154
+#line 2179
     CyDrawInstance_0 _S16 = cyFrameView_1->drawInstances_0[cyDraw_1->drawIndex_0];
     CyInstanceTransform_0 _S17 = cyFrameView_1->instances_0[_S16.instanceSlot_0];
 
-#line 2155
+#line 2180
     thread CyInstanceTransform_0 _S18 = _S17;
 
-#line 2155
+#line 2180
     float3 _S19 = transformToRelative_0(&_S18, _S15.modelPosition_1);
     thread CyDepthVertex_0 output_0;
 
-#line 2156
+#line 2181
     float4 _S20 = transformToViewmodelClip_0(_S19, &kernelContext_3);
 
     (&output_0)->position_1 = _S20;
     (&output_0)->currentClip_1 = _S20;
 
-#line 2159
+#line 2184
     thread CyInstanceTransform_0 _S21 = _S17;
 
-#line 2159
+#line 2184
     float3 _S22 = previousRelativeOf_0(_S16.instanceSlot_0, &_S21, _S15.previousModelPosition_1, &kernelContext_3);
 
-#line 2159
+#line 2184
     float4 _S23 = transformToPreviousViewmodelClip_0(_S22, &kernelContext_3);
     (&output_0)->previousClip_1 = _S23;
 
     float3 _S24 = decodeOctahedral_0(cySkinnedNormalToStream_0(_S15.frame_2));
 
-#line 2162
+#line 2187
     thread CyInstanceTransform_0 _S25 = _S17;
 
-#line 2162
+#line 2187
     float3 _S26 = rotateToRelative_0(&_S25, _S24);
 
-#line 2162
+#line 2187
     (&output_0)->normal_2 = _S26;
 
-#line 2162
+#line 2187
     thread cySkinnedViewmodelDepthVertex_Result_0 _S27;
 
-#line 2162
+#line 2187
     (&_S27)->position_0 = output_0.position_1;
 
-#line 2162
+#line 2187
     (&_S27)->normal_1 = output_0.normal_2;
 
-#line 2162
+#line 2187
     (&_S27)->currentClip_0 = output_0.currentClip_1;
 
-#line 2162
+#line 2187
     (&_S27)->previousClip_0 = output_0.previousClip_1;
 
-#line 2162
+#line 2187
     return _S27;
 }
 
@@ -8735,7 +8811,7 @@ struct CyInstanceTransform_0
 };
 
 
-#line 487
+#line 496
 float3 transformToRelative_0(const CyInstanceTransform_0 thread* instance_0, float3 modelPosition_0)
 {
     float4 _S1 = float4(modelPosition_0, 1.0);
@@ -8860,7 +8936,7 @@ struct CyFrameViewSet_default_0
 };
 
 
-#line 461
+#line 470
 struct CyDrawPush_0
 {
     uint drawIndex_0;
@@ -8875,7 +8951,7 @@ struct KernelContext_0
 };
 
 
-#line 2097 "src/rendering/shaders/cy/frame.slang"
+#line 2122 "src/rendering/shaders/cy/frame.slang"
 float4 transformToViewmodelClip_0(float3 relative_0, KernelContext_0 thread* kernelContext_0)
 {
     float4 _S2 = float4(relative_0, 1.0);
@@ -8883,11 +8959,11 @@ float4 transformToViewmodelClip_0(float3 relative_0, KernelContext_0 thread* ker
 }
 
 
-#line 2028
+#line 2053
 float2 cySkinnedNormalToStream_0(float4 frame_1)
 {
 
-#line 2028
+#line 2053
     float2 _S3 = float2(0.5) ;
 
     return frame_1.xy * _S3 + _S3;
@@ -8917,14 +8993,14 @@ float3 decodeOctahedral_0(float2 encoded_0)
 }
 
 
-#line 496 "src/rendering/shaders/cy/frame.slang"
+#line 505 "src/rendering/shaders/cy/frame.slang"
 float3 rotateToRelative_0(const CyInstanceTransform_0 thread* instance_1, float3 direction_1)
 {
     return normalize(float3(dot(instance_1->row0_0.xyz, direction_1), dot(instance_1->row1_0.xyz, direction_1), dot(instance_1->row2_0.xyz, direction_1)));
 }
 
 
-#line 498
+#line 507
 struct cySkinnedViewmodelForwardVertex_Result_0
 {
     float4 position_0 [[position]];
@@ -8936,7 +9012,7 @@ struct cySkinnedViewmodelForwardVertex_Result_0
 };
 
 
-#line 498
+#line 507
 struct vertexInput_0
 {
     float3 modelPosition_1 [[attribute(0)]];
@@ -8946,7 +9022,7 @@ struct vertexInput_0
 };
 
 
-#line 735
+#line 744
 struct CyForwardVertex_0
 {
     float4 position_1;
@@ -8958,70 +9034,70 @@ struct CyForwardVertex_0
 };
 
 
-#line 735
+#line 744
 [[vertex]] cySkinnedViewmodelForwardVertex_Result_0 cySkinnedViewmodelForwardVertex(vertexInput_0 _S10 [[stage_in]], CyFrameViewSet_default_0 constant* cyFrameView_1 [[buffer(1)]], CyDrawPush_0 constant* cyDraw_1 [[buffer(3)]])
 {
 
-#line 735
+#line 744
     thread KernelContext_0 kernelContext_1;
 
-#line 735
+#line 744
     (&kernelContext_1)->cyFrameView_0 = cyFrameView_1;
 
-#line 735
+#line 744
     (&kernelContext_1)->cyDraw_0 = cyDraw_1;
 
-#line 2173
+#line 2198
     CyInstanceTransform_0 _S11 = cyFrameView_1->instances_0[cyFrameView_1->drawInstances_0[cyDraw_1->drawIndex_0].instanceSlot_0];
 
     thread CyForwardVertex_0 output_0;
 
-#line 2175
+#line 2200
     thread CyInstanceTransform_0 _S12 = _S11;
 
-#line 2175
+#line 2200
     float3 _S13 = transformToRelative_0(&_S12, _S10.modelPosition_1);
     (&output_0)->relativePosition_1 = _S13;
 
-#line 2176
+#line 2201
     float4 _S14 = transformToViewmodelClip_0(_S13, &kernelContext_1);
     (&output_0)->position_1 = _S14;
     float3 _S15 = decodeOctahedral_0(cySkinnedNormalToStream_0(_S10.frame_2));
 
-#line 2178
+#line 2203
     thread CyInstanceTransform_0 _S16 = _S11;
 
-#line 2178
+#line 2203
     float3 _S17 = rotateToRelative_0(&_S16, _S15);
 
-#line 2178
+#line 2203
     (&output_0)->normal_2 = _S17;
     (&output_0)->uv_2 = _S10.uv_1;
     (&output_0)->drawIndex_2 = cyDraw_1->drawIndex_0;
     (&output_0)->lightmapUv_2 = _S10.lightmapUv_1;
 
-#line 2181
+#line 2206
     thread cySkinnedViewmodelForwardVertex_Result_0 _S18;
 
-#line 2181
+#line 2206
     (&_S18)->position_0 = output_0.position_1;
 
-#line 2181
+#line 2206
     (&_S18)->relativePosition_0 = output_0.relativePosition_1;
 
-#line 2181
+#line 2206
     (&_S18)->normal_1 = output_0.normal_2;
 
-#line 2181
+#line 2206
     (&_S18)->uv_0 = output_0.uv_2;
 
-#line 2181
+#line 2206
     (&_S18)->drawIndex_1 = output_0.drawIndex_2;
 
-#line 2181
+#line 2206
     (&_S18)->lightmapUv_0 = output_0.lightmapUv_2;
 
-#line 2181
+#line 2206
     return _S18;
 }
 

@@ -72,7 +72,7 @@ endif()
 cy_add_module(
     NAME cy_world_material_cook
     LAYER tools
-    SOURCES ground_cook.cpp material_cook.cpp presence_cook.cpp "${authored_viewport}/authored_components.cpp"
+    SOURCES ground_cook.cpp look_cook.cpp material_cook.cpp presence_cook.cpp "${authored_viewport}/authored_components.cpp"
             "${authored_viewport}/material_runtime.cpp"
             # material_runtime.cpp also holds the Mac preview, which these two are for.
             "${authored_viewport}/wind_field_preview.cpp" "${authored_viewport}/world_view.cpp"
@@ -80,8 +80,9 @@ cy_add_module(
             # The ground's images from their PNGs, compressed: what a game's own reader cannot do.
             "${authored_viewport}/ground_images.cpp" "${authored_viewport}/ground_images_source.cpp"
     PUBLIC_DEPENDENCIES cy_sample_authored_world
-    PRIVATE_DEPENDENCIES cy::editor-backend cy::graph-material cy::import cy::rendering-material
-                         cy::rendering-material-slang cy::sample-first-light cy::shader cy::weather)
+    PRIVATE_DEPENDENCIES cy::editor-backend cy::graph-material cy::import cy::rendering-grading
+                         cy::rendering-material cy::rendering-material-slang
+                         cy::sample-authored-effects cy::sample-first-light cy::shader cy::weather)
 target_include_directories(cy_world_material_cook PRIVATE "${authored_viewport}")
 target_compile_definitions(cy_world_material_cook PRIVATE
                            CY_SHADER_STAGE_PARENT="${CMAKE_SOURCE_DIR}/src/rendering")
@@ -295,6 +296,7 @@ set(authored_frame_dependencies
     cy::graph-material
     cy::import-content
     cy::rendering-fog
+    cy_sample_authored_effects
     cy::rendering-gi-world
     cy::rendering-grading
     cy::rendering-fog-of-war

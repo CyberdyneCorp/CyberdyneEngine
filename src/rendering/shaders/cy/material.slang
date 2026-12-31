@@ -374,4 +374,13 @@ public float4 cyMaterialLoadTexture(uint bindlessIndex, uint2 texel)
 {
     return cyMaterialTextures[bindlessIndex].Load(int3(int2(texel), 0));
 }
+
+/// How many texels a slot's texture has, across and down.
+public float2 cyMaterialTextureSize(uint bindlessIndex)
+{
+    uint width;
+    uint height;
+    cyMaterialTextures[bindlessIndex].GetDimensions(width, height);
+    return float2(float(width), float(height));
+}
 #endif

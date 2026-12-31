@@ -60,6 +60,7 @@ public struct CyOutlineConstants
     public float occludedAlpha;
     public float occludedFill;
     public float depthTolerance;
+    /// `kCyOutlineShowOccluded`, and from bit 8 the picture's pixels in a texel of the scene, or 0.
     public uint flags;
 };
 
@@ -99,10 +100,33 @@ float4 unpackColour(uint colour)
                   float((colour >> 16) & 0xFFu), float(colour >> 24)) / 255.0;
 }
 
+/// The scene's depth at a pixel. Of a scene drawn smaller than the picture, the farthest within one
+/// of its texels: its depth here is that of a place up to a texel away, which on a slanted surface
+/// or at an edge is nearer than the marked surface that it is.
+float sceneAt(int2 pixel)
+{
+    float scene = cyOutline.sceneDepth.Load(int3(pixel, 0));
+    let reach = int(cyOutlineConstants.flags >> 8);
+    if (reach == 0)
+    {
+        return scene;
+    }
+    let last = int2(cyOutlineConstants.extent) - 1;
+    for (int dy = -reach; dy <= reach; dy += reach)
+    {
+        for (int dx = -reach; dx <= reach; dx += reach)
+        {
+            let near = clamp(pixel + int2(dx, dy), int2(0, 0), last);
+            scene = min(scene, cyOutline.sceneDepth.Load(int3(near, 0)));
+        }
+    }
+    return scene;
+}
+
 bool hidden(int2 pixel)
 {
     let marked = cyOutline.maskDepth.Load(int3(pixel, 0));
-    let scene = cyOutline.sceneDepth.Load(int3(pixel, 0));
+    let scene = sceneAt(pixel);
     return scene > marked + marked * cyOutlineConstants.depthTolerance;
 }
 

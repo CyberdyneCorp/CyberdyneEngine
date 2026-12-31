@@ -27,6 +27,10 @@ public:
     OceanPreview& operator=(const OceanPreview&) = delete;
 
     [[nodiscard]] Status initialize(const rendering::assembly::AssemblyDescription& desc) noexcept;
+    /// Whether it was made for a scene of this extent.
+    [[nodiscard]] bool fits(u32 width, u32 height) const noexcept {
+        return width == width_ && height == height_;
+    }
     void attach(rendering::assembly::FrameSinks& sinks) noexcept;
     [[nodiscard]] Status prepare(const rendering::pipeline::FrameUpload& data,
                                  const rendering::sky::SkyViewTable& sky,

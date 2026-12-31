@@ -101,6 +101,13 @@ struct alignas(16) SceneFieldBinding {
 static_assert(sizeof(SceneFieldBinding) == 32);
 static_assert(offsetof(SceneFieldBinding, camera_to_image) == 16);
 
+/// Milliseconds from a pair's first stamp to its second, or zero without both.
+[[nodiscard]] f64 between_stamps(const rendering::FrameTimestamps& timer) noexcept {
+    u64 stamps[2] = {};
+    const bool timed = timer.read(Span<u64>(stamps)) && stamps[1] >= stamps[0];
+    return timed ? static_cast<f64>(stamps[1] - stamps[0]) / 1.0e6 : 0.0;
+}
+
 }  // namespace
 
 namespace {
@@ -388,7 +395,8 @@ AuthoredFrame::AuthoredFrame(Allocator& allocator, rhi::Device& device) noexcept
       terrain_detail_(allocator),
       fog_(allocator, device),
       exposure_(allocator, device),
-      bloom_(device) {
+      bloom_(device),
+      effects_(allocator, device) {
 }
 
 const ser::WorldValue* AuthoredFrame::ObjectParameters::override_of(
@@ -760,6 +768,9 @@ struct AuthoredFrame::CloudPreview {
                std::clamp((settings.coverage - 0.55F) / 0.35F, 0.0F, 1.0F);
     }
 
+    /// `AuthoredUpscale::noise_turn` of the frame.
+    f32 noise_turn = 0.0F;
+
     /// The fragment's camera basis, sun, step budget, styles and projection.
     void write_push(const CloudActorSettings& settings, const sky::CloudRenderProfile& preset,
                     const rendering::assembly::FrameAssembly& assembly,
@@ -773,7 +784,8 @@ struct AuthoredFrame::CloudPreview {
         const f32 tangent = std::tan(fov * 0.5F);
         const f32 aspect =
             static_cast<f32>(assembly.render_width()) / static_cast<f32>(assembly.render_height());
-        push = Push{{forward.x, forward.y, forward.z, static_cast<f32>(preset.max_view_steps)},
+        const f32 steps = static_cast<f32>(preset.max_view_steps) + noise_turn;
+        push = Push{{forward.x, forward.y, forward.z, steps},
                     {right.x, right.y, right.z, static_cast<f32>(settings.self_shadow)},
                     {up.x, up.y, up.z, diffuse},
                     {to_sun.x, to_sun.y, to_sun.z, kSkyRadiance * sky_scale},
@@ -899,6 +911,7 @@ AuthoredFrame::~AuthoredFrame() {
     plants_.reset();
     model_surface_.destroy();
     opaque_timer_.destroy();
+    frame_timer_.destroy();
     texture_table_.shutdown();
     texture_server_.shutdown();
     release_geometry();
@@ -960,6 +973,8 @@ Status AuthoredFrame::initialize(u32 width, u32 height, const char* project, boo
     description.max_instances = kRows;
     description.gpu_culling = false;
     description.post.temporal_antialiasing = temporal;
+    // Read only by an upscaled frame.
+    description.reactive_mask = temporal;
     // THE PREPASS NORMALS IN EVERY FRAME, so the device GI can be switched on and off from one
     // frame to the next over one set of depth pipelines; they change no colour.
     description.normal_prepass = true;
@@ -1157,6 +1172,7 @@ Status AuthoredFrame::bind_scene_textures() noexcept {
     if (spot_maps) {
         resident[bound++] = MaterialTextureSlot{spot_shadow_slot_, spot_atlas_.view()};
     }
+    bound = effects_.bind(Span<MaterialTextureSlot>(resident, kMaterialTextureSlots), bound);
     assembly_.set_volumetric_fog(fog_.active());
     assembly_.set_global_illumination(gi_attached);
     return bindings_.set_material_textures(Span<const MaterialTextureSlot>(resident, bound));
@@ -2178,6 +2194,33 @@ bool AuthoredFrame::global_illumination_supported() const noexcept {
            rendering::gi_gpu::GpuGiFrame::supported(*device_);
 }
 
+Status AuthoredFrame::make_gi_frame(rendering::gi::IlluminationSystem& system) noexcept {
+    auto made = std::make_unique<rendering::gi_gpu::GpuGiFrame>();
+    rendering::gi_gpu::GpuGiFrameDescription description;
+    description.width = assembly_.render_width();
+    description.height = assembly_.render_height();
+    if (Status created = made->create(*allocator_, *device_, system, description); !created) {
+        gi_system_ = nullptr;
+        return created;
+    }
+    gi_frame_ = std::move(made);
+    history_.cut();
+    return ok();
+}
+
+Status AuthoredFrame::fit_global_illumination() noexcept {
+    if (gi_frame_ == nullptr || gi_system_ == nullptr ||
+        gi_frame_->fits(assembly_.render_width(), assembly_.render_height())) {
+        return ok();
+    }
+    if (Status made = gi_frame_->resize(assembly_.render_width(), assembly_.render_height());
+        !made) {
+        return made;
+    }
+    history_.cut();
+    return set_device_gi_view(gi_device_mode_);
+}
+
 Status AuthoredFrame::set_global_illumination(const AuthoredGi* gi) noexcept {
     if (gi == nullptr || gi->system == nullptr) {
         if (gi_frame_ != nullptr) {
@@ -2205,17 +2248,9 @@ Status AuthoredFrame::set_global_illumination(const AuthoredGi* gi) noexcept {
         gi_frame_.reset();
     }
     if (gi_frame_ == nullptr) {
-        auto made = std::make_unique<rendering::gi_gpu::GpuGiFrame>();
-        rendering::gi_gpu::GpuGiFrameDescription description;
-        description.width = width_;
-        description.height = height_;
-        if (Status created = made->create(*allocator_, *device_, *gi->system, description);
-            !created) {
-            gi_system_ = nullptr;
-            return created;
+        if (Status made = make_gi_frame(*gi->system); !made) {
+            return made;
         }
-        gi_frame_ = std::move(made);
-        history_.cut();
     }
     gi_system_ = gi->system;
     gi_generation_ = gi->generation;
@@ -2645,6 +2680,10 @@ Status AuthoredFrame::append_instance(const ser::World& world, const ser::WorldN
     if (instance.character) {
         entry.flags |= kSpatialSkinned;
     }
+    // Neither at rest, which is how the editor shows it, nor what it wears.
+    if (animated == nullptr && (*found)->data.skin.empty()) {
+        entry.layer_mask |= effects::kDecalReceiver;
+    }
     if (!instance.casts_shadow) {
         entry.flags &= ~kSpatialCastsShadow;
     }
@@ -2708,6 +2747,7 @@ Status AuthoredFrame::place_terrain(Vec3 eye, f32 pixels_per_radian) noexcept {
             entry.stable_id = placed.identity;
             entry.gpu_slot = static_cast<u32>(row);
             entry.radius = radius_of(entry.bounds);
+            entry.layer_mask |= effects::kDecalReceiver;
             entry.flags &= ~((placed.casts_shadow ? 0U : u32{kSpatialCastsShadow}) |
                              (placed.receives_shadow ? 0U : u32{kSpatialReceivesShadow}));
             Expected<u32, Error> slot = index_.insert(entry);
@@ -2966,10 +3006,31 @@ void AuthoredFrame::record_opaque(const PassContext& context, void* user) noexce
     frame.opaque_timer_.complete();
 }
 
+void AuthoredFrame::record_frame_begin(const PassContext& context, void* user) noexcept {
+    const auto& timer = static_cast<AuthoredFrame*>(user)->frame_timer_;
+    timer.reset(*context.commands);
+    timer.stamp(*context.commands, 0);
+}
+
+void AuthoredFrame::record_frame_end(const PassContext& context, void* user) noexcept {
+    auto& timer = static_cast<AuthoredFrame*>(user)->frame_timer_;
+    timer.stamp(*context.commands, 1);
+    timer.complete();
+}
+
+void AuthoredFrame::time_frames(bool timed) noexcept {
+    frame_timer_.destroy();
+    if (timed) {
+        frame_timer_.create(*device_, "editor frame timestamps", 2, 0);
+    }
+}
+
+f64 AuthoredFrame::frame_device_ms() const noexcept {
+    return between_stamps(frame_timer_);
+}
+
 f64 AuthoredFrame::opaque_device_ms() const noexcept {
-    u64 stamps[2] = {};
-    const bool timed = opaque_timer_.read(Span<u64>(stamps)) && stamps[1] >= stamps[0];
-    return timed ? static_cast<f64>(stamps[1] - stamps[0]) / 1.0e6 : 0.0;
+    return between_stamps(opaque_timer_);
 }
 
 void AuthoredFrame::readback(const PassContext& context, void* user) noexcept {
@@ -3072,7 +3133,7 @@ Status AuthoredFrame::update_ocean(const ser::World& world, Vec3 eye) noexcept {
     if (!ocean_enabled_) {
         return ok();
     }
-    if (!ocean_) {
+    if (!ocean_ || !ocean_->fits(assembly_.render_width(), assembly_.render_height())) {
         auto preview = std::make_unique<OceanPreview>(*allocator_, *device_);
         if (auto status = preview->initialize(assembly_.description()); !status) {
             return status;
@@ -3121,6 +3182,24 @@ Status AuthoredFrame::render(const ser::World& world, const first_light::Camera&
     if (Status made = bloom_.prepare(pipelines_, width_, height_); !made) {
         return made;
     }
+    const effects::DecalImages images{
+        [](void* self, const AssetId& image) noexcept {
+            const auto slot = static_cast<AuthoredFrame*>(self)->texture_slot(image);
+            return slot ? *slot : rendering::pipeline::kNoMaterialTexture;
+        },
+        this};
+    if (Status made = effects_.update(world, assembly_, pipelines_.material_sampler_description(),
+                                      images, project_);
+        !made) {
+        return made;
+    }
+    bindings_.set_material_sampler(effects_.upscale().material_sampler());
+    if (Status fitted = fit_global_illumination(); !fitted) {
+        return fitted;
+    }
+    if (Status made = exposure_.grade(effects_.grade(), kOutputFormat); !made) {
+        return made;
+    }
     const Vec3 eye{static_cast<f32>(camera.position[0]), static_cast<f32>(camera.position[1]),
                    static_cast<f32>(camera.position[2])};
     field_camera_ =
@@ -3133,6 +3212,7 @@ Status AuthoredFrame::render(const ser::World& world, const first_light::Camera&
     if (Status status = build_instances(world, eye, editor_lighting); !status) {
         return status;
     }
+    note_effects_without_file(world);
     if (Status status =
             place_terrain(eye, terrain::pixels_per_radian(height_, field_of_view(camera)));
         !status) {
@@ -3193,6 +3273,9 @@ Status AuthoredFrame::render(const ser::World& world, const first_light::Camera&
     if (fog_.active()) {
         std::vector<f32> said;
         fog_.settings().append_to(said);
+        sign_object(said.data(), said.size() * sizeof(f32));
+    }
+    if (const Span<const f32> said = effects_.said(); !said.empty()) {
         sign_object(said.data(), said.size() * sizeof(f32));
     }
     if (!wind_buffer_.is_null()) {
@@ -3477,6 +3560,12 @@ Status AuthoredFrame::declare_skinning() noexcept {
 Status AuthoredFrame::capture(u32 slot, const ser::World& world, const first_light::Camera& camera,
                               bool editor_lighting, std::optional<f32> time_seconds) noexcept {
     graph_.reset();
+    if (frame_timer_.created()) {
+        frame_timer_.advance();
+        graph_.add_pass("frame timer begin", rhi::QueueKind::Graphics)
+            .side_effect()
+            .record(&AuthoredFrame::record_frame_begin, this);
+    }
     const Vec3 eye{static_cast<f32>(camera.position[0]), static_cast<f32>(camera.position[1]),
                    static_cast<f32>(camera.position[2])};
     const Vec3 forward = camera.forward;
@@ -3497,8 +3586,11 @@ Status AuthoredFrame::capture(u32 slot, const ser::World& world, const first_lig
     view.lights = lights_.span();
     view.sun_direction = Vec3{0.28F, 0.82F, 0.50F};
     view.atmosphere.stellar_illuminance *= exposure_.settings().sky_scale();
-    view.cut_surfaces = history_.settle({view_identity_, eye, forward});
+    const bool cut_surfaces = history_.settle({view_identity_, eye, forward});
     view.cut = history_.cuts_world();
+    // A frame drawn small is all it has without a history, and the upscaler finds for itself what
+    // of its own is another surface or lit another way.
+    view.cut_surfaces = effects_.upscale().active() ? view.cut : cut_surfaces;
     TextureRequest output;
     output.name = "editor authored output";
     output.format = kOutputFormat;
@@ -3518,6 +3610,11 @@ Status AuthoredFrame::capture(u32 slot, const ser::World& world, const first_lig
     bloom_.attach(assembly_, recorder_, graph_, view, exposure_.stops_in_force(), shows_light);
     // The glow has motion vectors to follow however fast the camera turns.
     bloom_.follow(!history_.cuts_world());
+    if (Status attached =
+            effects_.attach(assembly_, graph_, view, effect_view(projection, relative_view));
+        !attached) {
+        return attached;
+    }
     recorder_.set_black_background(exposure_.settings().authored);
     recorder_.set_shadow_targets(view.shadow_color, view.shadow_depth, kSunWorldTile);
     recorder_.set_sun_atlas(sun_atlas_.grown(), sun_fit_.cascade_count);
@@ -3632,6 +3729,7 @@ Status AuthoredFrame::capture(u32 slot, const ser::World& world, const first_lig
         }
         const f32 seconds = time_seconds.value_or(
             std::chrono::duration<f32>(std::chrono::steady_clock::now() - time_origin_).count());
+        cloud_preview_->noise_turn = effects_.upscale().noise_turn();
         if (Status prepared =
                 cloud_preview_->prepare(*clouds, graph_, assembly_, camera, seconds, fov, to_sun,
                                         exposure_.settings().sky_scale());
@@ -3666,6 +3764,7 @@ Status AuthoredFrame::capture(u32 slot, const ser::World& world, const first_lig
     exposure_.attach(graph_, shows_light,
                      sinks.passes[static_cast<usize>(FramePassKind::PostProcess)]);
     bloom_.time(sinks.passes[static_cast<usize>(FramePassKind::Bloom)]);
+    effects_.declare(sinks, exposure_.stops_in_force());
     AssemblyReport report;
     if (Status status = assembly_.assemble(index_, view, sinks, graph_, report); !status) {
         return status;
@@ -3694,6 +3793,9 @@ Status AuthoredFrame::capture(u32 slot, const ser::World& world, const first_lig
                                   transforms_.span(), globals, material_offsets_);
     data.instance_ids = row_identities_.span();
     apply_lighting(data, editor_lighting, gi_attached);
+    if (Status settled = effects_.settle(data.view); !settled) {
+        return settled;
+    }
     if (ocean_enabled_) {
         if (auto status = ocean_->prepare(data, assembly_.sky(), lights_.span(), field_camera_);
             !status) {
@@ -3749,6 +3851,45 @@ void AuthoredFrame::fit_sun(const first_light::Camera& camera) noexcept {
     for (u32 index = 0; index < sun_fit_.cascade_count; ++index) {
         sun_clips_[index] = sun_cascade_clip(sun_fit_.cascades[index], sun_fit_.relative_to_clip);
     }
+}
+
+void AuthoredFrame::note_effects_without_file(const ser::World& world) {
+    const Span<const ser::WorldNode> nodes = world.nodes().span();
+    const effects::AuthoredGrade& grade = effects_.grade();
+    if (const auto node =
+            std::ranges::find(nodes, grade.settings().identity, &ser::WorldNode::identity);
+        grade.problem() != nullptr && node != nodes.end()) {
+        material_problems_.push_back(MaterialProblem{node->identity,
+                                                     std::string(world.text(node->name)),
+                                                     grade.settings().look, grade.problem()});
+    }
+    for (const u64 identity : effects_.decals().without_image()) {
+        const auto node = std::ranges::find(nodes, identity, &ser::WorldNode::identity);
+        if (node != nodes.end()) {
+            material_problems_.push_back(
+                MaterialProblem{identity, std::string(world.text(node->name)),
+                                field_reference(world, *node, "Decal", "image"),
+                                "the image of the decal is not an imported texture, or cannot be "
+                                "read, or the texture table is full: import and assign it again"});
+        }
+    }
+}
+
+effects::EffectView AuthoredFrame::effect_view(const Mat4& projection,
+                                               const Mat4& relative_view) const noexcept {
+    effects::EffectView seen;
+    seen.projection = projection;
+    seen.eye = Vec3{static_cast<f32>(field_camera_.x), static_cast<f32>(field_camera_.y),
+                    static_cast<f32>(field_camera_.z)};
+    seen.relative_to_view = relative_view;
+    seen.sun_shadows = sun_shadows_;
+    if (sun_shadows_) {
+        seen.to_sun = lights_[sun_light_].transform.rotation * Vec3{0.0F, 0.0F, 1.0F};
+    }
+    if (gi_lights_surfaces()) {
+        seen.gi_cell = gi_system_->field().voxel_size();
+    }
+    return seen;
 }
 
 fog::FogShadow AuthoredFrame::fog_shadow() const noexcept {
@@ -4004,9 +4145,14 @@ Status AuthoredFrame::copy_pixels() noexcept {
 Status AuthoredFrame::execute_capture(AssemblyReport& report) noexcept {
     Readback read{assembly_.resources().output, readback_, width_, height_, 0};
     record_pixel_capture(read);
-    Readback motion{assembly_.resources().velocity, motion_readback_, width_, height_,
-                    motion_row_length_};
+    Readback motion{assembly_.resources().velocity, motion_readback_, assembly_.render_width(),
+                    assembly_.render_height(), motion_row_length_};
     record_motion_capture(motion);
+    if (frame_timer_.created()) {
+        graph_.add_pass("frame timer end", rhi::QueueKind::Graphics)
+            .side_effect()
+            .record(&AuthoredFrame::record_frame_end, this);
+    }
     GraphExecutor executor(*allocator_, *device_);
     Status executed = assembly_.execute(executor, graph_, report);
     if (executed) {

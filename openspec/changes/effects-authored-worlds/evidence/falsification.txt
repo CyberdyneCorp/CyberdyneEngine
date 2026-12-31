@@ -1,0 +1,135 @@
+MUTATIONS. Each was put in on its own, the suite built and run, and the change taken out again. Linux, Vulkan, NVIDIA.
+
+occlusion without being asked for
+    smoke.editor_effects: red
+        a world without occlusion or contact shadows is drawn as before, byte for byte
+
+the occlusion's strength is not the world's
+    smoke.editor_effects: red
+        occlusion darkens the sky's light in a corner, and not the sun's nor an open floor
+
+contact shadows under a sun that casts none
+    smoke.editor_effects: red
+        a sun that casts no shadow has no contact shadow
+
+the contact shadow's strength is dropped
+    smoke.editor_effects: red
+        a contact shadow reaches the foot of what throws it, from wherever it is seen
+
+under GI the search is as wide as without
+    unit.editor_effect_settings: red
+        under GI occlusion looks no farther than a cell of it, which it cannot see into
+
+a decal that is off is drawn
+    smoke.editor_effects: red
+        a world whose decals are not to be seen is drawn as before, byte for byte
+
+a decal whose image is missing is a plain patch
+    smoke.editor_effects: red
+        a world whose decals are not to be seen is drawn as before, byte for byte
+
+the image is painted upside down
+    smoke.editor_effects: red
+        a picture lies on the ground upright, where its box is and nowhere else
+
+every decal is on characters
+    smoke.editor_effects: red
+        what a skeleton moves takes a decal only when that asks to be on it
+
+a character at rest takes decals
+    smoke.editor_authored_frame_vulkan: red
+        authored native frame draws each animated node in its own pose
+
+the order is not the world's
+    smoke.editor_effects: red
+        the higher order lies over the lower, whichever object is first
+
+the distance is not the world's
+    smoke.editor_effects: red
+        a decal is not smeared down a wall, and one far away is gone
+
+a game's marks have twice the room
+    integration.authored_play: red
+        a game leaves marks in the looks of the world's decals, and the oldest go first
+
+any named object is a look for a game's marks
+    integration.authored_play: red
+        a game leaves marks in the looks of the world's decals, and the oldest go first
+
+a row's search is as wide as its first tile
+    unit.render_forward: red
+        every cluster has the elements that touch it, by trying each on each
+
+a picture is taken for a mask
+    unit.rendering_decals: red
+        a record carries its decal and its material, relative to the origin
+
+a grading that is off colours the picture
+    smoke.editor_effects: red
+        a world whose colours are not graded is drawn as before, byte for byte
+
+the table stays when the grading goes
+    smoke.editor_effects: red
+        warmth, saturation and a look's file colour the picture, at any exposure
+
+a manual exposure is not given to the graded resolve
+    smoke.editor_effects: red
+        a vignette darkens the corners alike and leaves the middle as it was
+
+a look is read once
+    smoke.editor_effects: red
+        a look that is written again is seen in the next picture
+
+the vignette is an ellipse
+    smoke.editor_effects: red
+        a vignette darkens the corners alike and leaves the middle as it was
+
+the grain has no clock
+    smoke.editor_effects: red
+        grain is even, stands still in a moment that is held, and is another in the next
+
+the cook forgets the table a look names
+    integration.authored_world: red
+        the look of a world's colours is carried with its table, and refused when it is wrong
+
+the exposure is metered on the small picture
+    smoke.editor_effects: red
+        an automatic exposure meters the whole of an upscaled picture (189.6 for 79.7)
+
+an upscaled frame drops its history where temporal anti-aliasing does
+    smoke.editor_effects: red
+        a camera that turns keeps what an upscaled picture was rebuilt from
+
+the outlines compare one texel of the scene's depth
+    smoke.editor_effects: red
+        an outline is drawn over an upscaled picture at the picture's own size (710 pixels for 964)
+
+every view is the camera's
+    smoke.editor_effects: red
+        a view that is not the camera's is drawn without its lens, byte for byte
+
+the camera's view of the frame before is forgotten
+    smoke.editor_effects: red
+        a moving camera blurs what it passes, and a still one nothing (its share is no longer told from the objects')
+
+the first picture has the motion of no frame before it
+    smoke.editor_effects: red
+        a moving camera blurs what it passes, and a still one nothing (116 levels)
+
+the blur is a diameter
+    unit.editor_effect_settings: red
+        the lens blurs what is infinitely far by the share of the picture it was given
+
+a named camera is any camera
+    unit.editor_effect_settings: red
+        a camera's focus and shutter are read for a view through it
+
+the depth of the one nearest sample
+    integration.rendering_upscale: red
+        the resample takes the depth and motion of what is nearest around each output pixel
+
+the modules from before
+    unit.render_dof, unit.rendering_motion_blur: red
+        the Metal modules read their set at buffer 0 and their constants at buffer 1
+    render.depth_of_field: red
+        a near thing thinner than its blur is not left sharp in the middle of it (covered whole, for 0.21)

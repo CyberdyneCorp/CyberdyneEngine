@@ -149,4 +149,14 @@ inline ContactScene make_contact_scene(bool box, u32 width = kSceneWidth,
     return scene;
 }
 
+/// Give the box normals towards the light, as a plant's leaves have their crown's.
+inline void face_the_light(ContactScene& scene) {
+    for (usize pixel = 0; pixel < scene.surface.size(); ++pixel) {
+        if (scene.surface[pixel] == 2) {
+            scene.normals[pixel] =
+                rendering::contact_shadows::encode_octahedral(scene.view.to_light);
+        }
+    }
+}
+
 }  // namespace cy::contact_test

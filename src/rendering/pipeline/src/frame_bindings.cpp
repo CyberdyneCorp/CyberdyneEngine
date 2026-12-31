@@ -219,7 +219,8 @@ Status FrameBindings::write_sets(u32 frame_slot) noexcept {
     rhi::DescriptorWrite sampler;
     sampler.binding = kGlobalBindingMaterialSampler;
     sampler.kind = rhi::DescriptorKind::Sampler;
-    sampler.sampler = pipelines_->material_sampler();
+    sampler.sampler =
+        material_sampler_.is_null() ? pipelines_->material_sampler() : material_sampler_;
     globals[writes++] = sampler;
 
     for (u32 index = 0; index < material_texture_count_; ++index) {

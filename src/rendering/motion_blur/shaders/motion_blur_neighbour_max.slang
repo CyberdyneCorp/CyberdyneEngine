@@ -8,8 +8,6 @@
 //
 // REGENERATING: see motion_blur_tile_max.slang.
 
-#include "motion_blur_common.slang"
-
 struct CyMotionBlurNeighbourSet
 {
     Texture2D<float4> tiles;
@@ -17,6 +15,9 @@ struct CyMotionBlurNeighbourSet
 };
 
 [[vk::binding(0, 0)]] ParameterBlock<CyMotionBlurNeighbourSet> cyMotionBlurNeighbourSet;
+
+// After the set, so that on Metal the push constants follow it, where the backend puts them.
+#include "motion_blur_common.slang"
 
 [shader("compute")]
 [numthreads(8, 8, 1)]

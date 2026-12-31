@@ -783,6 +783,75 @@ fn scene_and_inspector_drops_use_registered_one_transaction_commands() {
 }
 
 #[test]
+fn an_imported_texture_is_a_decals_image_and_nothing_elses() {
+    let sandbox = Sandbox::new("decal-image");
+    let root = sandbox.path();
+    std::fs::create_dir_all(root.join("images")).unwrap();
+    for (name, meta) in [
+        ("stain.png", Some("kind = \"texture\"\nid = \"0011\"\n")),
+        ("poster.png", Some("id = \"2233\"\nkind = \"texture\"\n")),
+        ("sound.png", Some("kind = \"audio\"\nid = \"44\"\n")),
+        ("raw.png", None),
+    ] {
+        std::fs::write(root.join("images").join(name), "png").unwrap();
+        if let Some(meta) = meta {
+            std::fs::write(root.join("images").join(format!("{name}.meta")), meta).unwrap();
+        }
+    }
+    std::fs::write(root.join("chair.obj"), "chair").unwrap();
+    let registry = registry();
+    let mut editor = editor_with_a_world(&sandbox, Recording::new());
+    let image_of = |editor: &Editor| {
+        let node = nodes(editor)[0];
+        let content = document(editor).content();
+        let schema = document(editor).schema();
+        let decal = schema.types().find(|known| known.name == "Decal").unwrap();
+        let image = decal.fields.iter().find(|field| field.name == "image");
+        content
+            .field(node, decal.id, image.unwrap().id)
+            .cloned()
+            .unwrap()
+    };
+    invoke(
+        &mut editor,
+        &registry,
+        "scene.create-decal",
+        &Arguments::new().with("image", Value::Text("images/stain.png".into())),
+    );
+    assert_eq!(image_of(&editor), Value::Text("0011".into()));
+    let decal = nodes(&editor)[0].to_string();
+    let assign = |editor: &mut Editor, image: &str, entity: &str| {
+        editor.invoke(
+            &registry,
+            "asset.assign",
+            &Scope::unrestricted(),
+            &Arguments::new()
+                .with("path", Value::Text(image.into()))
+                .with("entity", Value::Text(entity.into())),
+        )
+    };
+    assign(&mut editor, "images/poster.png", &decal).unwrap();
+    assert_eq!(image_of(&editor), Value::Text("2233".into()));
+    invoke(&mut editor, &registry, "edit.undo", &Arguments::new());
+    assert_eq!(image_of(&editor), Value::Text("0011".into()));
+
+    for refused in ["images/sound.png", "images/raw.png"] {
+        assert!(assign(&mut editor, refused, &decal).is_err(), "{refused}");
+    }
+    let chair = invoke(
+        &mut editor,
+        &registry,
+        "asset.place",
+        &Arguments::new().with("path", Value::Text("chair.obj".into())),
+    );
+    let Some(Value::Text(chair)) = chair.values.get("entity") else {
+        panic!("placement returned no entity");
+    };
+    assert!(assign(&mut editor, "images/stain.png", chair).is_err());
+    assert_eq!(image_of(&editor), Value::Text("0011".into()));
+}
+
+#[test]
 fn a_material_assignment_preserves_the_mesh_and_survives_undo_and_reload() {
     let sandbox = Sandbox::new("material-assignment");
     std::fs::create_dir_all(sandbox.path().join("models")).unwrap();

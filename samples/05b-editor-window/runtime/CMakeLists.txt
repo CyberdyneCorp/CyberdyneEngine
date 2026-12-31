@@ -72,6 +72,7 @@ cy_add_module(
         graph_runtime.cpp
         layout_file.cpp
         main.cpp
+        actor_marks.cpp
         material_runtime.cpp
         model_materials.cpp
         scene_program.cpp
@@ -114,6 +115,7 @@ cy_add_module(
         cy::editor-backend
         cy::rendering-lightmaps
         cy::rendering-fog
+        cy_sample_authored_effects
         cy::rendering-grading
         cy::rendering-fog-of-war
         cy::rendering-gi-gpu

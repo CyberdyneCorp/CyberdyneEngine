@@ -8,10 +8,12 @@
 
 #include "contact_scene.h"
 
+#include <cy/core/math/scalar.h>
 #include <cy/rendering/contact_shadows/contact.h>
 #include <cy/test/test.h>
 
 #include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <vector>
 
@@ -193,4 +195,69 @@ CY_TEST_CASE("the constants refuse an empty view and a degenerate trace") {
     CY_CHECK_FALSE(rendering::contact_shadows::make_contact_constants(settings, view).has_value());
     CY_CHECK(rendering::contact_shadows::make_contact_constants(ContactShadowSettings{}, view)
                  .has_value());
+}
+
+CY_TEST_CASE("a weaker contact shadow takes that much less light, everywhere") {
+    const ContactScene scene = make_contact_scene(true);
+    ContactShadowSettings settings;
+    const std::vector<f32> full = trace(scene, settings);
+    settings.strength = 0.5F;
+    const std::vector<f32> half = trace(scene, settings);
+    u32 dark = 0;
+    f32 worst = 0.0F;
+    for (usize pixel = 0; pixel < full.size(); ++pixel) {
+        dark += full[pixel] < 0.5F ? 1U : 0U;
+        const f32 expected = 1.0F - ((1.0F - full[pixel]) * 0.5F);
+        worst = std::max(worst, std::abs(half[pixel] - expected));
+    }
+    CY_CHECK_GT(dark, 0U);
+    CY_CHECK_LT(worst, 1e-5F);
+}
+
+CY_TEST_CASE("a contact shadow fades towards the farthest depth that is traced") {
+    const ContactScene scene = make_contact_scene(true);
+    ContactShadowSettings settings;
+    settings.max_distance = 6.0F;
+    const std::vector<f32> hard = trace(scene, settings);
+    settings.distance_fade = 0.5F;
+    const std::vector<f32> soft = trace(scene, settings);
+    u32 fading = 0;
+    f32 worst = 0.0F;
+    for (usize pixel = 0; pixel < hard.size(); ++pixel) {
+        // Whole up to three metres, gone at six.
+        const f32 left = math::saturate((6.0F + scene.points[pixel].z) / 3.0F);
+        const f32 expected = 1.0F - ((1.0F - hard[pixel]) * left);
+        worst = std::max(worst, std::abs(soft[pixel] - expected));
+        fading += hard[pixel] < 1.0F && left < 1.0F ? 1U : 0U;
+    }
+    CY_CHECK_GT(fading, 0U);
+    CY_CHECK_LT(worst, 1e-4F);
+}
+
+CY_TEST_CASE("a leaf that the light shines through does not stand in that light itself") {
+    ContactScene scene = make_contact_scene(true);
+    face_the_light(scene);
+    ContactShadowSettings settings;
+    const std::vector<f32> blocked = trace(scene, settings);
+    settings.skip_seen_from_behind = true;
+    const std::vector<f32> passed = trace(scene, settings);
+    u32 behind = 0;
+    u32 still_dark = 0;
+    u32 floor_dark = 0;
+    u32 floor_changed = 0;
+    for (usize pixel = 0; pixel < passed.size(); ++pixel) {
+        const bool away = dot(scene.surface_normals[pixel], scene.view.to_light) < 0.0F;
+        if (scene.surface[pixel] == 2 && away) {
+            behind += blocked[pixel] < 1.0F ? 1U : 0U;
+            still_dark += passed[pixel] < 1.0F ? 1U : 0U;
+        } else if (scene.surface[pixel] == 1) {
+            floor_dark += passed[pixel] < 1.0F ? 1U : 0U;
+            floor_changed += passed[pixel] != blocked[pixel] ? 1U : 0U;
+        }
+    }
+    CY_CHECK_GT(behind, 100U);
+    CY_CHECK_EQ(still_dark, 0U);
+    // What it throws on the floor stays, and a floor is not taken for a leaf.
+    CY_CHECK_GT(floor_dark, 100U);
+    CY_CHECK_EQ(floor_changed, 0U);
 }

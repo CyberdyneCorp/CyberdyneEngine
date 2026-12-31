@@ -643,6 +643,19 @@ Status GradingRenderer::force_lut(Span<const Vec3> table, u32 size) noexcept {
     return ok();
 }
 
+void push_film(const FilmSettings& film, u32 width, u32 height, GradedResolvePush& push) noexcept {
+    const Vec2 size{static_cast<f32>(width), static_cast<f32>(height)};
+    const f32 corner = math::max(std::sqrt((size.x * size.x) + (size.y * size.y)), 1.0F);
+    push.vignette[0] = math::saturate(film.vignette);
+    push.vignette[1] = math::clamp(film.vignette_start, 0.0F, 0.99F);
+    push.vignette[2] = size.x / corner;
+    push.vignette[3] = size.y / corner;
+    push.grain[0] = math::saturate(film.grain);
+    push.grain[1] = math::max(size.y / 1080.0F, 1.0F);
+    // A float holds whole numbers up to here, and the shader reads it back as one.
+    push.grain[2] = static_cast<f32>(film.picture % (1U << 24U));
+}
+
 void GradingRenderer::set_manual_stops(f32 stops) noexcept {
     automatic_ = false;
     manual_stops_ = stops;
@@ -708,6 +721,7 @@ Status GradingRenderer::declare_metering(RenderGraph& graph, const FrameResource
     resolve_push_.exposure[3] = dither_steps_;
     resolve_push_.lut[0] = lut_applied_ ? 1.0F : 0.0F;
     resolve_push_.lut[1] = static_cast<f32>(table_size_);
+    push_film(film_, width, height, resolve_push_);
     if (!automatic_) {
         // The imported id belongs to this frame's graph; the next frame imports its own.
         state_resource_ = kInvalidResource;
@@ -715,9 +729,11 @@ Status GradingRenderer::declare_metering(RenderGraph& graph, const FrameResource
     }
     // Step 6 meters the scene-referred colour BEFORE bloom: the temporal history when the frame
     // resolved one, and otherwise the shading target (single-sample: MSAA resolves into it).
-    const ResourceId source = resources.temporal_history != kInvalidResource
-                                  ? resources.temporal_history
-                                  : resources.color;
+    // An upscaler's reconstruction stands where the history does, and is of the output's extent.
+    ResourceId source = resources.color;
+    for (const ResourceId resolved : {resources.upscaled, resources.temporal_history}) {
+        source = resolved != kInvalidResource ? resolved : source;
+    }
     return declare_metering_of(graph, source, width, height);
 }
 

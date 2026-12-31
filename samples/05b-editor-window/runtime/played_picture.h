@@ -33,6 +33,11 @@ public:
         }
         frame.set_hidden_nodes({picture_.hidden.data(), picture_.hidden.size()});
         frame.set_flown({flown_.data(), flown_.size()});
+        marks_.clear();
+        for (const game_backend::PlayPicture::Mark& each : picture_.marks) {
+            marks_.push_back({each.node, each.placed});
+        }
+        frame.place_decals({marks_.data(), marks_.size()});
         fog_.show(picture_.fog, picture_.team);
     }
 
@@ -40,6 +45,7 @@ private:
     WarFog fog_;
     game_backend::PlayPicture picture_;
     std::vector<FlownNode> flown_;
+    std::vector<effects::PlacedDecal> marks_;
 };
 
 }  // namespace cy::sample::editor_window

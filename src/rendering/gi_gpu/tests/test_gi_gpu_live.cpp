@@ -489,6 +489,16 @@ CY_TEST_CASE("(a) attached through GpuGiFrame the GI lights the frame, and off i
     CY_REQUIRE(none.render(8));
     LiveRun baked(fixture, {.mode = gi::GiMode::Baked});
     CY_REQUIRE(baked.render(8));
+    // A frame that changed extent and came back lights as one that never did, with the scene, the
+    // caches and the structures it had.
+    LiveRun resized(fixture, {});
+    CY_REQUIRE(resized.frame().resize(kWidth / 2U, kHeight / 2U).has_value());
+    CY_CHECK(resized.frame().fits(kWidth / 2U, kHeight / 2U));
+    CY_REQUIRE(resized.frame().resize(kWidth, kHeight).has_value());
+    CY_CHECK_EQ(resized.frame().hardware(), on.frame().hardware());
+    CY_REQUIRE(resized.render(8));
+    CY_CHECK_EQ(differing(on.pixels(), resized.pixels()), 0U);
+    CY_CHECK_FALSE(resized.frame().resize(0U, kHeight).has_value());
     const usize changed = differing(off.pixels(), on.pixels());
     std::fprintf(stderr,
                  "GpuGiFrame on changes %zu of %u pixels; mode None changes %zu, Baked %zu\n",

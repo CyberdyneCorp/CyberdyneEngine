@@ -687,6 +687,14 @@ public:
     /// resolution a lever an arbiter can move every period rather than a cut.
     [[nodiscard]] Status set_render_extent(u32 width, u32 height) noexcept;
 
+    /// Hand the frame's `Temporal` stage to a producer from the next `assemble`, or take it back:
+    /// what `AssemblyDescription::produced_temporal_stage` set at `initialize`, for a frame that
+    /// was made with temporal anti-aliasing. `jitter` is the sequence of the stage in force. Taken
+    /// back, the scene is rendered at the output's extent again and the frame is the one it was.
+    /// Either way no history of the other stage is read. While a producer has it, the sinks must
+    /// carry one.
+    [[nodiscard]] Status set_temporal_producer(bool produced, const JitterConfig& jitter) noexcept;
+
     /// Turn the frame's `ScreenSpaceGi` stage on or off from the next `assemble`: what
     /// `AssemblyDescription::global_illumination` set at `initialize`, frame by frame. Off is the
     /// frame it always was — no pass, no target. Nothing `initialize` or `attach_device` created
@@ -714,6 +722,20 @@ public:
     /// observer the whole map, or a replay switched to one team's view. Off is the frame it always
     /// was. Nothing `initialize` created depends on it.
     void set_fog_of_war(bool enabled) noexcept { description_.fog_of_war = enabled; }
+
+    /// Whether the next frame has an ambient occlusion stage, and a contact shadow one, for a
+    /// caller that attaches them from one frame to the next. Set the description's `normal_prepass`
+    /// too, so that the depth pipelines stand whatever this frame has.
+    void set_ambient_occlusion(bool enabled) noexcept {
+        description_.post.ambient_occlusion = enabled;
+    }
+    void set_contact_shadows(bool enabled) noexcept { description_.contact_shadows = enabled; }
+
+    /// Whether the next frame has a depth of field stage, and a motion blur one, for a caller whose
+    /// camera has them from one frame to the next. Motion blur needs `post.temporal_antialiasing`
+    /// or `post.motion_blur` in the description, which make the pipelines that write motion.
+    void set_depth_of_field(bool enabled) noexcept { description_.post.depth_of_field = enabled; }
+    void set_motion_blur(bool enabled) noexcept { description_.post.motion_blur = enabled; }
 
     /// Turn the frame's `SelectionOutlines` stage on or off from the next `assemble`: a frame with
     /// nothing marked is the frame it always was. Nothing `initialize` created depends on it.

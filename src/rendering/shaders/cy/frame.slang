@@ -455,6 +455,15 @@ public float4 cyMaterialLoadTexture(uint bindlessIndex, uint2 texel)
 {
     return cyFrameGlobals.textures[bindlessIndex].Load(int3(int2(texel), 0));
 }
+
+/// How many texels a slot's texture has, across and down.
+public float2 cyMaterialTextureSize(uint bindlessIndex)
+{
+    uint width;
+    uint height;
+    cyFrameGlobals.textures[bindlessIndex].GetDimensions(width, height);
+    return float2(float(width), float(height));
+}
 #endif
 
 /// The one push constant: which draw is being recorded.
@@ -1628,6 +1637,10 @@ float3 probeVolumeAmbient(float3 position, float3 normal, float3 flat)
 /// The table, read out of the frame's texture table at the slot `decalControl.x` names.
 struct CyFrameDecalSource : ICyDecalSource
 {
+    /// How far apart two pixels are on the receiver, across the picture and down it.
+    float3 acrossX;
+    float3 acrossY;
+
     uint word(uint index)
     {
         let uv = cyDecalWordUv(index, cyFrame.decalControl.y);
@@ -1637,6 +1650,16 @@ struct CyFrameDecalSource : ICyDecalSource
     {
         return cyMaterialSampleTextureLevel(slot, uv, 0.0).a;
     }
+    float4 image(uint slot, float2 uv, float3 axisX, float3 axisY)
+    {
+        let perAcross = float2(dot(acrossX, axisX), dot(acrossX, axisY)) * 0.5;
+        let perDown = float2(dot(acrossY, axisX), dot(acrossY, axisY)) * 0.5;
+        // The table's sampler repeats, and a picture's far edge is not to show at its near one.
+        let reach = max(max(abs(perAcross), abs(perDown)), 0.5 / cyMaterialTextureSize(slot));
+        let margin = min(reach, float2(0.5));
+        let inside = clamp(uv, margin, 1.0 - margin);
+        return cyMaterialSampleTextureGrad(slot, inside, perAcross, perDown);
+    }
 };
 
 /// Apply the decals that reach this pixel to its surface and its shading normal, BEFORE the light
@@ -1645,6 +1668,8 @@ void applyFrameDecals(inout Surface surface, inout float3 normal, float3 relativ
                       float2 fragmentCentre, uint receiverChannels)
 {
     CyFrameDecalSource source;
+    source.acrossX = ddx(relativePosition);
+    source.acrossY = ddy(relativePosition);
     CyDecalReceiver receiver;
     receiver.relativePosition = relativePosition;
     receiver.geometricNormal = normal;

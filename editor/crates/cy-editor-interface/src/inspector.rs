@@ -127,7 +127,7 @@ pub fn lanes(control: &Control, theme: Theme) -> Vec<(&'static str, Option<Rgb>)
 #[must_use]
 pub fn engine_overrides() -> Overrides {
     let mut overrides = Overrides::new();
-    for known in &ENGINE_FIELDS {
+    for known in ENGINE_FIELDS {
         overrides.register_property(
             known.component,
             known.field,

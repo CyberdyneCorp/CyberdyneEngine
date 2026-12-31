@@ -537,6 +537,68 @@ CY_TEST_CASE("a known LUT maps every pixel to its expected value on the device")
     CY_CHECK_EQ(fixture.validation_errors(), 0U);
 }
 
+CY_TEST_CASE("a vignette's pixel is the host's, and grain leaves black and white alone") {
+    DeviceFixture fixture;
+    if (!fixture.has_gpu()) {
+        fixture.report_skip();
+        return;
+    }
+    const auto draw = [&fixture](const rendering::grading::FilmSettings& film) {
+        GradedScene scene(fixture, true);
+        scene.grading().set_film(film);
+        CY_REQUIRE(scene.render());
+        return scene.pixels();
+    };
+    const std::vector<u32> plain = draw({});
+    const std::vector<u32> dark = draw({.vignette = 0.7F, .vignette_start = 0.3F});
+    rendering::grading::GradedResolvePush push;
+    rendering::grading::push_film({.vignette = 0.7F, .vignette_start = 0.3F}, kWidth, kHeight,
+                                  push);
+    // The target is linear, and the film works on what the display shows.
+    const auto shown = [](f32 linear) {
+        return linear <= 0.0031308F ? linear * 12.92F
+                                    : (1.055F * std::pow(linear, 1.0F / 2.4F)) - 0.055F;
+    };
+    f32 worst = 0.0F;
+    for (u32 y = 0; y < kHeight; ++y) {
+        for (u32 x = 0; x < kWidth; ++x) {
+            const usize index = (static_cast<usize>(y) * kWidth) + x;
+            const f32 across =
+                ((static_cast<f32>(x) + 0.5F) * 2.0F / static_cast<f32>(kWidth)) - 1.0F;
+            const f32 down =
+                ((static_cast<f32>(y) + 0.5F) * 2.0F / static_cast<f32>(kHeight)) - 1.0F;
+            const f32 away = std::hypot(across * push.vignette[2], down * push.vignette[3]);
+            const f32 t = std::clamp((away - 0.3F) / 0.7F, 0.0F, 1.0F);
+            const f32 kept = 1.0F - (0.7F * t * t * (3.0F - (2.0F * t)));
+            for (u32 which = 0; which < 3U; ++which) {
+                const f32 was = static_cast<f32>(channel(plain[index], which)) / 255.0F;
+                const f32 is = static_cast<f32>(channel(dark[index], which)) / 255.0F;
+                // Half a step of either picture, where the curve is steep, is several of the other.
+                const f32 step =
+                    (shown(was + (0.5F / 255.0F)) - shown(std::max(was - (0.5F / 255.0F), 0.0F))) +
+                    (shown(is + (0.5F / 255.0F)) - shown(std::max(is - (0.5F / 255.0F), 0.0F)));
+                worst = std::max(worst, std::abs(shown(is) - (shown(was) * kept)) - step);
+            }
+        }
+    }
+    CY_CHECK_LT(worst, 1.0e-3F);
+
+    const std::vector<u32> grainy = draw({.grain = 0.25F, .picture = 7});
+    CY_CHECK(grainy == draw({.grain = 0.25F, .picture = 7}));
+    CY_CHECK_GT(difference(grainy, draw({.grain = 0.25F, .picture = 8})).texels, usize{1000});
+    u32 moved = 0;
+    u32 ends_moved = 0;
+    for (usize index = 0; index < plain.size(); ++index) {
+        const bool black = (plain[index] & 0xFFFFFFU) == 0U;
+        const bool white = (plain[index] & 0xFFFFFFU) == 0xFFFFFFU;
+        const bool same = plain[index] == grainy[index];
+        ends_moved += !same && (black || white) ? 1U : 0U;
+        moved += same ? 0U : 1U;
+    }
+    CY_CHECK_GT(moved, 1000U);
+    CY_CHECK_EQ(ends_moved, 0U);
+}
+
 CY_TEST_CASE("the warm look warms the frame and the cool look cools it") {
     DeviceFixture fixture;
     if (!fixture.has_gpu()) {

@@ -915,14 +915,11 @@ CY_TEST_CASE(
     CY_CHECK_EQ(fixture.validation_errors(), 0U);
 }
 
-CY_TEST_CASE("(e) the trace on the device is the host reference's") {
-    DeviceFixture fixture;
-    if (!fixture.has_gpu()) {
-        fixture.report_skip();
-        return;
-    }
-    rhi::Device& device = fixture.device();
-    const contact_test::ContactScene scene = contact_test::make_contact_scene(true);
+namespace {
+
+/// Traces `scene` on the device, and holds each pixel to what the host's reference makes of it.
+void hold_device_to_reference(rhi::Device& device, const contact_test::ContactScene& scene,
+                              const ContactShadowSettings& settings) {
     const u32 width = scene.view.width;
     const u32 height = scene.view.height;
 
@@ -932,6 +929,7 @@ CY_TEST_CASE("(e) the trace on the device is the host reference's") {
     description.height = height;
     description.readback = true;
     CY_REQUIRE(pass.create(allocator(), device, description).has_value());
+    pass.set_settings(settings);
     CY_REQUIRE(pass.set_view(scene.view).has_value());
 
     struct Upload {
@@ -1053,5 +1051,25 @@ CY_TEST_CASE("(e) the trace on the device is the host reference's") {
         device.destroy_buffer(upload.staging);
     }
     pass.destroy();
+}
+
+}  // namespace
+
+CY_TEST_CASE("(e) the trace on the device is the host reference's") {
+    DeviceFixture fixture;
+    if (!fixture.has_gpu()) {
+        fixture.report_skip();
+        return;
+    }
+    contact_test::ContactScene scene = contact_test::make_contact_scene(true);
+    ContactShadowSettings settings;
+    hold_device_to_reference(fixture.device(), scene, settings);
+    // Weaker, fading, and on a box whose normals say it faces the light on every side.
+    settings.strength = 0.8F;
+    settings.max_distance = 6.0F;
+    settings.distance_fade = 0.5F;
+    settings.skip_seen_from_behind = true;
+    contact_test::face_the_light(scene);
+    hold_device_to_reference(fixture.device(), scene, settings);
     CY_CHECK_EQ(fixture.validation_errors(), 0U);
 }

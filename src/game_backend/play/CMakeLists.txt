@@ -18,6 +18,7 @@ cy_add_module(
         src/gameplay_input.cpp
         src/play_battle.cpp
         src/play_camera.cpp
+        src/play_decals.cpp
         src/play_fog.cpp
         src/play_ground.cpp
         src/play_marks.cpp
@@ -34,6 +35,7 @@ cy_add_module(
         cy::abi
         cy::core-assets
         cy::game-backend
+        cy::game-backend-decals
         cy::game-backend-fog
         cy::gameplay-play
         cy::navigation

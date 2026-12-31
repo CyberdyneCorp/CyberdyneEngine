@@ -689,7 +689,8 @@ CY_TEST_CASE("sharpening copies at zero and raises an edge's contrast without ov
     CY_CHECK_EQ(sharpened[row + 10].w, 1.0F);
 }
 
-CY_TEST_CASE("the resample takes the depth and motion of the sample nearest each output pixel") {
+CY_TEST_CASE(
+    "the resample takes the depth and motion of what is nearest around each output pixel") {
     const Extent2D render = render_of(UpscaleMode::Performance);
     HostRun run(kOutput, render, unsharpened());
     const Vec2 jitter = run.next_jitter();
@@ -707,4 +708,30 @@ CY_TEST_CASE("the resample takes the depth and motion of the sample nearest each
     const ResampledTexel outside = resample_reference_at(inputs, run.constants(), 10, 10);
     CY_CHECK_NEAR(outside.depth, device_depth(10.0F), 1e-6F);
     CY_CHECK_EQ(outside.velocity.x, 0.0F);
+    // A pixel with any of the square within a sample's distance has the square's: the colour that
+    // is rebuilt there is partly its own.
+    const auto square = [](f32 u, f32 v) {
+        return moving_square(Vec2{u, v}, 40.0F).metres == 5.0F;
+    };
+    const f32 half_x = 0.45F / static_cast<f32>(render.width);
+    const f32 half_y = 0.45F / static_cast<f32>(render.height);
+    u32 edge = 0;
+    u32 taken = 0;
+    for (u32 y = 0; y < kOutput.height; ++y) {
+        for (u32 x = 0; x < kOutput.width; ++x) {
+            const f32 u = (static_cast<f32>(x) + 0.5F) / static_cast<f32>(kOutput.width);
+            const f32 v = (static_cast<f32>(y) + 0.5F) / static_cast<f32>(kOutput.height);
+            const bool beside = !square(u, v) && (square(u - half_x, v) || square(u + half_x, v) ||
+                                                  square(u, v - half_y) || square(u, v + half_y));
+            const f32 depth = resample_reference_at(inputs, run.constants(), x, y).depth;
+            edge += beside ? 1U : 0U;
+            taken += beside && depth == device_depth(5.0F) ? 1U : 0U;
+            if (square(u, v)) {
+                CY_CHECK_EQ(depth, device_depth(5.0F));
+            }
+        }
+    }
+    std::printf("resample: %u of %u pixels at the edge are the square's\n", taken, edge);
+    CY_CHECK_GT(edge, 40U);
+    CY_CHECK_GT(taken * 4U, edge * 3U);
 }

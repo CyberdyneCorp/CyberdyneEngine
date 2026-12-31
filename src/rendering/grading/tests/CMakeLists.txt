@@ -1,5 +1,6 @@
 # src/rendering/grading/tests/ — exposure and colour grading on a device.
 #
+#   rendering_grading KIND unit. The embedded resolve's push block, and the film's numbers.
 #   grading_metal   KIND render, on a Mac. The metering and the resolve alone, on synthetic images.
 #   grading   KIND render, on Vulkan. The metering dispatches against their host twins bin for bin,
 #             then `pipeline_test::FrameScene` — the one scene the pipeline suites render — with the
@@ -17,17 +18,26 @@ set_property(GLOBAL PROPERTY CY_GRADING_TESTS_DIR "${CMAKE_CURRENT_SOURCE_DIR}")
 
 function(cy_grading_declare_tests)
     get_property(tests_dir GLOBAL PROPERTY CY_GRADING_TESTS_DIR)
-    get_directory_property(budget DIRECTORY "${CMAKE_SOURCE_DIR}/tests"
-                           DEFINITION CY_TEST_BUDGET_render)
-    get_directory_property(timeout DIRECTORY "${CMAKE_SOURCE_DIR}/tests"
-                           DEFINITION CY_TEST_TIMEOUT_render)
-    if(NOT budget OR NOT timeout)
-        message(FATAL_ERROR
-            "src/rendering/grading/tests: the 'render' entry of the test taxonomy could not be read "
-            "from tests/CMakeLists.txt.")
-    endif()
-    set(CY_TEST_BUDGET_render "${budget}")
-    set(CY_TEST_TIMEOUT_render "${timeout}")
+    foreach(kind IN ITEMS unit render)
+        get_directory_property(budget DIRECTORY "${CMAKE_SOURCE_DIR}/tests"
+                               DEFINITION CY_TEST_BUDGET_${kind})
+        get_directory_property(timeout DIRECTORY "${CMAKE_SOURCE_DIR}/tests"
+                               DEFINITION CY_TEST_TIMEOUT_${kind})
+        if(NOT budget OR NOT timeout)
+            message(FATAL_ERROR
+                "src/rendering/grading/tests: the '${kind}' entry of the test taxonomy could not "
+                "be read from tests/CMakeLists.txt.")
+        endif()
+        set(CY_TEST_BUDGET_${kind} "${budget}")
+        set(CY_TEST_TIMEOUT_${kind} "${timeout}")
+    endforeach()
+
+    cy_add_test(
+        NAME rendering_grading
+        KIND unit
+        SOURCES "${tests_dir}/test_modules.cpp"
+        DEPENDENCIES cy::rendering-grading)
+    target_include_directories(cy_test_unit_rendering_grading PRIVATE "${tests_dir}/../src")
 
     if(APPLE AND CY_RENDERER_METAL)
         cy_add_test(
