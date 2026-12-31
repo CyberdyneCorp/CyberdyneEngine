@@ -93,6 +93,8 @@ try Decal.spawn(.mark(scorch, at: point, normal: normal, radius: 0.75, depth: 0.
 ```
 
 - There are 256 at a time. One more takes the place of the least important, and of those the oldest.
+- A mark made where the player's side does not see shows once the side has seen its place. There may be another 256 of
+  those, and they take none of the shown ones' places.
 - They are not saved, and do not count for a replay: a game that is loaded or starts over has none.
 - `fadeStart` and `fadeEnd` are 20 and 40 metres unless given. A camera high above the ground needs more.
 - Place them in a frame's update. In a fixed step it is refused.

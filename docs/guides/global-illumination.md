@@ -490,7 +490,11 @@ viewport. Stop applies the document's GI again.
 
 Play's simulation reaches the GI too. In each frame of Play, and of a packaged game, the GI is given
 what the picture draws of the world (`AuthoredGiWorld::follow`, `IlluminationWorld::follow`): what
-has come is added, what has gone is taken out, what has moved is moved, and nothing is rebuilt. A
+has come is added, what has gone is taken out, and what has moved is moved, in place. Only when
+something comes into sight so far away that light would have to be followed a quarter further than
+the GI was laid out for is it built anew, over all that has been seen so far. That takes as long as
+at the start, and happens a few times in a game at most. What the game set stays: its settings,
+classes and emission rules hold until the document itself is edited. A
 `RigidBody`, a `KinematicBody` and a skinned character are movable from the start, and anything else
 is from the first time it moves. Stop gives the GI the document again. The game's volumes are the
 game's own set (`GiVolumeOwner::Game`), so an author's edit applied in place during Play leaves them
@@ -508,7 +512,8 @@ seen, and is in the light there. When something goes out of sight, the screen's 
 fog's bounced light are dropped where it had thrown light (`IlluminationSystem::departures`), so
 that its glow does not stand there without it. Everything the GI makes is a function of what has
 been drawn: objects and materials get their numbers when they are first drawn, so that not even the
-noise says that there is one more. The case `light gives nothing away of what the player does not
+noise says that there is one more. A script may go on asking for the class or the emission of an
+object that is hidden, and what it sets is there when the object is seen. The case `light gives nothing away of what the player does not
 see` in `smoke.editor_effects` draws two worlds that differ in what is hidden and compares each
 picture byte by byte.
 
@@ -621,8 +626,9 @@ without a window (`cy_sample_authored-world --play --headless --cost 700`), medi
 | the abbey of `samples/17-authored-world`, still | 5.64 ms | 3.37 ms | 2.54 ms | 0.6 to 1.1 ms |
 
 The whole frame of the marching RTS goes from 6.4 to 9.9 ms with it, 99 of 100 frames within 12 to 15.
-The pictures are the ones before, to the byte; `src/rendering/gi_gpu/README.md`, "The probes' trace on
-a map", says what changed. `half_resolution` ("Resolution" in the Lighting
+None of the savings moves a pixel (`src/rendering/gi_gpu/README.md`, "The probes' trace on a map").
+On a map with fog of war the light is not what it was, though: what the player does not see is out
+of it (section 6e). `half_resolution` ("Resolution" in the Lighting
 panel) does move pixels: 0.01 of 255 levels on average on the open map and 16 at the most; in the
 abbey 0.03 on average, and up to 108 at a few pixels of thin edges (1 pixel in 6000 by more than 8).
 The full grid stays the default.

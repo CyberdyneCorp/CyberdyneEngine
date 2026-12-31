@@ -15,13 +15,16 @@ that a game leaves on the ground showed from the moment it was made, wherever th
 
 - **The GI holds what the picture draws, and nothing else.** One list, `AuthoredFrame::hidden_nodes()`, decides both. A
   thing that comes into sight is added to the GI, one that leaves is taken out of it, and one that moves is moved, all in
-  place. Nothing is rebuilt.
+  place. It is built anew only when what has been seen has outgrown the distance that light is followed over.
 - **What is gone is gone at once.** The places a hidden thing had thrown light on forget their history in that frame: the
   resolve's, and the volumetric fog's.
 - **Nothing says that something is hidden.** Numbers that the GI gives to objects, materials and triangles are given in the order in
   which things are first drawn, so that not even noise differs.
+- **The game keeps its say.** What a script set of the GI (its settings, an object's class, a lamp switched off) holds while the
+  world is followed, and for an object that goes out of sight and comes back. A call about a hidden object is answered as any other.
 - Particles and decals of a hidden node are not drawn. A mark a game leaves in the fog shows once its place has been
-  seen, and then stays, as the ground does.
+  seen, and then stays, as the ground does. There are as many hidden marks at a time as shown ones, and the one kind never
+  takes the place of the other.
 - The GI's own traced triangles now move with what they belong to. They stood where the world was authored.
 
 ## Impact
