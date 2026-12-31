@@ -385,8 +385,8 @@ With `AnimationSystem` the clocks are the runtime's and only the four requests a
 
 ### Distant characters
 
-In an authored world only the characters a picture shows are posed, and the small ones not in every tick
-(`cy/game_backend/distant_poses.h`):
+In an authored world a character that is small in the picture is not posed in every tick, and one that the fog of
+war hides is not posed at all (`cy/game_backend/distant_poses.h`):
 
 | How tall it is in the picture | Posed |
 |---|---|
@@ -398,11 +398,13 @@ In an authored world only the characters a picture shows are posed, and the smal
 In between it is drawn as a mix of two poses, the later of which was worked out ahead, so it moves in every
 frame. The units of a crowd take turns. One that the camera comes up to is brought to its exact pose over six
 ticks. A game notices none of this: clocks, transitions, events and root motion advance in every tick, and a
-joint that a game asks for is exact. `AnimationSystem::stats()` counts the poses worked out (`evaluated_total`)
+joint that a game asks for is exact. A character behind the camera counts by its distance, since its shadow may
+fall into the picture. One that is attached at a tier below `Full` keeps to that tier's rate and is not blended.
+`AnimationSystem::stats()` counts the poses worked out (`evaluated_total`)
 and those worked out ahead (`foreseen_total`).
 
 A host of its own calls `AuthoredAnimation::present(viewer, drawn)` after the ticks and before it draws, and
-skins from `DistantPoses::pose_of` where that has something. Without a viewer everybody is posed in every tick.
+skins from `AuthoredAnimation::pose_of`. Whom it leaves out of `drawn` is not posed until it is asked for. Without a viewer everybody is posed in every tick.
 
 ### Authoring a graph in the editor (issue #29)
 

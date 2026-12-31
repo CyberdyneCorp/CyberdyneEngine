@@ -99,7 +99,10 @@ Status DistantPoses::choose(animation::AnimationSystem& system, const Drawn& dra
     }
     const f32 away = std::max(length(drawn.position - viewer.eye) - drawn.reach, 0.01F);
     const f32 pixels = drawn.reach / away * viewer.pixels_per_radian;
-    const u32 every = ticks_a_pose(pixels, entry != nullptr ? entry->every : 1U);
+    // One that a game gave a rate of its own, or none, is drawn as the game sees it.
+    const u32 every = system.deferrable(drawn.entity)
+                          ? ticks_a_pose(pixels, entry != nullptr ? entry->every : 1U)
+                          : 1U;
     if (every == 1U) {
         system.defer(drawn.entity, false);
         if (entry == nullptr || elsewhere) {

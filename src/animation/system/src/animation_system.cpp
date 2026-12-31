@@ -418,8 +418,15 @@ void AnimationSystem::refuse(const char* reason) noexcept {
 
 // --- Sync ----------------------------------------------------------------------------------------
 
-void AnimationSystem::configure(Slot& slot, const Animator& animator) noexcept {
+Status AnimationSystem::configure(Slot& slot, const Animator& animator) noexcept {
     AnimationInstance& instance = batches_[slot.rig].instances.instance(slot.index);
+    if (instance.tier() != animator.tier) {
+        // The pose that was put off is one of the tier it had.
+        if (Status settled = settle(slot); !settled) {
+            return settled;
+        }
+        slot.deferred = false;
+    }
     instance.set_tier(animator.tier);
     instance.set_event_policy(animator.events);
     instance.set_play_rate(animator.play_rate);
@@ -430,6 +437,7 @@ void AnimationSystem::configure(Slot& slot, const Animator& animator) noexcept {
             "scene tree to write it through");
         slot.mode = RootMotionMode::Ignore;
     }
+    return ok();
 }
 
 Status AnimationSystem::publish_reference(Slot& slot) noexcept {
@@ -501,7 +509,9 @@ Status AnimationSystem::create(ecs::Entity entity) noexcept {
     slot.deferred = false;
     // The event identifier is the SLOT, which a swap-remove in the batch does not move.
     batch.instances.instance(slot.index).set_identifier(index);
-    configure(slot, *animator);
+    if (Status configured = configure(slot, *animator); !configured) {
+        return configured;
+    }
     if (Status published = publish_reference(slot); !published) {
         return published;
     }
@@ -569,7 +579,7 @@ Status AnimationSystem::sync() noexcept {
         const Span<const Animator> animators = chunk.read<Animator>(animator_);
         for (usize row = 0; row < entities.size() && collected; ++row) {
             if (tracks(animators[row], entities[row])) {
-                configure(slots_[animators[row].instance.index], animators[row]);
+                collected = configure(slots_[animators[row].instance.index], animators[row]);
             } else {
                 collected = pending.push_back(entities[row]);
             }
@@ -789,7 +799,7 @@ Status AnimationSystem::evaluate(jobs::JobSystem* jobs) noexcept {
         }
         const bool posed = evaluates_pose(batches_[slot.rig].instances.instance(slot.index).tier());
         if (!slot.due || slot.deferred || !posed) {
-            slot.due = slot.due && slot.deferred && posed;
+            slot.due = slot.due && slot.deferred;
             ++stats_.skipped;
             continue;
         }
@@ -803,28 +813,39 @@ Status AnimationSystem::evaluate(jobs::JobSystem* jobs) noexcept {
 
 // --- Poses that nobody draws in every tick -------------------------------------------------------
 
+bool AnimationSystem::deferrable(const Slot& slot) const noexcept {
+    const LodTier tier = batches_[slot.rig].instances.instance(slot.index).tier();
+    return evaluates_pose(tier) && evaluation_hertz(tier) <= 0.0F && !stands_on_ground(slot);
+}
+
+bool AnimationSystem::deferrable(ecs::Entity entity) const noexcept {
+    const Slot* const slot = slot_of(entity);
+    return slot != nullptr && deferrable(*slot);
+}
+
 void AnimationSystem::defer(ecs::Entity entity, bool deferred) noexcept {
     if (Slot* const slot = slot_of(entity); slot != nullptr) {
-        slot->deferred = deferred && !stands_on_ground(*slot);
+        slot->deferred = deferred && deferrable(*slot);
     }
 }
 
 void AnimationSystem::defer_all() noexcept {
     for (Slot& slot : slots_) {
-        slot.deferred = slot.live && !stands_on_ground(slot);
+        slot.deferred = slot.live && deferrable(slot);
     }
 }
 
 Status AnimationSystem::settle(ecs::Entity entity) noexcept {
     Slot* const slot = slot_of(entity);
-    if (slot == nullptr || !slot->due || !slot->deferred) {
+    return slot != nullptr ? settle(*slot) : ok();
+}
+
+Status AnimationSystem::settle(Slot& slot) noexcept {
+    if (!slot.due || !slot.deferred) {
         return ok();
     }
-    Batch& batch = batches_[slot->rig];
-    AnimationInstance& instance = batch.instances.instance(slot->index);
-    if (!evaluates_pose(instance.tier())) {
-        return ok();
-    }
+    Batch& batch = batches_[slot.rig];
+    AnimationInstance& instance = batch.instances.instance(slot.index);
     const usize needed = slice_transforms(batch.instances.rig());
     if (serial_scratch_.size() < needed) {
         if (Status sized = serial_scratch_.resize(needed); !sized) {
@@ -832,11 +853,11 @@ Status AnimationSystem::settle(ecs::Entity entity) noexcept {
         }
     }
     if (Status posed = pose_into(batch.instances.rig(), instance, serial_scratch_.span(),
-                                 poses_.staging(slot->pose));
+                                 poses_.staging(slot.pose));
         !posed) {
         return posed;
     }
-    return commit(*slot);
+    return commit(slot);
 }
 
 Status AnimationSystem::foresee_one(const Foreseen& wanted, Span<Transform> scratch) noexcept {

@@ -217,15 +217,20 @@ public:
 
     /// Whether `evaluate` leaves the entity's pose for when it is asked for. The instance is
     /// advanced as ever; its matrices in the pose world stay those of its last evaluation until
-    /// `settle`. False as an instance begins. One whose feet stand on a ground is never deferred:
-    /// what its feet do follows from every evaluation before.
+    /// `settle`. False as an instance begins, and always for one that is not `deferrable`.
     void defer(ecs::Entity entity, bool deferred) noexcept;
+    /// Whether the entity's pose may be left: it has one for every tick that follows from that
+    /// tick's state alone. Not at a tier that is evaluated at a rate of its own or never, where the
+    /// pose of a tick is that of an earlier one; and not with feet that stand on a ground, whose
+    /// place follows from every evaluation before.
+    [[nodiscard]] bool deferrable(ecs::Entity entity) const noexcept;
     /// `defer` for every instance there is.
     void defer_all() noexcept;
     /// Evaluate the entity's pose now if a tick has passed since it was. Who reads a pose, or
     /// changes what it is made from, calls this first; the pose is then the one that `evaluate`
-    /// would have made after the last tick, bit for bit. `play`, `stop`, `set_parameter` and
-    /// `fire_trigger` do so themselves; `joint_model_matrix` reads what is there.
+    /// would have made after the last tick, bit for bit. `play`, `stop`, `set_parameter`,
+    /// `fire_trigger` and a change of tier do so themselves; `joint_model_matrix` reads what is
+    /// there.
     [[nodiscard]] Status settle(ecs::Entity entity) noexcept;
 
     /// The pose an entity will have `seconds` from now if nothing is asked of it meanwhile.
@@ -381,7 +386,7 @@ private:
     [[nodiscard]] bool tracks(const Animator& animator, ecs::Entity entity) const noexcept;
     [[nodiscard]] Status create(ecs::Entity entity) noexcept;
     [[nodiscard]] Status destroy(u32 index) noexcept;
-    void configure(Slot& slot, const Animator& animator) noexcept;
+    [[nodiscard]] Status configure(Slot& slot, const Animator& animator) noexcept;
     [[nodiscard]] Status consume_root_motion(f32 tick_seconds) noexcept;
     void schedule_evaluation(f32 seconds) noexcept;
     [[nodiscard]] Status step(u32 ticks, f32 tick_seconds) noexcept;
@@ -396,6 +401,8 @@ private:
     template <class Work>
     [[nodiscard]] Status spread(jobs::JobSystem* jobs, u64 count, Work&& work) noexcept;
     [[nodiscard]] bool stands_on_ground(const Slot& slot) const noexcept;
+    [[nodiscard]] bool deferrable(const Slot& slot) const noexcept;
+    [[nodiscard]] Status settle(Slot& slot) noexcept;
     [[nodiscard]] Status commit(Slot& slot) noexcept;
 
     Allocator* allocator_;

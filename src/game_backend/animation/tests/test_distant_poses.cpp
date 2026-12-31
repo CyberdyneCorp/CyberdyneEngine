@@ -27,15 +27,16 @@ constexpr u32 kCrowd = 40;
 
 /// An animation system over a world of its own, with a crowd that walks.
 struct Crowd {
-    explicit Crowd(u32 count = kCrowd) : world(allocator()) {
+    explicit Crowd(u32 count = kCrowd, LodTier tier = LodTier::Full) : world(allocator()) {
         CY_REQUIRE(rig.build().has_value());
-        const auto animator = register_animator(world);
+        animator = register_animator(world);
         CY_REQUIRE(animator.has_value());
         system = std::make_unique<AnimationSystem>(allocator(), world, *animator);
         const auto added = system->add_rig(rig.rig);
         CY_REQUIRE(added.has_value());
         Animator settings;
         settings.rig = *added;
+        settings.tier = tier;
         for (u32 index = 0; index < count; ++index) {
             const auto made = world.create({&*animator, 1});
             CY_REQUIRE(made.has_value());
@@ -53,6 +54,12 @@ struct Crowd {
                        return system->set_parameter(entity, name, value);
                    }).has_value());
     }
+    void set_tier(ecs::Entity entity, LodTier tier) {
+        Animator* const settings = world.get_mut<Animator>(entity, *animator);
+        CY_REQUIRE(settings != nullptr);
+        settings->tier = tier;
+        CY_REQUIRE(system->sync().has_value());
+    }
     void tick(jobs::JobSystem* jobs = nullptr) const {
         CY_REQUIRE(system->run(1, kTick, jobs).has_value());
     }
@@ -62,6 +69,7 @@ struct Crowd {
 
     LocomotionRig rig{allocator()};
     ecs::World world;
+    Expected<ecs::ComponentTypeId, Error> animator = ecs::ComponentTypeId{};
     std::unique_ptr<AnimationSystem> system;
     std::vector<ecs::Entity> entities;
 };
@@ -74,7 +82,8 @@ PoseViewer seeing(f32 pixels) {
 
 /// The crowd as it is drawn, beside its twin that is posed in every tick.
 struct Pair {
-    explicit Pair(u32 count = kCrowd) : drawn(count), twin(count), poses(allocator()) {}
+    explicit Pair(u32 count = kCrowd, LodTier tier = LodTier::Full)
+        : drawn(count, tier), twin(count, tier), poses(allocator()) {}
 
     void look(f32 pixels, jobs::JobSystem* jobs = nullptr) {
         std::vector<DistantPoses::Drawn> there;
@@ -304,6 +313,60 @@ CY_TEST_CASE("a game that asks for a distant character's pose is given the exact
         CY_CHECK(same_bits(mine.data(), its.data(), mine.size() * sizeof(Mat4)));
         CY_CHECK_EQ(pair.drawn.system->events().events().size(),
                     pair.twin.system->events().events().size());
+    }
+}
+
+// A game may give a character a rate of its own, and then the pose of a tick is that of an earlier
+// one. A run with no picture has to read the same.
+CY_TEST_CASE("one that a game poses at a rate of its own is read and drawn as without a picture") {
+    for (const LodTier tier : {LodTier::Simplified, LodTier::Cached, LodTier::Baked}) {
+        Pair pair(4, tier);
+        CY_TEST_INFO(lod_tier_name(tier));
+        for (u32 tick = 0; tick < 60; ++tick) {
+            pair.step(20.0F);
+            for (usize index = 0; index < 4U; ++index) {
+                CY_CHECK(pair.same_as_twin(index));
+            }
+            CY_REQUIRE(pair.drawn.system->settle(pair.drawn.entities[0]).has_value());
+            CY_CHECK(pair.same_as_twin(0));
+        }
+        CY_CHECK_EQ(pair.poses.distant(), 0U);
+    }
+}
+
+CY_TEST_CASE("a distant one whose tier changes keeps the pose that it had until then") {
+    for (const LodTier tier : {LodTier::Simplified, LodTier::Cached, LodTier::Baked}) {
+        Pair pair(1);
+        CY_TEST_INFO(lod_tier_name(tier));
+        const ecs::Entity asked = pair.drawn.entities[0];
+        const ecs::Entity twin = pair.twin.entities[0];
+        const auto exact = [&] {
+            CY_REQUIRE(pair.drawn.system->settle(asked).has_value());
+            const Span<const Mat4> mine = pair.drawn.exact(asked);
+            const Span<const Mat4> its = pair.twin.exact(twin);
+            return mine.size() == its.size() &&
+                   same_bits(mine.data(), its.data(), mine.size() * sizeof(Mat4));
+        };
+        for (u32 tick = 0; tick < 11; ++tick) {
+            pair.step(20.0F);
+        }
+        pair.drawn.set_tier(asked, tier);
+        pair.twin.set_tier(twin, tier);
+        CY_CHECK(exact());
+        for (u32 tick = 0; tick < 20; ++tick) {
+            pair.step(20.0F);
+            CY_CHECK(exact());
+        }
+        CY_CHECK_EQ(pair.poses.distant(), 0U);
+        CY_CHECK(pair.same_as_twin(0));
+        // And back: it is left to its size in the picture again.
+        pair.drawn.set_tier(asked, LodTier::Full);
+        pair.twin.set_tier(twin, LodTier::Full);
+        for (u32 tick = 0; tick < 10; ++tick) {
+            pair.step(20.0F);
+            CY_CHECK(exact());
+        }
+        CY_CHECK_EQ(pair.poses.distant(), 1U);
     }
 }
 

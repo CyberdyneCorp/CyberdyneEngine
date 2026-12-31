@@ -48,10 +48,10 @@ public:
     /// Before the behaviours' frame, which reads the animation events since the last.
     [[nodiscard]] cy::Status begin_frame() noexcept;
 
-    /// For a picture seen from `eye`, in which a radian is so many pixels tall. Until the next
-    /// step.
+    /// For a picture seen from `eye`, in which a radian is so many pixels tall, without the nodes
+    /// `hidden`, by identity in ascending order. Until the next step.
     [[nodiscard]] cy::Span<const cy::sample::editor_window::AnimatedNode> posed(
-        cy::Vec3 eye, cy::f32 pixels_per_radian);
+        cy::Vec3 eye, cy::f32 pixels_per_radian, cy::Span<const cy::u64> hidden);
     /// Poses worked out since the start.
     [[nodiscard]] cy::u64 poses_worked_out() const noexcept;
     /// The effects as the last step left them, or null when the world has none.

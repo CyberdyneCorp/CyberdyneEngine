@@ -1803,7 +1803,8 @@ void report_unshadowed_spots(Host& host) {
             terrain::pixels_per_radian(host.authored_frame->height(), host.camera.fov_y_radians)};
         host.authored_frame->set_animated_nodes(
             host.play_animation != nullptr
-                ? host.play_animation->posed(host.view_world->world(), &viewer)
+                ? host.play_animation->posed_for(host.view_world->world(), viewer,
+                                                 host.authored_frame->hidden_nodes())
                 : Span<const AnimatedNode>());
 #endif
         host.authored_frame->set_playing(host.play != nullptr &&

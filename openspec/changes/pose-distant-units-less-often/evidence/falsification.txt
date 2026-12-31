@@ -14,3 +14,20 @@ a cut to another place treated as a camera that moves
   "one that the camera comes up to does not jump, and is exact when it is near"
 a parameter set before the pose that was put off is worked out
   "a game that asks for a distant character's pose is given the exact one"
+a character with a rate of its own put off as one that is posed in every tick
+  "one that a game poses at a rate of its own is read and drawn as without a picture"
+  "a distant one whose tier changes keeps the pose that it had until then"
+one that is never posed worked out ahead for the picture
+  the same two
+a change of tier that does not settle the pose first
+  "a distant one whose tier changes keeps the pose that it had until then"
+
+In integration.editor_window_play_animation, "Play poses ahead who is small in the picture, exactly who is near, nobody hidden":
+
+Play that does not say from where the picture is seen
+whom the fog of war hides handed over as one of the picture
+a character taken to be a hundred metres tall
+
+In smoke.playable_world, "drawing the pictures changes nothing in the play, and they are drawn from fewer poses":
+
+a packaged game that does not say from where the picture is seen

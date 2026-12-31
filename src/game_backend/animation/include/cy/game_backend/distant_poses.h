@@ -11,7 +11,8 @@
 //
 // THE GAME SEES NONE OF THIS. States, clocks, root motion and events advance in every tick, and a
 // game that asks for a joint of a distant character is given the exact one
-// (`animation::AnimationSystem::settle`). Only `pose_of` differs.
+// (`animation::AnimationSystem::settle`). Only `pose_of` differs. A character that a game gave a
+// tier of its own, evaluated at a lower rate or never, is drawn as it is posed, however small.
 //
 // NOT ALL AT ONCE: the first interval of each is a different length, so that a crowd that marched
 // off together is spread over the ticks. AND NO POP: one that comes near is brought from the pose

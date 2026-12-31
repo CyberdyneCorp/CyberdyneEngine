@@ -17,6 +17,17 @@ The clocks, the transitions, root motion and events of every character still adv
 is put off. `settle` works out the one that was put off for whoever asks, from the state of that tick; it is called before a
 request changes the state, so the answer does not depend on what the camera sees.
 
+Only the pose of a character that is evaluated in every tick can be put off. At a tier with a rate of its own (30 or 12 a second,
+or never) the pose of a tick is that of an earlier one, whose state is gone when somebody asks. Such a character is posed at its
+own rate and drawn so, however small it is: a game that asked for that has said what it wants to pay. One whose tier changes is
+settled at the tier it had first.
+
+## Who is in the picture
+
+Everybody who is shown and not hidden by the fog of war. The way the camera looks is not asked. A soldier behind it may throw a
+shadow into the picture, and one that a quick turn brings in would be seen in a mix of poses that is meant for a small figure. In a
+battle seen from above that is few of them.
+
 ## Pops
 
 - One that comes near is mixed from the pose it was drawn in towards its exact one over six ticks.

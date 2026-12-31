@@ -19,7 +19,8 @@
   5. ITS KEYS    the same level whose project declares its own input actions is played by its own keys and
                  not by the engine's, the same in the game and in Play, and a bad line in them is refused.
   6. DRAWN       the package's picture has its guard posed, and its effect with as many motes as its
-                 object asks for, over the fire.
+                 object asks for, over the fire. Played with every picture drawn, the state is what it is
+                 with none, and the distant guard is not posed for each.
   7. CHECKED     an altered and a missing module are refused by name at launch.
   8. ITS OWN     the artefact, the program, the window, the icon, the menu entry and the player's folder
                  are named by the project, and it starts from the menu's link.
@@ -43,6 +44,7 @@ engine, and what the bake recorded is kept as a script of its own.
 from __future__ import annotations
 
 import argparse
+import csv
 import math
 import os
 import re
@@ -214,15 +216,16 @@ def armour(picture, box: tuple[int, int, int, int]) -> set[tuple[int, int]]:
             if blue < 140 and blue > 1.6 * red and blue > 1.25 * green}
 
 
-def act_drawn(root: Path, scratch: Path, report: Report) -> None:
+def act_drawn(root: Path, scratch: Path, report: Report) -> bool:
     """The embers after 1, 20 and 120 steps, and the guard at its post after 60, when it has come down on
     the ground, and 120. The embers are simulated in every second step, and their object asks for three
-    motes each time where their document says two: none after one step, 30 after 20."""
+    motes each time where their document says two: none after one step, 30 after 20. False where nothing
+    can draw."""
     fire = [drawn(root, scratch, "embers", ticks, FIRE_EYE) for ticks in (1, 20, 120)]
     post = [drawn(root, scratch, "guard", ticks, GUARD_EYE) for ticks in (60, 120)]
     if None in fire or None in post:
         report.not_evaluated("the package draws its character and effect", "no Vulkan device")
-        return
+        return False
     particles = [count for _, count in fire]
     expect(particles[:2] == [0, 30] and particles[2] > 100,
            f"after 1, 20 and 120 steps the game drew {particles} motes, not 0, 30 and over 100")
@@ -232,7 +235,7 @@ def act_drawn(root: Path, scratch: Path, report: Report) -> None:
         from PIL import Image
     except ImportError:
         report.not_evaluated("the guard and the embers move in the picture", "Pillow is not installed")
-        return
+        return True
 
     def read(picture: tuple[Path, int]):
         return Image.open(picture[0]).convert("RGB")
@@ -249,6 +252,28 @@ def act_drawn(root: Path, scratch: Path, report: Report) -> None:
     expect(breath > 100, f"a second of breathing changed {breath} of the guard's pixels")
     report.did("the embers are in the picture over their fire, and the guard breathes at its post",
                f"{glowing[1]} pixels of embers")
+    return True
+
+
+def act_watched(root: Path, scratch: Path, report: Report) -> None:
+    """The same play with every picture drawn: the state is what it is with none, the guard's pose
+    included, and the guard, who is small in the pictures, is not posed for each of them."""
+    frames, log = 120, scratch / "watched.csv"
+    environment = clean_environment(scratch / "user", traced=False)
+    game = [executable_of(root, YARD)]
+    alone, _ = played(game, scratch, "unwatched", INPUT, None, environment, frames=frames)
+    watched, told = played([*game, "--draw-unseen", "--size", "320x180", "--window", "320x180",
+                            "--frame-log", log], scratch, "watched", INPUT, None, environment, frames=frames)
+    drawn_frames = list(csv.DictReader(log.open()))
+    expect(drawn_frames and float(drawn_frames[-1]["characters"]) == 1,
+           f"the pictures do not have the guard in them: {told.stderr[-800:]}")
+    expect(watched == alone, "the state is another when the pictures are drawn")
+    poses = float(drawn_frames[-1]["poses"])
+    # The digest of each tick reads the guard's exact pose. The rest are those the pictures are drawn from.
+    ahead = poses - frames
+    expect(0 < ahead < 0.75 * frames, f"{ahead:.0f} poses were worked out for {frames} pictures of the guard")
+    report.did("drawing the pictures changes nothing in the play, and they are drawn from fewer poses",
+               f"{ahead:.0f} for {frames} pictures")
 
 
 def act_as_play(build: package.Build, world: package.AuthoredWorld, packaged: str, scratch: Path,
@@ -502,7 +527,8 @@ def play_through(editor: Path, build: package.Build, world: package.AuthoredWorl
     act_below(editor, build, world, packaged, scratch, report)
     act_animated(root, packaged, scratch, report)
     act_own_input(build, world, packaged, scratch, report)
-    act_drawn(root, scratch, report)
+    if act_drawn(root, scratch, report):
+        act_watched(root, scratch, report)
     act_checked(root, scratch, report)
 
 

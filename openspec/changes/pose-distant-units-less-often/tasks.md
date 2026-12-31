@@ -7,6 +7,7 @@
 - [x] Poses put off, settled when asked for, and worked out ahead on the workers
 - [x] `DistantPoses`: rate by size in the picture, blend, spread, return
 - [x] The packaged game and the editor's Play
+- [x] Tiers with a rate of their own left alone, and whom the fog of war hides not posed
 
 ## 3. Tests and records
 
