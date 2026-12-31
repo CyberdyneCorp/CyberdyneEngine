@@ -10,6 +10,7 @@
 #include <cy/import/primitive.h>
 
 #include <algorithm>
+#include <chrono>
 #include <cstdlib>
 #include <filesystem>
 #include <string>
@@ -28,9 +29,8 @@ public:
         static u32 counter = 0;
         root_ = std::filesystem::temp_directory_path() /
                 ("cy-glass-" +
-                 std::to_string(
-                     std::filesystem::file_time_type::clock::now().time_since_epoch().count()) +
-                 "-" + std::to_string(counter++));
+                 std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()) + "-" +
+                 std::to_string(counter++));
         const std::filesystem::path meshes = std::filesystem::path("content") / "beauty" / "meshes";
         std::filesystem::create_directories(root_ / ".cy" / "cooked");
         std::filesystem::create_directories(root_ / meshes);
