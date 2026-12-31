@@ -1408,10 +1408,10 @@ bool AuthoredFrame::wind_field_fits() const noexcept {
     if (!wind_->covers(field_camera_)) {
         return false;
     }
-    const Vec3 steady = world_wind_.steady();
-    const f32 off = length(Vec2{steady.x, steady.z} - wind_->prevailing());
+    const Vec3 wanted = world_wind_.for_materials();
+    const f32 off = length(Vec2{wanted.x, wanted.z} - wind_->prevailing());
     // A new wind on its way is taken up in steps: making the field stops the frame.
-    return world_wind_.usual() || off == 0.0F || (off < kWindFieldStep && world_wind_.easing());
+    return off == 0.0F || (off < kWindFieldStep && world_wind_.easing());
 }
 
 Status AuthoredFrame::ensure_wind_field() noexcept {
@@ -1423,10 +1423,10 @@ Status AuthoredFrame::ensure_wind_field() noexcept {
                     "authored scene wind graphs require bindless environment fields");
     }
     auto preview = std::make_unique<WindFieldPreview>(*allocator_);
-    const Vec3 steady = world_wind_.steady();
-    const Vec2 prevailing =
-        world_wind_.usual() ? WindFieldPreview::kPreviewWind : Vec2{steady.x, steady.z};
-    if (Status prepared = preview->initialize(field_camera_, prevailing); !prepared) {
+    static_assert(Vec2{kMaterialWind.x, kMaterialWind.z} == WindFieldPreview::kPreviewWind);
+    const Vec3 wanted = world_wind_.for_materials();
+    if (Status prepared = preview->initialize(field_camera_, Vec2{wanted.x, wanted.z});
+        !prepared) {
         return prepared;
     }
     const auto words = preview->image().words.span();
@@ -3163,6 +3163,7 @@ Status AuthoredFrame::update_ocean(const ser::World& world, Vec3 eye) noexcept {
         blow_over(world_wind_.settings(), actor.params);
     }
     ocean_->actor = actor;
+    ocean_->own_wind = !world_wind_.settings().authored;
     sign_shading(actor.params.sea_level);
     // The world's wind is no edit of the sea: it comes up by itself.
     if (!world_wind_.settings().authored) {

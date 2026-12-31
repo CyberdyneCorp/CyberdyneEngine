@@ -57,6 +57,8 @@ public:
     void draw_sky_on(const rendering::ScreenSpaceStageInputs& inputs) noexcept;
 
     water::OceanAuthoring actor;
+    /// Whether its wind is the `Ocean`'s own, for the world has no other.
+    bool own_wind = true;
     std::vector<ReflectedSection> sections;
     rhi::BufferHandle positions;
     rhi::BufferHandle indices;

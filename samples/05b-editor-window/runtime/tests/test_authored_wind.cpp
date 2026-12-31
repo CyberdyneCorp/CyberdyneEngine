@@ -183,6 +183,61 @@ CY_TEST_CASE("nothing a wind carries jumps when another takes over, and it comes
     }
 }
 
+CY_TEST_CASE("gusts alone come up and go down over seconds too") {
+    for (const f64 start : {20.0, 23.0, 26.0}) {
+        WorldWind wind;
+        f64 seconds = start;
+        const Vec3 blows{20.0F, 0.0F, 0.0F};
+        wind.step(blowing(blows, 0.0F), seconds);
+        f32 blew = wind.now().x;
+        f32 most = 0.0F;
+        for (const f32 gustiness : {1.0F, 0.0F}) {
+            for (u32 step = 0; step < 400; ++step) {
+                seconds += 2.0 * kFrame;
+                wind.step(blowing(blows, gustiness), seconds);
+                most = std::max(most, std::abs(wind.now().x - blew));
+                blew = wind.now().x;
+            }
+            CY_CHECK_FALSE(wind.easing());
+            CY_CHECK_EQ(wind.now().x, 20.0F * (1.0F + (gustiness * wind_gust(seconds))));
+        }
+        CY_CHECK_LT(most, 1.1F);
+    }
+}
+
+CY_TEST_CASE("a world that loses its wind has again what one without has") {
+    CY_CHECK(Vec2(kMaterialWind.x, kMaterialWind.z) == WindFieldPreview::kPreviewWind);
+    WorldWind wind;
+    f64 seconds = 5.0;
+    wind.step(AuthoredWindSettings{}, seconds);
+    CY_CHECK(wind.for_materials() == kMaterialWind);
+    Vec3 blew = wind.for_materials();
+    // The usual wind itself among them: to materials that is a change.
+    for (const AuthoredWindSettings& next :
+         {blowing(Vec3{0.0F, 0.0F, 12.0F}, 0.5F), AuthoredWindSettings{}, blowing(kWorldWind),
+          AuthoredWindSettings{}}) {
+        f32 most = 0.0F;
+        for (u32 step = 0; step < 400; ++step) {
+            seconds += 2.0 * kFrame;
+            wind.step(next, seconds);
+            most = std::max(most, length(wind.for_materials() - blew));
+            blew = wind.for_materials();
+        }
+        CY_CHECK_LT(most, 0.4F);
+        CY_CHECK(wind.for_materials() == (next.authored ? next.velocity : kMaterialWind));
+        CY_CHECK_FALSE(wind.easing());
+    }
+    CY_CHECK(wind.now() == kWorldWind);
+    CY_CHECK(wind.steady() == kWorldWind);
+    // What it had carried stays carried, until the time goes back.
+    CY_CHECK_FALSE(wind.usual());
+    wind.step(AuthoredWindSettings{}, 1.0);
+    WorldWind never;
+    never.step(AuthoredWindSettings{}, 1.0);
+    CY_CHECK(wind.usual());
+    CY_CHECK(wind.carried(1.0F, kFar) == never.carried(1.0F, kFar));
+}
+
 CY_TEST_CASE("in still air nothing moves") {
     WorldWind wind;
     for (const f64 seconds : {0.0, 1.0, 77.0}) {
@@ -264,6 +319,27 @@ CY_TEST_CASE("a sea changes over seconds, one change after the other, and nothin
     change.step(sea(20.0F, 90.0F), seconds);
     CY_CHECK_FALSE(change.changing());
     CY_CHECK_EQ(change.to().wind_speed_mps, 20.0F);
+}
+
+CY_TEST_CASE("an edit of a sea with a wind of its own is there at once") {
+    SeaChange change;
+    change.step(sea(5.0F, 0.0F), 10.0, true);
+    change.step(sea(15.0F, 40.0F), 10.1, true);
+    CY_CHECK_FALSE(change.changing());
+    CY_CHECK_EQ(change.to().wind_speed_mps, 15.0F);
+    // The world's wind comes up, and when it is gone the sea's own does.
+    change.step(sea(3.0F, 0.0F), 10.2, false);
+    CY_CHECK(change.changing());
+    CY_CHECK_EQ(change.from().wind_speed_mps, 15.0F);
+    change.step(sea(3.0F, 0.0F), 20.0, false);
+    CY_CHECK_FALSE(change.changing());
+    change.step(sea(15.0F, 40.0F), 20.1, true);
+    CY_CHECK(change.changing());
+    change.step(sea(15.0F, 40.0F), 20.2, true);
+    CY_CHECK(change.changing());
+    change.step(sea(8.0F, 40.0F), 20.3, true);
+    CY_CHECK_FALSE(change.changing());
+    CY_CHECK_EQ(change.to().wind_speed_mps, 8.0F);
 }
 
 CY_TEST_CASE("ripples change one by one, each while there is none of it") {

@@ -38,9 +38,10 @@ bool same_sea(const water::OceanParams& a, const water::OceanParams& b) noexcept
            a.wind_direction_degrees == b.wind_direction_degrees;
 }
 
-void SeaChange::step(const water::OceanParams& wanted, f64 seconds) noexcept {
+void SeaChange::step(const water::OceanParams& wanted, f64 seconds, bool own) noexcept {
     const bool forward = stepped_ && seconds > seconds_;
-    if (!forward) {
+    const bool edited = own && own_ && !same_sea(wanted_, wanted);
+    if (!forward || edited) {
         from_ = wanted;
         to_ = wanted;
         share_ = 1.0F;
@@ -63,6 +64,8 @@ void SeaChange::step(const water::OceanParams& wanted, f64 seconds) noexcept {
     };
     keep_wind(from_);
     keep_wind(to_);
+    wanted_ = wanted;
+    own_ = own;
     seconds_ = seconds;
     stepped_ = true;
 }

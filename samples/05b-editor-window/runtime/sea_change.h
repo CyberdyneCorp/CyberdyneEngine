@@ -20,8 +20,9 @@ void blow_over(const AuthoredWindSettings& wind, water::OceanParams& sea) noexce
 class SeaChange {
 public:
     /// Another sea asked for while one is on its way waits until that has come. At once where the
-    /// time stands still or goes back, and for the first sea of all.
-    void step(const water::OceanParams& wanted, f64 seconds) noexcept;
+    /// time stands still or goes back, for the first sea of all, and where the wind is the sea's
+    /// `own` and not the world's: that is an edit of the sea.
+    void step(const water::OceanParams& wanted, f64 seconds, bool own = false) noexcept;
 
     [[nodiscard]] const water::OceanParams& from() const noexcept { return from_; }
     [[nodiscard]] const water::OceanParams& to() const noexcept { return to_; }
@@ -33,6 +34,9 @@ private:
     water::OceanParams from_;
     water::OceanParams to_;
     bool stepped_ = false;
+    /// What was asked for last.
+    water::OceanParams wanted_;
+    bool own_ = false;
     f64 seconds_ = 0.0;
     f64 began_ = 0.0;
     f32 share_ = 1.0F;

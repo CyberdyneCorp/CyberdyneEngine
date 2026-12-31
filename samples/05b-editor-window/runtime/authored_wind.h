@@ -23,6 +23,8 @@ namespace cy::sample::editor_window {
 
 /// Metres a second. The wind of the third-person sample's hillside, at rest between gusts.
 inline constexpr Vec3 kWorldWind{2.6F, 0.0F, 1.5F};
+/// What wind-driven materials have in its place: `WindFieldPreview::kPreviewWind`.
+inline constexpr Vec3 kMaterialWind{10.0F, 0.0F, 0.0F};
 
 struct AuthoredWindSettings {
     /// Whether the world says what its wind is.
@@ -58,11 +60,14 @@ public:
     [[nodiscard]] Vec3 before() const noexcept { return before_; }
     /// The wind without its gusts.
     [[nodiscard]] Vec3 steady() const noexcept { return steady_; }
+    /// The one that materials read, without gusts. It eases as the other does, also from and to the
+    /// one of a world that does not say what its wind is.
+    [[nodiscard]] Vec3 for_materials() const noexcept { return material_; }
     [[nodiscard]] const AuthoredWindSettings& settings() const noexcept { return settings_; }
 
     /// Whether a new wind has yet to come up.
     [[nodiscard]] bool easing() const noexcept { return easing_; }
-    /// Whether this world has only ever had the wind every world has.
+    /// Whether this world has only ever had the wind every world has, since the time last went back.
     [[nodiscard]] bool usual() const noexcept { return !authored_once_; }
     /// How far something carried at `share` of the wind's speed has gone, metres, less whole
     /// `period`s.
@@ -93,6 +98,7 @@ private:
     Since since_;
     bool easing_ = false;
     Vec3 steady_ = kWorldWind;
+    Vec3 material_ = kMaterialWind;
     f32 gustiness_ = 0.0F;
     Vec3 now_ = kWorldWind;
     Vec3 before_ = kWorldWind;

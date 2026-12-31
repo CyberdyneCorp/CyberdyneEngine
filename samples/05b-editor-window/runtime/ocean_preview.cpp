@@ -396,7 +396,7 @@ Status OceanPreview::prepare(const pipeline::FrameUpload& data, const sky::SkyVi
             rows[i][j] = view.world_to_clip.at(i, j) = data.view.relative_to_clip[(i * 4) + j];
         }
     }
-    change_.step(actor.params, view.water_time);
+    change_.step(actor.params, view.water_time, own_wind);
     if (auto status = prepare_mesh(view); !status) {
         return status;
     }

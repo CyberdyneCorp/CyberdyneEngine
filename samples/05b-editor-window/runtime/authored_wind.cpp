@@ -51,6 +51,11 @@ constexpr GustWave kGusts[] = {{0.45, 11.3, 0.9}, {0.35, 6.7, 2.6}, {0.2, 3.1, 4
     return sum;
 }
 
+/// The wind that `settings` have for materials.
+[[nodiscard]] Vec3 material_wind(const AuthoredWindSettings& settings) noexcept {
+    return settings.authored ? settings.velocity : kMaterialWind;
+}
+
 /// The strength of the wind at the clouds, of what it is in the usual one, and its direction.
 [[nodiscard]] Vec3 high_wind(Vec3 ground) noexcept {
     const f32 speed = length(ground);
@@ -101,6 +106,7 @@ void WorldWind::step(const AuthoredWindSettings& settings, f64 seconds) noexcept
     authored_once_ = authored_once_ || settings.authored;
     if (first || seconds < seconds_) {
         // Another moment and not the next one: the wind has always been this one.
+        authored_once_ = settings.authored;
         settle({0.0, {}, {}});
     } else if (changed && seconds == seconds_) {
         settle({seconds, way_, high_});
@@ -122,6 +128,7 @@ void WorldWind::step(const AuthoredWindSettings& settings, f64 seconds) noexcept
 void WorldWind::settle(const Since& since) noexcept {
     since_ = since;
     steady_ = settings_.velocity;
+    material_ = material_wind(settings_);
     gustiness_ = settings_.gustiness;
     easing_ = false;
 }
@@ -144,6 +151,7 @@ void WorldWind::ease(f64 seconds) noexcept {
     const auto come = static_cast<f32>(1.0 - std::exp(-passed / kEaseSeconds));
     const Vec3 was_high = high_wind(steady_);
     steady_ = lerp(steady_, settings_.velocity, come);
+    material_ = lerp(material_, material_wind(settings_), come);
     gustiness_ += (settings_.gustiness - gustiness_) * come;
     now_ = steady_ * (1.0F + (gustiness_ * wind_gust(seconds)));
     // Between two frames it is the mean of what it was in each.
@@ -153,7 +161,11 @@ void WorldWind::ease(f64 seconds) noexcept {
     };
     way_ = gone(way_, before_, now_);
     high_ = gone(high_, was_high, high_wind(steady_));
-    if (length(settings_.velocity - steady_) < kArrived) {
+    // Each may be the only one that is on its way, and settling puts all of them where they go.
+    const f32 off = std::max({length(settings_.velocity - steady_),
+                              length(material_wind(settings_) - material_),
+                              std::abs(settings_.gustiness - gustiness_) * length(steady_)});
+    if (off < kArrived) {
         settle({seconds, way_, high_});
     }
 }
