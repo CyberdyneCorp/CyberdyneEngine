@@ -54,6 +54,122 @@ void bounding_sphere(const Vec3 (&corners)[8], Vec3& center, f32& radius) noexce
     return std::abs(light_direction.y) > 0.99F ? Vec3{0.0F, 0.0F, 1.0F} : Vec3{0.0F, 1.0F, 0.0F};
 }
 
+/// The light's own axes. `right` and `up` span its maps; `back` is towards it.
+struct LightAxes {
+    Vec3 right;
+    Vec3 up;
+    Vec3 back;
+};
+
+[[nodiscard]] LightAxes light_axes(Vec3 direction) noexcept {
+    const Mat4 basis = look_at(Vec3{0.0F, 0.0F, 0.0F}, direction, stable_up_for(direction));
+    return LightAxes{Vec3{basis.columns[0].x, basis.columns[1].x, basis.columns[2].x},
+                     Vec3{basis.columns[0].y, basis.columns[1].y, basis.columns[2].y},
+                     Vec3{basis.columns[0].z, basis.columns[1].z, basis.columns[2].z}};
+}
+
+[[nodiscard]] f64 along(Vec3 axis, Vec3 at) noexcept {
+    return (static_cast<f64>(axis.x) * static_cast<f64>(at.x)) +
+           (static_cast<f64>(axis.y) * static_cast<f64>(at.y)) +
+           (static_cast<f64>(axis.z) * static_cast<f64>(at.z));
+}
+
+/// The nearest place of the lattice of `texel`s that lies still in the light's own space.
+[[nodiscard]] f64 snapped(f64 at, f64 texel) noexcept {
+    return std::floor(at / texel) * texel;
+}
+
+/// The world's bounds seen from the light: the middle of a square map and half its width.
+struct WorldSquare {
+    f64 x = 0.0;
+    f64 y = 0.0;
+    f64 back = 0.0;
+    f32 radius = 1.0F;
+};
+
+/// How many texels a map keeps round what it is fitted to: one for the snapped middle and two for
+/// the filter.
+constexpr f32 kMarginTexels = 3.0F;
+
+/// `radius` with that margin about it.
+[[nodiscard]] f32 with_margin(f32 radius, u32 resolution) noexcept {
+    const f32 side = static_cast<f32>(resolution);
+    return radius * side / math::max(side - (2.0F * kMarginTexels), 1.0F);
+}
+
+/// The next of `steps` sizes to the doubling. What is fitted to a size that changes a little every
+/// frame has to keep still while it does.
+[[nodiscard]] f32 stepped_up(f32 size, f32 steps) noexcept {
+    return std::exp2(std::ceil((std::log2(size) * steps) - 1.0e-3F) / steps);
+}
+
+[[nodiscard]] WorldSquare square_over(const Aabb& bounds, const LightAxes& axes,
+                                      u32 resolution) noexcept {
+    const Vec3 middle = (bounds.min + bounds.max) * 0.5F;
+    const Vec3 size = bounds.max - bounds.min;
+    const f32 largest = math::max(math::max(size.x, size.y), math::max(size.z, 1.0F));
+    // A ball round the box, whichever way the light falls. A cube's corners are let go: 0.85 of its
+    // side is the most a map has ever been, and no world's is to be coarser.
+    const f32 ball = math::max(length(size) * 0.5F, 0.5F);
+    WorldSquare square;
+    square.radius = math::min(stepped_up(with_margin(ball, resolution), 16.0F), largest * 0.85F);
+    const f64 texel = 2.0 * static_cast<f64>(square.radius) / static_cast<f64>(resolution);
+    square.x = snapped(along(axes.right, middle), texel);
+    square.y = snapped(along(axes.up, middle), texel);
+    square.back = along(axes.back, middle);
+    return square;
+}
+
+/// The world's map as a matrix, from positions relative to `origin`. The eye stands two radii
+/// before the middle and sees four deep; reversed Z, one at the near plane.
+[[nodiscard]] Mat4 square_clip(const WorldSquare& square, const LightAxes& axes, Vec3 origin,
+                               f32 near_plane, f32 depth_range) noexcept {
+    const f64 radius = static_cast<f64>(square.radius);
+    const f64 far_back =
+        square.back + (2.0 * radius) - static_cast<f64>(near_plane) - static_cast<f64>(depth_range);
+    const f64 offsets[3] = {
+        (along(axes.right, origin) - square.x) / radius,
+        (along(axes.up, origin) - square.y) / radius,
+        (along(axes.back, origin) - far_back) / static_cast<f64>(depth_range),
+    };
+    const Vec3 rows[3] = {axes.right / square.radius, axes.up / square.radius,
+                          axes.back / depth_range};
+    Mat4 out = Mat4::identity();
+    for (u32 row = 0; row < 3; ++row) {
+        out.at(row, 0) = rows[row].x;
+        out.at(row, 1) = rows[row].y;
+        out.at(row, 2) = rows[row].z;
+        out.at(row, 3) = static_cast<f32>(offsets[row]);
+    }
+    return out;
+}
+
+/// The ball round everything the camera sees nearer than one metre: how far ahead of the eye its
+/// middle is, and its radius. Both grow with the distance.
+struct ViewBall {
+    f32 ahead = 0.0F;
+    f32 radius = 1.0F;
+};
+
+[[nodiscard]] ViewBall view_ball(const CascadeCamera& camera) noexcept {
+    const f32 upright = std::tan(camera.fov_y_radians * 0.5F);
+    // The picture's corner. In steps, so that a zoom by the field of view changes the maps' scale a
+    // few times and not in every frame.
+    const f32 corner =
+        stepped_up(upright * std::sqrt(1.0F + (camera.aspect * camera.aspect)), 8.0F);
+    const f32 cosine = 1.0F / std::sqrt(1.0F + (corner * corner));
+    if (corner >= 1.0F) {
+        return ViewBall{cosine, corner * cosine};
+    }
+    // Narrow enough that the ball passes through the eye as well.
+    return ViewBall{0.5F / cosine, 0.5F / cosine};
+}
+
+/// How far `at` is from `box`, metres; 0 inside it.
+[[nodiscard]] f32 distance_to(const Aabb& box, Vec3 at) noexcept {
+    return length(cwise_max(box.min, cwise_min(at, box.max)) - at);
+}
+
 }  // namespace
 
 Status compute_cascade_splits(const CascadeSettings& settings, f32 near_plane,
@@ -127,10 +243,7 @@ Status compute_cascades(const CascadeSettings& settings, const CascadeCamera& ca
         // it; its lateral coordinates are rounded to whole texels; and the eye is placed behind the
         // SNAPPED centre. The lattice is then the same one every frame, and the projection can only
         // move in whole texels — which is what stops the shadow edges crawling.
-        const Mat4 basis = look_at(Vec3{0.0F, 0.0F, 0.0F}, direction, up);
-        const Vec3 light_right{basis.columns[0].x, basis.columns[1].x, basis.columns[2].x};
-        const Vec3 light_up{basis.columns[0].y, basis.columns[1].y, basis.columns[2].y};
-        const Vec3 light_back{basis.columns[0].z, basis.columns[1].z, basis.columns[2].z};
+        const auto [light_right, light_up, light_back] = light_axes(direction);
 
         const f32 snapped_x =
             std::floor(dot(light_right, cascade.center) / cascade.texel_world_size) *
@@ -187,6 +300,87 @@ CascadeLookup select_cascade(const CascadeSettings& settings, Span<const ShadowC
     if (view_depth > fade_start) {
         const f32 fade_range = math::max(distance - fade_start, 1e-3F);
         lookup.fade = math::clamp(1.0F - ((view_depth - fade_start) / fade_range), 0.0F, 1.0F);
+    }
+    return lookup;
+}
+
+SunShadowFit fit_sun_shadows(const SunCascadeSettings& settings, const CascadeCamera& camera,
+                             Vec3 light_direction, const SunShadowScene& scene) noexcept {
+    constexpr f32 kNearPlane = 0.1F;
+    // A map hardly finer than the world's is no map worth drawing.
+    constexpr f32 kWorthwhile = 0.75F;
+    const u32 world_side = math::max(settings.world_resolution, 1U);
+    SunShadowFit fit;
+    fit.direction = normalize(light_direction);
+    const LightAxes axes = light_axes(fit.direction);
+    const WorldSquare world = square_over(scene.bounds, axes, world_side);
+    fit.radius = world.radius;
+    fit.depth_range = (4.0F * world.radius) - kNearPlane;
+    fit.texel_world_size = 2.0F * world.radius / static_cast<f32>(world_side);
+    fit.world_to_clip = square_clip(world, axes, Vec3{}, kNearPlane, fit.depth_range);
+    fit.relative_to_clip = square_clip(world, axes, camera.position, kNearPlane, fit.depth_range);
+
+    const u32 most = math::min(settings.count, kMaxSunCascades);
+    const u32 side = math::max(settings.resolution, 1U);
+    const ViewBall ball = view_ball(camera);
+    f32 reach = math::max(settings.nearest_reach, 1.0e-3F);
+    const f32 nearest = distance_to(scene.body, camera.position);
+    f32 released = 0.0F;  // the last rung that ends before the world begins
+    constexpr f32 kFarthestRung = 1.0e6F;
+    while (reach <= math::min(nearest, kFarthestRung)) {
+        released = reach;
+        reach *= 2.0F;
+    }
+    f32 covered = 0.0F;
+    while (fit.cascade_count < most && covered < scene.farthest_seen) {
+        const f32 radius = with_margin(ball.radius * reach, side);
+        const f32 texel = 2.0F * radius / static_cast<f32>(side);
+        if (texel > kWorthwhile * fit.texel_world_size) {
+            break;
+        }
+        const Vec3 middle = camera.position + (camera.forward * (ball.ahead * reach));
+        const f64 x = snapped(along(axes.right, middle), static_cast<f64>(texel));
+        const f64 y = snapped(along(axes.up, middle), static_cast<f64>(texel));
+        SunCascade& cascade = fit.cascades[fit.cascade_count++];
+        cascade.reach = reach;
+        cascade.texel_world_size = texel;
+        cascade.scale = fit.radius / radius;
+        cascade.offset_x = static_cast<f32>((world.x - x) / static_cast<f64>(radius));
+        cascade.offset_y = static_cast<f32>((world.y - y) / static_cast<f64>(radius));
+        covered = reach * (1.0F - settings.blend);
+        reach *= 2.0F;
+    }
+    // Only a full set gains a rung by letting one go.
+    if (fit.cascade_count == most && released > 0.0F) {
+        fit.last_strength = math::clamp(((nearest / released) - 1.0F) * 4.0F, 0.0F, 1.0F);
+    }
+    return fit;
+}
+
+Mat4 sun_cascade_clip(const SunCascade& cascade, const Mat4& to_clip) noexcept {
+    Mat4 out = to_clip;
+    for (u32 column = 0; column < 4; ++column) {
+        const f32 w = to_clip.at(3, column);
+        out.at(0, column) = (to_clip.at(0, column) * cascade.scale) + (w * cascade.offset_x);
+        out.at(1, column) = (to_clip.at(1, column) * cascade.scale) + (w * cascade.offset_y);
+    }
+    return out;
+}
+
+CascadeLookup select_sun_cascade(const SunCascadeSettings& settings, const SunShadowFit& fit,
+                                 f32 distance) noexcept {
+    CascadeLookup lookup;
+    while (lookup.index < fit.cascade_count && distance >= fit.cascades[lookup.index].reach) {
+        ++lookup.index;
+    }
+    if (lookup.index == fit.cascade_count) {
+        return lookup;
+    }
+    const f32 reach = fit.cascades[lookup.index].reach;
+    const f32 band = math::max(reach * settings.blend, 1.0e-3F);
+    lookup.blend = math::clamp((distance - (reach - band)) / band, 0.0F, 1.0F);
+    if (lookup.index + 1U == fit.cascade_count) {
+        lookup.blend = 1.0F - ((1.0F - lookup.blend) * fit.last_strength);
     }
     return lookup;
 }

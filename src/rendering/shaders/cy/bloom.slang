@@ -15,6 +15,8 @@
 //   bloomComposite   scene + intensity * (bloom - prefilter(scene)) — the energy moved, not added.
 //                    The optional LENS DIRT scales the bloom term by (1 + dirt * lensDirt); at
 //                    its default of zero it is absent. The ANAMORPHIC stretch widens every tent.
+//   bloomSteady      level 0 blended with the last frame's, moved along the motion vectors, so that
+//                    a glow does not pulse as a small light covers a texel more or a texel less
 //
 // Every expression that decides what bloom LOOKS like has a processor twin in
 // `src/rendering/post/src/effects.cpp` — `bloom_prefilter`, `karis_weight`, `bloom_level_weight`,
@@ -56,6 +58,7 @@ public struct BloomPush
     /// normalises the Karis weight. w: 1 when the Karis average is on.
     public float4 threshold;
     /// x: intensity. y: scatter. z: anamorphic stretch. w: lens dirt intensity (0 is none).
+    /// `bloomSteady` takes the last frame's share in x, 0 when there is none, and no other.
     public float4 blend;
 };
 
@@ -67,8 +70,11 @@ struct BloomPassSet
     Texture2D<float4> source;
     Texture2D<float4> detail;
     SamplerState linearClamp;
-    /// The lens dirt mask, sampled over the whole frame. Bound to the source when there is none.
+    /// The lens dirt mask, sampled over the whole frame. Bound to the source when there is none, and
+    /// to the frame's motion vectors for `bloomSteady`.
     Texture2D<float4> lensDirt;
+    /// The frame's depth, for `bloomSteady`; bound to the source for every other step.
+    Texture2D<float4> depth;
 };
 
 [[vk::binding(0, 2)]] ParameterBlock<BloomPassSet> bloomSet;
@@ -79,9 +85,17 @@ public struct BloomFragment
     public float2 uv : TEXCOORD0;
 };
 
+/// The most a half holds. A light brighter than that is infinite in the scene's colour, and an
+/// infinity here is a share of infinity over infinity in every texel the chain spreads it to.
+static const float kMostLight = 65504.0;
+
 /// `bloom_prefilter`: zero below the knee, the full excess above it, a quadratic ramp between.
-float3 prefilter(float3 colour)
+float3 prefilter(float3 scene)
 {
+    // Written so that what is no number, which a filter makes of an infinity, is the most too.
+    let colour = float3(scene.x < kMostLight ? scene.x : kMostLight,
+                        scene.y < kMostLight ? scene.y : kMostLight,
+                        scene.z < kMostLight ? scene.z : kMostLight);
     let threshold = bloomPush.threshold.x;
     let knee = bloomPush.threshold.y;
     let luma = luminance(colour);
@@ -221,4 +235,78 @@ public float4 bloomComposite(BloomFragment input) : SV_Target
     }
     let moved = bloomPush.blend.x * (bloom - prefilter(scene.rgb));
     return float4(scene.rgb + moved, scene.a);
+}
+
+/// How many times brighter than anything near it now the kept light may be. A light that dims a
+/// little with every texel it uncovers is steadied; one that has gone, or moved on, leaves nothing.
+static const float kKeptOverPresent = 4.0;
+
+/// The longest of `motion` and those of the four surfaces about `uv`. Gathered and not filtered: a
+/// filter would mix in the texels that have none.
+float2 longest(float2 motion, float2 uv)
+{
+    let depth = bloomSet.depth.GatherRed(bloomSet.linearClamp, uv);
+    let across = bloomSet.lensDirt.GatherRed(bloomSet.linearClamp, uv);
+    let down = bloomSet.lensDirt.GatherGreen(bloomSet.linearClamp, uv);
+    float2 result = motion;
+    for (int texel = 0; texel < 4; ++texel)
+    {
+        let moved = float2(across[texel], down[texel]);
+        if (depth[texel] > 0.0 && dot(moved, moved) > dot(result, result))
+        {
+            result = moved;
+        }
+    }
+    return result;
+}
+
+/// How many times the light about a texel may grow in a frame and still be the same light, moved by a
+/// part of a texel, and how many times is certainly a light that was not there.
+static const float2 kArrived = float2(2.0, 4.0);
+
+/// Level 0, steadied. Its source is the prefilter's and its detail is what this wrote last frame.
+[shader("fragment")]
+public float4 bloomSteady(BloomFragment input) : SV_Target
+{
+    let uv = targetUv(input);
+    let texel = bloomPush.extents.zw;
+    let present = bloomSet.source.Load(int3(int2(input.position.xy), 0)).rgb;
+
+    // A light's glow moves with the light, which may be beside this texel: the longest motion near
+    // is its motion. Where no surface was drawn, depth is zero and there is no motion to read.
+    float2 motion = float2(0.0, 0.0);
+    float3 most = present;
+    float now = 0.0;
+    for (int y = -2; y <= 2; ++y)
+    {
+        for (int x = -2; x <= 2; ++x)
+        {
+            let at = uv + float2(x, y) * texel;
+            motion = longest(motion, at);
+            let near = bloomSet.source.SampleLevel(bloomSet.linearClamp, at, 0.0).rgb;
+            most = max(most, near);
+            now += luminance(near) * float((3 - abs(x)) * (3 - abs(y)));
+        }
+    }
+    let before = uv + motion;
+    let inside = all(before >= float2(0.0, 0.0)) && all(before <= float2(1.0, 1.0));
+    float share = inside ? bloomPush.blend.x : 0.0;
+    if (share <= 0.0)
+    {
+        return float4(present, 1.0);
+    }
+    float then = 0.0;
+    for (int row = -2; row <= 2; ++row)
+    {
+        for (int column = -2; column <= 2; ++column)
+        {
+            let at = before + float2(column, row) * texel;
+            let near = bloomSet.detail.SampleLevel(bloomSet.linearClamp, at, 0.0).rgb;
+            then += luminance(near) * float((3 - abs(column)) * (3 - abs(row)));
+        }
+    }
+    // A light that was switched on or uncovered glows at once, however short it shines.
+    share *= 1.0 - smoothstep(kArrived.x, kArrived.y, now / max(then, 1e-6));
+    let kept = bloomSet.detail.SampleLevel(bloomSet.linearClamp, before, 0.0).rgb;
+    return float4(lerp(present, min(kept, most * kKeptOverPresent), share), 1.0);
 }

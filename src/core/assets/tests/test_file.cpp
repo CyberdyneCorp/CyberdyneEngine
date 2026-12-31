@@ -127,6 +127,25 @@ CY_TEST_CASE("An atomic write that does not wait for the disk is still whole and
     CY_CHECK_EQ(fs::discard_temporaries(directory.c_str()).value(), 0u);
 }
 
+CY_TEST_CASE("A staged file is the old one until it is published, and nothing when it never is") {
+    const test::TempDir directory("staged");
+    const std::string save = directory.file("profile.sav");
+    CY_REQUIRE(write_file(save, "first").has_value());
+    {
+        fs::StagedFile staged;
+        CY_CHECK_FALSE(staged.publish().has_value());
+        CY_REQUIRE(staged.write(save.c_str(), "second, and longer", 18).has_value());
+        CY_CHECK_EQ(staged.write(save.c_str(), "third", 5).error().code,
+                    cy::ErrorCode::AlreadyExists);
+        CY_CHECK(read_file(save) == "first");
+        CY_REQUIRE(staged.publish().has_value());
+        CY_CHECK(read_file(save) == "second, and longer");
+        CY_REQUIRE(staged.write(save.c_str(), "fourth", 6).has_value());
+    }
+    CY_CHECK(read_file(save) == "second, and longer");
+    CY_CHECK_EQ(fs::discard_temporaries(directory.c_str()).value(), 0u);
+}
+
 CY_TEST_CASE("A no-replace atomic write publishes once and then leaves the file alone") {
     const test::TempDir directory("atomic_no_replace");
     const std::string entry = directory.file("entry.cyart");

@@ -36,11 +36,32 @@ void declare_step(RenderGraph& graph, const char* name, BloomStep& step,
     if (step.detail != kInvalidResource) {
         builder.read(step.detail, Access::FragmentSampledRead);
     }
+    if (step.kind == BloomStepKind::Steady) {
+        builder.read(step.velocity, Access::FragmentSampledRead);
+        builder.read(step.depth, Access::FragmentSampledRead);
+    }
     builder.write(step.target, Access::ColorAttachmentWrite);
     if (callback.record != nullptr) {
         builder.record(callback.record, callback.user);
     }
     step.pass = builder.id();
+}
+
+/// Blend level 0 with its last frame's, and have the rest of the chain read the result.
+void declare_steady(RenderGraph& graph, const BloomHistory& history,
+                    const FramePassCallback& callback, BloomChain& out) noexcept {
+    const BloomStep& prefilter = out.steps[out.step_count - 1U];
+    BloomStep& step = out.steps[out.step_count++];
+    step.kind = BloomStepKind::Steady;
+    step.source = prefilter.target;
+    step.detail = history.previous;
+    step.velocity = history.velocity;
+    step.depth = history.depth;
+    step.target = history.current;
+    step.source_width = step.detail_width = step.target_width = prefilter.target_width;
+    step.source_height = step.detail_height = step.target_height = prefilter.target_height;
+    declare_step(graph, "bloom steady", step, callback);
+    out.down[0] = history.current;
 }
 
 }  // namespace
@@ -55,6 +76,8 @@ const char* bloom_step_name(BloomStepKind kind) noexcept {
             return "upsample";
         case BloomStepKind::Composite:
             return "composite";
+        case BloomStepKind::Steady:
+            return "steady";
         case BloomStepKind::Count:
             break;
     }
@@ -86,7 +109,8 @@ u32 bloom_level_count(u32 width, u32 height, u32 requested) noexcept {
 
 Status declare_bloom_chain(RenderGraph& graph, ResourceId source, u32 width, u32 height,
                            rhi::Format format, u32 requested_levels,
-                           const FramePassCallback& callback, BloomChain& out) noexcept {
+                           const FramePassCallback& callback, BloomChain& out,
+                           const BloomHistory& history) noexcept {
     out = BloomChain{};
     if (width == 0 || height == 0 || source == kInvalidResource) {
         return fail(ErrorCode::InvalidArgument, "bloom: the chain needs a source and an extent");
@@ -127,6 +151,9 @@ Status declare_bloom_chain(RenderGraph& graph, ResourceId source, u32 width, u32
         step.target_width = bloom_level_extent(width, level);
         step.target_height = bloom_level_extent(height, level);
         declare_step(graph, kDownsampleNames[level], step, callback);
+        if (level == 0 && history.complete()) {
+            declare_steady(graph, history, callback, out);
+        }
     }
 
     // Back up it, coarsest first: each level blends the tent-filtered level beneath it over its

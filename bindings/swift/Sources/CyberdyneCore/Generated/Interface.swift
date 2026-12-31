@@ -1313,4 +1313,14 @@ public struct Interface: @unchecked Sendable {
     public func playRequest(engine: CyEngine, request: UInt32) throws {
         try check(table.pointee.play_request(engine, request))
     }
+
+    @inlinable
+    public func playStateSave(engine: CyEngine, buffer: UnsafeMutableRawPointer?, capacity: UInt64, out_size: UnsafeMutablePointer<UInt64>?) throws {
+        try check(table.pointee.play_state_save(engine, buffer, capacity, out_size))
+    }
+
+    @inlinable
+    public func playStateRestore(engine: CyEngine, bytes: UnsafeRawPointer?, size: UInt64) throws {
+        try check(table.pointee.play_state_restore(engine, bytes, size))
+    }
 }

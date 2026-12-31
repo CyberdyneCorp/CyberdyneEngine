@@ -64,9 +64,11 @@ Expected<FogOfWarConstants, Error> pack_fog_of_war_constants(
                     "fog of war: the grid's cell size is not positive or its origin not finite");
     }
     if (!unit_range(style.explored_brightness) || !unit_range(style.explored_saturation) ||
-        !finite(style.unexplored_colour) || !finite(view.eye)) {
+        !unit_range(style.unexplored_tint.x) || !unit_range(style.unexplored_tint.y) ||
+        !unit_range(style.unexplored_tint.z) || !finite(style.unexplored_colour) ||
+        !finite(view.eye)) {
         return fail(ErrorCode::InvalidArgument,
-                    "fog of war: the style's brightness and saturation are 0 to 1");
+                    "fog of war: the style's brightness, saturation and tint are 0 to 1");
     }
     Expected<Mat4, Error> inverse_clip = inverse(view.projection * view.relative_view);
     if (!inverse_clip.has_value()) {
@@ -84,6 +86,8 @@ Expected<FogOfWarConstants, Error> pack_fog_of_war_constants(
         Vec4{style.unexplored_colour.x, style.unexplored_colour.y, style.unexplored_colour.z, 0.0F};
     constants.words[8] = Vec4{static_cast<f32>(target_width), static_cast<f32>(target_height),
                               static_cast<f32>(grid_width), static_cast<f32>(grid_height)};
+    constants.words[9] =
+        Vec4{style.unexplored_tint.x, style.unexplored_tint.y, style.unexplored_tint.z, 0.0F};
     return constants;
 }
 

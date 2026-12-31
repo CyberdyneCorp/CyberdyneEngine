@@ -1,0 +1,12 @@
+cyworld 1
+type 1 runtime "Bloom"
+  field 1 bool "enabled" "The authored enabled value."
+  field 2 float "intensity" "The authored intensity value."
+  field 3 float "threshold_stops" "The authored threshold_stops value."
+  field 4 float "scatter" "The authored scatter value."
+node 0 - "" "Bloom"
+  component 1
+    field 1 true
+    field 2 0.25
+    field 3 1.5
+    field 4 0.5

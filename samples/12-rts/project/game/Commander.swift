@@ -7,11 +7,13 @@
 import CyberdyneKit
 
 @Behaviour(name: "Commander", schema: 1)
-final class Commander: Behaviour {
+final class Commander: Behaviour, Keeper {
     /// Metres between two soldiers where they are sent.
     @Export(range: 0.8...5) var spacing: Float = 1.3
     /// The map's edge in metres; the camera looks at no ground beyond it.
     @Export(range: 16...512) var extent: Float = 96
+    /// Metres of ground past that edge, on every side: hills and woods to look at, where nobody goes.
+    @Export(range: 0...512) var surroundings: Float = 156
     /// Whose units these are.
     @Export(range: 0...7) var side: Int = 0
     /// What the world shows of the game: its soldiers, those selected, the orders given, and how many
@@ -40,6 +42,8 @@ final class Commander: Behaviour {
     @Export var attacks: Int = 0
     @Export var looksAt: Vec3 = Vec3()
     @Export var grouped: Int = 0
+    /// How often a corner of the picture showed no ground: a frame may count four times.
+    @Export var pastTheEnd: Int = 0
 
     /// The banner that stands where the last order pointed.
     @Node("../Banner") var banner: Entity?
@@ -55,6 +59,7 @@ final class Commander: Behaviour {
     private var given: [Order] = []
     private var sent: [Entity] = []
     private var eye = StrategyCamera()
+    private var hasLooked = false
     private var screen: CommandScreen?
     /// The building it is choosing a place for, and where the pointer has it.
     private var choosing: Plan?
@@ -83,29 +88,71 @@ final class Commander: Behaviour {
         count(realm.stock)
         quartermaster = try Quartermaster(realm, extent: extent, spacing: spacing, beside: entity)
         pictures = SitePictures(beside: entity)
-        eye = StrategyCamera(over: try Placement(entity, in: world).position(), extent: extent)
-        screen = try CommandScreen(for: self)
-        minimap = try Minimap(for: self, side: side, extent: extent)
+        eye = StrategyCamera(
+            over: try Placement(entity, in: world).position(), extent: extent, surroundings: surroundings)
+        Session.enter(self)
+        Session.open(beside: entity)
+        if Session.isMenu {
+            // Only the map, and all of it.
+            eye = StrategyCamera(
+                over: Vec3(x: extent / 2, y: 0, z: extent / 2), extent: extent, surroundings: surroundings)
+        } else {
+            screen = try CommandScreen(for: self)
+            minimap = try Minimap(for: self, side: side, extent: extent)
+        }
         placing = try Input.context("placing")
         // The picture is what this side sees.
-        try FogOfWar.show(team: Realm.team(side))
+        try FogOfWar.show(team: Session.isMenu ? 0 : Realm.team(side))
         for side in 0..<2 {
             try Combatant.showHealth(ofSide: UInt32(side), colour: Realm.colour(of: side))
         }
     }
 
     override func onDestroy() throws {
+        Session.leave(self)
+        Session.close()
         Realm.disband()
+    }
+
+    func keep(in archive: inout Archive) throws {
+        try quartermaster?.keep(in: &archive)
+        try selection.keep(in: &archive)
+        // One that fell in this step is let go of in the frame after.
+        if !archive.isReading, let one = post, realm.building(one.entity) == nil { post = nil }
+        try archive.keep(&post, among: realm.buildings)
+        try archive.keep(&mourned)
+        var notes = given.map(OrderNote.init)
+        try archive.keep(&notes, blank: OrderNote()) { try $1.keep(in: &$0) }
+        if archive.isReading { given = notes.compactMap { $0.order(to: realm) } }
+        try archive.keep(&sent)
+        try eye.keep(in: &archive)
+        try groups.keep(in: &archive)
+        try minimap?.keep(in: &archive)
+        try archive.keep(&flashed)
+        // The plan in hand, for which Escape is the game's.
+        var (plan, aim) = (choosing, self.aim)
+        try archive.keep(&plan, blank: .barracks) { try $0.keep(&$1) }
+        try archive.keep(&aim)
+        try pictures?.keep(in: &archive)
+        guard archive.isReading else { return }
+        try hold(plan)
+        self.aim = aim
     }
 
     // --- The frame -------------------------------------------------------------------------------
 
     override func onUpdate(_ delta: Double) throws {
-        mourn()
         guard let camera = try Camera.active() else { return }
+        // The picture goes on behind the menu, and nothing else does.
+        if try Session.isMenu || Session.isReturning || Time.now.isPaused {
+            if Session.isMenu { eye.drift(Float(delta)) }
+            try camera.overridePose(eye.pose)
+            return
+        }
+        mourn()
         let pointer = try Input.pointer()
-        let viewport = try camera.view().viewport
-        try steer(pointer, viewport, delta)
+        let view = try camera.view()
+        try steer(pointer, view, delta)
         try camera.overridePose(eye.pose)
         Soundscape.listen(with: Ear(eye: eye.pose.position, focus: eye.focus, distance: eye.distance, side: side))
         if confirms { try Soundscape.press(.order) }
@@ -122,19 +169,22 @@ final class Commander: Behaviour {
         try mark()
         try warn(camera)
         try screen?.show(contents(), after: delta)
-        let seen = try StrategyCamera.corners(of: viewport).map { eye.ground(along: try camera.ray(through: $0)) }
-        try minimap?.show(realm, corners: seen, after: delta)
+        let corners = try StrategyCamera.corners(of: view.viewport).map { try camera.ray(through: $0) }
+        // The first frame's rays are of a camera that has not been anywhere yet.
+        if hasLooked { pastTheEnd += try corners.filter { try Ground.met(by: $0) == nil }.count }
+        hasLooked = true
+        try minimap?.show(realm, corners: corners.map(eye.ground(along:)), after: delta)
     }
 
     /// The camera, by the keys, the screen's edges and the wheel, or by the pointer on the minimap: from a press
     /// on it to the release, wherever the pointer goes meanwhile.
-    private func steer(_ pointer: Pointer, _ viewport: Vec4, _ delta: Double) throws {
+    private func steer(_ pointer: Pointer, _ view: CameraView, _ delta: Double) throws {
         let isThere = try isOnMinimap(pointer)
         if pointer.pressed.contains(.left), isThere { scrolls = true }
         if scrolls, let minimap { eye.look(at: try minimap.spot(under: pointer.position)) }
         eye.steer(
             pan: try Input.action("pan").axis2, turn: try Input.action("turn").scalar, pointer: pointer,
-            viewport: viewport, busy: scrolls || isThere, delta: Float(delta))
+            view: view, busy: scrolls || isThere, delta: Float(delta))
         if !pointer.buttons.contains(.left) { scrolls = false }
     }
 
@@ -276,8 +326,14 @@ final class Commander: Behaviour {
     /// What is under the pointer, on the map or on the minimap.
     private func hit(under pointer: Pointer, _ camera: Camera) throws -> Physics.Hit? {
         if let minimap, try isOnMinimap(pointer) { return try Ground.top(at: minimap.spot(under: pointer.position)) }
-        return pointer.isOverUI ? nil : try Ground.met(by: camera.ray(under: pointer))
+        guard !pointer.isOverUI, let hit = try Ground.met(by: camera.ray(under: pointer)) else { return nil }
+        // Nobody can go to the hills round the map: what is meant is the nearest place on it.
+        let inside = Vec3(x: played(hit.point.x), y: hit.point.y, z: played(hit.point.z))
+        return inside == hit.point ? hit : try Ground.top(at: inside)
     }
+
+    /// `place` along either side of the map, kept a step from its edge.
+    private func played(_ place: Float) -> Float { min(max(place, 1), extent - 1) }
 
     /// The enemy unit that a click there picks, or else the building. Those under the fog are not there for
     /// the player, and the ground is.
@@ -376,6 +432,7 @@ final class Commander: Behaviour {
     // --- The fixed step --------------------------------------------------------------------------
 
     override func onFixedUpdate(_ delta: Double) throws {
+        guard try Session.runs() else { return }
         mourn()
         selected = selection.chosen.count
         // Nobody gives orders once the match is over.

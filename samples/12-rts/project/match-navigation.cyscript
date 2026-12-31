@@ -1,5 +1,5 @@
 # What the bake of worlds/match.cyworld left to record. Written by `just author-rts`.
-scene.set-field entity=d1e23410492b793be588b2d8f508f5a8 component=NavigationWorld field=bake_identity value=4335858000203637823
-scene.set-field entity=d1e23410492b793be588b2d8f508f5a8 component=NavigationWorld field=source_fingerprint value=5317413752555584410
-scene.set-field entity=d1e23410492b793be588b2d8f508f5a8 component=NavigationWorld field=tile_count value=36
-scene.set-field entity=d1e23410492b793be588b2d8f508f5a8 component=NavigationWorld field=sidecar value=navigation/3c2c0fe0faac643f.cynavmesh
+scene.set-field entity=aa327908712b7960ae51fb5e4da4a0cf component=NavigationWorld field=bake_identity value=-2603672722140809806
+scene.set-field entity=aa327908712b7960ae51fb5e4da4a0cf component=NavigationWorld field=source_fingerprint value=-1163111331848682688
+scene.set-field entity=aa327908712b7960ae51fb5e4da4a0cf component=NavigationWorld field=tile_count value=36
+scene.set-field entity=aa327908712b7960ae51fb5e4da4a0cf component=NavigationWorld field=sidecar value=navigation/dbdde5743d6c35b2.cynavmesh

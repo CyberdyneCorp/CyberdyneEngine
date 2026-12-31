@@ -193,6 +193,12 @@ struct CyWorld_T {
     /// Note that a structural change happened. Every entry that adds, removes, creates or destroys
     /// calls it, which is what makes a stale `CyBorrow` detectable rather than merely unlucky.
     void bump_epoch() noexcept { ++epoch; }
+    /// The same for an entity that the module makes, destroys or hangs elsewhere by itself, and not
+    /// through `spawn`: `play_state_save` cannot keep such a world.
+    void reshape() noexcept {
+        bump_epoch();
+        reshaped = true;
+    }
 
     /// Whether a float write to a CY_VAR_FIXED field is refused with PERMISSION_DENIED (ABI 1.8,
     /// openspec/changes/add-deterministic-math task 8.2): true when this world's session runs under
@@ -206,7 +212,8 @@ struct CyWorld_T {
     }
 
     cy::ecs::World& world;
-    cy::u64 epoch = 1;  ///< Never zero, so a default-constructed CyBorrow is never valid.
+    bool reshaped = false;  ///< Ever: see `reshape`.
+    cy::u64 epoch = 1;      ///< Never zero, so a default-constructed CyBorrow is never valid.
     /// The determinism profile of the session this world belongs to. `SamePlatform` until the
     /// embedder says otherwise, which is the profile every world had before 1.8.
     cy::determinism::DeterminismProfile profile = cy::determinism::DeterminismProfile::SamePlatform;

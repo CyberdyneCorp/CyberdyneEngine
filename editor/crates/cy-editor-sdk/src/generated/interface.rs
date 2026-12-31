@@ -6351,4 +6351,57 @@ impl Interface {
             None => Err(CallError::UnknownStatus(raw)),
         }
     }
+
+    /// The simulation between two steps, as bytes.
+    ///
+    /// # Safety
+    ///
+    /// The handles and pointers are the ABI's, and the ABI's rules apply unchanged: a handle must be
+    /// live, a pointer must point at what its type says for the duration of the call, and a
+    /// `CyBorrow` must be re-validated against the world's epoch before it is read. The safe API in
+    /// the crate root is what discharges these; nothing outside the SDK calls this directly.
+    pub unsafe fn play_state_save(
+        &self,
+        engine: ffi::CyEngine,
+        buffer: *mut ::std::ffi::c_void,
+        capacity: u64,
+        out_size: *mut u64,
+    ) -> Result<(), CallError> {
+        let entry = self
+            .table()
+            .play_state_save
+            .ok_or(CallError::Missing("play_state_save"))?;
+        let raw = unsafe { entry(engine, buffer, capacity, out_size) };
+        match Status::from_raw(raw) {
+            Some(Status::Ok) => Ok(()),
+            Some(status) => Err(CallError::Failed(status)),
+            None => Err(CallError::UnknownStatus(raw)),
+        }
+    }
+
+    /// Go on from such bytes.
+    ///
+    /// # Safety
+    ///
+    /// The handles and pointers are the ABI's, and the ABI's rules apply unchanged: a handle must be
+    /// live, a pointer must point at what its type says for the duration of the call, and a
+    /// `CyBorrow` must be re-validated against the world's epoch before it is read. The safe API in
+    /// the crate root is what discharges these; nothing outside the SDK calls this directly.
+    pub unsafe fn play_state_restore(
+        &self,
+        engine: ffi::CyEngine,
+        bytes: *const ::std::ffi::c_void,
+        size: u64,
+    ) -> Result<(), CallError> {
+        let entry = self
+            .table()
+            .play_state_restore
+            .ok_or(CallError::Missing("play_state_restore"))?;
+        let raw = unsafe { entry(engine, bytes, size) };
+        match Status::from_raw(raw) {
+            Some(Status::Ok) => Ok(()),
+            Some(status) => Err(CallError::Failed(status)),
+            None => Err(CallError::UnknownStatus(raw)),
+        }
+    }
 }

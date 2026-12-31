@@ -5,6 +5,7 @@
 // mesh is re-imported, a cache that answers the second run, and a dependency whose change
 // invalidates what read it.
 
+#include <cy/core/assets/cooked.h>
 #include <cy/core/assets/derived_cache.h>
 #include <cy/core/assets/file.h>
 #include <cy/core/assets/identity.h>
@@ -23,8 +24,10 @@
 #include <utility>
 
 #include <atomic>
+#include <chrono>
 #include <cstdio>
 #include <cstring>
+#include <filesystem>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -294,6 +297,75 @@ CY_TEST_CASE("pipeline: the second run is a cache hit and produces the same outp
     CY_CHECK(warm.value().id == cold.value().id);
     CY_CHECK(cy::assets::fs::exists(cooked.c_str()));
     CY_CHECK(read_text(cooked) == before);
+}
+
+CY_TEST_CASE("pipeline: what a power cut left short is refused, and imported again") {
+    // Neither the cooked file nor the cache's record waits for the disk, so either may be short.
+    Harness harness("cut_short");
+    write_file(harness.project + "/textures/stone.tga", targa(200));
+    const auto import = [&harness] {
+        ImportPipeline pipeline(harness.registry, harness.cache);
+        harness.configure(pipeline);
+        auto outcome = pipeline.import_file(Harness::path("textures/stone.tga"), {});
+        CY_REQUIRE(outcome.has_value());
+        return outcome.value();
+    };
+    const auto cut = [](const std::string& path) {
+        const std::string whole = read_text(path);
+        write_text(path, std::string_view(whole).substr(0, whole.size() / 2));
+    };
+    const AssetImportOutcome cold = import();
+    char id_text[cy::AssetId::kTextLength + 1] = {};
+    (void)cold.id.format(id_text);
+    const std::string cooked = harness.output + "/" + id_text + ".cyasset";
+    const std::string before = read_text(cooked);
+
+    cut(cooked);
+    cy::Array<u8> bytes;
+    CY_REQUIRE(cy::assets::fs::read_whole(cooked.c_str(), bytes).has_value());
+    CY_CHECK(!cy::assets::read_cooked_payload(bytes.data(), bytes.size(), true).has_value());
+    CY_CHECK(import().cache == cy::assets::CacheOutcome::Hit);
+    CY_CHECK(read_text(cooked) == before);
+
+    cut(cooked);
+    usize records = 0;
+    for (const auto& entry : std::filesystem::recursive_directory_iterator(harness.cache_root)) {
+        if (entry.path().extension() == ".cyderive") {
+            cut(entry.path().string());
+            ++records;
+        }
+    }
+    CY_CHECK(records == 1);
+    CY_CHECK(import().cache != cy::assets::CacheOutcome::Hit);
+    CY_CHECK(read_text(cooked) == before);
+}
+
+CY_TEST_CASE("pipeline: a sidecar that would say the same is left alone, and another is written") {
+    Harness harness("same_sidecar");
+    const std::string source = harness.project + "/textures/stone.tga";
+    write_file(source, targa(200));
+    const auto import = [&harness] {
+        ImportPipeline pipeline(harness.registry, harness.cache);
+        harness.configure(pipeline);
+        CY_REQUIRE(pipeline.import_file(Harness::path("textures/stone.tga"), {}).has_value());
+    };
+    import();
+    const auto long_ago = std::filesystem::file_time_type::clock::now() - std::chrono::hours(24);
+    for (const char* suffix : {".meta", ".import"}) {
+        std::filesystem::last_write_time(source + suffix, long_ago);
+    }
+    const auto meta_time = std::filesystem::last_write_time(source + ".meta");
+    const auto record_time = std::filesystem::last_write_time(source + ".import");
+    import();
+    CY_CHECK(std::filesystem::last_write_time(source + ".meta") == meta_time);
+    CY_CHECK(std::filesystem::last_write_time(source + ".import") == record_time);
+
+    // Another source: the hash in the sidecar is another, and it is written.
+    const std::string before = read_text(source + ".meta");
+    write_file(source, targa(90));
+    import();
+    CY_CHECK(read_text(source + ".meta") != before);
+    CY_CHECK(std::filesystem::last_write_time(source + ".meta") != meta_time);
 }
 
 CY_TEST_CASE("pipeline: changing the source re-cooks and changing an option re-cooks") {

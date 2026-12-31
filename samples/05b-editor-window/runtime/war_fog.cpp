@@ -9,6 +9,10 @@ namespace {
 
 namespace fow = rendering::fog_of_war;
 
+/// Land nobody has been to is a dim, blue haze that its hills and woods show through. A seventh of
+/// its light, where explored land keeps nearly half and a little of its colour.
+constexpr Vec3 kUnexploredTint{0.14F, 0.17F, 0.23F};
+
 [[nodiscard]] f32 metres(i64 raw) noexcept {
     return static_cast<f32>(static_cast<f64>(raw) / static_cast<f64>(gameplay::fog::kOneMetreRaw));
 }
@@ -82,6 +86,7 @@ Status WarFog::look(const OverlayView& view) noexcept {
     frame.view = {view.projection, view.relative_view, view.eye};
     frame.placement = {metres(grid.origin_x_raw), metres(grid.origin_z_raw),
                        metres(grid.cell_size_raw)};
+    frame.style.unexplored_tint = kUnexploredTint;
     frame.field = &field_;
     if (Status set = pass_->set_frame(frame); !set) {
         return set;

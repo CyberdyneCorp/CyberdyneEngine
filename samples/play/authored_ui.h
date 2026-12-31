@@ -16,7 +16,7 @@ public:
     explicit AuthoredUi(PlayUi& ui) noexcept : ui_(&ui) {}
 
     void bind(abi::Host& host) noexcept override { ui_->bind(host); }
-    void clear() noexcept override {}
+    void clear() noexcept override { ui_->clear(); }
     [[nodiscard]] Status frame(
         f32 seconds, Vec2 window, const CyInputPointer& pointer,
         const std::function<void(const CyUiEvent&)>& deliver) noexcept override {

@@ -1,0 +1,56 @@
+Whether the larger ground favours a side. Opponent against opponent on the committed match.cyworld (dev profile, headless), the
+64 matches between equals of openspec/changes/play-against-an-opponent/evidence/fairness.txt: every pair of seeds, 1 to 4
+against 5 to 8, with the seeds exchanged. All came to an end, after 16,189 to 77,632 steps.
+
+               blue wins   red wins   drawn        before: blue, red, drawn
+  both normal      15          15         2                  21,  11,  0
+  both hard        16          16         0                  16,  14,  2
+  together         31          31         2                  37,  25,  2
+
+The levels against each other, 16 matches a pair: normal beat easy in 16, and hard beat normal in 13. Before the hills
+these were 16 and 15. All came to an end.
+
+  seeds (weaker, stronger)     normal against easy             hard against normal
+                               stronger is red   is blue       stronger is red   is blue
+  1, 5                         won  13,816       won  13,895   won  17,405       won  16,910
+  2, 6                         won  14,548       won  16,292   won  16,416       won  17,560
+  3, 7                         won  13,232       won  15,915   won  19,852       won  27,825
+  4, 8                         won  13,478       won  17,654   won  19,251       won  22,322
+  5, 1                         won  13,613       won  18,877   won  18,536       lost 29,921
+  6, 2                         won  13,353       won  18,072   won  21,563       lost 19,659
+  7, 3                         won  13,933       won  16,852   won  21,815       won  21,456
+  8, 4                         won  14,180       won  16,472   won  20,662       lost 19,488
+
+  seeds (blue, red)     normal: winner, last step     hard: winner, last step
+  1, 5                  blue   37,344                red    25,072
+  5, 1                  red    21,052                blue   17,404
+  1, 6                  blue   19,384                red    19,237
+  6, 1                  red    17,350                blue   26,909
+  1, 7                  red    28,955                blue   18,655
+  7, 1                  blue   19,829                red    23,820
+  1, 8                  blue   20,176                red    22,271
+  8, 1                  blue   19,423                red    19,720
+  2, 5                  red    19,442                red    19,903
+  5, 2                  red    30,647                blue   20,693
+  2, 6                  red    17,199                blue   20,066
+  6, 2                  draw   54,976                red    30,625
+  2, 7                  red    30,898                red    24,539
+  7, 2                  red    32,555                blue   22,702
+  2, 8                  blue   22,720                red    35,161
+  8, 2                  blue   19,422                blue   24,287
+  3, 5                  blue   18,688                red    25,139
+  5, 3                  red    21,181                blue   16,568
+  3, 6                  draw   77,632                blue   40,527
+  6, 3                  red    20,227                blue   16,189
+  3, 7                  blue   25,718                blue   21,249
+  7, 3                  blue   17,440                blue   22,507
+  3, 8                  blue   20,603                blue   21,398
+  8, 3                  blue   23,799                red    22,766
+  4, 5                  red    26,893                red    18,185
+  5, 4                  red    22,308                red    28,304
+  4, 6                  red    28,520                red    19,452
+  6, 4                  red    19,739                blue   18,167
+  4, 7                  red    21,065                red    25,355
+  7, 4                  blue   19,205                blue   43,001
+  4, 8                  blue   19,677                blue   24,447
+  8, 4                  blue   19,254                red    26,891

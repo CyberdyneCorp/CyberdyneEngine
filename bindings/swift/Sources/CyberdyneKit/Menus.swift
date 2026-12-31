@@ -263,6 +263,28 @@ public enum UserData {
         }
     }
 
+    /// The first `count` bytes of a file and its whole size, or nil when there is none: what a list
+    /// of saves shows of each without reading all of them.
+    public static func read(_ name: String, first count: Int) throws -> (head: [UInt8], size: Int)?
+    {
+        let engine = try GameServices.engine()
+        return try name.withCString { name in
+            var size: UInt64 = 0
+            var head = [UInt8](repeating: 0, count: count)
+            do {
+                try head.withUnsafeMutableBytes {
+                    try engine.userDataRead(
+                        name: name, buffer: $0.baseAddress, capacity: UInt64(count), size: &size)
+                }
+            } catch CyberdyneError.status(.notFound, _) {
+                return nil
+            } catch CyberdyneError.status(.bufferTooSmall, _) {
+                // There is more of it, which was not asked for.
+            }
+            return (Array(head.prefix(Int(size))), Int(size))
+        }
+    }
+
     /// A file's text, or nil when there is none.
     public static func readText(_ name: String) throws -> String? {
         try read(name).map { String(decoding: $0, as: UTF8.self) }

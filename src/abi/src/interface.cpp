@@ -438,7 +438,7 @@ static CyEntity abi_world_create_entity(CyWorld world_handle) {
         (void)cy::abi::report(created.error());
         return CY_ENTITY_NULL;
     }
-    world->bump_epoch();
+    world->reshape();
     cy::abi::clear_last_error();
     return to_abi(created.value());
 }
@@ -450,7 +450,7 @@ static CyResult abi_world_destroy_entity(CyWorld world_handle, CyEntity entity) 
     }
     const CyResult result = cy::abi::unwrap(world->world.destroy(from_abi(entity)));
     if (result == CY_RESULT_OK) {
-        world->bump_epoch();
+        world->reshape();
     }
     return result;
 }
@@ -891,7 +891,7 @@ static CyResult abi_world_set_parent(CyWorld world_handle, CyEntity child, CyEnt
     }
     // Structural: a reparent moves the child between archetypes, so every borrow taken before it is
     // stale and must be detectable as such.
-    world->bump_epoch();
+    world->reshape();
     cy::abi::clear_last_error();
     return CY_RESULT_OK;
 }
@@ -1341,6 +1341,9 @@ const CyInterface kInterface = {
     &cy::abi::game::fog_show,
     // 1.27: starting over, and ending
     &cy::abi::game::play_request,
+    // 1.28: a play that is gone on with
+    &cy::abi::game::play_state_save,
+    &cy::abi::game::play_state_restore,
 };
 
 }  // namespace
@@ -1359,9 +1362,9 @@ extern "C" const CyInterface* cy_get_interface(uint32_t requested_major, uint32_
     // so the message names them rather than saying "version mismatch".
     if (requested_minor > CY_ABI_MINOR) {
         // The sentence names the minor, so bumping CY_ABI_MINOR without it is a compile error.
-        static_assert(CY_ABI_MINOR == 27U, "update the version in the message below");
+        static_assert(CY_ABI_MINOR == 28U, "update the version in the message below");
         (void)cy::abi::report(CY_RESULT_VERSION_MISMATCH,
-                              "this engine exports ABI 1.27 and the module requires a later minor");
+                              "this engine exports ABI 1.28 and the module requires a later minor");
         return nullptr;
     }
     // A MINOR THE ENGINE HAS PASSED IS THE "newer engine, older module" CASE, and it is the one the

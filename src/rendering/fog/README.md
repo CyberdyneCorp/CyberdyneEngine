@@ -97,6 +97,14 @@ Its three spot shadow maps take 0.02 ms.
 - A mixture's light from a lamp takes one anisotropy, the mean of its media's by how much each scatters. The sun keeps a
   phase function for each.
 
+## The sun's shadow
+
+`FogShadow` is the map the surfaces are shadowed by: a matrix to its texture coordinates, a bias and a side. Where it is a tile
+of a larger texture it says at which texel it begins, and names up to four cascades (`pipeline/sun_shadows.h`): each is a scale and
+an offset of the same coordinates, a tile, and the distance from the eye it serves. The march chooses by that distance as a
+surface does, so a shaft of light meets the shadow on the ground that it belongs to. They are the last ten vectors of the constants,
+from `kFogSunBase`.
+
 ## The quantities are the radiative-transfer ones, and only those
 
 A medium is an extinction coefficient in 1/m, a single-scattering albedo, a Henyey-Greenstein `g`

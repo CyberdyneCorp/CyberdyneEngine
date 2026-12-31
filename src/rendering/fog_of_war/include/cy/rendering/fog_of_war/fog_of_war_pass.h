@@ -51,7 +51,7 @@
 namespace cy::rendering::fog_of_war {
 
 /// fog_of_war.slang's `words`, as `pack_fog_of_war_constants` lays them out.
-inline constexpr u32 kFogOfWarConstantWords = 9;
+inline constexpr u32 kFogOfWarConstantWords = 10;
 
 struct FogOfWarConstants {
     Vec4 words[kFogOfWarConstantWords] = {};

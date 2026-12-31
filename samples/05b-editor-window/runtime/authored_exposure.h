@@ -93,6 +93,10 @@ public:
     [[nodiscard]] Status prepare(rhi::Format output) noexcept;
     [[nodiscard]] const AuthoredExposureSettings& settings() const noexcept { return settings_; }
 
+    /// The stops the next frame is drawn at: the setting's, or what the last frame metered. That
+    /// frame has completed, as each of `AuthoredFrame`'s has. Before `attach`.
+    [[nodiscard]] f32 stops_in_force() const noexcept;
+
     /// Give an automatic frame its resolve. `metered` is false for a frame that shows something
     /// other than the scene's light, which is resolved at the exposure's `ev100`.
     void attach(rendering::RenderGraph& graph, bool metered,

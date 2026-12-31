@@ -6,7 +6,7 @@
   2. FOUGHT      the whole army is sent to attack the red base. Its soldiers, archers and towers defend it,
                  and some of the army fall. Whoever is dead is gone from the world. Arrows are in the air.
   3. RAZED       everybody is sent at the keep. It falls, and those who felled it go on by themselves to the
-                 towers beside it, which fall too, and what is built on them with them.
+                 towers beside it, which fall too.
   4. OPENED      the army is sent on, and walks through where the keep stood. Hold, and everybody
                  stands, with an enemy in sight.
   5. AS PLAY     the editor's Play mode gives the same digest of every tick, and so does the package a second
@@ -35,14 +35,14 @@ from test_rts_game import ARMY, LEVEL, SAMPLE, Game, in_play_mode, place, togeth
 HAND = SAMPLE / "play" / "storm-the-keep.input"
 #: The frames looked at: in the middle of the fight, before the keep falls, with it won, and twice after everybody was
 #: told to hold.
-START, FIGHT, SENT, WON, STOPPED, END = 60, 1500, 2800, 3510, 3720, 3780
+START, FIGHT, SENT, WON, STOPPED, END = 60, 1500, 2620, 3510, 3720, 3780
 #: And again and again while buildings fall, and while the army is on its way over the ruin. When that is differs from
-#: one kind of processor to the next: the first tower falls some 100 frames after the keep, at 3040 to 3310.
-FALLING, WALKING = range(2900, 3200, 20), range(3560, 3700, 40)
+#: one kind of processor to the next: the first tower falls some 100 frames after the keep, here at 2840.
+FALLING, WALKING = range(2640, 3040, 20), range(3560, 3700, 40)
 FRAMES = (START, FIGHT, FIGHT + 1, SENT, *FALLING, WON, WON + 1, *WALKING, STOPPED, END - 1, END)
 #: Who guards the red base, and what stands in it.
 GARRISON = {"Red Soldier": 48, "Red Archer": 24}
-RED_BUILDINGS = {"RedKeep": "RedRoof", "RedTowerA": "RedCapA", "RedTowerB": "RedCapB"}
+RED_BUILDINGS = {"RedKeep", "RedTowerA", "RedTowerB"}
 #: What nobody was sent at, a barracks and a storehouse: it may stand or have fallen.
 SPARED = 2
 #: The least and the most of the army that may fall: a fight, and one it wins.
@@ -69,8 +69,8 @@ class Battle:
         return self.named(*GARRISON)
 
     def standing(self) -> set[str]:
-        """Red's buildings, and what is built on them."""
-        return {name for pair in RED_BUILDINGS.items() for name in pair
+        """Red's buildings."""
+        return {name for name in RED_BUILDINGS
                 if re.search(rf"^node {name} [0-9a-f]{{8}} ", self.state, re.MULTILINE)}
 
     def health(self, side: int) -> list[int]:
@@ -108,10 +108,9 @@ def act_fought(seen: dict[int, Battle], report: Report) -> None:
 
 
 def act_razed(seen: dict[int, Battle], report: Report) -> None:
-    everything = {name for pair in RED_BUILDINGS.items() for name in pair}
-    expect(seen[START].standing() == everything, f"at first there are {seen[START].standing()}")
+    expect(seen[START].standing() == RED_BUILDINGS, f"at first there are {seen[START].standing()}")
     expect("RedKeep" in seen[SENT].standing(), "the keep fell before anybody was sent at it")
-    towers = {name for name in everything if "Tower" in name or "Cap" in name}
+    towers = RED_BUILDINGS - {"RedKeep"}
     felled = next((frame for frame in FALLING if "RedKeep" not in seen[frame].standing()), None)
     expect(felled is not None, f"the keep stands at frame {FALLING[-1]}")
     expect(seen[felled].standing() == towers,
@@ -119,7 +118,7 @@ def act_razed(seen: dict[int, Battle], report: Report) -> None:
     expect(not seen[WON].standing(), f"still standing: {seen[WON].standing()}")
     heard = whole(seen[WON].state, "export Soundscape.razed")
     expect(0 < heard <= len(RED_BUILDINGS) + SPARED, f"{heard} buildings were heard to fall")
-    report.did("the keep falls, and who felled it goes on to the towers, with what is built on them",
+    report.did("the keep falls, and who felled it goes on to the towers",
                f"the keep by frame {felled}")
 
 

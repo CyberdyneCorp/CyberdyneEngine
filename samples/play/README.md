@@ -57,6 +57,10 @@ game.draw() → present       the picture, letterboxed; the interface over it at
 ```
 
 A script also turns the wheel: `45 mouse wheel -1` is one notch towards the person at frame 45.
+And `57 close` closes the window, as its close button does.
+
+**The window is closed.** The game has one more frame, whose clock is `closing`, to keep what the player would lose. A packaged
+world's behaviours read it as `Time.now.isClosing` (`CY_TIME_CLOSING`).
 
 **A script is the only hand.** While an input script plays, the desktop's own keys, pointer, text and
 gamepads are not read, so a scripted run repeats with somebody at the mouse. `turned_away` in the
@@ -76,6 +80,8 @@ digests are byte for byte what they were.
 **The pause.** The game reads it in `Time.now.isPaused`, and CyberdyneKit's `PauseMenu` shows itself
 while it is true. Only the player resumes: a window getting its focus back stays paused with its
 menu up, so a click back into the window does not land in the game.
+A game that asks for `Play.restart()` in its pause gets it there: the world starts over and is not paused. The
+interface and the input contexts of the old one are gone by then.
 
 **The two names.** The whole contract between a game's menu and the host is two widget ids: a click
 on `play-resume` resumes, one on `play-quit` ends the run. Every event still goes to its owner first.

@@ -83,8 +83,8 @@ the passes live beside the frame's own, so the split is the same as for every ot
 |---|---|
 | `PostChainConfig::bloom`, `AssemblyDescription::bloom` | the setting and its `BloomSettings`; off by default |
 | `effects.h` | `bloom_prefilter` (the soft knee), `karis_weight`, `bloom_level_weight`, `bloom_composite`, `bloom_threshold_for_exposure` |
-| `src/rendering/forward/…/bloom_chain.h` | the graph passes: prefilter, downsamples, upsamples, composite — `FramePassKind::Bloom`, between the temporal stage and the post-process |
-| `src/rendering/shaders/cy/bloom.slang` | the four fragment entry points, each the device twin of a function in `effects.h` |
+| `src/rendering/forward/…/bloom_chain.h` | the graph passes: prefilter, an optional steadying, downsamples, upsamples, composite — `FramePassKind::Bloom`, between the temporal stage and the post-process |
+| `src/rendering/shaders/cy/bloom.slang` | the five fragment entry points; all but the steadying are the device twin of a function in `effects.h` |
 | `src/rendering/pipeline/…/bloom_renderer.h` | the recorder: pipelines, the pass set, one push block per step; `FrameRecorder::set_bloom` attaches it |
 
 **It moves energy; it does not add it.** The composite is `scene + intensity × (bloom −
@@ -104,7 +104,16 @@ change.
 boxes by `1 / (1 + luma / threshold)` on the first downsample. Divided by the threshold, the same
 outlier is suppressed in a sun-lit scene measured in thousands as in a dim one measured in ones.
 
-**What D3D12 needs.** The four fragment entry points compile to HLSL and to DXIL
+**A small light's glow is steadied, for a caller that asks.** `BloomRenderer::keep_history` keeps the chain's first level from one
+frame to the next, moved along the motion vectors and held to a few times what is there now. Without it the glow of a lamp a few
+texels across changes by half of itself as the camera moves. Where the light about a texel is more than twice what was kept, less is
+kept, and at four times nothing: a lamp that is switched on or uncovered glows at once. Authored worlds ask for it; every other caller
+has the passes it had.
+
+**What the format cannot hold is taken as the most it can,** in the shader and in `bloom_prefilter`. An infinite texel would otherwise be infinity over infinity in the
+prefilter, and the chain would spread that over the whole picture.
+
+**What D3D12 needs.** The five fragment entry points compile to HLSL and to DXIL
 (`slangc -target dxil -profile sm_6_0`, run by hand; nothing embeds the result yet). The vertex
 stage is the frame's own `fullscreenVertex`, which DXC refuses
 (`m11c:every-shader-reaches-every-target`, M11.d). A D3D12 bloom needs that vertex fix, embedded DXIL

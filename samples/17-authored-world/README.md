@@ -75,6 +75,9 @@ stores as `input.cytables`. `--state <file>` writes where everything was left an
 tick, `--state-at 110,600` keeps it in `<file>.110` and `<file>.600` as well, as it was after those ticks,
 and `--input-script <file>` plays a recording: `play/open-the-gate.input` plays the level through.
 
+What the game writes with `UserData` goes to the folder that `--user-data <dir>` names. A packaged world has a folder of
+its own for each player, made when the first file is written; without either, `UserData` is unavailable.
+
 ## What is heard
 
 `cy::game-backend-sound` (`src/game_backend/sound/`) plays the world's sound, and the editor's Play mode plays

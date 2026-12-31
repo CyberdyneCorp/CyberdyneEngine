@@ -104,6 +104,25 @@ CY_TEST_CASE("fog: what a team saw stays explored after the unit has gone") {
     CY_CHECK(fog.cell(kNoTeam, 20, 4) == CellState::Unexplored);
 }
 
+CY_TEST_CASE("fog: a cell that several units see is counted once, whoever they are") {
+    FogOfWar fog(allocator());
+    CY_REQUIRE(fog.create(grid(32, 8)).has_value());
+    // Two of blue's and one of red's in one place, and another of red's a cell beside it.
+    const FogUnit units[] = {unit(1, kBlue, centre(4), centre(4), metres(2)),
+                             unit(2, kBlue, centre(4), centre(4), metres(2)),
+                             unit(3, kRed, centre(4), centre(4), metres(2)),
+                             unit(4, kRed, centre(5), centre(4), metres(2))};
+    CY_REQUIRE(fog.update({units, 4}, 1).has_value());
+    CY_CHECK_EQ(fog.statistics().cells_visible_any, 18U);
+    CY_CHECK_EQ(count(fog, kBlue, CellState::Visible), 13U);
+    CY_CHECK_EQ(count(fog, kRed, CellState::Visible), 18U);
+    // With nobody left nothing is visible, and each side has explored what it saw and no more.
+    CY_REQUIRE(fog.update({}, 2).has_value());
+    CY_CHECK_EQ(fog.statistics().cells_visible_any, 0U);
+    CY_CHECK_EQ(count(fog, kBlue, CellState::Explored), 13U);
+    CY_CHECK_EQ(count(fog, kRed, CellState::Explored), 18U);
+}
+
 CY_TEST_CASE("fog: a position left of the origin is located by flooring, not truncating") {
     // Truncation would put -0.5 m in cell 0 and a unit there would see cell 0 as its own.
     FogGridDescription description = grid(8, 8);

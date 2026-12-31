@@ -601,6 +601,9 @@ Status FrameAssembly::append_unseen_casters(const SpatialIndex& index, const Ass
             return make_unexpected(added.error());
         }
         out.unseen_caster_draws = *added;
+        if (Status marked = mark_cascade_casters(index, view); !marked) {
+            return marked;
+        }
     }
     spot_begin_ = static_cast<u32>(draws_.items.size());
     return append_spot_casters(index, view, sinks);
@@ -640,10 +643,43 @@ Expected<u32, Error> FrameAssembly::append_caster_draws(const FrameSinks& sinks)
     return static_cast<u32>(last - first);
 }
 
+Status FrameAssembly::mark_casters(u32 view_bit) noexcept {
+    for (const VisibleInstance& caster : casters_) {
+        if (caster.gpu_slot >= spot_views_.size()) {
+            if (Status sized = spot_views_.resize(static_cast<usize>(caster.gpu_slot) + 1U);
+                !sized) {
+                return sized;
+            }
+        }
+        spot_views_[caster.gpu_slot] |= 1U << view_bit;
+    }
+    return ok();
+}
+
+Status FrameAssembly::mark_cascade_casters(const SpatialIndex& index,
+                                           const AssemblyView& view) noexcept {
+    constexpr usize kMost = 32U - kFirstCascadeView;
+    const usize count =
+        view.sun_cascade_casters.size() < kMost ? view.sun_cascade_casters.size() : kMost;
+    for (usize at = 0; at < count; ++at) {
+        ShadowCullView shadow = view.sun_cascade_casters[at];
+        shadow.layer_mask &= ~view.viewmodel.layers;
+        ShadowCullStatistics statistics;
+        if (Status culled = cull_shadow_casters(index, shadow, casters_, statistics); !culled) {
+            return culled;
+        }
+        if (Status marked = mark_casters(kFirstCascadeView + static_cast<u32>(at)); !marked) {
+            return marked;
+        }
+    }
+    return ok();
+}
+
 Status FrameAssembly::append_spot_casters(const SpatialIndex& index, const AssemblyView& view,
                                           const FrameSinks& sinks) noexcept {
-    const usize count =
-        view.spot_shadow_casters.size() < 32U ? view.spot_shadow_casters.size() : 32U;
+    const usize count = view.spot_shadow_casters.size() < kFirstCascadeView
+                            ? view.spot_shadow_casters.size()
+                            : kFirstCascadeView;
     for (usize at = 0; at < count; ++at) {
         ShadowCullView shadow = view.spot_shadow_casters[at];
         shadow.layer_mask &= ~view.viewmodel.layers;
@@ -651,14 +687,8 @@ Status FrameAssembly::append_spot_casters(const SpatialIndex& index, const Assem
         if (Status culled = cull_shadow_casters(index, shadow, casters_, statistics); !culled) {
             return culled;
         }
-        for (const VisibleInstance& caster : casters_) {
-            if (caster.gpu_slot >= spot_views_.size()) {
-                if (Status sized = spot_views_.resize(static_cast<usize>(caster.gpu_slot) + 1U);
-                    !sized) {
-                    return sized;
-                }
-            }
-            spot_views_[caster.gpu_slot] |= 1U << static_cast<u32>(at);
+        if (Status marked = mark_casters(static_cast<u32>(at)); !marked) {
+            return marked;
         }
         if (Expected<u32, Error> added = append_caster_draws(sinks); !added.has_value()) {
             return make_unexpected(added.error());
@@ -1083,6 +1113,8 @@ Status FrameAssembly::declare_frame(const AssemblyView& view, const FrameFeature
     description.volumetric_fog_stage = sinks.volumetric_fog;
     description.motion_blur_target = view.motion_blur;
     description.motion_blur_stage = sinks.motion_blur;
+    description.bloom_previous = view.bloom_previous;
+    description.bloom_current = view.bloom_current;
     description.ui_stage = sinks.ui;
     description.ui_hdr_stage = sinks.ui_hdr;
     description.water_stage = sinks.water;

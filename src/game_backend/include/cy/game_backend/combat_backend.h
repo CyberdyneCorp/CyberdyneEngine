@@ -95,6 +95,10 @@ public:
     /// Every shot's way, for a comparison of two runs.
     [[nodiscard]] u64 shots_digest() const noexcept;
 
+    /// Everybody who is armed, and every shot on its way, written to `archive` or read from it,
+    /// between two updates: combat_state.cpp.
+    void keep(StateArchive& archive) noexcept;
+
     /// What a health bar needs of the `index`th of those who are armed.
     struct Bar {
         /// Of its health, what is left.

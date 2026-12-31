@@ -36,6 +36,13 @@ struct Stock: Equatable {
     }
 }
 
+extension Archive {
+    mutating func keep(_ stock: inout Stock) throws {
+        try keep(&stock.gold)
+        try keep(&stock.wood)
+    }
+}
+
 final class Realm {
     let side: Int
     /// The most units a side has, those in training counted.
@@ -142,6 +149,26 @@ final class Realm {
         let found = try Spawn.copy(of: node)
         patterns[thing] = found
         return found
+    }
+
+    /// Its lists are of the same units and buildings again when a match is gone on with, in the order they had.
+    func keep(in archive: inout Archive) throws {
+        try archive.keep(&stock)
+        try archive.keep(&gathered)
+        try archive.keep(&spent)
+        try archive.keep(&trained)
+        let (soldiers, workers, buildings) = (self.soldiers, self.workers, self.buildings)
+        try archive.keep(&self.soldiers)
+        try archive.keep(&self.workers, among: workers)
+        try archive.keep(&self.buildings, among: buildings)
+        let leaving = Session.leaving
+        guard Set(soldiers).subtracting(leaving) == Set(self.soldiers),
+            Set(workers.map(\.entity)).subtracting(leaving) == Set(self.workers.map(\.entity)),
+            Set(buildings.map(\.entity)).subtracting(leaving) == Set(self.buildings.map(\.entity))
+        else { throw Archive.Spoilt() }
+        try archive.keep(&fallen)
+        try archive.keep(&word)
+        try archive.keep(&told)
     }
 
     func enlist(_ soldier: Entity) { soldiers.append(soldier) }

@@ -52,6 +52,17 @@ void put_u32(Array<u8>& out, u32 value) noexcept {
     return value;
 }
 
+/// A sidecar, which is waited for: it holds the ids. One that already says this is left alone, as
+/// most are when a project is imported again.
+[[nodiscard]] Status write_sidecar(const char* path, const char* text, usize size) noexcept {
+    Array<u8> kept;
+    if (assets::fs::exists(path) && assets::fs::read_whole(path, kept) && kept.size() == size &&
+        std::memcmp(kept.data(), text, size) == 0) {
+        return ok();
+    }
+    return assets::fs::write_atomic(path, text, size);
+}
+
 /// `<root>/<relative>` in a fixed buffer, refusing anything that does not fit.
 [[nodiscard]] Status join_native(std::string_view root, std::string_view relative, char* out,
                                  usize capacity) noexcept {
@@ -510,7 +521,10 @@ Status ImportPipeline::publish(Prepared& prepared, const ImportResult& result) n
         if (Status joined = join_native(output_directory_, name, native, sizeof(native)); !joined) {
             return joined;
         }
-        if (Status written = assets::fs::write_atomic(native, cooked.data(), cooked.size());
+        // Not waited for, unlike the sidecars below: a model has a file for every mesh and picture,
+        // the loader refuses one that is short, and the next import writes it again.
+        if (Status written = assets::fs::write_atomic(native, cooked.data(), cooked.size(),
+                                                      assets::fs::Durability::Unflushed);
             !written) {
             return written;
         }
@@ -587,8 +601,7 @@ Status ImportPipeline::publish(Prepared& prepared, const ImportResult& result) n
     if (!meta_written) {
         return make_unexpected(meta_written.error());
     }
-    if (Status written = assets::fs::write_atomic(meta_native, meta_text, meta_written.value());
-        !written) {
+    if (Status written = write_sidecar(meta_native, meta_text, meta_written.value()); !written) {
         return written;
     }
 
@@ -609,7 +622,7 @@ Status ImportPipeline::publish(Prepared& prepared, const ImportResult& result) n
     if (!record_written) {
         return make_unexpected(record_written.error());
     }
-    return assets::fs::write_atomic(record_native, record_text.data(), record_written.value());
+    return write_sidecar(record_native, record_text.data(), record_written.value());
 }
 
 Expected<AssetImportOutcome, Error> ImportPipeline::import_file(

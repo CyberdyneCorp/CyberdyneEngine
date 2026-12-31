@@ -6,7 +6,7 @@
 
 namespace cy::rendering::particles {
 
-/// cyStripVertex.metal, 7095 bytes.
+/// cyStripVertex.metal, 7228 bytes.
 inline constexpr char kStripVertexMsl[] = R"cy_msl(#include <metal_stdlib>
 #include <metal_math>
 #include <metal_texture>
@@ -36,7 +36,7 @@ struct ClusterGrid_0
 };
 
 
-#line 123 "src/rendering/shaders/cy/frame.slang"
+#line 125 "src/rendering/shaders/cy/frame.slang"
 struct CyFrameData_0
 {
     float4 relativeToClipRow0_0;
@@ -92,6 +92,10 @@ struct CyFrameData_0
     uint4 viewmodelControl_0;
     uint4 spotShadowControl_0;
     array<float4, int(32)> spotShadowToClip_0;
+    uint4 sunCascadeControl_0;
+    uint4 sunCascadeCorners_0;
+    float4 sunCascadeBlend_0;
+    array<float4, int(4)> sunCascades_0;
 };
 
 
@@ -110,7 +114,7 @@ struct Light_0
 };
 
 
-#line 365 "src/rendering/shaders/cy/frame.slang"
+#line 383 "src/rendering/shaders/cy/frame.slang"
 struct CyDrawInstance_0
 {
     uint instanceSlot_0;
@@ -145,7 +149,7 @@ struct CyFrameViewSet_default_0
 };
 
 
-#line 387
+#line 405
 struct KernelContext_0
 {
     CyStripVertex_0 device* cyStrips_0;
@@ -153,7 +157,7 @@ struct KernelContext_0
 };
 
 
-#line 453
+#line 471
 float4 transformToClip_0(float3 relative_0, KernelContext_0 thread* kernelContext_0)
 {
     float4 _S1 = float4(relative_0, 1.0);

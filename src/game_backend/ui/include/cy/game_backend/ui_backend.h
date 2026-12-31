@@ -104,6 +104,9 @@ public:
 
     /// Make the root transparent to the pointer and push the interface layer. Once, before binding.
     [[nodiscard]] Status start() noexcept;
+    /// Destroy all that a module made through this interface: its game is over, and the next one
+    /// draws on an empty screen. The embedder's own widgets stay.
+    void clear() noexcept;
 
     // --- The embedder's frame -------------------------------------------------------------------
 
@@ -239,6 +242,7 @@ private:
     /// The toolkit's events since the last call, as `CyUiEvent`s for their owners.
     void pump_widget_events() noexcept;
     void forget_dead_widgets() noexcept;
+    void clear_widgets() noexcept;
     [[nodiscard]] CyResult load_text(ui::WidgetId parent, std::string_view text,
                                      LoadedDocument& loaded) noexcept;
     [[nodiscard]] CyResult load_path(ui::WidgetId parent, const char* path,

@@ -201,6 +201,10 @@ float sunThroughVisibility(float3 relative)
     {
         return 1.0;
     }
+    if ((cyFrameView.frame.sunCascadeControl.x & kCySunShadowTiled) != 0u)
+    {
+        return cySunThroughVisibility(relative, 0.75, 0.0);
+    }
     let clip = transformToShadowClip(relative);
     let ndc = clip.xyz / clip.w;
     let uv = float2(ndc.x * 0.5 + 0.5, 0.5 - ndc.y * 0.5);

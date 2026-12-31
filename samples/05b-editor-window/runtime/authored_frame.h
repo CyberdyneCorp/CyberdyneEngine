@@ -18,6 +18,7 @@
 #include <cy/rendering/pipeline/frame_recorder.h>
 #include <cy/rendering/pipeline/material_textures.h>
 #include <cy/rendering/pipeline/spot_shadows.h>
+#include <cy/rendering/pipeline/sun_shadows.h>
 #include <cy/servers/render/gizmo.h>
 #include <cy/servers/render/server.h>
 #include <cy/world/coordinates.h>
@@ -27,6 +28,7 @@
 #endif
 
 #include "animated_node.h"
+#include "authored_bloom.h"
 #include "authored_exposure.h"
 #include "authored_fog.h"
 #include "authored_gi.h"
@@ -319,9 +321,16 @@ public:
     [[nodiscard]] f64 opaque_device_ms() const noexcept;
     /// Device time of the newest frame's spot shadow maps, milliseconds; 0 for none.
     [[nodiscard]] f64 spot_shadow_device_ms() const noexcept { return spot_atlas_.device_ms(); }
+    /// The sun's shadow maps of the last frame: how they were fitted, their device time in the
+    /// newest frame known to have ended and the memory they take.
+    [[nodiscard]] const rendering::SunShadowFit& sun_shadows() const noexcept { return sun_fit_; }
+    [[nodiscard]] f64 sun_shadow_device_ms() const noexcept { return sun_atlas_.device_ms(); }
+    [[nodiscard]] u64 sun_shadow_bytes() const noexcept { return sun_atlas_.bytes(); }
     /// The last frame's fog: whether it had any, what the world says of it, and what it cost.
     [[nodiscard]] const AuthoredFog& fog() const noexcept { return fog_; }
     [[nodiscard]] const AuthoredExposure& exposure() const noexcept { return exposure_; }
+    /// The last frame's bloom: whether it had any, what the world says of it, and what it cost.
+    [[nodiscard]] const AuthoredBloom& bloom() const noexcept { return bloom_; }
     /// The flat ambient radiance the frame shades with where nothing replaces it: the sky's, and
     /// the Editor view's studio fill. What the GI's sky is set to, so the GI that replaces the
     /// ambient holds the same light for an open surface and the bounce and occlusion besides.
@@ -454,15 +463,13 @@ private:
 #endif
     [[nodiscard]] Status update_ocean(const scene::serialization::World& world, Vec3 eye) noexcept;
     [[nodiscard]] Status bind_scene_textures() noexcept;
-    void apply_lighting(rendering::pipeline::FrameUpload& data, Vec3 eye, bool editor_lighting,
-                        u32 shadow_light, bool gi_attached) noexcept;
-    /// The one shadow view, fitted to everything the frame holds.
-    struct ShadowFit {
-        Mat4 to_clip;
-        Vec3 direction;
-        f32 radius = 0.0F;
-    };
-    [[nodiscard]] ShadowFit fit_shadow(u32 shadow_light) const noexcept;
+    void apply_lighting(rendering::pipeline::FrameUpload& data, bool editor_lighting,
+                        bool gi_attached) noexcept;
+    /// Fit the sun's shadow maps to what `camera` sees of the frame's instances. Before their
+    /// texture is bound.
+    void fit_sun(const first_light::Camera& camera) noexcept;
+    /// Those maps, as the fog's march reads them.
+    [[nodiscard]] rendering::fog::FogShadow fog_shadow() const noexcept;
     /// The light the fog is in: the surfaces' own sun, and the light of the sky behind it.
     [[nodiscard]] rendering::fog::FogLight fog_light(u32 shadow_light,
                                                      bool editor_lighting) const noexcept;
@@ -643,9 +650,13 @@ private:
     rhi::BufferHandle motion_readback_;
     u32 motion_row_length_ = 0;
     rhi::TextureHandle output_;
-    rhi::TextureHandle shadow_color_;
-    rhi::TextureHandle shadow_depth_;
-    rhi::TextureViewHandle shadow_view_;
+    rendering::pipeline::SunShadowAtlas sun_atlas_;
+    rendering::SunShadowFit sun_fit_;
+    Mat4 sun_clips_[rendering::kMaxSunCascades];
+    /// The light whose shadows those are, past the end of `lights_` for none, and whether there is
+    /// anything to throw one.
+    u32 sun_light_ = 0;
+    bool sun_shadows_ = false;
     rhi::BindlessIndex shadow_slot_ = rhi::kInvalidBindlessIndex;
     rendering::pipeline::SpotShadowAtlas spot_atlas_;
     rendering::pipeline::SpotShadow spot_shadows_[rendering::pipeline::kMaxSpotShadows];
@@ -673,6 +684,7 @@ private:
     /// The world's fog, and where its volume is bound: the slot below the GI's.
     AuthoredFog fog_;
     AuthoredExposure exposure_;
+    AuthoredBloom bloom_;
     /// Whether the world has a light of its own, lit or not.
     bool world_lit_ = false;
     rhi::BindlessIndex fog_slot_ = rhi::kInvalidBindlessIndex;

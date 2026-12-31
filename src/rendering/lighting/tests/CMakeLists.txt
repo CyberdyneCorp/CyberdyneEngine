@@ -49,6 +49,7 @@ function(cy_render_lighting_declare_tests)
             "${cy_lighting_tests_dir}/test_decals.cpp"
             "${cy_lighting_tests_dir}/test_many_light.cpp"
             "${cy_lighting_tests_dir}/test_shadows.cpp"
+            "${cy_lighting_tests_dir}/test_sun_shadows.cpp"
             "${cy_lighting_tests_dir}/test_units.cpp"
         DEPENDENCIES cy::rendering-lighting)
 

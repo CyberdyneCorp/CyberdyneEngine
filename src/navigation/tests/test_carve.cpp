@@ -145,6 +145,69 @@ struct Survey {
     return length_walked;
 }
 
+/// The least that `keep_obstacles` asks of an archive: values one after another, as they are.
+class Tape {
+public:
+    void rewind() { reading_ = true; }
+    [[nodiscard]] bool reading() const { return reading_; }
+    static void refuse() { CY_CHECK_MESSAGE(false, "the mesh refused its own obstacles"); }
+
+    template <class... T>
+    void operator()(T&... values) {
+        (one(values), ...);
+    }
+
+    template <class T, class Blank, class Each>
+    void list(Array<T>& values, const Blank& blank, const Each& each) {
+        auto count = static_cast<u32>(values.size());
+        one(count);
+        if (reading_) {
+            values.clear();
+            while (values.size() < count) {
+                CY_REQUIRE(values.push_back(blank()).has_value());
+            }
+        }
+        for (T& value : values) {
+            each(value);
+        }
+    }
+
+private:
+    template <class T>
+    void one(T& value) {
+        if (!reading_) {
+            const auto* const from = reinterpret_cast<const u8*>(&value);
+            bytes_.insert(bytes_.end(), from, from + sizeof(T));
+            return;
+        }
+        CY_REQUIRE(place_ + sizeof(T) <= bytes_.size());
+        std::copy_n(bytes_.data() + place_, sizeof(T), reinterpret_cast<u8*>(&value));
+        place_ += sizeof(T);
+    }
+
+    std::vector<u8> bytes_;
+    usize place_ = 0;
+    bool reading_ = false;
+};
+
+/// Every polygon in its place: its corners, and which polygon of which tile is across each edge.
+[[nodiscard]] std::vector<f32> laid_out(const NavMesh& mesh) {
+    std::vector<f32> out;
+    each_polygon(mesh, [&](PolyRef ref) {
+        Vec3 corners[kMaxPolyVertices];
+        const u32 count = mesh.poly_vertices(ref, corners, kMaxPolyVertices);
+        const Span<const PolyRef> beside = mesh.poly_neighbours(ref);
+        out.push_back(static_cast<f32>(mesh.effective_area(ref)));
+        for (u32 edge = 0; edge < count; ++edge) {
+            const PolyRef next = beside[edge];
+            out.insert(out.end(), {corners[edge].x, corners[edge].y, corners[edge].z,
+                                   next.valid() ? static_cast<f32>(next.tile()) : -1.0F,
+                                   next.valid() ? static_cast<f32>(next.poly()) : -1.0F});
+        }
+    });
+    return out;
+}
+
 }  // namespace
 
 CY_TEST_CASE("a house on open ground is walked round, along its own walls") {
@@ -533,4 +596,36 @@ CY_TEST_CASE("a clear line is one that never leaves the mesh, over tiles, holes 
     const Vec3 to{15.0F, 0.0F, 6.0F};
     CY_CHECK(clear_line(open, from, to, kHere, kAllAreas, end));
     CY_CHECK_FALSE(clear_line(open, from, to, kHere, kAllAreas & ~area_bit(kAreaGround), end));
+}
+
+CY_TEST_CASE("a mesh that is given its obstacles back is the one it was, polygon for polygon") {
+    // A path among several as short as each other is the one whose polygons come first, so an
+    // agent on a mesh that is only as good goes another way.
+    std::mt19937 dice(7);  // NOLINT(bugprone-random-generator-seed)
+    std::uniform_real_distribution<f32> place(1.0F, kWide - 1.0F);
+    std::uniform_real_distribution<f32> half(0.3F, 2.0F);
+    for (u32 round = 0; round < 12; ++round) {
+        CY_TEST_INFO("round ", round);
+        NavMesh first = open_ground(1U + (round % 3U), true);
+        std::vector<ObstacleId> there;
+        for (u32 step = 0; step < 10; ++step) {
+            if (step % 4U == 3U) {
+                CY_REQUIRE(first.remove_obstacle(there.front()).has_value());
+                there.erase(there.begin());
+                continue;
+            }
+            const auto added = first.add_obstacle(
+                step % 3U == 2U ? post(place(dice), place(dice), half(dice))
+                                : box(place(dice), place(dice), half(dice), half(dice)));
+            CY_REQUIRE(added.has_value());
+            there.push_back(*added);
+        }
+        Tape tape;
+        first.keep_obstacles(tape);
+        tape.rewind();
+        NavMesh second = open_ground(1U + (round % 3U), true);
+        second.keep_obstacles(tape);
+        CY_CHECK_EQ(second.version(), first.version());
+        CY_CHECK(laid_out(second) == laid_out(first));
+    }
 }

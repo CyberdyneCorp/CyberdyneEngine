@@ -55,6 +55,10 @@ struct FogOfWarStyle {
     f32 explored_saturation = 0.2F;
     /// A never-explored cell, whatever is there.
     Vec3 unexplored_colour{0.0F, 0.0F, 0.0F};
+    /// Added to it: the brightness of what is there, times this, each channel [0, 1]. Above zero
+    /// the lie of unexplored land shows through as in haze, and follows the scene's light and
+    /// exposure as a fixed colour cannot. Zero shows nothing of it.
+    Vec3 unexplored_tint{0.0F, 0.0F, 0.0F};
 };
 
 /// Where the grid lies in the world, in metres: the presentation copy of the simulation's
@@ -108,6 +112,7 @@ public:
 
 private:
     void pack() noexcept;
+    void pack(usize cell) noexcept;
 
     u32 width_ = 0;
     u32 height_ = 0;

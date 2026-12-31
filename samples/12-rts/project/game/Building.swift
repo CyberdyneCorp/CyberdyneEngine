@@ -4,7 +4,7 @@
 import CyberdyneKit
 
 /// Who a building trains.
-enum Trade: CaseIterable {
+enum Trade: Int, CaseIterable {
     case worker
     case soldier
     case archer
@@ -16,6 +16,8 @@ enum Trade: CaseIterable {
         case .archer: return "archer"
         }
     }
+    /// What it looks like.
+    var rig: Rig { self == .worker ? .worker : self == .archer ? .archer : .swordsman }
     /// With its article.
     var one: String { (self == .archer ? "an " : "a ") + name }
     /// What the node of the map that they are copies of is called; `Realm.name` has whose.
@@ -76,7 +78,7 @@ enum Plan: String {
 }
 
 @Behaviour(name: "Building", schema: 1)
-final class Building: Behaviour {
+final class Building: Behaviour, Keeper {
     /// Which `Plan`.
     @Export var kind: String = "keep"
     /// Whose it is.
@@ -154,6 +156,16 @@ final class Building: Behaviour {
         try FogOfWar.setVision(
             .init(team: Realm.team(side), revealRadius: Fixed(Building.sight), leavesGhost: true), of: entity)
         Realm.of(side).enlist(self)
+        Session.enter(self)
+    }
+
+    func keep(in archive: inout Archive) throws {
+        try archive.keep(&rally)
+        try archive.keep(&helping)
+        try wounds.keep(in: &archive)
+        try archive.keep(&training)
+        try archive.keep(&waiting, blank: .worker) { try $0.keep(&$1) }
+        try archive.keep(&leaving)
     }
 
     private func arm() throws {
@@ -180,10 +192,12 @@ final class Building: Behaviour {
     }
 
     override func onDestroy() throws {
+        Session.leave(self)
         Realm.of(side).dismiss(self)
     }
 
     override func onFixedUpdate(_ delta: Double) throws {
+        guard try Session.runs() else { return }
         let state = try Combatant(entity).state
         Soundscape.strike(state, shooting: true, at: ground.centre, of: side)
         wounds.feel(state, of: entity, at: ground.centre, side: side)

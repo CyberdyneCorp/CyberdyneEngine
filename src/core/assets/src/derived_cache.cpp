@@ -277,7 +277,8 @@ CacheResult DerivedCache::lookup(const DerivationKey& key, DependencyDigest reso
                     if (fs::create_directories(path.directory)) {
                         Array<u8> record;
                         if (encode_record(key, artefact, record) &&
-                            fs::write_atomic(path.text, record.data(), record.size())) {
+                            fs::write_atomic(path.text, record.data(), record.size(),
+                                             fs::Durability::Unflushed)) {
                             ++statistics_.promotions;
                         }
                     }
@@ -397,7 +398,11 @@ Status DerivedCache::store(const DerivationKey& key, const DerivedArtefact& arte
     if (Status created = fs::create_directories(path.directory); !created) {
         return created;
     }
-    if (Status written = fs::write_atomic(path.text, record.data(), record.size()); !written) {
+    // Not waited for: a record that a power cut left short is refused by its digest and cooked
+    // again.
+    if (Status written =
+            fs::write_atomic(path.text, record.data(), record.size(), fs::Durability::Unflushed);
+        !written) {
         return written;
     }
     ++statistics_.stores;

@@ -51,6 +51,19 @@ public:
     /// Whether the shown team does not see `entity`. Nobody without a vision is hidden.
     [[nodiscard]] bool hides(CyEntity entity) const noexcept;
     [[nodiscard]] u32 vision_count() const noexcept { return static_cast<u32>(visions_.size()); }
+    /// Who sees how far, and what everybody has seen, written to `archive` or read from it. Whose
+    /// sight the picture is stays the game's to ask for.
+    template <class Archive>
+    void keep(Archive& archive) noexcept {
+        archive.list(
+            visions_, [] { return Vision{}; },
+            [&archive](Vision& each) {
+                each.vision.struct_size = static_cast<u32>(sizeof(CyFogVision));
+                archive(each.entity, each.vision.team, each.vision.reveal_radius,
+                        each.vision.flags);
+            });
+        fog_.keep(archive);
+    }
 
     // --- abi::game::FogBackend -------------------------------------------------------------------
     [[nodiscard]] CyResult set_vision(CyEntity entity, const CyFogVision& vision) noexcept override;

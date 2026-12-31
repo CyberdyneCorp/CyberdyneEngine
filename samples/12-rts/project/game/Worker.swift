@@ -5,7 +5,7 @@
 import CyberdyneKit
 
 @Behaviour(name: "Worker", schema: 1)
-final class Worker: Behaviour {
+final class Worker: Behaviour, Keeper {
     @Export(range: 0...12) var speed: Float = 4.5
     /// Whose it is.
     @Export(range: 0...7) var side: Int = 0
@@ -51,6 +51,8 @@ final class Worker: Behaviour {
     private var task = Task.none
     private var place: (source: Source, seat: Int)?
     private var worked = 0
+    /// What it was seen at in this step.
+    private var doing = Doing.nothing
     /// Where it was last sent, and the fixed steps since.
     private var goal: Vec3?
     private var walked = 0
@@ -73,16 +75,55 @@ final class Worker: Behaviour {
     }
 
     override func onReady() throws {
-        gait = try Gait(entity, in: world, speed: speed)
+        gait = try Gait(entity, as: .worker, in: world, speed: speed)
         try Combatant(entity).arm(.init(side: UInt32(side), health: UInt32(health)))
         try FogOfWar.setVision(
             .init(team: Realm.team(side), revealRadius: Fixed(Worker.eyes)), of: entity)
         Realm.of(side).enlist(self)
+        Session.enter(self)
     }
 
     override func onDestroy() throws {
+        Session.leave(self)
         rise()
         Realm.of(side).dismiss(self)
+    }
+
+    func keep(in archive: inout Archive) throws {
+        try gait?.keep(in: &archive)
+        try wounds.keep(in: &archive)
+        try keepTask(in: &archive)
+        var (source, seat) = (place?.source, place?.seat ?? 0)
+        try archive.keep(&source, among: Source.everKnown)
+        try archive.keep(&seat)
+        if archive.isReading { place = source.map { ($0, seat) } }
+        try archive.keep(&worked)
+        try archive.keep(&goal)
+        try archive.keep(&walked)
+        try archive.keep(&tries)
+    }
+
+    private func keepTask(in archive: inout Archive) throws {
+        var (kind, goods, point, site, part) = (0, Goods.gold, Vec3(), Entity.null, Float(0))
+        switch task {
+        case .none: break
+        case .gather(let wanted, let near): (kind, goods, point) = (1, wanted, near)
+        case .build(let entity, let place): (kind, site, part) = (2, entity, place)
+        case .bring: kind = 3
+        }
+        try archive.keep(&kind)
+        try archive.keep(&goods)
+        try archive.keep(&point)
+        try archive.keep(&site)
+        try archive.keep(&part)
+        guard archive.isReading else { return }
+        switch kind {
+        case 0: task = .none
+        case 1: task = .gather(goods, near: point)
+        case 2: task = .build(site, place: part)
+        case 3: task = .bring
+        default: throw Archive.Spoilt()
+        }
     }
 
     // --- Orders ----------------------------------------------------------------------------------
@@ -122,16 +163,19 @@ final class Worker: Behaviour {
     var carries: Bool { load != Stock() }
 
     override func onFixedUpdate(_ delta: Double) throws {
+        guard try Session.runs() else { return }
         let state = try Combatant(entity).state
         wounds.feel(state, of: entity, at: position, side: side)
         guard state.isAlive else {
             Soundscape.hear(.fall, at: position, of: side)
             Realm.of(side).bury(self)
+            if let gait { try Fallen.leave(.worker, of: side, at: gait.pose, beside: entity) }
             try Spawn.destroy(entity)
             return
         }
+        doing = .nothing
         let facing = try work()
-        try gait?.step(delta, facing: facing)
+        try gait?.step(delta, facing: facing, doing)
     }
 
     /// One step of its task, and what it faces while it stands at it.
@@ -167,7 +211,7 @@ final class Worker: Behaviour {
         let seat = source.seat(place.seat + tries)
         guard try arrive(at: source.ground, within: Worker.reach, by: seat) else { return nil }
         worked += 1
-        strike(wanted == .gold ? .dig : .chop)
+        strike(wanted == .gold ? .dig : .chop, wanted == .gold ? .dig : .chop)
         if worked >= Worker.labour {
             worked = 0
             tries = 0
@@ -214,12 +258,13 @@ final class Worker: Behaviour {
         guard try arrive(at: site.ground, within: Worker.reach, by: way) else { return nil }
         site.labour()
         worked += 1
-        strike(.hammer)
+        strike(.hammer, .hammer)
         return site.ground.centre
     }
 
-    /// Once in every few steps of its work.
-    private func strike(_ noise: Noise) {
+    /// Once in every few steps of its work, and heard as the tool comes down: in the middle.
+    private func strike(_ act: Act, _ noise: Noise) {
+        doing = .strokes(act, begins: worked % Worker.stroke == 1)
         if worked % Worker.stroke == Worker.stroke / 2 { Soundscape.hear(noise, at: position, of: side) }
     }
 

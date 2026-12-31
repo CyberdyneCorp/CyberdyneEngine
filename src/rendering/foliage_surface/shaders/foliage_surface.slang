@@ -324,6 +324,9 @@ CyDepthOutput cyFoliageDepthFragment(FoliageDepthVertex input, bool front : SV_I
     return output;
 }
 
+/// How deep in its crown a leaf lies without being shaded by it, metres.
+static const float kLeafDepth = 0.4;
+
 /// The frame's shadow map in four taps: enough for light that has been through a leaf.
 float throughShadow(uint light, float3 relative)
 {
@@ -331,6 +334,13 @@ float throughShadow(uint light, float3 relative)
         cyFrame.shadowControl.y != light)
     {
         return 1.0;
+    }
+    if ((cyFrame.sunCascadeControl.x & kCySunShadowTiled) != 0u)
+    {
+        // A leaf's own neighbours are close behind it, and shade it no more than it does itself:
+        // in metres here, because the depths' unit is as large as the world.
+        let metre = length(cyFrame.shadowToClipRow2.xyz);
+        return cySunThroughVisibility(relative, 1.0, min(0.0015, kLeafDepth * metre));
     }
     let clip = transformToShadowClip(relative);
     let ndc = clip.xyz / clip.w;

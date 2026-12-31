@@ -4,5 +4,5 @@ meta_version = 1
 id = "609cd435b7b0b4513daa4d8d97d3b017"
 kind = "prefab"
 source = "models/plan-barracks.glb"
-source_hash = "edcb7f0978db275fd95c384f86f74d00e4b78c3eb13c3ae036fc813726dd3bd7"
+source_hash = "a069a896b43a522881551985167bf4ddb38de8607434903e4b42e6dcf5371251"
 cooked_hash = "3f71b032c7df09c854029cdf4e6680b7638c38f22fba0a4dcf7db52da4eccc76"

@@ -241,6 +241,12 @@ public:
     /// kind, and with OutOfRange outside a declared range, before the module is called.
     [[nodiscard]] Status set_export(u32 slot, const char* name, const CyVar& value) noexcept;
 
+    /// ABI 1.28: what the instance in `slot` writes of itself for a reload, behind its schema
+    /// version, after what `out` holds; and that read back into an instance of the same type. A
+    /// refusal of `load` may leave some of it read.
+    [[nodiscard]] Status save(u32 slot, Array<u8>& out) const noexcept;
+    [[nodiscard]] Status load(u32 slot, Span<const u8> bytes) noexcept;
+
     /// Create an instance of a registered behaviour type. The instance remembers this generation.
     /// A callback may create others, or destroy any: what is made during a dispatch is not part of
     /// it, and the slot of one that is gone goes to a later one.

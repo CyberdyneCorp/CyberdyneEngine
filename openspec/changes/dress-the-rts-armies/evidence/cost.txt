@@ -1,0 +1,113 @@
+What the models of the strategy game cost, 2026-12-30.
+
+i9-12900K, GeForce RTX 5060, Linux, Vulkan; dev profile (-O1, asserts on), packaged. Milliseconds. Others used the processor and
+the graphics card meanwhile. "Before" is the commit that the branch starts from, bf98d225d.
+
+
+THE SAME CAMERA AND THE SAME ARMY
+
+1920x1008 in a window, no vsync, fixed clock, one tick a frame, no sound, 1,270 frames as the world starts, the first 30 left
+out. Two runs of each, taken in turn. Budget 16.7.
+
+                              before                                    after
+                              mean          p99           worst         mean          p99           worst
+ridge, 312 units of both      10.4  10.4    13.7  13.5    17.0  18.9     9.1   9.2    11.8  13.4    22.7  14.6
+match, 24 units of both        6.4   6.7     9.8  12.0    16.9  15.7     6.5   6.4    10.8   9.2    14.1  15.0
+
+   of the ridge's frame       before          after
+   the step                   2.07  2.07      1.61  1.61
+   drawing, on the processor  7.79  7.82      7.05  7.09
+   the sun's shadows on the graphics card     0.70 -> 0.74; in the match 0.32 -> 0.32
+   draw calls                 4,167 -> 1,850; in the match 1,880 -> 1,852
+
+The ridge is cheaper than it was, though a swordsman has 4,280 triangles. An archer was a soldier with a hood and a bow as two more
+nodes, and a worker a node with a hat; each unit is one mesh now. A keep was two boxes and is one mesh in five sections.
+
+Single frames go over the budget with either, one to three of 1,240 where any do, and not the same ones in two runs of the same game.
+
+
+THE SAME AGAIN ON THE FINAL MAP
+
+All above and the battle below were measured before the middle of the map was opened. This is after, with other work on the machine all the
+while (a load of 18 to 25 on 24 threads), each pair in turn.
+
+                     before                                     after
+ridge, mean          12.5  10.7                                  9.6  10.2
+ridge, p99           20.9  13.4                                 11.8  17.1
+ridge, worst         22.6  18.7                                 14.7  17.9
+match, mean           6.7   7.8   7.7   9.8   7.8   7.2          9.6   6.5   7.2   9.5   9.3   7.6
+match, median         6.5   7.6   6.9   7.8   7.1   6.5          8.7   6.3   6.8   8.9   7.4   6.9
+match, p99            8.9  11.3  11.7  17.3  12.7  13.2         16.1   9.0  13.6  18.0  19.5  14.9
+match, worst         10.8  13.3  14.6  24.0  15.7  20.5         18.7  12.7  16.1  24.0  27.5  20.7
+
+The ridge is cheaper. The match is not: over the six its mean is 7.8 before and 8.3 after, and its p99 12.5 and 15.2. The runs of one game
+differ by more than that, so it was measured once more.
+
+
+THE MATCH WITH LESS BESIDE IT
+
+A load of 4 to 7 on 24 threads, 1920x1080, each pair in turn, the same binaries for both.
+
+                     before                      after
+match, mean           6.7   6.8   7.3   6.9       6.6   6.6   7.0   7.0
+match, median         6.4   6.6   7.1   6.7       6.3   6.3   6.7   6.7
+match, p99           10.9  10.1   9.7  10.1      12.4  12.1  10.5  11.0
+match, worst         14.9  13.6  10.9  14.5      19.1  16.1  14.0  12.4
+
+The mean is 6.9 before and 6.8 after: the match does not cost more. Its slowest frames may: the mean p99 is 10.2 and 11.5, and one
+frame of 4,960 is over 16.7 after, none before.
+
+
+THE GRAPHICS CARD, PASS BY PASS
+
+Milliseconds, means of two runs of 1,270 frames each. The game does not print this: it was read with a patch that is not in this change,
+which also waits for the card after each frame, and so says nothing about frame times.
+
+                      ridge             match
+                      before  after     before  after
+all passes            3.14    3.26      2.49    2.53
+  opaque              1.38    1.42      1.30    1.34
+  the sun's shadows   0.70    0.75      0.32    0.32
+  depth               0.30    0.32      0.18    0.18
+  skinning            0.10    0.12      0.02    0.02
+p99 of all passes     3.61    3.71      2.81    2.85
+
+Every other pass, fog, clouds, grass, sky, temporal and the rest, is within 0.02 of what it was.
+
+THE BATTLE
+
+1280x720, samples/12-rts/play/storm-the-keep.input as far as frame 2700: 200 against 72, with the bodies.
+
+                              mean    p99     worst    over 16.7
+before                        10.1    12.6    22.0     2
+after                          9.0    11.1    15.5     0
+before, no driver cache       12.4    19.4    95.2     103
+after, no driver cache         9.9    12.5    16.5     0
+
+The two battles are not blow for blow the same (design.md, "Buildings keep their ground").
+
+
+MEMORY AND SIZE
+
+The most memory of a run without a picture, 300 ticks: ridge 466 -> 467 MB, match 474 -> 474 MB.
+The package: ridge 35.3 -> 40.3 MB, match 35.3 -> 40.5 MB.
+The models in the repository: 4.0 MB of .glb, and 11.3 MB of what the importer makes of them, which the project keeps as it did.
+The seven archives they are made from are not in it.
+
+
+THE TESTS
+
+Processor time to make one of a test's worlds, in the dev profile: 2.0 s before and 9.3 s with the larger models, which
+each world imported from nothing. smoke.rts_duel makes fourteen, and went over its 300 s with other work beside it. The worlds of one test
+share the importer's cache now: the first takes 9.6 s and each other one 0.4 s, and all 303 files of each are the same.
+In the debug profile, in seconds, with other work beside them, of the 300 that a test has:
+                             as first written   now
+smoke.rts_looks              104 to 174         44 to 100
+smoke.rts_saves              191 to 345         123
+smoke.rts_save_files         in rts_saves       141
+smoke.rts_saves_any_step                        79
+smoke.rts_duel               160 to 235         183
+
+NOT MEASURED
+
+Any other graphics card.

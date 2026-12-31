@@ -247,6 +247,34 @@ CY_TEST_CASE("a pushed context takes effect from the next tick and a popped one 
                 CY_RESULT_NOT_FOUND);
 }
 
+CY_TEST_CASE("contexts that a module left on the stack are popped with it, and the host's stay") {
+    Rig rig;
+    CY_REQUIRE(rig.build());
+    const auto presses = [&rig](Key key, const char* action) {
+        rig.send(rig.keyboard, key_control(key), static_cast<Nanoseconds>(rig.tick) * 16 * kMs,
+                 1.0F);
+        rig.step();
+        const bool pressed =
+            (read_state(rig.engine(), 0, action).flags & CY_INPUT_ACTION_PRESSED) != 0U;
+        rig.send(rig.keyboard, key_control(key), static_cast<Nanoseconds>(rig.tick) * 16 * kMs,
+                 0.0F);
+        rig.step();
+        return pressed;
+    };
+    CY_CHECK_EQ(table().input_push_context(rig.engine(), 0, rig.menu.bits(), 5), CY_RESULT_OK);
+    rig.step();
+    CY_CHECK(presses(Key::Enter, "confirm"));
+
+    rig.adapter.pop_pushed();
+    CY_CHECK_FALSE(presses(Key::Enter, "confirm"));
+    CY_CHECK(presses(Key::Space, "select"));
+    // The next game pushes it as the first one did, and one that popped its own leaves nothing.
+    CY_CHECK_EQ(table().input_push_context(rig.engine(), 0, rig.menu.bits(), 5), CY_RESULT_OK);
+    CY_CHECK_EQ(table().input_pop_context(rig.engine(), 0, rig.menu.bits()), CY_RESULT_OK);
+    rig.adapter.pop_pushed();
+    CY_CHECK(presses(Key::Space, "select"));
+}
+
 CY_TEST_CASE("the pointer reports position, held buttons and the edges since the last frame") {
     Rig rig;
     CY_REQUIRE(rig.build());

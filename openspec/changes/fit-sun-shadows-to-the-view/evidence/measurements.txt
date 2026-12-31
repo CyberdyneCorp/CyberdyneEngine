@@ -1,0 +1,37 @@
+An NVIDIA desktop GPU under Vulkan, the `dev` profile, `samples/17-authored-world`'s program, a fixed clock and no vertical
+sync. "Before" is the commit this change starts from. Milliseconds. The first row is of a window of 1920 x 1008, the others
+of a full screen of 1920 x 1080.
+
+                                             before             after
+                                             p50     p99        p50     p99     the sun's pass   cascades
+the strategy map, two hundred soldiers, storm  8.658  10.853    8.771  10.114   0.124            1
+the dusk world                                 3.494   6.067    3.788   7.258   0.129            3
+the wood                                       3.230   8.474    3.386   7.240   0.051            3
+
+On the strategy map at 1920 x 1080 from fixed cameras, the pass is 0.13 with the world's map alone and 0.22 to 0.35
+with one to three cascades. The frame is at most 0.2 longer.
+
+On the strategy map with the hills of `surround-the-rts-map`, full screen at 1920 x 1080, the pass is
+  0.65 on the ridge as it starts, four cascades      0.41 as far away as the camera goes, two cascades
+  0.28 in the match as it starts, four               0.20 as far away, two
+Each cascade draws all of the ground's patches. What the pass would be there with one map was not measured.
+
+Memory of the sun's maps, colour and depth: 32 MiB (2048 x 2048) before, and after in a world that needs no cascade;
+126 MiB (4608 x 3584) in one that does.
+
+A texel near the camera     world of 24 m   strategy map, 96 m   world of 1 km
+  before                    2 cm            8 cm                 83 cm
+  after                     7 mm            7 mm                 7 mm
+
+A texel farther off, in millimetres. The strategy camera is 14 to 70 m from where it looks.
+  distance                  up to 8 m   16     32     64     128
+  after                     7           15     29     59     118 at a field of view of 0.9, 133 at the strategy camera's
+  before, strategy map      80 everywhere
+  before, world of 1 km     830 everywhere
+
+A slat's edge over 24 steps of a pan and a turn, 11 mm aside, 7 mm on and a third of a degree at a time, stays between 118.0 and
+118.8 mm; over 24 of 3 cm each towards it, between 118.0 and 119.0. As the lens narrows by a hundredth a step it is at 118.6 with
+texels of 7.39 mm, 113.4 with 7.09, 124.1 with 6.83 and 119.2 with 6.60. Where the first map gives way to the second, the same
+edge is 21 mm wide before, 32 half way and 42 after.
+
+render.gi_gpu_resolve misses its 16 ms with and without this change on this machine: 17.0 with, 19 to 24 without.

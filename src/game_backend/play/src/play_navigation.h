@@ -13,6 +13,7 @@
 #include <cy/game_backend/character_backend.h>
 #include <cy/game_backend/combat_backend.h>
 #include <cy/game_backend/navigation_backend.h>
+#include <cy/game_backend/state_archive.h>
 #include <cy/gameplay/play/session.h>
 #include <cy/navigation/components.h>
 #include <cy/navigation/navmesh.h>
@@ -48,6 +49,9 @@ public:
     [[nodiscard]] Status watch(const scene::serialization::World& authored, u32 row);
     /// After the step's behaviours, before the characters are placed.
     [[nodiscard]] Status update(f32 dt) noexcept;
+    /// What stands in the way, who walks and who fights, written to `archive` or read from it,
+    /// between two steps: to be read, everybody who was there is.
+    void keep(StateArchive& archive) noexcept;
     /// Who fights. Null where there is no navigation.
     [[nodiscard]] const CombatAdapter* combat() const noexcept { return combat_.get(); }
 
@@ -70,6 +74,7 @@ private:
     /// Brings the meshes in line with the nodes that are in their way, `most` of them at a time: a
     /// mesh is cut anew where one changes, and whoever crosses the place looks for another way.
     [[nodiscard]] Status settle_obstacles(usize most) noexcept;
+    void keep_obstacles(StateArchive& archive) noexcept;
     /// Whether anything changed.
     [[nodiscard]] static Expected<bool, Error> settle_obstacle(Obstacle& obstacle,
                                                                const scene::Node& node) noexcept;

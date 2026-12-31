@@ -41,6 +41,7 @@ use cy_editor_core::ids::DocumentId;
 use cy_editor_core::observe::Revision;
 use cy_editor_core::value::Value;
 use cy_editor_interface::docking::PanelId;
+use cy_editor_interface::inspector::engine_overrides;
 use cy_editor_interface::notifications::{Choice, Modal};
 use cy_editor_interface::panels::{PanelKey, PanelTitles};
 use cy_editor_interface::shell::{Shell, panel_title};
@@ -321,8 +322,9 @@ impl EditorWindow {
         if self.described == Some(fingerprint) {
             return;
         }
-        self.shell
-            .describe_with(Catalogue::of_document(document.schema()));
+        self.shell.describe_with(
+            Catalogue::of_document(document.schema()).with_overrides(&engine_overrides()),
+        );
         self.described = Some(fingerprint);
     }
 
@@ -2007,6 +2009,30 @@ mod tests {
             vec!["22222222222222222222222222222222"]
         );
         std::fs::remove_dir_all(project).unwrap();
+    }
+
+    #[test]
+    fn the_windows_inspector_has_the_engines_ranges() {
+        let mut window = window();
+        window.editor.open_document("worlds/bloom.cyworld").unwrap();
+        window
+            .editor
+            .invoke(
+                &window.registry,
+                "scene.create-bloom",
+                &Scope::unrestricted(),
+                &Arguments::new(),
+            )
+            .unwrap();
+        window.describe();
+        window.shell.inspector.refresh(&window.editor);
+        let rows = window.shell.inspector.rows();
+        let stops = rows
+            .iter()
+            .find(|row| row.name == "threshold_stops")
+            .expect("the inspector shows the threshold");
+        let range = stops.range.expect("and what it takes");
+        assert_eq!((range.minimum, range.maximum), (-8.0, 8.0));
     }
 
     #[test]

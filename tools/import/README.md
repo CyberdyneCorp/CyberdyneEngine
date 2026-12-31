@@ -46,6 +46,11 @@ report    what happened, with the reason, per asset and for the run
 | `block_decode.h` | The same three formats back to RGBA8, for a device that cannot sample them |
 | `clip_record.h` | Step 8's clip writer. Since issue #76 it calls the runtime's `cy::animation::encode_clip`, so the record has one writer, beside the runtime's reader |
 
+**What waits for the disk.** The `.meta` and `.import` sidecars do: they hold the ids, which cannot be
+made again; one that would say the same is left alone. The cooked files and the cache's records do not. A power cut may leave one short; the
+loader and the cache refuse it by its digest, and the next import writes it again. A model is a file for
+every mesh and picture, and on a busy disk waiting for each took most of its import.
+
 The **cook cache is not here**. It is `src/core/assets/derived_cache.h` at layer 0, because
 `asset-import-pipeline` requires one cache over all derived data and a cache that lived with the
 importer would be a second mechanism the day the shader toolchain wanted one. This module is a client

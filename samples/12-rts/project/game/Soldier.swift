@@ -5,7 +5,7 @@
 import CyberdyneKit
 
 @Behaviour(name: "Soldier", schema: 1)
-final class Soldier: Behaviour {
+final class Soldier: Behaviour, Keeper {
     @Export(range: 0...12) var speed: Float = 4
     /// Whose it is.
     @Export(range: 0...7) var side: Int = 0
@@ -27,11 +27,13 @@ final class Soldier: Behaviour {
     private static let shoulder: Float = 1.4
     private static let margin: Float = 3
 
+    private var trade: Trade { arrowSpeed > 0 ? .archer : .soldier }
+
     private var gait: Gait?
     private var wounds = Wounds()
 
     override func onReady() throws {
-        gait = try Gait(entity, in: world, speed: speed)
+        gait = try Gait(entity, as: trade.rig, in: world, speed: speed)
         let arrow = Combatant.Projectile(
             speed: arrowSpeed, arc: arrowArc, rise: Soldier.shoulder,
             look: SceneTree.find("../Arrow", from: entity))
@@ -43,9 +45,16 @@ final class Soldier: Behaviour {
         try FogOfWar.setVision(
             .init(team: Realm.team(side), revealRadius: Fixed(Int32(sight + Soldier.margin))), of: entity)
         Realm.of(side).enlist(entity)
+        Session.enter(self)
+    }
+
+    func keep(in archive: inout Archive) throws {
+        try gait?.keep(in: &archive)
+        try wounds.keep(in: &archive)
     }
 
     override func onFixedUpdate(_ delta: Double) throws {
+        guard try Session.runs() else { return }
         let state = try Combatant(entity).state
         let place = gait?.position ?? Vec3()
         Soundscape.strike(state, shooting: arrowSpeed > 0, at: place, of: side)
@@ -53,14 +62,24 @@ final class Soldier: Behaviour {
         guard state.isAlive else {
             Soundscape.hear(.fall, at: place, of: side)
             Realm.of(side).bury(entity)
+            if let gait { try Fallen.leave(trade, of: side, at: gait.pose, beside: entity) }
             try Spawn.destroy(entity)
             return
         }
         let enemy = state.isEngaged ? state.target : nil
-        try gait?.step(delta, facing: try enemy.map { try Placement($0, in: world).position() })
+        try gait?.step(delta, facing: try enemy.map { try Placement($0, in: world).position() }, doing(state))
+    }
+
+    /// The blow is the engine's, and seen from the step in which it falls until the next would be got ready for.
+    private func doing(_ state: Combatant.State) -> Doing {
+        let between = max(Int((cooldown * 60).rounded()), 1)
+        let follows = Int(state.cooldown) > (state.isEngaged ? 0 : between / 2)
+        if state.struck || follows { return .strokes(.strike, begins: state.struck) }
+        return state.isEngaged ? .ready : .nothing
     }
 
     override func onDestroy() throws {
+        Session.leave(self)
         Realm.of(side).dismiss(entity)
     }
 }

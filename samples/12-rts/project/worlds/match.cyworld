@@ -25,7 +25,7 @@ type 10 runtime "TerrainAuthoring"
   field 22 float "extent" "Metres along each edge of the square terrain, more than 0 and at most 65536."
   field 23 int "tiles" "Engine tiles along each edge, from 1 to 16. A tile is 64 quads, so 2 tiles over 128 metres is one metre between samples."
   field 24 text "ground" "Material of the unpainted ground: a shipped one as engine:ground/ and grass, dirt, rock, sand, gravel, meadow or field, or a project-relative asset. Empty is plain grey."
-  field 68 int "foliage_seed" "Where every painted plant stands and how it is turned."
+  field 84 int "foliage_seed" "Where every painted plant stands and how it is turned."
 type 11 authoring "TerrainMaterialLayer"
   field 14 text "material" "Material asset painted by this layer."
   field 15 int "order" "Stable layer evaluation order."
@@ -64,16 +64,33 @@ type 14 runtime "CloudVolume"
 type 15 runtime "MeshRenderer"
   field 48 text "mesh" "The mesh asset this entity draws."
   field 49 text "material" "The material this entity draws with."
-type 16 runtime "StaticBody"
-type 17 runtime "Collider"
-  field 50 text "shape" "Which shape: box, sphere, capsule or cylinder."
-  field 51 vec3 "extent" "A box's half extents, in metres."
-  field 52 float "radius" "A sphere's, capsule's or cylinder's radius, in metres."
-  field 53 float "height" "A capsule's or cylinder's TOTAL height, in metres, including the capsule's caps."
-  field 54 bool "trigger" "A volume rather than a solid: it stops nothing, and tells its behaviours and those of what enters or leaves it (onTriggerEnter, onTriggerExit)."
-type 18 runtime "ScriptBehaviour"
-  field 55 text "class" "The registered Swift behaviour to run during Play."
-  field 56 float "extent" "An override of the behaviour's exported property of this name."
+type 16 authoring "ImportedMaterialSlots"
+  field 50 text "slot_0" "Imported material identity for this mesh slot."
+  field 51 text "slot_1" "Imported material identity for this mesh slot."
+  field 52 text "slot_2" "Imported material identity for this mesh slot."
+  field 53 text "slot_3" "Imported material identity for this mesh slot."
+  field 54 text "slot_4" "Imported material identity for this mesh slot."
+  field 55 text "slot_5" "Imported material identity for this mesh slot."
+  field 56 text "slot_6" "Imported material identity for this mesh slot."
+  field 57 text "slot_7" "Imported material identity for this mesh slot."
+  field 58 text "slot_8" "Imported material identity for this mesh slot."
+  field 59 text "slot_9" "Imported material identity for this mesh slot."
+  field 60 text "slot_10" "Imported material identity for this mesh slot."
+  field 61 text "slot_11" "Imported material identity for this mesh slot."
+  field 62 text "slot_12" "Imported material identity for this mesh slot."
+  field 63 text "slot_13" "Imported material identity for this mesh slot."
+  field 64 text "slot_14" "Imported material identity for this mesh slot."
+  field 65 text "slot_15" "Imported material identity for this mesh slot."
+type 17 runtime "StaticBody"
+type 18 runtime "Collider"
+  field 66 text "shape" "Which shape: box, sphere, capsule or cylinder."
+  field 67 vec3 "extent" "A box's half extents, in metres."
+  field 68 float "radius" "A sphere's, capsule's or cylinder's radius, in metres."
+  field 69 float "height" "A capsule's or cylinder's TOTAL height, in metres, including the capsule's caps."
+  field 70 bool "trigger" "A volume rather than a solid: it stops nothing, and tells its behaviours and those of what enters or leaves it (onTriggerEnter, onTriggerExit)."
+type 19 runtime "ScriptBehaviour"
+  field 71 text "class" "The registered Swift behaviour to run during Play."
+  field 72 float "extent" "An override of the behaviour's exported property of this name."
   field 124 text "kind" "An override of the behaviour's exported property of this name."
   field 125 int "amount" "An override of the behaviour's exported property of this name."
   field 126 int "health" "An override of the behaviour's exported property of this name."
@@ -88,92 +105,76 @@ type 18 runtime "ScriptBehaviour"
   field 148 float "sight" "An override of the behaviour's exported property of this name."
   field 149 float "arrowSpeed" "An override of the behaviour's exported property of this name."
   field 150 float "arrowArc" "An override of the behaviour's exported property of this name."
-  field 151 int "pause" "An override of the behaviour's exported property of this name."
-  field 152 int "workers" "An override of the behaviour's exported property of this name."
-  field 153 int "builders" "An override of the behaviour's exported property of this name."
-  field 154 int "barracks" "An override of the behaviour's exported property of this name."
-  field 155 int "queue" "An override of the behaviour's exported property of this name."
-  field 156 float "archers" "An override of the behaviour's exported property of this name."
-  field 157 int "army" "An override of the behaviour's exported property of this name."
-  field 158 int "patience" "An override of the behaviour's exported property of this name."
-  field 159 float "nerve" "An override of the behaviour's exported property of this name."
-  field 160 int "scouting" "An override of the behaviour's exported property of this name."
-  field 161 int "level" "An override of the behaviour's exported property of this name."
-  field 162 int "seed" "An override of the behaviour's exported property of this name."
-type 19 runtime "Camera"
-  field 57 int "projection.kind" "The authored projection.kind value."
-  field 58 float "projection.fov_y" "The authored projection.fov_y value."
-  field 59 float "projection.near" "The authored projection.near value."
-  field 60 float "projection.far" "The authored projection.far value."
-  field 61 bool "enabled" "The authored enabled value."
-type 20 authoring "FoliageStroke"
-  field 62 text "plant" "The species, or * for an erase of every one."
-  field 63 text "tool" "Paint or erase."
-  field 64 vec4 "limits" "Least and greatest slope in degrees, then height in metres."
-  field 65 int "order" "Stable stroke evaluation order."
-  field 66 bool "enabled" "Whether evaluation includes this stroke."
-  field 67 bytes "stroke" "Versioned brush and its ordered samples. The strength is the density."
-type 21 runtime "NavigationWorld"
-  field 69 int "world" "The navigation world this belongs to."
-  field 70 float "agent_radius" "Agent radius, metres."
-  field 71 float "agent_height" "Agent height, metres."
-  field 72 float "max_slope" "Steepest walkable slope, degrees."
-  field 73 float "step_height" "Highest step an agent climbs, metres."
-  field 74 float "cell_size" "Voxel cell size, metres."
-  field 75 float "cell_height" "Voxel cell height, metres."
-  field 76 float "tile_size" "Tile size, metres."
-  field 77 int "layers" "Source layer mask; -1 is every layer."
-  field 78 int "tags" "Source tag mask; -1 is every tag."
-  field 79 int "backend" "Voxeliser: 1 engine, 2 recast."
-  field 80 int "overlay" "Viewport overlay flags (NavDebugFlags bits)."
-  field 81 int "bake_identity" "Identity of the accepted bake; 0 when unbaked."
-  field 82 int "source_fingerprint" "Engine fingerprint of the accepted bake's inputs."
-  field 83 int "tile_count" "Non-empty tiles in the accepted bake."
-  field 84 text "sidecar" "Project-relative .cynavmesh of the accepted bake."
-type 22 runtime "NavMeshSurface"
+  field 151 text "unit" "An override of the behaviour's exported property of this name."
+  field 152 int "pause" "An override of the behaviour's exported property of this name."
+  field 153 int "workers" "An override of the behaviour's exported property of this name."
+  field 154 int "builders" "An override of the behaviour's exported property of this name."
+  field 155 int "barracks" "An override of the behaviour's exported property of this name."
+  field 156 int "queue" "An override of the behaviour's exported property of this name."
+  field 157 float "archers" "An override of the behaviour's exported property of this name."
+  field 158 int "army" "An override of the behaviour's exported property of this name."
+  field 159 int "patience" "An override of the behaviour's exported property of this name."
+  field 160 float "nerve" "An override of the behaviour's exported property of this name."
+  field 161 int "scouting" "An override of the behaviour's exported property of this name."
+  field 162 int "level" "An override of the behaviour's exported property of this name."
+  field 163 int "seed" "An override of the behaviour's exported property of this name."
+type 20 runtime "Camera"
+  field 73 int "projection.kind" "The authored projection.kind value."
+  field 74 float "projection.fov_y" "The authored projection.fov_y value."
+  field 75 float "projection.near" "The authored projection.near value."
+  field 76 float "projection.far" "The authored projection.far value."
+  field 77 bool "enabled" "The authored enabled value."
+type 21 authoring "FoliageStroke"
+  field 78 text "plant" "The species, or * for an erase of every one."
+  field 79 text "tool" "Paint or erase."
+  field 80 vec4 "limits" "Least and greatest slope in degrees, then height in metres."
+  field 81 int "order" "Stable stroke evaluation order."
+  field 82 bool "enabled" "Whether evaluation includes this stroke."
+  field 83 bytes "stroke" "Versioned brush and its ordered samples. The strength is the density."
+type 22 runtime "NavigationWorld"
   field 85 int "world" "The navigation world this belongs to."
-  field 86 vec3 "bounds.min" "Volume minimum, node space."
-  field 87 vec3 "bounds.max" "Volume maximum, node space."
-  field 88 bool "exclude" "Carve this volume out instead of baking it."
-type 23 runtime "NavObstacle"
-  field 89 int "world" "The navigation world this belongs to."
-  field 90 vec3 "shape.offset" "Centre offset from the node, world space."
-  field 91 float "shape.radius" "Cylinder radius, metres."
-  field 92 float "shape.height" "Cylinder height, metres."
-  field 93 vec3 "shape.half_extents" "Footprint box half extents."
-  field 94 int "area" "Area it marks; 63 blocks."
-type 24 runtime "NavArea"
-  field 95 int "world" "The navigation world this belongs to."
-  field 96 vec3 "bounds.min" "Volume minimum, node space."
-  field 97 vec3 "bounds.max" "Volume maximum, node space."
-  field 98 int "area" "Area type 0-63 given to triangles inside."
-  field 99 float "cost" "Traversal cost of the area type."
-type 25 runtime "NavLink"
-  field 100 int "world" "The navigation world this belongs to."
-  field 101 vec3 "from" "Start point, node space."
-  field 102 vec3 "to" "End point, node space."
-  field 103 float "cost" "Traversal cost."
-  field 104 int "area" "Area type 0-63."
-  field 105 bool "bidirectional" "Whether agents cross both ways."
-  field 106 int "requires_capabilities" "Capability bits an agent needs."
-  field 107 text "action" "Named traversal action, such as jump."
-type 26 authoring "ImportedMaterialSlots"
-  field 108 text "slot_0" "Imported material identity for this mesh slot."
-  field 109 text "slot_1" "Imported material identity for this mesh slot."
-  field 110 text "slot_2" "Imported material identity for this mesh slot."
-  field 111 text "slot_3" "Imported material identity for this mesh slot."
-  field 112 text "slot_4" "Imported material identity for this mesh slot."
-  field 113 text "slot_5" "Imported material identity for this mesh slot."
-  field 114 text "slot_6" "Imported material identity for this mesh slot."
-  field 115 text "slot_7" "Imported material identity for this mesh slot."
-  field 116 text "slot_8" "Imported material identity for this mesh slot."
-  field 117 text "slot_9" "Imported material identity for this mesh slot."
-  field 118 text "slot_10" "Imported material identity for this mesh slot."
-  field 119 text "slot_11" "Imported material identity for this mesh slot."
-  field 120 text "slot_12" "Imported material identity for this mesh slot."
-  field 121 text "slot_13" "Imported material identity for this mesh slot."
-  field 122 text "slot_14" "Imported material identity for this mesh slot."
-  field 123 text "slot_15" "Imported material identity for this mesh slot."
+  field 86 float "agent_radius" "Agent radius, metres."
+  field 87 float "agent_height" "Agent height, metres."
+  field 88 float "max_slope" "Steepest walkable slope, degrees."
+  field 89 float "step_height" "Highest step an agent climbs, metres."
+  field 90 float "cell_size" "Voxel cell size, metres."
+  field 91 float "cell_height" "Voxel cell height, metres."
+  field 92 float "tile_size" "Tile size, metres."
+  field 93 int "layers" "Source layer mask; -1 is every layer."
+  field 94 int "tags" "Source tag mask; -1 is every tag."
+  field 95 int "backend" "Voxeliser: 1 engine, 2 recast."
+  field 96 int "overlay" "Viewport overlay flags (NavDebugFlags bits)."
+  field 97 int "bake_identity" "Identity of the accepted bake; 0 when unbaked."
+  field 98 int "source_fingerprint" "Engine fingerprint of the accepted bake's inputs."
+  field 99 int "tile_count" "Non-empty tiles in the accepted bake."
+  field 100 text "sidecar" "Project-relative .cynavmesh of the accepted bake."
+type 23 runtime "NavMeshSurface"
+  field 101 int "world" "The navigation world this belongs to."
+  field 102 vec3 "bounds.min" "Volume minimum, node space."
+  field 103 vec3 "bounds.max" "Volume maximum, node space."
+  field 104 bool "exclude" "Carve this volume out instead of baking it."
+type 24 runtime "NavObstacle"
+  field 105 int "world" "The navigation world this belongs to."
+  field 106 vec3 "shape.offset" "Centre offset from the node, world space."
+  field 107 float "shape.radius" "Cylinder radius, metres."
+  field 108 float "shape.height" "Cylinder height, metres."
+  field 109 vec3 "shape.half_extents" "Footprint box half extents."
+  field 110 int "area" "Area it marks; 63 blocks."
+type 25 runtime "NavArea"
+  field 111 int "world" "The navigation world this belongs to."
+  field 112 vec3 "bounds.min" "Volume minimum, node space."
+  field 113 vec3 "bounds.max" "Volume maximum, node space."
+  field 114 int "area" "Area type 0-63 given to triangles inside."
+  field 115 float "cost" "Traversal cost of the area type."
+type 26 runtime "NavLink"
+  field 116 int "world" "The navigation world this belongs to."
+  field 117 vec3 "from" "Start point, node space."
+  field 118 vec3 "to" "End point, node space."
+  field 119 float "cost" "Traversal cost."
+  field 120 int "area" "Area type 0-63."
+  field 121 bool "bidirectional" "Whether agents cross both ways."
+  field 122 int "requires_capabilities" "Capability bits an agent needs."
+  field 123 text "action" "Named traversal action, such as jump."
 type 27 runtime "VolumetricFog"
   field 134 bool "enabled" "The authored enabled value."
   field 135 float "visibility_metres" "The authored visibility_metres value."
@@ -189,12 +190,16 @@ type 27 runtime "VolumetricFog"
   field 145 float "max_distance_metres" "The authored max_distance_metres value."
   field 146 text "quality" "The authored quality value."
 node 0 - "" "Terrain"
+  component 3
+    field 3 0 0 0 1
+    field 4 -156 0 -156
+    field 5 1 1 1
   component 10
     field 13 ""
-    field 22 96
-    field 23 6
+    field 22 408
+    field 23 16
     field 24 "engine:ground/meadow"
-    field 68 1
+    field 84 1
 node 1 0 "" "Noise"
   component 12
     field 16 "noise"
@@ -224,7 +229,7 @@ node 4 0 "" "Raise stroke"
     field 18 true
     field 19 ""
     field 20 7.5 1 0.45 0.16
-    field 21 010000000000f0400000803f6666e63e0ad7233e0c0000003333333ea8c64b3e0000803f6519623e4df34e3e0000803f0c93693ee63f643e0000803f0c93693e8126823e0000803f4ca68a3edbf97e3e0000803ff46c963e8716993e0000803f21b0923ef31f923e0000803f93a9a23e0c93a93e0000803fc6dcb53e4ca6aa3e0000803f21b0b23ef46cb63e0000803f1ac0bb3e2653c53e0000803f21b0d23ed3bcc33e0000803f
+    field 21 010000000000f0400000803f6666e63e0ad7233e0c000000edd8d83e7bbddb3e0000803fe15dde3e2a1ddc3e0000803f033edf3e1b9ede3e0000803f033edf3ecc62e23e0000803f4963e43ee3c2e13e0000803f6328e73e9bc9e73e0000803ff146e63e2d26e63e0000803f520aea3ed2a9eb3e0000803f618eee3e5bebeb3e0000803f03cfed3e75b0ee3e0000803f95f1ef3e4d32f23e0000803f1557f53e9ed2f13e0000803f
 node 5 0 "" "Raise stroke"
   component 12
     field 16 "raise"
@@ -232,7 +237,7 @@ node 5 0 "" "Raise stroke"
     field 18 true
     field 19 ""
     field 20 7.5 1 0.45 0.16
-    field 21 010000000000f0400000803f6666e63e0ad7233e0c000000c0ec1e3f7a361b3f0000803fc0ec1e3ff6971d3f0000803f4013213f5986283f0000803f560e2d3f3d9b253f0000803fa089303f3333333f0000803f77be2f3f4013313f0000803fc3643a3fdaac3a3f0000803f6ade413f36ab3e3f0000803f0000403fca54413f0000803f9031473fa3014c3f0000803f6ade513f1058493f0000803f4013513ff0a7563f0000803f
+    field 21 010000000000f0400000803f6666e63e0ad7233e0c0000008846073f0e67063f0000803f8846073f94f6063f0000803f4bc8073f3789093f0000803fd9990a3fedd8083f0000803f906b0b3f200c0c3f0000803fb83b0b3f548c0b3f0000803f51bd0d3f5bce0d3f0000803f8d7f0f3fe0be0e3f0000803fd40e0f3f705f0f3f0000803fadc0103f58e2113f0000803f9643133fc841113f0000803fbe13133ff163143f0000803f
 node 6 0 "" "Raise stroke"
   component 12
     field 16 "raise"
@@ -240,7 +245,7 @@ node 6 0 "" "Raise stroke"
     field 18 true
     field 19 ""
     field 20 5.5 0.9 0.45 0.16
-    field 21 010000000000b0406666663f6666e63e0ad7233e0c0000003333333ea8c64b3e0000803f6519623e4df34e3e0000803f0c93693ee63f643e0000803f0c93693e8126823e0000803f4ca68a3edbf97e3e0000803ff46c963e8716993e0000803f21b0923ef31f923e0000803f93a9a23e0c93a93e0000803fc6dcb53e4ca6aa3e0000803f21b0b23ef46cb63e0000803f1ac0bb3e2653c53e0000803f21b0d23ed3bcc33e0000803f
+    field 21 010000000000b0406666663f6666e63e0ad7233e0c000000edd8d83e7bbddb3e0000803fe15dde3e2a1ddc3e0000803f033edf3e1b9ede3e0000803f033edf3ecc62e23e0000803f4963e43ee3c2e13e0000803f6328e73e9bc9e73e0000803ff146e63e2d26e63e0000803f520aea3ed2a9eb3e0000803f618eee3e5bebeb3e0000803f03cfed3e75b0ee3e0000803f95f1ef3e4d32f23e0000803f1557f53e9ed2f13e0000803f
 node 7 0 "" "Raise stroke"
   component 12
     field 16 "raise"
@@ -248,7 +253,7 @@ node 7 0 "" "Raise stroke"
     field 18 true
     field 19 ""
     field 20 5.5 0.9 0.45 0.16
-    field 21 010000000000b0406666663f6666e63e0ad7233e0c000000c0ec1e3f7a361b3f0000803fc0ec1e3ff6971d3f0000803f4013213f5986283f0000803f560e2d3f3d9b253f0000803fa089303f3333333f0000803f77be2f3f4013313f0000803fc3643a3fdaac3a3f0000803f6ade413f36ab3e3f0000803f0000403fca54413f0000803f9031473fa3014c3f0000803f6ade513f1058493f0000803f4013513ff0a7563f0000803f
+    field 21 010000000000b0406666663f6666e63e0ad7233e0c0000008846073f0e67063f0000803f8846073f94f6063f0000803f4bc8073f3789093f0000803fd9990a3fedd8083f0000803f906b0b3f200c0c3f0000803fb83b0b3f548c0b3f0000803f51bd0d3f5bce0d3f0000803f8d7f0f3fe0be0e3f0000803fd40e0f3f705f0f3f0000803fadc0103f58e2113f0000803f9643133fc841113f0000803fbe13133ff163143f0000803f
 node 8 0 "" "Paint stroke"
   component 12
     field 16 "paint"
@@ -256,7 +261,7 @@ node 8 0 "" "Paint stroke"
     field 18 true
     field 19 "cde54ff1b92b787435d64dbbef72c242"
     field 20 8.5 1 0.35 0.16
-    field 21 01000000000008410000803f3333b33e0ad7233e0c0000003333333ea8c64b3e0000803f6519623e4df34e3e0000803f0c93693ee63f643e0000803f0c93693e8126823e0000803f4ca68a3edbf97e3e0000803ff46c963e8716993e0000803f21b0923ef31f923e0000803f93a9a23e0c93a93e0000803fc6dcb53e4ca6aa3e0000803f21b0b23ef46cb63e0000803f1ac0bb3e2653c53e0000803f21b0d23ed3bcc33e0000803f
+    field 21 01000000000008410000803f3333b33e0ad7233e0c000000edd8d83e7bbddb3e0000803fe15dde3e2a1ddc3e0000803f033edf3e1b9ede3e0000803f033edf3ecc62e23e0000803f4963e43ee3c2e13e0000803f6328e73e9bc9e73e0000803ff146e63e2d26e63e0000803f520aea3ed2a9eb3e0000803f618eee3e5bebeb3e0000803f03cfed3e75b0ee3e0000803f95f1ef3e4d32f23e0000803f1557f53e9ed2f13e0000803f
 node 9 0 "" "Paint stroke"
   component 12
     field 16 "paint"
@@ -264,7 +269,7 @@ node 9 0 "" "Paint stroke"
     field 18 true
     field 19 "cde54ff1b92b787435d64dbbef72c242"
     field 20 8.5 1 0.35 0.16
-    field 21 01000000000008410000803f3333b33e0ad7233e0c000000c0ec1e3f7a361b3f0000803fc0ec1e3ff6971d3f0000803f4013213f5986283f0000803f560e2d3f3d9b253f0000803fa089303f3333333f0000803f77be2f3f4013313f0000803fc3643a3fdaac3a3f0000803f6ade413f36ab3e3f0000803f0000403fca54413f0000803f9031473fa3014c3f0000803f6ade513f1058493f0000803f4013513ff0a7563f0000803f
+    field 21 01000000000008410000803f3333b33e0ad7233e0c0000008846073f0e67063f0000803f8846073f94f6063f0000803f4bc8073f3789093f0000803fd9990a3fedd8083f0000803f906b0b3f200c0c3f0000803fb83b0b3f548c0b3f0000803f51bd0d3f5bce0d3f0000803f8d7f0f3fe0be0e3f0000803fd40e0f3f705f0f3f0000803fadc0103f58e2113f0000803f9643133fc841113f0000803fbe13133ff163143f0000803f
 node 10 0 "" "Raise stroke"
   component 12
     field 16 "raise"
@@ -272,7 +277,7 @@ node 10 0 "" "Raise stroke"
     field 18 true
     field 19 ""
     field 20 2.6 0.81 0.6 0.16
-    field 21 0100000066662640295c4f3f9a99193f0ad7233e040000002653e53e2653153f0000803fdaacfa3e2653253f0000803f93a9323fdaacda3e0000803f6d560d3f93a9323f0000803f
+    field 21 0100000066662640295c4f3f9a99193f0ad7233e040000000fb9f93e8104053f0000803fe0befe3e8ac8083f0000803f5beb0b3f1d38f73e0000803f7923033f5beb0b3f0000803f
 node 11 0 "" "Raise stroke"
   component 12
     field 16 "raise"
@@ -280,7 +285,7 @@ node 11 0 "" "Raise stroke"
     field 18 true
     field 19 ""
     field 20 2 0.62 0.6 0.16
-    field 21 010000000000004052b81e3f9a99193f0ad7233e04000000f0a7063f2653e53e0000803f2653253f0000a03e0000803f0000a03eb9fc073f0000803f4ca6ea3e2653853e0000803f
+    field 21 010000000000004052b81e3f9a99193f0ad7233e040000001591013f0fb9f93e0000803f8ac8083f1a69e93e0000803f1a69e93e09e1013f0000803f2ffafa3e2922e33e0000803f
 node 12 0 "" "Paint stroke"
   component 12
     field 16 "paint"
@@ -288,7 +293,7 @@ node 12 0 "" "Paint stroke"
     field 18 true
     field 19 "cde54ff1b92b787435d64dbbef72c242"
     field 20 3 1 0.4 0.16
-    field 21 01000000000040400000803fcdcccc3e0ad7233e080000002653e53e2653153f0000803ff0a7063f2653e53e0000803fdaacfa3e2653253f0000803f2653253f0000a03e0000803f93a9323fdaacda3e0000803f0000a03eb9fc073f0000803f6d560d3f93a9323f0000803f4ca6ea3e2653853e0000803f
+    field 21 01000000000040400000803fcdcccc3e0ad7233e080000000fb9f93e8104053f0000803f1591013f0fb9f93e0000803fe0befe3e8ac8083f0000803f8ac8083f1a69e93e0000803f5beb0b3f1d38f73e0000803f1a69e93e09e1013f0000803f7923033f5beb0b3f0000803f2ffafa3e2922e33e0000803f
 node 13 0 "" "Flatten stroke"
   component 12
     field 16 "flatten"
@@ -296,7 +301,7 @@ node 13 0 "" "Flatten stroke"
     field 18 true
     field 19 ""
     field 20 15 1 0.4 0.16
-    field 21 01000000000070410000803fcdcccc3e0ad7233e01000000984c553edaac4a3f0000803f
+    field 21 01000000000070410000803fcdcccc3e0ad7233e0100000038dbdc3e6492113f0000803f
 node 14 0 "" "Paint stroke"
   component 12
     field 16 "paint"
@@ -304,7 +309,7 @@ node 14 0 "" "Paint stroke"
     field 18 true
     field 19 "9850db37812b7883f99a483e39fe9de5"
     field 20 11 0.9 0.7 0.16
-    field 21 01000000000030416666663f3333333f0ad7233e01000000984c553edaac4a3f0000803f
+    field 21 01000000000030416666663f3333333f0ad7233e0100000038dbdc3e6492113f0000803f
 node 15 0 "" "Flatten stroke"
   component 12
     field 16 "flatten"
@@ -312,7 +317,7 @@ node 15 0 "" "Flatten stroke"
     field 18 true
     field 19 ""
     field 20 15 1 0.4 0.16
-    field 21 01000000000070410000803fcdcccc3e0ad7233e01000000daac4a3f984c553e0000803f
+    field 21 01000000000070410000803fcdcccc3e0ad7233e010000006492113f38dbdc3e0000803f
 node 16 0 "" "Paint stroke"
   component 12
     field 16 "paint"
@@ -320,7 +325,7 @@ node 16 0 "" "Paint stroke"
     field 18 true
     field 19 "9850db37812b7883f99a483e39fe9de5"
     field 20 11 0.9 0.7 0.16
-    field 21 01000000000030416666663f3333333f0ad7233e01000000daac4a3f984c553e0000803f
+    field 21 01000000000030416666663f3333333f0ad7233e010000006492113f38dbdc3e0000803f
 node 17 0 "" "Road"
   component 12
     field 16 "road"
@@ -328,7 +333,7 @@ node 17 0 "" "Road"
     field 18 true
     field 19 "9850db37812b7883f99a483e39fe9de5"
     field 20 8 0.5 0.5 0.16
-    field 21 01000000000000410000003f0000003f0ad7233e05000000984c553edaac4a3f0000803f4ca6ca3e0000203f0000803f0000003f0000003f0000803fdaac1a3f0000c03e0000803fdaac4a3f984c553e0000803f
+    field 21 01000000000000410000003f0000003f0ad7233e0500000038dbdc3e6492113f0000803f1d72f33e6a87073f0000803f0000003f0000003f0000803ff146063f2cf1f03e0000803f6492113f38dbdc3e0000803f
     field 25 0
     field 26 5
     field 27 0
@@ -337,38 +342,166 @@ node 17 0 "" "Road"
     field 30 0
     field 31 3
 node 18 0 "" "Paint grass"
-  component 20
-    field 62 "grass"
-    field 63 "paint"
-    field 64 0 90 -10000 10000
-    field 65 0
-    field 66 true
-    field 67 01000000000010410000803f0000003f0ad7233e08000000cf66d53d2653053f0000803f2653053f93a9623f0000803f0000a03eb459d53e0000803f6d562d3fdaac0a3f0000803f2653053f984c553e0000803fdaac6a3f0000003f0000803f984c553e0000a03e0000803f0000603f0000303f0000803f
+  component 21
+    field 78 "grass"
+    field 79 "paint"
+    field 80 0 90 -10000 10000
+    field 81 0
+    field 82 true
+    field 83 01000000000010410000803f0000003f0ad7233e080000004451d03e7940013f0000803f7940013fce36173f0000803f1a69e93efdf6f53e0000803fe3aa0a3fe882023f0000803f7940013f38dbdc3e0000803fce19193f0000003f0000803f38dbdc3e1a69e93e0000803fe696163f734b0b3f0000803f
 node 19 0 "" "Paint fir"
-  component 20
-    field 62 "fir"
-    field 63 "paint"
-    field 64 0 90 -10000 10000
-    field 65 1
-    field 66 true
-    field 67 010000000000a0403333333f0000003f0ad7233e08000000eba8aa3db459d53e0000803f0000003eb459953e0000803fdaac1a3fdaac5a3f0000803f2653353f0000703f0000803f0000703f0000203f0000803f2653653f0000403f0000803fb459d53e0000003e0000803f0000a03e0000803d0000803f
+  component 21
+    field 78 "fir"
+    field 79 "paint"
+    field 80 0 90 -10000 10000
+    field 81 1
+    field 82 true
+    field 83 010000000000a0403333333f0000003f0ad7233e08000000b3cdcd3efdf6f53e0000803f35d2d23e29e8e63e0000803ff146063fc555153f0000803feb8b0c3f475a1a3f0000803f475a1a3f6a87073f0000803f5ed7173fd40e0f3f0000803ffdf6f53e35d2d23e0000803f1a69e93e734bcb3e0000803f
 node 20 0 "" "Paint fir"
-  component 20
-    field 62 "fir"
-    field 63 "paint"
-    field 64 0 90 -10000 10000
-    field 65 2
-    field 66 true
-    field 67 010000009a991940cdcc4c3f9a99993e0ad7233e040000008e06f03e93a9323f0000803f93a9123f2653153f0000803f0000e03e4ca6ca3e0000803fdaac3a3f0000003f0000803f
+  component 21
+    field 78 "fir"
+    field 79 "paint"
+    field 80 0 90 -10000 10000
+    field 81 2
+    field 82 true
+    field 83 010000009a991940cdcc4c3f9a99993e0ad7233e04000000ee3dfc3e5beb0b3f0000803ff163043f8104053f0000803fee77f83e1d72f33e0000803f5bce0d3f0000003f0000803f
 node 21 0 "" "Paint broadleaf tree"
-  component 20
-    field 62 "broadleaf"
-    field 63 "paint"
-    field 64 0 90 -10000 10000
-    field 65 3
-    field 66 true
-    field 67 01000000000080403333333f0000003f0ad7233e04000000b459f53e2653453f0000803fdaac3a3fb459b53e0000803feba8aa3d2653253f0000803f0000203feba8aa3d0000803f
-node 22 - "" "Directional Light"
+  component 21
+    field 78 "broadleaf"
+    field 79 "paint"
+    field 80 0 90 -10000 10000
+    field 81 3
+    field 82 true
+    field 83 01000000000080403333333f0000003f0ad7233e040000000f7ffd3ef44f103f0000803f5bce0d3feb6eee3e0000803fb3cdcd3e8ac8083f0000803f6a87073fb3cdcd3e0000803f
+node 22 0 "" "Raise stroke"
+  component 12
+    field 16 "raise"
+    field 17 15
+    field 18 true
+    field 19 ""
+    field 20 13 0.9 0.95 0.16
+    field 21 01000000000050416666663f3333733f0ad7233e33000000412bd03e2bdea83e0000803fd3c1da3ef0a7a63e0000803f50dfe23e4e97a53e0000803f091bee3e2d26a63e0000803fd0b3f93ec7baa83e0000803f1ac0033f452fa33e0000803fdc68083f30bba73e0000803fd0d00f3f4547a23e0000803f1d55153ff46ca63e0000803ffa611c3ff90fa93e0000803fef72213f9604a83e0000803f670f243ff640ab3e0000803f49802a3f52b8ae3e0000803f05862c3ff90fb93e0000803feeb12c3f9f8ec73e0000803fbe872b3f224fd23e0000803fabe72c3fa9f6e93e0000803fb77f2d3f73d7f23e0000803f766c2c3f5a2aff3e0000803f29ed2d3feb6e063f0000803f3a752d3f183e0a3f0000803fe6962e3f11e4103f0000803faa602c3fe145173f0000803fbbb82d3fd2c6213f0000803f5af02a3fc8ef253f0000803fe3df273fb2682a3f0000803ff016203f26532d3f0000803fdffd193f92792c3f0000803f9aeb143f3c882d3f0000803f51a00f3f32032d3f0000803f5a0d093fbed92e3f0000803ff59c043f14cb2d3f0000803f9d4bf13e46082f3f0000803fcbb9e43e645d2c3f0000803f3754dc3eabcf2d3f0000803f2f6ed33e70082d3f0000803fcb10c73e2cbc2b3f0000803f80d4a63e55f6253f0000803f5890a63e9eea203f0000803f7ac2a23e3aaf193f0000803f7de8a23e1613133f0000803f9049a63e0c3c0f3f0000803f2bc1a23eb745093f0000803f2046a83e878a013f0000803f26aaa73e670afd3e0000803f8fc2a53e5f46f13e0000803f2a6fa73eab78e33e0000803fe4a0a43e48a7be3e0000803f30bba73edb85b63e0000803f3b36b23e9790af3e0000803fada3ba3ee0dba43e0000803f
+node 23 0 "" "Raise stroke"
+  component 12
+    field 16 "raise"
+    field 17 16
+    field 18 true
+    field 19 ""
+    field 20 24 1 0.95 0.16
+    field 21 010000000000c0410000803f3333733f0ad7233e30000000e0f3c33e61378c3e0000803f9d63d03e9a25913e0000803fe4a0e43e50aa8d3e0000803f4295fa3e062a833e0000803f7dcb043fbc74833e0000803fb072103f9430833e0000803f5ef4153fbc3f8e3e0000803f10061e3f7c9b8e3e0000803fbed9263fb0c98a3e0000803f7710333ffbe8943e0000803f3fa9363f5435a13e0000803f840d373f9e07b73e0000803f8c103e3f3a75c53e0000803f2fdd3c3f2a57d83e0000803f868f383ffab8e63e0000803f67b8393f179afb3e0000803fd3873e3f3fa9063f0000803fc93c3a3f7e520d3f0000803f08ac3c3fcd06193f0000803fe92b383f63b91d3f0000803f2cb73c3f522c273f0000803f13f2313f033e2f3f0000803f59172f3fafce393f0000803f97ad253fc8cd383f0000803f1edc1d3fc633383f0000803f82e2173f83863e3f0000803f84bb0b3ff52d3b3f0000803fa86f013fb37b3a3f0000803f24eef13e546f3d3f0000803f664ee73e6d1c393f0000803f40d9d43ecd06393f0000803f4e62c03ebd1d393f0000803f7f87b23ee8bc363f0000803f25af9e3eb9c7323f0000803fc9ab933e982f2f3f0000803fc3bb8c3ec095243f0000803fc5038a3e64e91b3f0000803fe2af893e9626153f0000803f02f18a3e23100f3f0000803faa82913e8065053f0000803f8cf88e3e70b1f23e0000803f51a5863e4c89e43e0000803f69a98c3e8811d23e0000803f0647893ea6d5c03e0000803fc021943e336daf3e0000803f7b66993e7c61a23e0000803f65539e3e5c8f923e0000803f183eb23e47c98b3e0000803f
+node 24 0 "" "Smooth stroke"
+  component 12
+    field 16 "smooth"
+    field 17 17
+    field 18 true
+    field 19 ""
+    field 20 15 1 0.8 0.16
+    field 21 01000000000070410000803fcdcc4c3f0ad7233e45000000c555c53ef9bd9d3e0000803fbf7dcd3eadc0a03e0000803f9eefd73ee3c2a13e0000803f7923e33e3e5ca23e0000803fee3dec3eb51aa23e0000803f93c6f83edae19f3e0000803feb39013ff3719d3e0000803fe965043ffe48a13e0000803f397f0b3f18789e3e0000803f11190e3fe6aea53e0000803f6f0d143fba2ca63e0000803f8d7a183f6b2ba63e0000803faddd1e3f23109f3e0000803fd3bc233f8481a73e0000803ff4c3283f705fa73e0000803f07252c3fc68aaa3e0000803f8a022d3fb3efba3e0000803f698c2e3fbdfbc33e0000803fa184313f083dcb3e0000803f535c2d3fae64d73e0000803f25232f3fe50adf3e0000803f3c882d3fe78ce83e0000803f912c303fa27ff23e0000803f4c542f3fd3c1fa3e0000803f83a32c3fb8af033f0000803f14ae2f3f4564083f0000803f26df2c3ff4f80d3f0000803fc381303f156f143f0000803fec122d3fb16d193f0000803fb1bf2c3fde541c3f0000803f5a472d3f7f87223f0000803f4bea2c3fe388253f0000803f27a0293f1aa82c3f0000803fd53e253f1f852b3f0000803fae641f3f795d2f3f0000803fc5fe1a3f43ff2c3f0000803f19e7173fa800303f0000803f94c1113fa3e92c3f0000803ffe2b0b3fd8bb2f3f0000803f118d063f0ef82c3f0000803f085a013f6de22c3f0000803fb398f83ed8d32e3f0000803f8ab0f13efc522f3f0000803f0612e43ea4e42d3f0000803f39d1de3e90312f3f0000803f4417d43e7a192d3f0000803f5b7cca3e75cd2c3f0000803ffe60c03eb8062e3f0000803f52d5b43e76c32e3f0000803f9d85ad3edee52a3f0000803fbda9a83ea6f2263f0000803f65dfa53e97e2223f0000803f598b9f3e04561e3f0000803f9300a53e75ab173f0000803f4d849d3e01de123f0000803fd6ad9e3efef10e3f0000803f24eea13e3eed083f0000803f49f4a23edaac023f0000803f0000a03ec442fd3e0000803f0c76a33e4451f03e0000803f31ce9f3e6328e73e0000803f73d7a23e4a46de3e0000803f9b5aa63e0ef3d53e0000803fa930a63eba31cd3e0000803fb797a43e65c2bf3e0000803f2d95a73ee65cba3e0000803f58ffa73eb268aa3e0000803f84d3b23e01fba83e0000803ff90fb93efad0a53e0000803f
+node 25 0 "" "Smooth stroke"
+  component 12
+    field 16 "smooth"
+    field 17 18
+    field 18 true
+    field 19 ""
+    field 20 15 1 0.8 0.16
+    field 21 01000000000070410000803fcdcc4c3f0ad7233e45000000058bc33ed751a53e0000803fae81cd3e8542a43e0000803fc9b0da3e4f239d3e0000803f0742e23e0473a43e0000803f66daee3e3ecba33e0000803f2d3ef53e3be4a63e0000803f6076ff3e9222a23e0000803fff21053f6de2a43e0000803f672c0a3fbed9a63e0000803f5f7b0e3f2a00a63e0000803fabec133f5f7ba63e0000803f20d2173f5ad8a33e0000803fbf7d1d3f2506a13e0000803fe5b8233ffb22a13e0000803fe3c7283fbcb3a63e0000803ff5a12b3f933ab13e0000803f95f12f3f6896b43e0000803fef03303f77d6be3e0000803ff0c42c3f342ecc3e0000803fcd06313fec69d73e0000803fa33b303fac39e03e0000803f7d3f2d3f9869eb3e0000803fba142f3fd3bcf33e0000803fbc96303f0cb0ff3e0000803ff67a2f3fe8d9043f0000803f1afa2f3f1e160a3f0000803f24b42d3f8c840e3f0000803fa0372d3fce8d113f0000803f94132d3f2d95173f0000803f325a2f3f450d1e3f0000803f8e1e2f3fa392223f0000803f90662c3f2d21273f0000803f7bbd2b3f1e8a2a3f0000803f62be243f63b92d3f0000803f87a2203f14ae2f3f0000803ffbe81c3f923f303f0000803f5d50173f42ec2c3f0000803f713d123fbd35303f0000803fe1620d3f8143303f0000803fb806063ff7062f3f0000803f60c8023ff5f32e3f0000803f43adf93e3c66303f0000803f9f02f03e54c62f3f0000803f5d33e93ef9492d3f0000803f8c10de3e6f47303f0000803f07b1d33efe652f3f0000803f0b63cb3e90da2c3f0000803f3693bf3e3acc2f3f0000803f38f8b23ee0d62d3f0000803fc768ad3e99f52a3f0000803f27c2a63e1a8b263f0000803fcb849f3e058b233f0000803fe4149d3e87c41d3f0000803f49baa63eed81163f0000803f36ab9e3ecde9123f0000803f1b64a23e7e570c3f0000803f25cca43eba6b093f0000803f86c9a43e0057023f0000803f787aa53e6ccffc3e0000803f6d569d3e5d16f33e0000803f36ab9e3e0b63eb3e0000803f82ff9d3ee50adf3e0000803fc993a43e8eccd33e0000803fbc05a23e378ec83e0000803faddda63e12c2c33e0000803f48c4a43ed15cb73e0000803ffc8cab3e5396b13e0000803f7e18b13eaebba93e0000803febffbc3eb4b0a73e0000803f
+node 26 0 "" "Raise stroke"
+  component 12
+    field 16 "raise"
+    field 17 19
+    field 18 true
+    field 19 ""
+    field 20 34 1 1 0.16
+    field 21 01000000000008420000803f0000803f0ad7233e190000009604c83e62d64b3e0000803f4a98d93e6974473e0000803f45f0ff3e39b4483e0000803fe0840a3fdc46633e0000803fe887193f6bd4433e0000803f7d5c333fd157803e0000803fe09c393f2844903e0000803f3eb3443f77d6ae3e0000803feeeb483f5e11dc3e0000803f3832473f7c0ff73e0000803f3d9b4d3fe92b103f0000803f486d4a3f33161d3f0000803fc2c04b3fdc9d2d3f0000803f65e41c3fb919463f0000803fddcd133f8e234e3f0000803febff043f696f483f0000803fcb10c73ecec24e3f0000803f683fb23eb9df493f0000803f705f973eaa65433f0000803ff016883e936f363f0000803f594c6c3efd82ed3e0000803fd5ca643e3810d23e0000803fae126c3e29e8b63e0000803fab21713e55d9973e0000803f0c1f913ef4e06e3e0000803f
+node 27 0 "" "Raise stroke"
+  component 12
+    field 16 "raise"
+    field 17 20
+    field 18 true
+    field 19 ""
+    field 20 34 1 1 0.16
+    field 21 01000000000008420000803f0000803f0ad7233e1d000000957dc73e3d44233e0000803f6935e43e6ccf2c3e0000803f9d9dfc3e21c8413e0000803f6c3e0e3f4018383e0000803f80651d3fd55b233e0000803fae81253fcb843f3e0000803f87e1333f0820353e0000803ff19d483f529b783e0000803f64cc553fdac9b03e0000803f73d7523fdf89c93e0000803f2601523f3baa123f0000803f431c5b3f42cf1e3f0000803f61fd4f3f19732f3f0000803f8cf84e3f31ce373f0000803f50c73b3fb3294f3f0000803fb6d6273fa9fb503f0000803fdac9103fa99f573f0000803fc1a8043ff90f593f0000803fd34db23e92b3583f0000803f05869c3ef4f84d3f0000803f342e7c3e5795453f0000803fdb334b3e8195333f0000803fe813393e6c040a3f0000803f2ba43c3ee948ee3e0000803f91d0163ee9b7bf3e0000803f5f072e3ebe9f9a3e0000803f3a5d763edeab763e0000803fbc05923e1895343e0000803f76379f3e20632e3e0000803f
+node 28 0 "" "Raise stroke"
+  component 12
+    field 16 "raise"
+    field 17 21
+    field 18 true
+    field 19 ""
+    field 20 34 1 1 0.16
+    field 21 01000000000008420000803f0000803f0ad7233e270000003507c83e9221c73d0000803fd2c6e13e2e71c43d0000803f0265f33e99d3053e0000803f8e580b3f9415c33d0000803f97391d3f8655fc3d0000803f9626253f02f1fa3d0000803f8c84363f467ce73d0000803f87a2503f7d5c3b3e0000803fe3df573fe9b76f3e0000803f27a0593f29058d3e0000803f19ad633f0b5ea43e0000803f82ff5d3f9e24bd3e0000803f5bb65e3f12c2e33e0000803f31085c3f0612f43e0000803f03b25f3fb5fd0b3f0000803fc4b1663ff3711d3f0000803fdeb05d3f3cbd2a3f0000803f44345a3f2d09303f0000803fe4495a3f44a8423f0000803f97a8463f384a563f0000803fbaf7383ff2b55f3f0000803f7b66293f4a07633f0000803fd578213f2315663f0000803f3ae9ed3e5bb65e3f0000803fa75cd13e3c885d3f0000803f26019a3e50365d3f0000803f0bd26c3e65df553f0000803f35d2123e5a9e473f0000803fa0a6d63d7e002a3f0000803fd9940b3ebbf2113f0000803f4b75c13deaec043f0000803f40c1c53dd482e73e0000803f832fcc3d533fcf3e0000803f6cb2063eb402b33e0000803f8c15153ec3f0813e0000803f04564e3e0681553e0000803f2a3a723e2b353b3e0000803f0cea8b3e47201e3e0000803f9912a93e3108ec3d0000803f
+node 29 0 "" "Raise stroke"
+  component 12
+    field 16 "raise"
+    field 17 22
+    field 18 true
+    field 19 ""
+    field 20 7 0.8 0.8 0.16
+    field 21 010000000000e040cdcc4c3fcdcc4c3f0ad7233e300000001d38b73e46d3593e0000803fba83c83e802b393e0000803fe86abb3e075f583e0000803f6a13b73eb3b55e3e0000803f0248053f81b2493e0000803fe6cb033fac8b3b3e0000803f82900c3faa432e3e0000803f9e24053f3db83b3e0000803fb8061e3f734b4b3e0000803fe17a1c3f9eea503e0000803febff243fda55683e0000803f4c89243f2041513e0000803fc9762e3f3b53283e0000803f20982b3fecdd3f3e0000803ffca9293fb48e4a3e0000803fe8de2b3fce533d3e0000803fefac453fb5547e3e0000803f18ec463f4a078b3e0000803f4a29403f89d28e3e0000803f14b33e3fa52c933e0000803fd7dd4c3f68228c3e0000803f2bfb4e3fe3fc8d3e0000803fd157483fd5ca943e0000803f3be4463f3c83963e0000803f48a74e3ffab3ef3e0000803f82e7563ff67fee3e0000803fd448533f8b54e83e0000803f2dcf4b3f0c07e23e0000803f6c26473fd717193f0000803f4f584a3fffec173f0000803fde934f3fa5a0133f0000803fdd07483f5183193f0000803fa8e3193f323d413f0000803f12a51d3fb268423f0000803f9fab1d3f23be433f0000803f543a203f9cdc473f0000803f9d63e03e9609473f0000803f9d80e63e5183413f0000803f8deef03ee4bd423f0000803f1c25df3e9912413f0000803fd595af3e1f80543f0000803f73d7b23e87334f3f0000803f7424a73e58ca4a3f0000803f27bdaf3ede02513f0000803f10404a3ee2ccef3e0000803f18784e3e7862f63e0000803f4c8e5b3e80d4e63e0000803f603c633e3b36e23e0000803f
+node 30 0 "" "Raise stroke"
+  component 12
+    field 16 "raise"
+    field 17 23
+    field 18 true
+    field 19 ""
+    field 20 4 0.7 0.8 0.16
+    field 21 01000000000080403333333fcdcc4c3f0ad7233e18000000ba83c83e802b393e0000803fe86abb3e075f583e0000803f6a13b73eb3b55e3e0000803fe6cb033fac8b3b3e0000803fb8061e3f734b4b3e0000803fe17a1c3f9eea503e0000803ffca9293fb48e4a3e0000803fe8de2b3fce533d3e0000803fefac453fb5547e3e0000803f18ec463f4a078b3e0000803f2bfb4e3fe3fc8d3e0000803f48a74e3ffab3ef3e0000803fd448533f8b54e83e0000803f2dcf4b3f0c07e23e0000803f6c26473fd717193f0000803f4f584a3fffec173f0000803fde934f3fa5a0133f0000803fdd07483f5183193f0000803f9d63e03e9609473f0000803f8deef03ee4bd423f0000803f73d7b23e87334f3f0000803f10404a3ee2ccef3e0000803f4c8e5b3e80d4e63e0000803f603c633e3b36e23e0000803f
+node 31 0 "" "Paint stroke"
+  component 12
+    field 16 "paint"
+    field 17 24
+    field 18 true
+    field 19 "cde54ff1b92b787435d64dbbef72c242"
+    field 20 6 1 0.6 0.16
+    field 21 010000000000c0400000803f9a99193f0ad7233e300000001d38b73e46d3593e0000803fba83c83e802b393e0000803fe86abb3e075f583e0000803f6a13b73eb3b55e3e0000803f0248053f81b2493e0000803fe6cb033fac8b3b3e0000803f82900c3faa432e3e0000803f9e24053f3db83b3e0000803fb8061e3f734b4b3e0000803fe17a1c3f9eea503e0000803febff243fda55683e0000803f4c89243f2041513e0000803fc9762e3f3b53283e0000803f20982b3fecdd3f3e0000803ffca9293fb48e4a3e0000803fe8de2b3fce533d3e0000803fefac453fb5547e3e0000803f18ec463f4a078b3e0000803f4a29403f89d28e3e0000803f14b33e3fa52c933e0000803fd7dd4c3f68228c3e0000803f2bfb4e3fe3fc8d3e0000803fd157483fd5ca943e0000803f3be4463f3c83963e0000803f48a74e3ffab3ef3e0000803f82e7563ff67fee3e0000803fd448533f8b54e83e0000803f2dcf4b3f0c07e23e0000803f6c26473fd717193f0000803f4f584a3fffec173f0000803fde934f3fa5a0133f0000803fdd07483f5183193f0000803fa8e3193f323d413f0000803f12a51d3fb268423f0000803f9fab1d3f23be433f0000803f543a203f9cdc473f0000803f9d63e03e9609473f0000803f9d80e63e5183413f0000803f8deef03ee4bd423f0000803f1c25df3e9912413f0000803fd595af3e1f80543f0000803f73d7b23e87334f3f0000803f7424a73e58ca4a3f0000803f27bdaf3ede02513f0000803f10404a3ee2ccef3e0000803f18784e3e7862f63e0000803f4c8e5b3e80d4e63e0000803f603c633e3b36e23e0000803f
+node 32 0 "" "Paint fir"
+  component 21
+    field 78 "fir"
+    field 79 "paint"
+    field 80 0 90 -10000 10000
+    field 81 4
+    field 82 true
+    field 83 01000000000000419a99193f9a99193f0ad7233e1c0000004486d53e836e9f3e0000803fa358de3e166a9d3e0000803f4243ff3ed82aa13e0000803f51bd053f76a6a03e0000803f0360143ff129a03e0000803f6ac12b3fe5b8c33e0000803f03782b3f2b4dca3e0000803f6c432d3f19e7df3e0000803fdae12f3fe17af43e0000803f5f292b3ff52d0b3f0000803f77672d3f0c93113f0000803f4dd6303fdf89193f0000803fbc3f2e3f73f4283f0000803f7fde243f16a4293f0000803f79921c3fb30c313f0000803f8c4a123f22712f3f0000803f693a0b3fe36b2f3f0000803fe3c2e13eddd22a3f0000803f4625d53e7dcb2c3f0000803f1b4cc33e546f2d3f0000803f9318a43e1bbb1c3f0000803f4c71a53e6935143f0000803f3eae9d3ea987083f0000803f15529e3ef20c023f0000803f4ca6aa3e6e69f53e0000803f809aaa3eea95d23e0000803f3d44a33ebda9c83e0000803f54a9a93e37fdb93e0000803f
+node 33 0 "" "Paint fir"
+  component 21
+    field 78 "fir"
+    field 79 "paint"
+    field 80 0 90 -10000 10000
+    field 81 5
+    field 82 true
+    field 83 01000000000050410000003f9a99193f0ad7233e22000000b324c03e2bf6873e0000803f232dd53eaeb6823e0000803fe414ed3e53b3873e0000803f2636ff3ebed9863e0000803f7fd90d3f09336d3e0000803f45bb123f2d215f3e0000803ff4fd1c3f59fa803e0000803f950e2e3f62a1763e0000803f8121333feae78d3e0000803fb0553a3f603c933e0000803f37fd393f1cf0a93e0000803f1843413f410eea3e0000803f92b3403ff2d2fd3e0000803f6de2443f5b08123f0000803fe02d403f325a1f3f0000803f7099433f357b283f0000803fed9e2c3f2367413f0000803f944d213f1cd3433f0000803f7e1d183f868f403f0000803f8be00f3fec2f433f0000803fddeff03ef376443f0000803f884bde3ebf7d3d3f0000803f5a649b3e4182423f0000803fa7cb923e14793a3f0000803f44dd873e670a2d3f0000803fa27f623ebf60273f0000803f26016a3e1361133f0000803faf7c763e2a74fe3e0000803f4be56d3e0e84e43e0000803f8998723e715ad03e0000803fc1ad7b3ee3dfb73e0000803ff1636c3eaf25a43e0000803f8620873ec53d963e0000803f1904a63e2592683e0000803f
+node 34 0 "" "Paint fir"
+  component 21
+    field 78 "fir"
+    field 79 "paint"
+    field 80 0 90 -10000 10000
+    field 81 6
+    field 82 true
+    field 83 0100000000009041cdcccc3e9a99193f0ad7233e1b000000e50abf3eebad213e0000803fdd41043f36c8043e0000803ffa0a123ffa44de3d0000803fd23a3a3ffbae083e0000803fd61c403f15525e3e0000803ff86b523fb1dc723e0000803f1b9e5e3fc3d3bb3e0000803f679b533fad51cf3e0000803f5b42563f8f36ee3e0000803f5986583f54e30d3f0000803f50df523fc8072d3f0000803f3ed04a3fa7224d3f0000803fd5ca3c3fdffd593f0000803f09e1293f7c44543f0000803f69351c3f003a5c3f0000803f179ff23e85b65c3f0000803f4c54bf3e876d5b3f0000803fdac9a03efe60583f0000803fc72e813e399c513f0000803f9279443ed7dd443f0000803fe84d453ec2862f3f0000803f624a043e2d3e153f0000803f5890063e2f17d13e0000803fd9eb3d3e98faa93e0000803fc1a8243efd9f833e0000803f3a926b3e614f5b3e0000803f060d8d3e2b4d2a3e0000803f
+node 35 0 "" "Paint broadleaf tree"
+  component 21
+    field 78 "broadleaf"
+    field 79 "paint"
+    field 80 0 90 -10000 10000
+    field 81 7
+    field 82 true
+    field 83 01000000000010410000003f9a99193f0ad7233e100000001f68c53e83868e3e0000803fb858e13e97ad853e0000803f5fef2e3f27da953e0000803f42b2383fdf89e93e0000803f840d373fda030d3f0000803fae47313fe02d303f0000803f0b24203f21022e3f0000803fae12fc3e87503d3f0000803f14d0e43eb56c2d3f0000803f7aaaa33e3a233a3f0000803fadc0903ee0db243f0000803ff44fa03e1fd7163f0000803f787aa53ee5b80b3f0000803f465fa13e7120f43e0000803fbd8ca23e51a5d63e0000803ff6ee8f3eac39b03e0000803f
+node 36 0 "" "Paint shrub"
+  component 21
+    field 78 "shrub"
+    field 79 "paint"
+    field 80 0 90 -10000 10000
+    field 81 8
+    field 82 true
+    field 83 010000000000c040cdcccc3e3333333f0ad7233e1a0000001b64c23eca6cb03e0000803fc021d43ec139b33e0000803f4260f53e6b9fae3e0000803f868f003f75cdb43e0000803ffa44163fd3deb03e0000803f3563213f350caf3e0000803f9964243ff640bb3e0000803f1956293f79e9c63e0000803fbb0f283f2c9fd53e0000803f3563293f5ddce63e0000803fc971273f8464093f0000803f7155293fb9c7123f0000803f48fe283f17d9163f0000803fcbf3203f4bea243f0000803fbe9ffa3e9678283f0000803fe7c6e43e8e3b253f0000803fe78cd83e9604283f0000803f9ca7ca3ea60f253f0000803fe067bc3e8acd273f0000803f3cbdb23edeab1e3f0000803ff359ae3e2b4d1a3f0000803ff836ad3e7adf083f0000803f950eb63e1fbfe73e0000803f1dacaf3e2fa3d83e0000803f3563b13eeacac73e0000803ff8aab53e46ebb83e0000803f
+node 37 0 "" "Paint grass"
+  component 21
+    field 78 "grass"
+    field 79 "paint"
+    field 80 0 90 -10000 10000
+    field 81 9
+    field 82 true
+    field 83 0100000000003041cdcc4c3f3333333f0ad7233e1f000000529bc83e4c8ebb3e0000803fb806d63e0dabb83e0000803f7bbdeb3eb072b83e0000803fbf60f73eac1cba3e0000803fff3e033f8638b63e0000803fca6c103f74d2bb3e0000803f2b30143feb90bb3e0000803fb4c81e3f27c2b63e0000803fe067243f1e6dcc3e0000803f6137243f16f6d43e0000803f60b0233fec86ed3e0000803fde76213f3602013f0000803f9318243fa25d053f0000803fddcd233f4f58123f0000803f4a7b233fbec1173f0000803f1d20203fcd06213f0000803ff4a61a3fda38223f0000803f74ea123f1f11233f0000803f50e4093f2827223f0000803f8a3c013f85ce233f0000803fa644f23e88f4233f0000803f1ec4de3edc63213f0000803f3a75c53e1e16223f0000803f94f6b63eb8061e3f0000803fbd6fbc3ed179153f0000803f50c2bc3eb0030f3f0000803fc425b73e10af033f0000803f1e16ba3ec3f5f83e0000803f774ab73ea06cea3e0000803fa4c2b83eae64d73e0000803f74d2bb3e1058c93e0000803f
+node 38 - "" "Directional Light"
   component 3
     field 3 -0.329809 0.404739 0.159316 0.837873
     field 4 0 30 0
@@ -384,7 +517,7 @@ node 22 - "" "Directional Light"
     field 39 0.7853982
     field 40 true
     field 41 true
-node 23 - "" "Volumetric Clouds"
+node 39 - "" "Volumetric Clouds"
   component 14
     field 42 true
     field 43 "broken"
@@ -392,278 +525,324 @@ node 23 - "" "Volumetric Clouds"
     field 45 0.57
     field 46 "balanced"
     field 47 "neutral"
-node 24 - "" "BlueKeep"
+node 40 - "" "Arrow"
+  component 3
+    field 3 0 0 0 1
+    field 4 48 -20 48
+    field 5 1 1 1
+  component 4
+    field 6 false
+    field 7 false
+  component 15
+    field 48 "72bbafc9da77a176dbff6420c3633e33"
+    field 49 "af7cde0369765193d3ee562b3b6c3b91"
+  component 16
+    field 50 "af7cde0369765193d3ee562b3b6c3b91"
+    field 51 "702bcfc236658def95218f9149d9f9b9"
+    field 52 "906f15cbab823d6ee4339e82bce993b1"
+    field 53 ""
+    field 54 ""
+    field 55 ""
+    field 56 ""
+    field 57 ""
+    field 58 ""
+    field 59 ""
+    field 60 ""
+    field 61 ""
+    field 62 ""
+    field 63 ""
+    field 64 ""
+    field 65 ""
+node 41 - "" "BlueKeep"
   component 3
     field 3 0 0 0 1
     field 4 15 2.2 81
     field 5 1 1 1
-  component 8
-    field 9 3 1.8
-    field 10 0.86 0.93 1
   component 15
-    field 48 "assets/primitives/BlueKeep.cyprim"
-    field 49 "materials/masonry.cygraph"
+    field 48 "6aad4b98f27d5c2bb5f62c4ca650cc42"
+    field 49 "f4b522f462861459095d9b5aefd5e7e2"
   component 16
+    field 50 "f4b522f462861459095d9b5aefd5e7e2"
+    field 51 "b386747d8eeec4f186d0014eb7ccd598"
+    field 52 ""
+    field 53 ""
+    field 54 "ef9078b6ef7181da883294662ca06268"
+    field 55 "e54425c2ea170413330ed1b1a78c4df2"
+    field 56 "f29ae3228a4d8d4fb402764254fbeacb"
+    field 57 ""
+    field 58 ""
+    field 59 ""
+    field 60 ""
+    field 61 ""
+    field 62 ""
+    field 63 ""
+    field 64 ""
+    field 65 ""
   component 17
-    field 50 "box"
-    field 51 4 2.5 3.5
-    field 52 0.5
-    field 53 2
-    field 54 false
   component 18
-    field 55 "Building"
+    field 66 "box"
+    field 67 4 2.5 3.5
+    field 68 0.5
+    field 69 2
+    field 70 false
+  component 19
+    field 71 "Building"
     field 124 "keep"
     field 126 1500
     field 127 50
     field 128 0
     field 129 300
-  component 23
-    field 89 1
-    field 90 0 0 0
-    field 91 0
-    field 92 1
-    field 93 4.6 3 4.1
-    field 94 63
-node 25 24 "" "BlueRoof"
-  component 3
-    field 3 0 0 0 1
-    field 4 0 2.8 0
-    field 5 1 1 1
-  component 9
-    field 11 0.03 0.16 0.6
-    field 12 0.6
-  component 15
-    field 48 "assets/primitives/BlueRoof.cyprim"
-    field 49 "materials/paint.cygraph"
-node 26 - "" "BlueTowerA"
+  component 24
+    field 105 1
+    field 106 0 0 0
+    field 107 0
+    field 108 1
+    field 109 4.6 3 4.1
+    field 110 63
+node 42 - "" "BlueTowerA"
   component 3
     field 3 0 0 0 1
     field 4 24 2.8 81
     field 5 1 1 1
-  component 8
-    field 9 1 2.2
-    field 10 0.86 0.93 1
   component 15
-    field 48 "assets/primitives/BlueTowerA.cyprim"
-    field 49 "materials/masonry.cygraph"
+    field 48 "2da1a1431a3d9cb2cd73b45534479eee"
+    field 49 "f4b522f462861459095d9b5aefd5e7e2"
   component 16
+    field 50 "f4b522f462861459095d9b5aefd5e7e2"
+    field 51 "b386747d8eeec4f186d0014eb7ccd598"
+    field 52 ""
+    field 53 ""
+    field 54 "ef9078b6ef7181da883294662ca06268"
+    field 55 "e54425c2ea170413330ed1b1a78c4df2"
+    field 56 "f29ae3228a4d8d4fb402764254fbeacb"
+    field 57 ""
+    field 58 ""
+    field 59 ""
+    field 60 ""
+    field 61 ""
+    field 62 ""
+    field 63 ""
+    field 64 ""
+    field 65 ""
   component 17
-    field 50 "box"
-    field 51 1.3 3.2 1.3
-    field 52 0.5
-    field 53 2
-    field 54 false
   component 18
-    field 55 "Building"
+    field 66 "box"
+    field 67 1.3 3.2 1.3
+    field 68 0.5
+    field 69 2
+    field 70 false
+  component 19
+    field 71 "Building"
     field 124 "tower"
     field 126 500
     field 130 16
     field 131 1.2
     field 132 12
-  component 23
-    field 89 1
-    field 90 0 0 0
-    field 91 0
-    field 92 1
-    field 93 1.9 3 1.9
-    field 94 63
-node 27 26 "" "BlueCapA"
-  component 3
-    field 3 0 0 0 1
-    field 4 0 3.4 0
-    field 5 1 1 1
-  component 9
-    field 11 0.03 0.16 0.6
-    field 12 0.6
-  component 15
-    field 48 "assets/primitives/BlueCapA.cyprim"
-    field 49 "materials/paint.cygraph"
-node 28 - "" "BlueTowerB"
+  component 24
+    field 105 1
+    field 106 0 0 0
+    field 107 0
+    field 108 1
+    field 109 1.9 3 1.9
+    field 110 63
+node 43 - "" "BlueTowerB"
   component 3
     field 3 0 0 0 1
     field 4 15 2.8 72
     field 5 1 1 1
-  component 8
-    field 9 1 2.2
-    field 10 0.86 0.93 1
   component 15
-    field 48 "assets/primitives/BlueTowerB.cyprim"
-    field 49 "materials/masonry.cygraph"
+    field 48 "2da1a1431a3d9cb2cd73b45534479eee"
+    field 49 "f4b522f462861459095d9b5aefd5e7e2"
   component 16
+    field 50 "f4b522f462861459095d9b5aefd5e7e2"
+    field 51 "b386747d8eeec4f186d0014eb7ccd598"
+    field 52 ""
+    field 53 ""
+    field 54 "ef9078b6ef7181da883294662ca06268"
+    field 55 "e54425c2ea170413330ed1b1a78c4df2"
+    field 56 "f29ae3228a4d8d4fb402764254fbeacb"
+    field 57 ""
+    field 58 ""
+    field 59 ""
+    field 60 ""
+    field 61 ""
+    field 62 ""
+    field 63 ""
+    field 64 ""
+    field 65 ""
   component 17
-    field 50 "box"
-    field 51 1.3 3.2 1.3
-    field 52 0.5
-    field 53 2
-    field 54 false
   component 18
-    field 55 "Building"
+    field 66 "box"
+    field 67 1.3 3.2 1.3
+    field 68 0.5
+    field 69 2
+    field 70 false
+  component 19
+    field 71 "Building"
     field 124 "tower"
     field 126 500
     field 130 16
     field 131 1.2
     field 132 12
-  component 23
-    field 89 1
-    field 90 0 0 0
-    field 91 0
-    field 92 1
-    field 93 1.9 3 1.9
-    field 94 63
-node 29 28 "" "BlueCapB"
-  component 3
-    field 3 0 0 0 1
-    field 4 0 3.4 0
-    field 5 1 1 1
-  component 9
-    field 11 0.03 0.16 0.6
-    field 12 0.6
-  component 15
-    field 48 "assets/primitives/BlueCapB.cyprim"
-    field 49 "materials/paint.cygraph"
-node 30 - "" "BlueBase"
+  component 24
+    field 105 1
+    field 106 0 0 0
+    field 107 0
+    field 108 1
+    field 109 1.9 3 1.9
+    field 110 63
+node 44 - "" "BlueBase"
   component 3
     field 3 0 0 0 1
     field 4 24 0 72
     field 5 1 1 1
-node 31 - "" "RedKeep"
+node 45 - "" "RedKeep"
   component 3
-    field 3 0 0 0 1
+    field 3 0 1 0 0
     field 4 81 2.2 15
     field 5 1 1 1
-  component 8
-    field 9 3 1.8
-    field 10 1 0.9 0.84
   component 15
-    field 48 "assets/primitives/RedKeep.cyprim"
-    field 49 "materials/masonry.cygraph"
+    field 48 "6aad4b98f27d5c2bb5f62c4ca650cc42"
+    field 49 "f4b522f462861459095d9b5aefd5e7e2"
   component 16
+    field 50 "f4b522f462861459095d9b5aefd5e7e2"
+    field 51 "b386747d8eeec4f186d0014eb7ccd598"
+    field 52 ""
+    field 53 ""
+    field 54 "ef9078b6ef7181da883294662ca06268"
+    field 55 "a8344a3e88e297fffee0e8b23069210c"
+    field 56 "b22d66278dfdf038b70180082a1f856e"
+    field 57 ""
+    field 58 ""
+    field 59 ""
+    field 60 ""
+    field 61 ""
+    field 62 ""
+    field 63 ""
+    field 64 ""
+    field 65 ""
   component 17
-    field 50 "box"
-    field 51 4 2.5 3.5
-    field 52 0.5
-    field 53 2
-    field 54 false
   component 18
-    field 55 "Building"
+    field 66 "box"
+    field 67 4 2.5 3.5
+    field 68 0.5
+    field 69 2
+    field 70 false
+  component 19
+    field 71 "Building"
     field 124 "keep"
     field 126 1500
     field 127 50
     field 128 0
     field 129 300
     field 133 1
-  component 23
-    field 89 1
-    field 90 0 0 0
-    field 91 0
-    field 92 1
-    field 93 4.6 3 4.1
-    field 94 63
-node 32 31 "" "RedRoof"
+  component 24
+    field 105 1
+    field 106 0 0 0
+    field 107 0
+    field 108 1
+    field 109 4.6 3 4.1
+    field 110 63
+node 46 - "" "RedTowerA"
   component 3
-    field 3 0 0 0 1
-    field 4 0 2.8 0
-    field 5 1 1 1
-  component 9
-    field 11 0.6 0.04 0.03
-    field 12 0.6
-  component 15
-    field 48 "assets/primitives/RedRoof.cyprim"
-    field 49 "materials/paint.cygraph"
-node 33 - "" "RedTowerA"
-  component 3
-    field 3 0 0 0 1
+    field 3 0 1 0 0
     field 4 72 2.8 15
     field 5 1 1 1
-  component 8
-    field 9 1 2.2
-    field 10 1 0.9 0.84
   component 15
-    field 48 "assets/primitives/RedTowerA.cyprim"
-    field 49 "materials/masonry.cygraph"
+    field 48 "2da1a1431a3d9cb2cd73b45534479eee"
+    field 49 "f4b522f462861459095d9b5aefd5e7e2"
   component 16
+    field 50 "f4b522f462861459095d9b5aefd5e7e2"
+    field 51 "b386747d8eeec4f186d0014eb7ccd598"
+    field 52 ""
+    field 53 ""
+    field 54 "ef9078b6ef7181da883294662ca06268"
+    field 55 "a8344a3e88e297fffee0e8b23069210c"
+    field 56 "b22d66278dfdf038b70180082a1f856e"
+    field 57 ""
+    field 58 ""
+    field 59 ""
+    field 60 ""
+    field 61 ""
+    field 62 ""
+    field 63 ""
+    field 64 ""
+    field 65 ""
   component 17
-    field 50 "box"
-    field 51 1.3 3.2 1.3
-    field 52 0.5
-    field 53 2
-    field 54 false
   component 18
-    field 55 "Building"
+    field 66 "box"
+    field 67 1.3 3.2 1.3
+    field 68 0.5
+    field 69 2
+    field 70 false
+  component 19
+    field 71 "Building"
     field 124 "tower"
     field 126 500
     field 130 16
     field 131 1.2
     field 132 12
     field 133 1
-  component 23
-    field 89 1
-    field 90 0 0 0
-    field 91 0
-    field 92 1
-    field 93 1.9 3 1.9
-    field 94 63
-node 34 33 "" "RedCapA"
+  component 24
+    field 105 1
+    field 106 0 0 0
+    field 107 0
+    field 108 1
+    field 109 1.9 3 1.9
+    field 110 63
+node 47 - "" "RedTowerB"
   component 3
-    field 3 0 0 0 1
-    field 4 0 3.4 0
-    field 5 1 1 1
-  component 9
-    field 11 0.6 0.04 0.03
-    field 12 0.6
-  component 15
-    field 48 "assets/primitives/RedCapA.cyprim"
-    field 49 "materials/paint.cygraph"
-node 35 - "" "RedTowerB"
-  component 3
-    field 3 0 0 0 1
+    field 3 0 1 0 0
     field 4 81 2.8 24
     field 5 1 1 1
-  component 8
-    field 9 1 2.2
-    field 10 1 0.9 0.84
   component 15
-    field 48 "assets/primitives/RedTowerB.cyprim"
-    field 49 "materials/masonry.cygraph"
+    field 48 "2da1a1431a3d9cb2cd73b45534479eee"
+    field 49 "f4b522f462861459095d9b5aefd5e7e2"
   component 16
+    field 50 "f4b522f462861459095d9b5aefd5e7e2"
+    field 51 "b386747d8eeec4f186d0014eb7ccd598"
+    field 52 ""
+    field 53 ""
+    field 54 "ef9078b6ef7181da883294662ca06268"
+    field 55 "a8344a3e88e297fffee0e8b23069210c"
+    field 56 "b22d66278dfdf038b70180082a1f856e"
+    field 57 ""
+    field 58 ""
+    field 59 ""
+    field 60 ""
+    field 61 ""
+    field 62 ""
+    field 63 ""
+    field 64 ""
+    field 65 ""
   component 17
-    field 50 "box"
-    field 51 1.3 3.2 1.3
-    field 52 0.5
-    field 53 2
-    field 54 false
   component 18
-    field 55 "Building"
+    field 66 "box"
+    field 67 1.3 3.2 1.3
+    field 68 0.5
+    field 69 2
+    field 70 false
+  component 19
+    field 71 "Building"
     field 124 "tower"
     field 126 500
     field 130 16
     field 131 1.2
     field 132 12
     field 133 1
-  component 23
-    field 89 1
-    field 90 0 0 0
-    field 91 0
-    field 92 1
-    field 93 1.9 3 1.9
-    field 94 63
-node 36 35 "" "RedCapB"
-  component 3
-    field 3 0 0 0 1
-    field 4 0 3.4 0
-    field 5 1 1 1
-  component 9
-    field 11 0.6 0.04 0.03
-    field 12 0.6
-  component 15
-    field 48 "assets/primitives/RedCapB.cyprim"
-    field 49 "materials/paint.cygraph"
-node 37 - "" "RedBase"
+  component 24
+    field 105 1
+    field 106 0 0 0
+    field 107 0
+    field 108 1
+    field 109 1.9 3 1.9
+    field 110 63
+node 48 - "" "RedBase"
   component 3
     field 3 0 0 0 1
     field 4 72 0 24
     field 5 1 1 1
-node 38 - "" "OldWall1"
+node 49 - "" "OldWall1"
   component 3
     field 3 0 0 0 1
     field 4 40 1.1 47
@@ -674,14 +853,14 @@ node 38 - "" "OldWall1"
   component 15
     field 48 "assets/primitives/OldWall1.cyprim"
     field 49 "materials/masonry.cygraph"
-  component 16
   component 17
-    field 50 "box"
-    field 51 0.45 1.3 2.5
-    field 52 0.5
-    field 53 2
-    field 54 false
-node 39 - "" "OldWall2"
+  component 18
+    field 66 "box"
+    field 67 0.45 1.3 2.5
+    field 68 0.5
+    field 69 2
+    field 70 false
+node 50 - "" "OldWall2"
   component 3
     field 3 0 0 0 1
     field 4 41.6 0.7 43.2
@@ -692,14 +871,14 @@ node 39 - "" "OldWall2"
   component 15
     field 48 "assets/primitives/OldWall2.cyprim"
     field 49 "materials/masonry.cygraph"
-  component 16
   component 17
-    field 50 "box"
-    field 51 1.8 0.9 0.45
-    field 52 0.5
-    field 53 2
-    field 54 false
-node 40 - "" "OldWall3"
+  component 18
+    field 66 "box"
+    field 67 1.8 0.9 0.45
+    field 68 0.5
+    field 69 2
+    field 70 false
+node 51 - "" "OldWall3"
   component 3
     field 3 0 0 0 1
     field 4 56 1.1 50
@@ -710,14 +889,14 @@ node 40 - "" "OldWall3"
   component 15
     field 48 "assets/primitives/OldWall3.cyprim"
     field 49 "materials/masonry.cygraph"
-  component 16
   component 17
-    field 50 "box"
-    field 51 0.45 1.3 2.5
-    field 52 0.5
-    field 53 2
-    field 54 false
-node 41 - "" "OldWall4"
+  component 18
+    field 66 "box"
+    field 67 0.45 1.3 2.5
+    field 68 0.5
+    field 69 2
+    field 70 false
+node 52 - "" "OldWall4"
   component 3
     field 3 0 0 0 1
     field 4 54.4 0.7 53.6
@@ -728,68 +907,82 @@ node 41 - "" "OldWall4"
   component 15
     field 48 "assets/primitives/OldWall4.cyprim"
     field 49 "materials/masonry.cygraph"
-  component 16
   component 17
-    field 50 "box"
-    field 51 1.8 0.9 0.45
-    field 52 0.5
-    field 53 2
-    field 54 false
-node 42 - "" "Banner"
+  component 18
+    field 66 "box"
+    field 67 1.8 0.9 0.45
+    field 68 0.5
+    field 69 2
+    field 70 false
+node 53 - "" "Banner"
   component 3
     field 3 0 0 0 1
     field 4 24 2.2 70
     field 5 1 1 1
-  component 9
-    field 11 0.1 0.45 0.9
-    field 12 0.4
   component 15
-    field 48 "assets/primitives/Banner.cyprim"
-    field 49 "materials/paint.cygraph"
-node 43 - "" "Commander"
+    field 48 "9e79af819d985cc6f70a67eaf0aa4b1f"
+    field 49 "f4b522f462861459095d9b5aefd5e7e2"
+  component 16
+    field 50 ""
+    field 51 "b386747d8eeec4f186d0014eb7ccd598"
+    field 52 ""
+    field 53 ""
+    field 54 ""
+    field 55 ""
+    field 56 "f29ae3228a4d8d4fb402764254fbeacb"
+    field 57 ""
+    field 58 ""
+    field 59 ""
+    field 60 ""
+    field 61 ""
+    field 62 ""
+    field 63 ""
+    field 64 ""
+    field 65 ""
+node 54 - "" "Commander"
   component 3
     field 3 0 0 0 1
     field 4 24 0 76
     field 5 1 1 1
-  component 18
-    field 55 "Commander"
-    field 56 96
-node 44 - "" "Camera"
+  component 19
+    field 71 "Commander"
+    field 72 96
+node 55 - "" "Camera"
   component 3
     field 3 0 0 0 1
     field 4 30 32 86
     field 5 1 1 1
-  component 19
-    field 57 0
-    field 58 0.9
-    field 59 0.1
-    field 60 10000
-    field 61 true
-node 45 - "" "Navigation World 1"
-  component 21
-    field 69 1
-    field 70 0.4
-    field 71 1.8
-    field 72 45
-    field 73 0.4
-    field 74 0.4
+  component 20
+    field 73 0
+    field 74 0.9
     field 75 0.1
-    field 76 16
-    field 77 -1
-    field 78 -1
-    field 79 1
-    field 80 0
-    field 81 4335858000203637823
-    field 82 5317413752555584410
-    field 83 36
-    field 84 "navigation/3c2c0fe0faac643f.cynavmesh"
-node 46 - "" "Nav Mesh Surface"
+    field 76 10000
+    field 77 true
+node 56 - "" "Navigation World 1"
   component 22
     field 85 1
-    field 86 0 -4 0
-    field 87 96 12 96
-    field 88 false
-node 47 - "" "Gold 1"
+    field 86 0.4
+    field 87 1.8
+    field 88 45
+    field 89 0.4
+    field 90 0.4
+    field 91 0.1
+    field 92 16
+    field 93 -1
+    field 94 -1
+    field 95 1
+    field 96 0
+    field 97 -2603672722140809806
+    field 98 -1163111331848682688
+    field 99 36
+    field 100 "navigation/dbdde5743d6c35b2.cynavmesh"
+node 57 - "" "Nav Mesh Surface"
+  component 23
+    field 101 1
+    field 102 0 -4 0
+    field 103 96 12 96
+    field 104 false
+node 58 - "" "Gold 1"
   component 3
     field 3 0 0 0 1
     field 4 27 0 87.5
@@ -798,41 +991,41 @@ node 47 - "" "Gold 1"
     field 48 "9f6d33cd0d54179f3ff1a3b7868b724a"
     field 49 "213f49e51ff8cf65182f4694d1bea664"
   component 16
+    field 50 "213f49e51ff8cf65182f4694d1bea664"
+    field 51 "6bf36a8de1c8e4e684011bf1a57a5e3e"
+    field 52 ""
+    field 53 ""
+    field 54 ""
+    field 55 ""
+    field 56 ""
+    field 57 ""
+    field 58 ""
+    field 59 ""
+    field 60 ""
+    field 61 ""
+    field 62 ""
+    field 63 ""
+    field 64 ""
+    field 65 ""
   component 17
-    field 50 "box"
-    field 51 1.5 1.5 1.5
-    field 52 0.5
-    field 53 2
-    field 54 false
   component 18
-    field 55 "Source"
+    field 66 "box"
+    field 67 1.5 1.5 1.5
+    field 68 0.5
+    field 69 2
+    field 70 false
+  component 19
+    field 71 "Source"
     field 124 "gold"
     field 125 6000
-  component 23
-    field 89 1
-    field 90 0 0 0
-    field 91 0
-    field 92 1
-    field 93 2.3 2 2.3
-    field 94 63
-  component 26
-    field 108 "213f49e51ff8cf65182f4694d1bea664"
-    field 109 "6bf36a8de1c8e4e684011bf1a57a5e3e"
-    field 110 ""
-    field 111 ""
-    field 112 ""
-    field 113 ""
-    field 114 ""
-    field 115 ""
-    field 116 ""
-    field 117 ""
-    field 118 ""
-    field 119 ""
-    field 120 ""
-    field 121 ""
-    field 122 ""
-    field 123 ""
-node 48 - "" "Gold 2"
+  component 24
+    field 105 1
+    field 106 0 0 0
+    field 107 0
+    field 108 1
+    field 109 2.3 2 2.3
+    field 110 63
+node 59 - "" "Gold 2"
   component 3
     field 3 0 0 0 1
     field 4 34 0 85
@@ -841,41 +1034,41 @@ node 48 - "" "Gold 2"
     field 48 "9f6d33cd0d54179f3ff1a3b7868b724a"
     field 49 "213f49e51ff8cf65182f4694d1bea664"
   component 16
+    field 50 "213f49e51ff8cf65182f4694d1bea664"
+    field 51 "6bf36a8de1c8e4e684011bf1a57a5e3e"
+    field 52 ""
+    field 53 ""
+    field 54 ""
+    field 55 ""
+    field 56 ""
+    field 57 ""
+    field 58 ""
+    field 59 ""
+    field 60 ""
+    field 61 ""
+    field 62 ""
+    field 63 ""
+    field 64 ""
+    field 65 ""
   component 17
-    field 50 "box"
-    field 51 1.5 1.5 1.5
-    field 52 0.5
-    field 53 2
-    field 54 false
   component 18
-    field 55 "Source"
+    field 66 "box"
+    field 67 1.5 1.5 1.5
+    field 68 0.5
+    field 69 2
+    field 70 false
+  component 19
+    field 71 "Source"
     field 124 "gold"
     field 125 6000
-  component 23
-    field 89 1
-    field 90 0 0 0
-    field 91 0
-    field 92 1
-    field 93 2.3 2 2.3
-    field 94 63
-  component 26
-    field 108 "213f49e51ff8cf65182f4694d1bea664"
-    field 109 "6bf36a8de1c8e4e684011bf1a57a5e3e"
-    field 110 ""
-    field 111 ""
-    field 112 ""
-    field 113 ""
-    field 114 ""
-    field 115 ""
-    field 116 ""
-    field 117 ""
-    field 118 ""
-    field 119 ""
-    field 120 ""
-    field 121 ""
-    field 122 ""
-    field 123 ""
-node 49 - "" "Gold 3"
+  component 24
+    field 105 1
+    field 106 0 0 0
+    field 107 0
+    field 108 1
+    field 109 2.3 2 2.3
+    field 110 63
+node 60 - "" "Gold 3"
   component 3
     field 3 0 0 0 1
     field 4 69 0 8.5
@@ -884,41 +1077,41 @@ node 49 - "" "Gold 3"
     field 48 "9f6d33cd0d54179f3ff1a3b7868b724a"
     field 49 "213f49e51ff8cf65182f4694d1bea664"
   component 16
+    field 50 "213f49e51ff8cf65182f4694d1bea664"
+    field 51 "6bf36a8de1c8e4e684011bf1a57a5e3e"
+    field 52 ""
+    field 53 ""
+    field 54 ""
+    field 55 ""
+    field 56 ""
+    field 57 ""
+    field 58 ""
+    field 59 ""
+    field 60 ""
+    field 61 ""
+    field 62 ""
+    field 63 ""
+    field 64 ""
+    field 65 ""
   component 17
-    field 50 "box"
-    field 51 1.5 1.5 1.5
-    field 52 0.5
-    field 53 2
-    field 54 false
   component 18
-    field 55 "Source"
+    field 66 "box"
+    field 67 1.5 1.5 1.5
+    field 68 0.5
+    field 69 2
+    field 70 false
+  component 19
+    field 71 "Source"
     field 124 "gold"
     field 125 6000
-  component 23
-    field 89 1
-    field 90 0 0 0
-    field 91 0
-    field 92 1
-    field 93 2.3 2 2.3
-    field 94 63
-  component 26
-    field 108 "213f49e51ff8cf65182f4694d1bea664"
-    field 109 "6bf36a8de1c8e4e684011bf1a57a5e3e"
-    field 110 ""
-    field 111 ""
-    field 112 ""
-    field 113 ""
-    field 114 ""
-    field 115 ""
-    field 116 ""
-    field 117 ""
-    field 118 ""
-    field 119 ""
-    field 120 ""
-    field 121 ""
-    field 122 ""
-    field 123 ""
-node 50 - "" "Gold 4"
+  component 24
+    field 105 1
+    field 106 0 0 0
+    field 107 0
+    field 108 1
+    field 109 2.3 2 2.3
+    field 110 63
+node 61 - "" "Gold 4"
   component 3
     field 3 0 0 0 1
     field 4 62 0 11
@@ -927,41 +1120,41 @@ node 50 - "" "Gold 4"
     field 48 "9f6d33cd0d54179f3ff1a3b7868b724a"
     field 49 "213f49e51ff8cf65182f4694d1bea664"
   component 16
+    field 50 "213f49e51ff8cf65182f4694d1bea664"
+    field 51 "6bf36a8de1c8e4e684011bf1a57a5e3e"
+    field 52 ""
+    field 53 ""
+    field 54 ""
+    field 55 ""
+    field 56 ""
+    field 57 ""
+    field 58 ""
+    field 59 ""
+    field 60 ""
+    field 61 ""
+    field 62 ""
+    field 63 ""
+    field 64 ""
+    field 65 ""
   component 17
-    field 50 "box"
-    field 51 1.5 1.5 1.5
-    field 52 0.5
-    field 53 2
-    field 54 false
   component 18
-    field 55 "Source"
+    field 66 "box"
+    field 67 1.5 1.5 1.5
+    field 68 0.5
+    field 69 2
+    field 70 false
+  component 19
+    field 71 "Source"
     field 124 "gold"
     field 125 6000
-  component 23
-    field 89 1
-    field 90 0 0 0
-    field 91 0
-    field 92 1
-    field 93 2.3 2 2.3
-    field 94 63
-  component 26
-    field 108 "213f49e51ff8cf65182f4694d1bea664"
-    field 109 "6bf36a8de1c8e4e684011bf1a57a5e3e"
-    field 110 ""
-    field 111 ""
-    field 112 ""
-    field 113 ""
-    field 114 ""
-    field 115 ""
-    field 116 ""
-    field 117 ""
-    field 118 ""
-    field 119 ""
-    field 120 ""
-    field 121 ""
-    field 122 ""
-    field 123 ""
-node 51 - "" "Timber 1"
+  component 24
+    field 105 1
+    field 106 0 0 0
+    field 107 0
+    field 108 1
+    field 109 2.3 2 2.3
+    field 110 63
+node 62 - "" "Timber 1"
   component 3
     field 3 0 0 0 1
     field 4 8 0 69.5
@@ -970,41 +1163,41 @@ node 51 - "" "Timber 1"
     field 48 "f96e6e6fa9bfe643c5a607c00e3a8bed"
     field 49 "198ff470dd5a2254d20d945cb6c27bf2"
   component 16
+    field 50 "198ff470dd5a2254d20d945cb6c27bf2"
+    field 51 "6873103d1515a91ebba015335ac8d860"
+    field 52 ""
+    field 53 ""
+    field 54 ""
+    field 55 ""
+    field 56 ""
+    field 57 ""
+    field 58 ""
+    field 59 ""
+    field 60 ""
+    field 61 ""
+    field 62 ""
+    field 63 ""
+    field 64 ""
+    field 65 ""
   component 17
-    field 50 "box"
-    field 51 1.7 1.3 1.2
-    field 52 0.5
-    field 53 2
-    field 54 false
   component 18
-    field 55 "Source"
+    field 66 "box"
+    field 67 1.7 1.3 1.2
+    field 68 0.5
+    field 69 2
+    field 70 false
+  component 19
+    field 71 "Source"
     field 124 "wood"
     field 125 1200
-  component 23
-    field 89 1
-    field 90 0 0 0
-    field 91 0
-    field 92 1
-    field 93 2.4 2 1.9
-    field 94 63
-  component 26
-    field 108 "198ff470dd5a2254d20d945cb6c27bf2"
-    field 109 "6873103d1515a91ebba015335ac8d860"
-    field 110 ""
-    field 111 ""
-    field 112 ""
-    field 113 ""
-    field 114 ""
-    field 115 ""
-    field 116 ""
-    field 117 ""
-    field 118 ""
-    field 119 ""
-    field 120 ""
-    field 121 ""
-    field 122 ""
-    field 123 ""
-node 52 - "" "Timber 2"
+  component 24
+    field 105 1
+    field 106 0 0 0
+    field 107 0
+    field 108 1
+    field 109 2.4 2 1.9
+    field 110 63
+node 63 - "" "Timber 2"
   component 3
     field 3 0 0 0 1
     field 4 8 0 74
@@ -1013,41 +1206,41 @@ node 52 - "" "Timber 2"
     field 48 "f96e6e6fa9bfe643c5a607c00e3a8bed"
     field 49 "198ff470dd5a2254d20d945cb6c27bf2"
   component 16
+    field 50 "198ff470dd5a2254d20d945cb6c27bf2"
+    field 51 "6873103d1515a91ebba015335ac8d860"
+    field 52 ""
+    field 53 ""
+    field 54 ""
+    field 55 ""
+    field 56 ""
+    field 57 ""
+    field 58 ""
+    field 59 ""
+    field 60 ""
+    field 61 ""
+    field 62 ""
+    field 63 ""
+    field 64 ""
+    field 65 ""
   component 17
-    field 50 "box"
-    field 51 1.7 1.3 1.2
-    field 52 0.5
-    field 53 2
-    field 54 false
   component 18
-    field 55 "Source"
+    field 66 "box"
+    field 67 1.7 1.3 1.2
+    field 68 0.5
+    field 69 2
+    field 70 false
+  component 19
+    field 71 "Source"
     field 124 "wood"
     field 125 4000
-  component 23
-    field 89 1
-    field 90 0 0 0
-    field 91 0
-    field 92 1
-    field 93 2.4 2 1.9
-    field 94 63
-  component 26
-    field 108 "198ff470dd5a2254d20d945cb6c27bf2"
-    field 109 "6873103d1515a91ebba015335ac8d860"
-    field 110 ""
-    field 111 ""
-    field 112 ""
-    field 113 ""
-    field 114 ""
-    field 115 ""
-    field 116 ""
-    field 117 ""
-    field 118 ""
-    field 119 ""
-    field 120 ""
-    field 121 ""
-    field 122 ""
-    field 123 ""
-node 53 - "" "Timber 3"
+  component 24
+    field 105 1
+    field 106 0 0 0
+    field 107 0
+    field 108 1
+    field 109 2.4 2 1.9
+    field 110 63
+node 64 - "" "Timber 3"
   component 3
     field 3 0 0 0 1
     field 4 43 0 82
@@ -1056,41 +1249,41 @@ node 53 - "" "Timber 3"
     field 48 "f96e6e6fa9bfe643c5a607c00e3a8bed"
     field 49 "198ff470dd5a2254d20d945cb6c27bf2"
   component 16
+    field 50 "198ff470dd5a2254d20d945cb6c27bf2"
+    field 51 "6873103d1515a91ebba015335ac8d860"
+    field 52 ""
+    field 53 ""
+    field 54 ""
+    field 55 ""
+    field 56 ""
+    field 57 ""
+    field 58 ""
+    field 59 ""
+    field 60 ""
+    field 61 ""
+    field 62 ""
+    field 63 ""
+    field 64 ""
+    field 65 ""
   component 17
-    field 50 "box"
-    field 51 1.7 1.3 1.2
-    field 52 0.5
-    field 53 2
-    field 54 false
   component 18
-    field 55 "Source"
+    field 66 "box"
+    field 67 1.7 1.3 1.2
+    field 68 0.5
+    field 69 2
+    field 70 false
+  component 19
+    field 71 "Source"
     field 124 "wood"
     field 125 4000
-  component 23
-    field 89 1
-    field 90 0 0 0
-    field 91 0
-    field 92 1
-    field 93 2.4 2 1.9
-    field 94 63
-  component 26
-    field 108 "198ff470dd5a2254d20d945cb6c27bf2"
-    field 109 "6873103d1515a91ebba015335ac8d860"
-    field 110 ""
-    field 111 ""
-    field 112 ""
-    field 113 ""
-    field 114 ""
-    field 115 ""
-    field 116 ""
-    field 117 ""
-    field 118 ""
-    field 119 ""
-    field 120 ""
-    field 121 ""
-    field 122 ""
-    field 123 ""
-node 54 - "" "Timber 4"
+  component 24
+    field 105 1
+    field 106 0 0 0
+    field 107 0
+    field 108 1
+    field 109 2.4 2 1.9
+    field 110 63
+node 65 - "" "Timber 4"
   component 3
     field 3 0 0 0 1
     field 4 88 0 26.5
@@ -1099,41 +1292,41 @@ node 54 - "" "Timber 4"
     field 48 "f96e6e6fa9bfe643c5a607c00e3a8bed"
     field 49 "198ff470dd5a2254d20d945cb6c27bf2"
   component 16
+    field 50 "198ff470dd5a2254d20d945cb6c27bf2"
+    field 51 "6873103d1515a91ebba015335ac8d860"
+    field 52 ""
+    field 53 ""
+    field 54 ""
+    field 55 ""
+    field 56 ""
+    field 57 ""
+    field 58 ""
+    field 59 ""
+    field 60 ""
+    field 61 ""
+    field 62 ""
+    field 63 ""
+    field 64 ""
+    field 65 ""
   component 17
-    field 50 "box"
-    field 51 1.7 1.3 1.2
-    field 52 0.5
-    field 53 2
-    field 54 false
   component 18
-    field 55 "Source"
+    field 66 "box"
+    field 67 1.7 1.3 1.2
+    field 68 0.5
+    field 69 2
+    field 70 false
+  component 19
+    field 71 "Source"
     field 124 "wood"
     field 125 1200
-  component 23
-    field 89 1
-    field 90 0 0 0
-    field 91 0
-    field 92 1
-    field 93 2.4 2 1.9
-    field 94 63
-  component 26
-    field 108 "198ff470dd5a2254d20d945cb6c27bf2"
-    field 109 "6873103d1515a91ebba015335ac8d860"
-    field 110 ""
-    field 111 ""
-    field 112 ""
-    field 113 ""
-    field 114 ""
-    field 115 ""
-    field 116 ""
-    field 117 ""
-    field 118 ""
-    field 119 ""
-    field 120 ""
-    field 121 ""
-    field 122 ""
-    field 123 ""
-node 55 - "" "Timber 5"
+  component 24
+    field 105 1
+    field 106 0 0 0
+    field 107 0
+    field 108 1
+    field 109 2.4 2 1.9
+    field 110 63
+node 66 - "" "Timber 5"
   component 3
     field 3 0 0 0 1
     field 4 88 0 22
@@ -1142,41 +1335,41 @@ node 55 - "" "Timber 5"
     field 48 "f96e6e6fa9bfe643c5a607c00e3a8bed"
     field 49 "198ff470dd5a2254d20d945cb6c27bf2"
   component 16
+    field 50 "198ff470dd5a2254d20d945cb6c27bf2"
+    field 51 "6873103d1515a91ebba015335ac8d860"
+    field 52 ""
+    field 53 ""
+    field 54 ""
+    field 55 ""
+    field 56 ""
+    field 57 ""
+    field 58 ""
+    field 59 ""
+    field 60 ""
+    field 61 ""
+    field 62 ""
+    field 63 ""
+    field 64 ""
+    field 65 ""
   component 17
-    field 50 "box"
-    field 51 1.7 1.3 1.2
-    field 52 0.5
-    field 53 2
-    field 54 false
   component 18
-    field 55 "Source"
+    field 66 "box"
+    field 67 1.7 1.3 1.2
+    field 68 0.5
+    field 69 2
+    field 70 false
+  component 19
+    field 71 "Source"
     field 124 "wood"
     field 125 4000
-  component 23
-    field 89 1
-    field 90 0 0 0
-    field 91 0
-    field 92 1
-    field 93 2.4 2 1.9
-    field 94 63
-  component 26
-    field 108 "198ff470dd5a2254d20d945cb6c27bf2"
-    field 109 "6873103d1515a91ebba015335ac8d860"
-    field 110 ""
-    field 111 ""
-    field 112 ""
-    field 113 ""
-    field 114 ""
-    field 115 ""
-    field 116 ""
-    field 117 ""
-    field 118 ""
-    field 119 ""
-    field 120 ""
-    field 121 ""
-    field 122 ""
-    field 123 ""
-node 56 - "" "Timber 6"
+  component 24
+    field 105 1
+    field 106 0 0 0
+    field 107 0
+    field 108 1
+    field 109 2.4 2 1.9
+    field 110 63
+node 67 - "" "Timber 6"
   component 3
     field 3 0 0 0 1
     field 4 53 0 14
@@ -1185,41 +1378,41 @@ node 56 - "" "Timber 6"
     field 48 "f96e6e6fa9bfe643c5a607c00e3a8bed"
     field 49 "198ff470dd5a2254d20d945cb6c27bf2"
   component 16
+    field 50 "198ff470dd5a2254d20d945cb6c27bf2"
+    field 51 "6873103d1515a91ebba015335ac8d860"
+    field 52 ""
+    field 53 ""
+    field 54 ""
+    field 55 ""
+    field 56 ""
+    field 57 ""
+    field 58 ""
+    field 59 ""
+    field 60 ""
+    field 61 ""
+    field 62 ""
+    field 63 ""
+    field 64 ""
+    field 65 ""
   component 17
-    field 50 "box"
-    field 51 1.7 1.3 1.2
-    field 52 0.5
-    field 53 2
-    field 54 false
   component 18
-    field 55 "Source"
+    field 66 "box"
+    field 67 1.7 1.3 1.2
+    field 68 0.5
+    field 69 2
+    field 70 false
+  component 19
+    field 71 "Source"
     field 124 "wood"
     field 125 4000
-  component 23
-    field 89 1
-    field 90 0 0 0
-    field 91 0
-    field 92 1
-    field 93 2.4 2 1.9
-    field 94 63
-  component 26
-    field 108 "198ff470dd5a2254d20d945cb6c27bf2"
-    field 109 "6873103d1515a91ebba015335ac8d860"
-    field 110 ""
-    field 111 ""
-    field 112 ""
-    field 113 ""
-    field 114 ""
-    field 115 ""
-    field 116 ""
-    field 117 ""
-    field 118 ""
-    field 119 ""
-    field 120 ""
-    field 121 ""
-    field 122 ""
-    field 123 ""
-node 57 - "" "Barracks"
+  component 24
+    field 105 1
+    field 106 0 0 0
+    field 107 0
+    field 108 1
+    field 109 2.4 2 1.9
+    field 110 63
+node 68 - "" "Barracks"
   component 3
     field 3 0 0 0 1
     field 4 48 0 48
@@ -1227,49 +1420,49 @@ node 57 - "" "Barracks"
   component 4
     field 6 false
     field 7 false
-  component 16
   component 17
-    field 50 "box"
-    field 51 4 4.5 3.1
-    field 52 0.5
-    field 53 2
-    field 54 false
   component 18
-    field 55 "Building"
+    field 66 "box"
+    field 67 4 4.5 3.1
+    field 68 0.5
+    field 69 2
+    field 70 false
+  component 19
+    field 71 "Building"
     field 124 "barracks"
-  component 23
-    field 89 1
-    field 90 0 0 0
-    field 91 0
-    field 92 1
-    field 93 4.6 3 3.8
-    field 94 63
-node 58 57 "" "Shell"
+  component 24
+    field 105 1
+    field 106 0 0 0
+    field 107 0
+    field 108 1
+    field 109 4.6 3 3.8
+    field 110 63
+node 69 68 "" "Shell"
   component 3
     field 3 0 0 0 1
     field 4 0 0 0
     field 5 1 1 1
   component 15
-    field 48 "49a30c500a29915d89506ae39012d49f"
-    field 49 "b8bb2b1e2e82e63bc56e091ad5c86e45"
-  component 26
-    field 108 "b8bb2b1e2e82e63bc56e091ad5c86e45"
-    field 109 "f1f721dfafd0f2f1e628186ea537c49c"
-    field 110 "08ff114fa2bedab1b752c3b0b39800f9"
-    field 111 "43c4605f756cb62597f1c0e8db016b92"
-    field 112 "98c25707518368f34dd037f5a7fee391"
-    field 113 "08801ca7cff6e59c9fa98c0cb2fa5229"
-    field 114 "614d14d0f8ad41de62b29f5e0f348b0c"
-    field 115 "1db4dda56defc66ff453e25e9570ed59"
-    field 116 "b8a1b98762ec4c910d4d1811bb1a36ab"
-    field 117 ""
-    field 118 ""
-    field 119 ""
-    field 120 ""
-    field 121 ""
-    field 122 ""
-    field 123 ""
-node 59 57 "" "Scaffold"
+    field 48 "5a09d04bee0d92e096fc479bd36f8cb2"
+    field 49 "f4b522f462861459095d9b5aefd5e7e2"
+  component 16
+    field 50 "f4b522f462861459095d9b5aefd5e7e2"
+    field 51 "b386747d8eeec4f186d0014eb7ccd598"
+    field 52 "94597e85adbe566b446a6b85c935d516"
+    field 53 "ae57ddce47ffc3e0d915909b91cbab92"
+    field 54 "ef9078b6ef7181da883294662ca06268"
+    field 55 "e54425c2ea170413330ed1b1a78c4df2"
+    field 56 "f29ae3228a4d8d4fb402764254fbeacb"
+    field 57 ""
+    field 58 ""
+    field 59 ""
+    field 60 ""
+    field 61 ""
+    field 62 ""
+    field 63 ""
+    field 64 ""
+    field 65 ""
+node 70 68 "" "Scaffold"
   component 3
     field 3 0 0 0 1
     field 4 0 0 0
@@ -1277,24 +1470,24 @@ node 59 57 "" "Scaffold"
   component 15
     field 48 "2c6fafea4fb9268c0b720bf293049771"
     field 49 "196520f2cab9e525b6ea03f2861da524"
-  component 26
-    field 108 "196520f2cab9e525b6ea03f2861da524"
-    field 109 "5333bd46adcc23825300a75e98e30b3b"
-    field 110 ""
-    field 111 ""
-    field 112 ""
-    field 113 ""
-    field 114 ""
-    field 115 ""
-    field 116 ""
-    field 117 ""
-    field 118 ""
-    field 119 ""
-    field 120 ""
-    field 121 ""
-    field 122 ""
-    field 123 ""
-node 60 - "" "Storehouse"
+  component 16
+    field 50 "196520f2cab9e525b6ea03f2861da524"
+    field 51 "5333bd46adcc23825300a75e98e30b3b"
+    field 52 ""
+    field 53 ""
+    field 54 ""
+    field 55 ""
+    field 56 ""
+    field 57 ""
+    field 58 ""
+    field 59 ""
+    field 60 ""
+    field 61 ""
+    field 62 ""
+    field 63 ""
+    field 64 ""
+    field 65 ""
+node 71 - "" "Storehouse"
   component 3
     field 3 0 0 0 1
     field 4 48 0 48
@@ -1302,49 +1495,49 @@ node 60 - "" "Storehouse"
   component 4
     field 6 false
     field 7 false
-  component 16
   component 17
-    field 50 "box"
-    field 51 3 3.5 2.5
-    field 52 0.5
-    field 53 2
-    field 54 false
   component 18
-    field 55 "Building"
+    field 66 "box"
+    field 67 3 3.5 2.5
+    field 68 0.5
+    field 69 2
+    field 70 false
+  component 19
+    field 71 "Building"
     field 124 "storehouse"
-  component 23
-    field 89 1
-    field 90 0 0 0
-    field 91 0
-    field 92 1
-    field 93 3.6 3 3.2
-    field 94 63
-node 61 60 "" "Shell"
+  component 24
+    field 105 1
+    field 106 0 0 0
+    field 107 0
+    field 108 1
+    field 109 3.6 3 3.2
+    field 110 63
+node 72 71 "" "Shell"
   component 3
     field 3 0 0 0 1
     field 4 0 0 0
     field 5 1 1 1
   component 15
-    field 48 "9e0c1d63fd6e70d5fd33f778ed1a27dc"
-    field 49 "4340cdcf6defbdcc24d9d1ac2a4dbf05"
-  component 26
-    field 108 "4340cdcf6defbdcc24d9d1ac2a4dbf05"
-    field 109 "7b990f93feae42818f92661394a5e689"
-    field 110 "5b7f98aeaaec8edf52fc6f21b17b42ae"
-    field 111 "e36b210ccbb8d4670a697906f5ad3462"
-    field 112 "1a52302f454e4be72136a0ea3ba4bbb5"
-    field 113 "a43c9ea2964856d44b4ebb1650b0c958"
-    field 114 "4436d80c8382b46f1155f3cdb79953be"
-    field 115 "cc13bde483dfc5e46deb5e716e7a1851"
-    field 116 ""
-    field 117 ""
-    field 118 ""
-    field 119 ""
-    field 120 ""
-    field 121 ""
-    field 122 ""
-    field 123 ""
-node 62 60 "" "Scaffold"
+    field 48 "0b60006ea43f84b4dd7471fc58288cec"
+    field 49 "f4b522f462861459095d9b5aefd5e7e2"
+  component 16
+    field 50 "f4b522f462861459095d9b5aefd5e7e2"
+    field 51 "b386747d8eeec4f186d0014eb7ccd598"
+    field 52 "94597e85adbe566b446a6b85c935d516"
+    field 53 "ae57ddce47ffc3e0d915909b91cbab92"
+    field 54 "ef9078b6ef7181da883294662ca06268"
+    field 55 "e54425c2ea170413330ed1b1a78c4df2"
+    field 56 "f29ae3228a4d8d4fb402764254fbeacb"
+    field 57 ""
+    field 58 ""
+    field 59 ""
+    field 60 ""
+    field 61 ""
+    field 62 ""
+    field 63 ""
+    field 64 ""
+    field 65 ""
+node 73 71 "" "Scaffold"
   component 3
     field 3 0 0 0 1
     field 4 0 0 0
@@ -1352,29 +1545,29 @@ node 62 60 "" "Scaffold"
   component 15
     field 48 "3aa0ee3dbc5b7edc38d654f2ed444563"
     field 49 "22124281fcb12b121869f9ed88e68829"
-  component 26
-    field 108 "22124281fcb12b121869f9ed88e68829"
-    field 109 "06e71f296afb303e10b3baa5b1ba3f42"
-    field 110 ""
-    field 111 ""
-    field 112 ""
-    field 113 ""
-    field 114 ""
-    field 115 ""
-    field 116 ""
-    field 117 ""
-    field 118 ""
-    field 119 ""
-    field 120 ""
-    field 121 ""
-    field 122 ""
-    field 123 ""
-node 63 - "" "Barracks Plan"
+  component 16
+    field 50 "22124281fcb12b121869f9ed88e68829"
+    field 51 "06e71f296afb303e10b3baa5b1ba3f42"
+    field 52 ""
+    field 53 ""
+    field 54 ""
+    field 55 ""
+    field 56 ""
+    field 57 ""
+    field 58 ""
+    field 59 ""
+    field 60 ""
+    field 61 ""
+    field 62 ""
+    field 63 ""
+    field 64 ""
+    field 65 ""
+node 74 - "" "Barracks Plan"
   component 3
     field 3 0 0 0 1
-    field 4 48 0 48
+    field 4 48 -20 48
     field 5 1 1 1
-node 64 63 "" "Allowed"
+node 75 74 "" "Allowed"
   component 3
     field 3 0 0 0 1
     field 4 0 0 0
@@ -1385,7 +1578,7 @@ node 64 63 "" "Allowed"
   component 15
     field 48 "8b02f80abccd0b2cb26aa99bc328256e"
     field 49 "c0f7982f2d3cdc73259f9c2651dfa20e"
-node 65 63 "" "Refused"
+node 76 74 "" "Refused"
   component 3
     field 3 0 0 0 1
     field 4 0 0 0
@@ -1396,12 +1589,12 @@ node 65 63 "" "Refused"
   component 15
     field 48 "8b02f80abccd0b2cb26aa99bc328256e"
     field 49 "bb4b240d39f1259dd307517ed446b0c5"
-node 66 - "" "Storehouse Plan"
+node 77 - "" "Storehouse Plan"
   component 3
     field 3 0 0 0 1
-    field 4 48 0 48
+    field 4 48 -20 48
     field 5 1 1 1
-node 67 66 "" "Allowed"
+node 78 77 "" "Allowed"
   component 3
     field 3 0 0 0 1
     field 4 0 0 0
@@ -1412,7 +1605,7 @@ node 67 66 "" "Allowed"
   component 15
     field 48 "7851ae8ec006d29ca98fb63432a0f34f"
     field 49 "f99d52021068c5e635762d33dd44c9dc"
-node 68 66 "" "Refused"
+node 79 77 "" "Refused"
   component 3
     field 3 0 0 0 1
     field 4 0 0 0
@@ -1423,7 +1616,7 @@ node 68 66 "" "Refused"
   component 15
     field 48 "7851ae8ec006d29ca98fb63432a0f34f"
     field 49 "bb4b240d39f1259dd307517ed446b0c5"
-node 69 - "" "Volumetric Fog"
+node 80 - "" "Volumetric Fog"
   component 27
     field 134 true
     field 135 400
@@ -1438,35 +1631,7 @@ node 69 - "" "Volumetric Fog"
     field 144 1
     field 145 300
     field 146 "medium"
-node 70 - "" "Arrow"
-  component 3
-    field 3 0 0 0 1
-    field 4 48 0 48
-    field 5 1 1 1
-  component 4
-    field 6 false
-    field 7 false
-  component 15
-    field 48 "72bbafc9da77a176dbff6420c3633e33"
-    field 49 "af7cde0369765193d3ee562b3b6c3b91"
-  component 26
-    field 108 "af7cde0369765193d3ee562b3b6c3b91"
-    field 109 "702bcfc236658def95218f9149d9f9b9"
-    field 110 "906f15cbab823d6ee4339e82bce993b1"
-    field 111 ""
-    field 112 ""
-    field 113 ""
-    field 114 ""
-    field 115 ""
-    field 116 ""
-    field 117 ""
-    field 118 ""
-    field 119 ""
-    field 120 ""
-    field 121 ""
-    field 122 ""
-    field 123 ""
-node 71 - "" "Soldier"
+node 81 - "" "Soldier"
   component 3
     field 3 0 0 0 1
     field 4 21 1 74
@@ -1475,56 +1640,56 @@ node 71 - "" "Soldier"
     field 6 false
     field 7 false
   component 15
-    field 48 "8a72a978262e11527a1fa608f7728f9d"
-    field 49 "b7a84a7eeafdf204b6f402d52b0e93d9"
-  component 18
-    field 55 "Soldier"
+    field 48 "6f0182ca84d9bd439b1320252bc8e0e6"
+    field 49 "02e845e4fcd2204ab09a867dcd6f4a82"
+  component 19
+    field 71 "Soldier"
     field 133 0
-node 72 - "" "Soldier 2"
+node 82 - "" "Soldier 2"
   component 3
     field 3 0 0 0 1
     field 4 22.1 1 74
     field 5 1 1 1
   component 15
-    field 48 "8a72a978262e11527a1fa608f7728f9d"
-    field 49 "b7a84a7eeafdf204b6f402d52b0e93d9"
-  component 18
-    field 55 "Soldier"
+    field 48 "6f0182ca84d9bd439b1320252bc8e0e6"
+    field 49 "02e845e4fcd2204ab09a867dcd6f4a82"
+  component 19
+    field 71 "Soldier"
     field 133 0
-node 73 - "" "Soldier 3"
+node 83 - "" "Soldier 3"
   component 3
     field 3 0 0 0 1
     field 4 23.2 1 74
     field 5 1 1 1
   component 15
-    field 48 "8a72a978262e11527a1fa608f7728f9d"
-    field 49 "b7a84a7eeafdf204b6f402d52b0e93d9"
-  component 18
-    field 55 "Soldier"
+    field 48 "6f0182ca84d9bd439b1320252bc8e0e6"
+    field 49 "02e845e4fcd2204ab09a867dcd6f4a82"
+  component 19
+    field 71 "Soldier"
     field 133 0
-node 74 - "" "Soldier 4"
+node 84 - "" "Soldier 4"
   component 3
     field 3 0 0 0 1
     field 4 24.3 1 74
     field 5 1 1 1
   component 15
-    field 48 "8a72a978262e11527a1fa608f7728f9d"
-    field 49 "b7a84a7eeafdf204b6f402d52b0e93d9"
-  component 18
-    field 55 "Soldier"
+    field 48 "6f0182ca84d9bd439b1320252bc8e0e6"
+    field 49 "02e845e4fcd2204ab09a867dcd6f4a82"
+  component 19
+    field 71 "Soldier"
     field 133 0
-node 75 - "" "Soldier 5"
+node 85 - "" "Soldier 5"
   component 3
     field 3 0 0 0 1
     field 4 25.4 1 74
     field 5 1 1 1
   component 15
-    field 48 "8a72a978262e11527a1fa608f7728f9d"
-    field 49 "b7a84a7eeafdf204b6f402d52b0e93d9"
-  component 18
-    field 55 "Soldier"
+    field 48 "6f0182ca84d9bd439b1320252bc8e0e6"
+    field 49 "02e845e4fcd2204ab09a867dcd6f4a82"
+  component 19
+    field 71 "Soldier"
     field 133 0
-node 76 - "" "Archer"
+node 86 - "" "Archer"
   component 3
     field 3 0 0 0 1
     field 4 27 1 74
@@ -1533,10 +1698,10 @@ node 76 - "" "Archer"
     field 6 false
     field 7 false
   component 15
-    field 48 "8a72a978262e11527a1fa608f7728f9d"
-    field 49 "e1e48dab2b76cf8f287bacde7ea6eb2f"
-  component 18
-    field 55 "Soldier"
+    field 48 "b80d37648c47bfd7c4e0e6f34b3d257b"
+    field 49 "29ad30470e5fcbef2ee67b28c1776067"
+  component 19
+    field 71 "Soldier"
     field 126 40
     field 130 8
     field 131 1.5
@@ -1546,32 +1711,7 @@ node 76 - "" "Archer"
     field 148 11
     field 149 14
     field 150 0.6
-node 77 76 "" "Hood"
-  component 3
-    field 3 0 0 0 1
-    field 4 0 0 0
-    field 5 1 1 1
-  component 15
-    field 48 "38e2a0f8eba229f8c808169f65d00fc9"
-    field 49 "cf188ced007d1c09e25a9102a2776880"
-  component 26
-    field 108 "cf188ced007d1c09e25a9102a2776880"
-    field 109 "ebb45ebbe01cc99597eebbcbbb1bd719"
-    field 110 "864769e2c67287c8c262ef62e13a57ee"
-    field 111 "83d061c2ba30c9e3103265bc2fe695b0"
-    field 112 "815a3a3842a878d5ca4b0c1915d1c57f"
-    field 113 ""
-    field 114 ""
-    field 115 ""
-    field 116 ""
-    field 117 ""
-    field 118 ""
-    field 119 ""
-    field 120 ""
-    field 121 ""
-    field 122 ""
-    field 123 ""
-node 78 - "" "Worker"
+node 87 - "" "Worker"
   component 3
     field 3 0 0 0 1
     field 4 21 1 85.5
@@ -1580,37 +1720,12 @@ node 78 - "" "Worker"
     field 6 false
     field 7 false
   component 15
-    field 48 "8a72a978262e11527a1fa608f7728f9d"
-    field 49 "6d9b07d4a6660b0d92a3015da4cb46f3"
-  component 18
-    field 55 "Worker"
+    field 48 "4b00ee438a08f77c35b52d9ae3fd6d35"
+    field 49 "2e76f5e140911b9c9829f66d9a153ff2"
+  component 19
+    field 71 "Worker"
     field 133 0
-node 79 78 "" "Hat"
-  component 3
-    field 3 0 0 0 1
-    field 4 0 0 0
-    field 5 1 1 1
-  component 15
-    field 48 "b128261c725b5c5a9c42ab87232d5bfc"
-    field 49 "1c42a0b9e3770c0b04425c24b2e8b08e"
-  component 26
-    field 108 "1c42a0b9e3770c0b04425c24b2e8b08e"
-    field 109 "6d9b07d4a6660b0d92a3015da4cb46f3"
-    field 110 ""
-    field 111 ""
-    field 112 ""
-    field 113 ""
-    field 114 ""
-    field 115 ""
-    field 116 ""
-    field 117 ""
-    field 118 ""
-    field 119 ""
-    field 120 ""
-    field 121 ""
-    field 122 ""
-    field 123 ""
-node 80 78 "" "Gold"
+node 88 87 "" "Gold"
   component 3
     field 3 0 0 0 1
     field 4 0 0 0
@@ -1621,24 +1736,24 @@ node 80 78 "" "Gold"
   component 15
     field 48 "5387c441454ffdee8ceb6a50a72fcaa3"
     field 49 "b8c610395357bc6912285c8606162b93"
-  component 26
-    field 108 "b8c610395357bc6912285c8606162b93"
-    field 109 "897de7cdab50e7a45ac0b19df8d75569"
-    field 110 ""
-    field 111 ""
-    field 112 ""
-    field 113 ""
-    field 114 ""
-    field 115 ""
-    field 116 ""
-    field 117 ""
-    field 118 ""
-    field 119 ""
-    field 120 ""
-    field 121 ""
-    field 122 ""
-    field 123 ""
-node 81 78 "" "Wood"
+  component 16
+    field 50 "b8c610395357bc6912285c8606162b93"
+    field 51 "897de7cdab50e7a45ac0b19df8d75569"
+    field 52 ""
+    field 53 ""
+    field 54 ""
+    field 55 ""
+    field 56 ""
+    field 57 ""
+    field 58 ""
+    field 59 ""
+    field 60 ""
+    field 61 ""
+    field 62 ""
+    field 63 ""
+    field 64 ""
+    field 65 ""
+node 89 87 "" "Wood"
   component 3
     field 3 0 0 0 1
     field 4 0 0 0
@@ -1649,60 +1764,35 @@ node 81 78 "" "Wood"
   component 15
     field 48 "de1a901224aed4300b2114ff9b216576"
     field 49 "770a2168e0b1d5ecb081c50a7f5a773b"
-  component 26
-    field 108 "770a2168e0b1d5ecb081c50a7f5a773b"
-    field 109 "5badfac6baa67336f9bb551e0a4f361e"
-    field 110 ""
-    field 111 ""
-    field 112 ""
-    field 113 ""
-    field 114 ""
-    field 115 ""
-    field 116 ""
-    field 117 ""
-    field 118 ""
-    field 119 ""
-    field 120 ""
-    field 121 ""
-    field 122 ""
-    field 123 ""
-node 82 - "" "Worker 2"
+  component 16
+    field 50 "770a2168e0b1d5ecb081c50a7f5a773b"
+    field 51 "5badfac6baa67336f9bb551e0a4f361e"
+    field 52 ""
+    field 53 ""
+    field 54 ""
+    field 55 ""
+    field 56 ""
+    field 57 ""
+    field 58 ""
+    field 59 ""
+    field 60 ""
+    field 61 ""
+    field 62 ""
+    field 63 ""
+    field 64 ""
+    field 65 ""
+node 90 - "" "Worker 2"
   component 3
     field 3 0 0 0 1
     field 4 22.1 1 85.5
     field 5 1 1 1
   component 15
-    field 48 "8a72a978262e11527a1fa608f7728f9d"
-    field 49 "6d9b07d4a6660b0d92a3015da4cb46f3"
-  component 18
-    field 55 "Worker"
+    field 48 "4b00ee438a08f77c35b52d9ae3fd6d35"
+    field 49 "2e76f5e140911b9c9829f66d9a153ff2"
+  component 19
+    field 71 "Worker"
     field 133 0
-node 83 82 "" "Hat"
-  component 3
-    field 3 0 0 0 1
-    field 4 0 0 0
-    field 5 1 1 1
-  component 15
-    field 48 "b128261c725b5c5a9c42ab87232d5bfc"
-    field 49 "1c42a0b9e3770c0b04425c24b2e8b08e"
-  component 26
-    field 108 "1c42a0b9e3770c0b04425c24b2e8b08e"
-    field 109 "6d9b07d4a6660b0d92a3015da4cb46f3"
-    field 110 ""
-    field 111 ""
-    field 112 ""
-    field 113 ""
-    field 114 ""
-    field 115 ""
-    field 116 ""
-    field 117 ""
-    field 118 ""
-    field 119 ""
-    field 120 ""
-    field 121 ""
-    field 122 ""
-    field 123 ""
-node 84 82 "" "Gold"
+node 91 90 "" "Gold"
   component 3
     field 3 0 0 0 1
     field 4 0 0 0
@@ -1713,24 +1803,24 @@ node 84 82 "" "Gold"
   component 15
     field 48 "5387c441454ffdee8ceb6a50a72fcaa3"
     field 49 "b8c610395357bc6912285c8606162b93"
-  component 26
-    field 108 "b8c610395357bc6912285c8606162b93"
-    field 109 "897de7cdab50e7a45ac0b19df8d75569"
-    field 110 ""
-    field 111 ""
-    field 112 ""
-    field 113 ""
-    field 114 ""
-    field 115 ""
-    field 116 ""
-    field 117 ""
-    field 118 ""
-    field 119 ""
-    field 120 ""
-    field 121 ""
-    field 122 ""
-    field 123 ""
-node 85 82 "" "Wood"
+  component 16
+    field 50 "b8c610395357bc6912285c8606162b93"
+    field 51 "897de7cdab50e7a45ac0b19df8d75569"
+    field 52 ""
+    field 53 ""
+    field 54 ""
+    field 55 ""
+    field 56 ""
+    field 57 ""
+    field 58 ""
+    field 59 ""
+    field 60 ""
+    field 61 ""
+    field 62 ""
+    field 63 ""
+    field 64 ""
+    field 65 ""
+node 92 90 "" "Wood"
   component 3
     field 3 0 0 0 1
     field 4 0 0 0
@@ -1741,60 +1831,35 @@ node 85 82 "" "Wood"
   component 15
     field 48 "de1a901224aed4300b2114ff9b216576"
     field 49 "770a2168e0b1d5ecb081c50a7f5a773b"
-  component 26
-    field 108 "770a2168e0b1d5ecb081c50a7f5a773b"
-    field 109 "5badfac6baa67336f9bb551e0a4f361e"
-    field 110 ""
-    field 111 ""
-    field 112 ""
-    field 113 ""
-    field 114 ""
-    field 115 ""
-    field 116 ""
-    field 117 ""
-    field 118 ""
-    field 119 ""
-    field 120 ""
-    field 121 ""
-    field 122 ""
-    field 123 ""
-node 86 - "" "Worker 3"
+  component 16
+    field 50 "770a2168e0b1d5ecb081c50a7f5a773b"
+    field 51 "5badfac6baa67336f9bb551e0a4f361e"
+    field 52 ""
+    field 53 ""
+    field 54 ""
+    field 55 ""
+    field 56 ""
+    field 57 ""
+    field 58 ""
+    field 59 ""
+    field 60 ""
+    field 61 ""
+    field 62 ""
+    field 63 ""
+    field 64 ""
+    field 65 ""
+node 93 - "" "Worker 3"
   component 3
     field 3 0 0 0 1
     field 4 23.2 1 85.5
     field 5 1 1 1
   component 15
-    field 48 "8a72a978262e11527a1fa608f7728f9d"
-    field 49 "6d9b07d4a6660b0d92a3015da4cb46f3"
-  component 18
-    field 55 "Worker"
+    field 48 "4b00ee438a08f77c35b52d9ae3fd6d35"
+    field 49 "2e76f5e140911b9c9829f66d9a153ff2"
+  component 19
+    field 71 "Worker"
     field 133 0
-node 87 86 "" "Hat"
-  component 3
-    field 3 0 0 0 1
-    field 4 0 0 0
-    field 5 1 1 1
-  component 15
-    field 48 "b128261c725b5c5a9c42ab87232d5bfc"
-    field 49 "1c42a0b9e3770c0b04425c24b2e8b08e"
-  component 26
-    field 108 "1c42a0b9e3770c0b04425c24b2e8b08e"
-    field 109 "6d9b07d4a6660b0d92a3015da4cb46f3"
-    field 110 ""
-    field 111 ""
-    field 112 ""
-    field 113 ""
-    field 114 ""
-    field 115 ""
-    field 116 ""
-    field 117 ""
-    field 118 ""
-    field 119 ""
-    field 120 ""
-    field 121 ""
-    field 122 ""
-    field 123 ""
-node 88 86 "" "Gold"
+node 94 93 "" "Gold"
   component 3
     field 3 0 0 0 1
     field 4 0 0 0
@@ -1805,24 +1870,24 @@ node 88 86 "" "Gold"
   component 15
     field 48 "5387c441454ffdee8ceb6a50a72fcaa3"
     field 49 "b8c610395357bc6912285c8606162b93"
-  component 26
-    field 108 "b8c610395357bc6912285c8606162b93"
-    field 109 "897de7cdab50e7a45ac0b19df8d75569"
-    field 110 ""
-    field 111 ""
-    field 112 ""
-    field 113 ""
-    field 114 ""
-    field 115 ""
-    field 116 ""
-    field 117 ""
-    field 118 ""
-    field 119 ""
-    field 120 ""
-    field 121 ""
-    field 122 ""
-    field 123 ""
-node 89 86 "" "Wood"
+  component 16
+    field 50 "b8c610395357bc6912285c8606162b93"
+    field 51 "897de7cdab50e7a45ac0b19df8d75569"
+    field 52 ""
+    field 53 ""
+    field 54 ""
+    field 55 ""
+    field 56 ""
+    field 57 ""
+    field 58 ""
+    field 59 ""
+    field 60 ""
+    field 61 ""
+    field 62 ""
+    field 63 ""
+    field 64 ""
+    field 65 ""
+node 95 93 "" "Wood"
   component 3
     field 3 0 0 0 1
     field 4 0 0 0
@@ -1833,60 +1898,35 @@ node 89 86 "" "Wood"
   component 15
     field 48 "de1a901224aed4300b2114ff9b216576"
     field 49 "770a2168e0b1d5ecb081c50a7f5a773b"
-  component 26
-    field 108 "770a2168e0b1d5ecb081c50a7f5a773b"
-    field 109 "5badfac6baa67336f9bb551e0a4f361e"
-    field 110 ""
-    field 111 ""
-    field 112 ""
-    field 113 ""
-    field 114 ""
-    field 115 ""
-    field 116 ""
-    field 117 ""
-    field 118 ""
-    field 119 ""
-    field 120 ""
-    field 121 ""
-    field 122 ""
-    field 123 ""
-node 90 - "" "Worker 4"
+  component 16
+    field 50 "770a2168e0b1d5ecb081c50a7f5a773b"
+    field 51 "5badfac6baa67336f9bb551e0a4f361e"
+    field 52 ""
+    field 53 ""
+    field 54 ""
+    field 55 ""
+    field 56 ""
+    field 57 ""
+    field 58 ""
+    field 59 ""
+    field 60 ""
+    field 61 ""
+    field 62 ""
+    field 63 ""
+    field 64 ""
+    field 65 ""
+node 96 - "" "Worker 4"
   component 3
     field 3 0 0 0 1
     field 4 21 1 86.6
     field 5 1 1 1
   component 15
-    field 48 "8a72a978262e11527a1fa608f7728f9d"
-    field 49 "6d9b07d4a6660b0d92a3015da4cb46f3"
-  component 18
-    field 55 "Worker"
+    field 48 "4b00ee438a08f77c35b52d9ae3fd6d35"
+    field 49 "2e76f5e140911b9c9829f66d9a153ff2"
+  component 19
+    field 71 "Worker"
     field 133 0
-node 91 90 "" "Hat"
-  component 3
-    field 3 0 0 0 1
-    field 4 0 0 0
-    field 5 1 1 1
-  component 15
-    field 48 "b128261c725b5c5a9c42ab87232d5bfc"
-    field 49 "1c42a0b9e3770c0b04425c24b2e8b08e"
-  component 26
-    field 108 "1c42a0b9e3770c0b04425c24b2e8b08e"
-    field 109 "6d9b07d4a6660b0d92a3015da4cb46f3"
-    field 110 ""
-    field 111 ""
-    field 112 ""
-    field 113 ""
-    field 114 ""
-    field 115 ""
-    field 116 ""
-    field 117 ""
-    field 118 ""
-    field 119 ""
-    field 120 ""
-    field 121 ""
-    field 122 ""
-    field 123 ""
-node 92 90 "" "Gold"
+node 97 96 "" "Gold"
   component 3
     field 3 0 0 0 1
     field 4 0 0 0
@@ -1897,24 +1937,24 @@ node 92 90 "" "Gold"
   component 15
     field 48 "5387c441454ffdee8ceb6a50a72fcaa3"
     field 49 "b8c610395357bc6912285c8606162b93"
-  component 26
-    field 108 "b8c610395357bc6912285c8606162b93"
-    field 109 "897de7cdab50e7a45ac0b19df8d75569"
-    field 110 ""
-    field 111 ""
-    field 112 ""
-    field 113 ""
-    field 114 ""
-    field 115 ""
-    field 116 ""
-    field 117 ""
-    field 118 ""
-    field 119 ""
-    field 120 ""
-    field 121 ""
-    field 122 ""
-    field 123 ""
-node 93 90 "" "Wood"
+  component 16
+    field 50 "b8c610395357bc6912285c8606162b93"
+    field 51 "897de7cdab50e7a45ac0b19df8d75569"
+    field 52 ""
+    field 53 ""
+    field 54 ""
+    field 55 ""
+    field 56 ""
+    field 57 ""
+    field 58 ""
+    field 59 ""
+    field 60 ""
+    field 61 ""
+    field 62 ""
+    field 63 ""
+    field 64 ""
+    field 65 ""
+node 98 96 "" "Wood"
   component 3
     field 3 0 0 0 1
     field 4 0 0 0
@@ -1925,60 +1965,35 @@ node 93 90 "" "Wood"
   component 15
     field 48 "de1a901224aed4300b2114ff9b216576"
     field 49 "770a2168e0b1d5ecb081c50a7f5a773b"
-  component 26
-    field 108 "770a2168e0b1d5ecb081c50a7f5a773b"
-    field 109 "5badfac6baa67336f9bb551e0a4f361e"
-    field 110 ""
-    field 111 ""
-    field 112 ""
-    field 113 ""
-    field 114 ""
-    field 115 ""
-    field 116 ""
-    field 117 ""
-    field 118 ""
-    field 119 ""
-    field 120 ""
-    field 121 ""
-    field 122 ""
-    field 123 ""
-node 94 - "" "Worker 5"
+  component 16
+    field 50 "770a2168e0b1d5ecb081c50a7f5a773b"
+    field 51 "5badfac6baa67336f9bb551e0a4f361e"
+    field 52 ""
+    field 53 ""
+    field 54 ""
+    field 55 ""
+    field 56 ""
+    field 57 ""
+    field 58 ""
+    field 59 ""
+    field 60 ""
+    field 61 ""
+    field 62 ""
+    field 63 ""
+    field 64 ""
+    field 65 ""
+node 99 - "" "Worker 5"
   component 3
     field 3 0 0 0 1
     field 4 22.1 1 86.6
     field 5 1 1 1
   component 15
-    field 48 "8a72a978262e11527a1fa608f7728f9d"
-    field 49 "6d9b07d4a6660b0d92a3015da4cb46f3"
-  component 18
-    field 55 "Worker"
+    field 48 "4b00ee438a08f77c35b52d9ae3fd6d35"
+    field 49 "2e76f5e140911b9c9829f66d9a153ff2"
+  component 19
+    field 71 "Worker"
     field 133 0
-node 95 94 "" "Hat"
-  component 3
-    field 3 0 0 0 1
-    field 4 0 0 0
-    field 5 1 1 1
-  component 15
-    field 48 "b128261c725b5c5a9c42ab87232d5bfc"
-    field 49 "1c42a0b9e3770c0b04425c24b2e8b08e"
-  component 26
-    field 108 "1c42a0b9e3770c0b04425c24b2e8b08e"
-    field 109 "6d9b07d4a6660b0d92a3015da4cb46f3"
-    field 110 ""
-    field 111 ""
-    field 112 ""
-    field 113 ""
-    field 114 ""
-    field 115 ""
-    field 116 ""
-    field 117 ""
-    field 118 ""
-    field 119 ""
-    field 120 ""
-    field 121 ""
-    field 122 ""
-    field 123 ""
-node 96 94 "" "Gold"
+node 100 99 "" "Gold"
   component 3
     field 3 0 0 0 1
     field 4 0 0 0
@@ -1989,24 +2004,24 @@ node 96 94 "" "Gold"
   component 15
     field 48 "5387c441454ffdee8ceb6a50a72fcaa3"
     field 49 "b8c610395357bc6912285c8606162b93"
-  component 26
-    field 108 "b8c610395357bc6912285c8606162b93"
-    field 109 "897de7cdab50e7a45ac0b19df8d75569"
-    field 110 ""
-    field 111 ""
-    field 112 ""
-    field 113 ""
-    field 114 ""
-    field 115 ""
-    field 116 ""
-    field 117 ""
-    field 118 ""
-    field 119 ""
-    field 120 ""
-    field 121 ""
-    field 122 ""
-    field 123 ""
-node 97 94 "" "Wood"
+  component 16
+    field 50 "b8c610395357bc6912285c8606162b93"
+    field 51 "897de7cdab50e7a45ac0b19df8d75569"
+    field 52 ""
+    field 53 ""
+    field 54 ""
+    field 55 ""
+    field 56 ""
+    field 57 ""
+    field 58 ""
+    field 59 ""
+    field 60 ""
+    field 61 ""
+    field 62 ""
+    field 63 ""
+    field 64 ""
+    field 65 ""
+node 101 99 "" "Wood"
   component 3
     field 3 0 0 0 1
     field 4 0 0 0
@@ -2017,60 +2032,35 @@ node 97 94 "" "Wood"
   component 15
     field 48 "de1a901224aed4300b2114ff9b216576"
     field 49 "770a2168e0b1d5ecb081c50a7f5a773b"
-  component 26
-    field 108 "770a2168e0b1d5ecb081c50a7f5a773b"
-    field 109 "5badfac6baa67336f9bb551e0a4f361e"
-    field 110 ""
-    field 111 ""
-    field 112 ""
-    field 113 ""
-    field 114 ""
-    field 115 ""
-    field 116 ""
-    field 117 ""
-    field 118 ""
-    field 119 ""
-    field 120 ""
-    field 121 ""
-    field 122 ""
-    field 123 ""
-node 98 - "" "Worker 6"
+  component 16
+    field 50 "770a2168e0b1d5ecb081c50a7f5a773b"
+    field 51 "5badfac6baa67336f9bb551e0a4f361e"
+    field 52 ""
+    field 53 ""
+    field 54 ""
+    field 55 ""
+    field 56 ""
+    field 57 ""
+    field 58 ""
+    field 59 ""
+    field 60 ""
+    field 61 ""
+    field 62 ""
+    field 63 ""
+    field 64 ""
+    field 65 ""
+node 102 - "" "Worker 6"
   component 3
     field 3 0 0 0 1
     field 4 23.2 1 86.6
     field 5 1 1 1
   component 15
-    field 48 "8a72a978262e11527a1fa608f7728f9d"
-    field 49 "6d9b07d4a6660b0d92a3015da4cb46f3"
-  component 18
-    field 55 "Worker"
+    field 48 "4b00ee438a08f77c35b52d9ae3fd6d35"
+    field 49 "2e76f5e140911b9c9829f66d9a153ff2"
+  component 19
+    field 71 "Worker"
     field 133 0
-node 99 98 "" "Hat"
-  component 3
-    field 3 0 0 0 1
-    field 4 0 0 0
-    field 5 1 1 1
-  component 15
-    field 48 "b128261c725b5c5a9c42ab87232d5bfc"
-    field 49 "1c42a0b9e3770c0b04425c24b2e8b08e"
-  component 26
-    field 108 "1c42a0b9e3770c0b04425c24b2e8b08e"
-    field 109 "6d9b07d4a6660b0d92a3015da4cb46f3"
-    field 110 ""
-    field 111 ""
-    field 112 ""
-    field 113 ""
-    field 114 ""
-    field 115 ""
-    field 116 ""
-    field 117 ""
-    field 118 ""
-    field 119 ""
-    field 120 ""
-    field 121 ""
-    field 122 ""
-    field 123 ""
-node 100 98 "" "Gold"
+node 103 102 "" "Gold"
   component 3
     field 3 0 0 0 1
     field 4 0 0 0
@@ -2081,24 +2071,24 @@ node 100 98 "" "Gold"
   component 15
     field 48 "5387c441454ffdee8ceb6a50a72fcaa3"
     field 49 "b8c610395357bc6912285c8606162b93"
-  component 26
-    field 108 "b8c610395357bc6912285c8606162b93"
-    field 109 "897de7cdab50e7a45ac0b19df8d75569"
-    field 110 ""
-    field 111 ""
-    field 112 ""
-    field 113 ""
-    field 114 ""
-    field 115 ""
-    field 116 ""
-    field 117 ""
-    field 118 ""
-    field 119 ""
-    field 120 ""
-    field 121 ""
-    field 122 ""
-    field 123 ""
-node 101 98 "" "Wood"
+  component 16
+    field 50 "b8c610395357bc6912285c8606162b93"
+    field 51 "897de7cdab50e7a45ac0b19df8d75569"
+    field 52 ""
+    field 53 ""
+    field 54 ""
+    field 55 ""
+    field 56 ""
+    field 57 ""
+    field 58 ""
+    field 59 ""
+    field 60 ""
+    field 61 ""
+    field 62 ""
+    field 63 ""
+    field 64 ""
+    field 65 ""
+node 104 102 "" "Wood"
   component 3
     field 3 0 0 0 1
     field 4 0 0 0
@@ -2109,60 +2099,35 @@ node 101 98 "" "Wood"
   component 15
     field 48 "de1a901224aed4300b2114ff9b216576"
     field 49 "770a2168e0b1d5ecb081c50a7f5a773b"
-  component 26
-    field 108 "770a2168e0b1d5ecb081c50a7f5a773b"
-    field 109 "5badfac6baa67336f9bb551e0a4f361e"
-    field 110 ""
-    field 111 ""
-    field 112 ""
-    field 113 ""
-    field 114 ""
-    field 115 ""
-    field 116 ""
-    field 117 ""
-    field 118 ""
-    field 119 ""
-    field 120 ""
-    field 121 ""
-    field 122 ""
-    field 123 ""
-node 102 - "" "Worker 7"
+  component 16
+    field 50 "770a2168e0b1d5ecb081c50a7f5a773b"
+    field 51 "5badfac6baa67336f9bb551e0a4f361e"
+    field 52 ""
+    field 53 ""
+    field 54 ""
+    field 55 ""
+    field 56 ""
+    field 57 ""
+    field 58 ""
+    field 59 ""
+    field 60 ""
+    field 61 ""
+    field 62 ""
+    field 63 ""
+    field 64 ""
+    field 65 ""
+node 105 - "" "Worker 7"
   component 3
     field 3 0 0 0 1
     field 4 21 1 87.7
     field 5 1 1 1
   component 15
-    field 48 "8a72a978262e11527a1fa608f7728f9d"
-    field 49 "6d9b07d4a6660b0d92a3015da4cb46f3"
-  component 18
-    field 55 "Worker"
+    field 48 "4b00ee438a08f77c35b52d9ae3fd6d35"
+    field 49 "2e76f5e140911b9c9829f66d9a153ff2"
+  component 19
+    field 71 "Worker"
     field 133 0
-node 103 102 "" "Hat"
-  component 3
-    field 3 0 0 0 1
-    field 4 0 0 0
-    field 5 1 1 1
-  component 15
-    field 48 "b128261c725b5c5a9c42ab87232d5bfc"
-    field 49 "1c42a0b9e3770c0b04425c24b2e8b08e"
-  component 26
-    field 108 "1c42a0b9e3770c0b04425c24b2e8b08e"
-    field 109 "6d9b07d4a6660b0d92a3015da4cb46f3"
-    field 110 ""
-    field 111 ""
-    field 112 ""
-    field 113 ""
-    field 114 ""
-    field 115 ""
-    field 116 ""
-    field 117 ""
-    field 118 ""
-    field 119 ""
-    field 120 ""
-    field 121 ""
-    field 122 ""
-    field 123 ""
-node 104 102 "" "Gold"
+node 106 105 "" "Gold"
   component 3
     field 3 0 0 0 1
     field 4 0 0 0
@@ -2173,24 +2138,24 @@ node 104 102 "" "Gold"
   component 15
     field 48 "5387c441454ffdee8ceb6a50a72fcaa3"
     field 49 "b8c610395357bc6912285c8606162b93"
-  component 26
-    field 108 "b8c610395357bc6912285c8606162b93"
-    field 109 "897de7cdab50e7a45ac0b19df8d75569"
-    field 110 ""
-    field 111 ""
-    field 112 ""
-    field 113 ""
-    field 114 ""
-    field 115 ""
-    field 116 ""
-    field 117 ""
-    field 118 ""
-    field 119 ""
-    field 120 ""
-    field 121 ""
-    field 122 ""
-    field 123 ""
-node 105 102 "" "Wood"
+  component 16
+    field 50 "b8c610395357bc6912285c8606162b93"
+    field 51 "897de7cdab50e7a45ac0b19df8d75569"
+    field 52 ""
+    field 53 ""
+    field 54 ""
+    field 55 ""
+    field 56 ""
+    field 57 ""
+    field 58 ""
+    field 59 ""
+    field 60 ""
+    field 61 ""
+    field 62 ""
+    field 63 ""
+    field 64 ""
+    field 65 ""
+node 107 105 "" "Wood"
   component 3
     field 3 0 0 0 1
     field 4 0 0 0
@@ -2201,60 +2166,35 @@ node 105 102 "" "Wood"
   component 15
     field 48 "de1a901224aed4300b2114ff9b216576"
     field 49 "770a2168e0b1d5ecb081c50a7f5a773b"
-  component 26
-    field 108 "770a2168e0b1d5ecb081c50a7f5a773b"
-    field 109 "5badfac6baa67336f9bb551e0a4f361e"
-    field 110 ""
-    field 111 ""
-    field 112 ""
-    field 113 ""
-    field 114 ""
-    field 115 ""
-    field 116 ""
-    field 117 ""
-    field 118 ""
-    field 119 ""
-    field 120 ""
-    field 121 ""
-    field 122 ""
-    field 123 ""
-node 106 - "" "Worker 8"
+  component 16
+    field 50 "770a2168e0b1d5ecb081c50a7f5a773b"
+    field 51 "5badfac6baa67336f9bb551e0a4f361e"
+    field 52 ""
+    field 53 ""
+    field 54 ""
+    field 55 ""
+    field 56 ""
+    field 57 ""
+    field 58 ""
+    field 59 ""
+    field 60 ""
+    field 61 ""
+    field 62 ""
+    field 63 ""
+    field 64 ""
+    field 65 ""
+node 108 - "" "Worker 8"
   component 3
     field 3 0 0 0 1
     field 4 22.1 1 87.7
     field 5 1 1 1
   component 15
-    field 48 "8a72a978262e11527a1fa608f7728f9d"
-    field 49 "6d9b07d4a6660b0d92a3015da4cb46f3"
-  component 18
-    field 55 "Worker"
+    field 48 "4b00ee438a08f77c35b52d9ae3fd6d35"
+    field 49 "2e76f5e140911b9c9829f66d9a153ff2"
+  component 19
+    field 71 "Worker"
     field 133 0
-node 107 106 "" "Hat"
-  component 3
-    field 3 0 0 0 1
-    field 4 0 0 0
-    field 5 1 1 1
-  component 15
-    field 48 "b128261c725b5c5a9c42ab87232d5bfc"
-    field 49 "1c42a0b9e3770c0b04425c24b2e8b08e"
-  component 26
-    field 108 "1c42a0b9e3770c0b04425c24b2e8b08e"
-    field 109 "6d9b07d4a6660b0d92a3015da4cb46f3"
-    field 110 ""
-    field 111 ""
-    field 112 ""
-    field 113 ""
-    field 114 ""
-    field 115 ""
-    field 116 ""
-    field 117 ""
-    field 118 ""
-    field 119 ""
-    field 120 ""
-    field 121 ""
-    field 122 ""
-    field 123 ""
-node 108 106 "" "Gold"
+node 109 108 "" "Gold"
   component 3
     field 3 0 0 0 1
     field 4 0 0 0
@@ -2265,24 +2205,24 @@ node 108 106 "" "Gold"
   component 15
     field 48 "5387c441454ffdee8ceb6a50a72fcaa3"
     field 49 "b8c610395357bc6912285c8606162b93"
-  component 26
-    field 108 "b8c610395357bc6912285c8606162b93"
-    field 109 "897de7cdab50e7a45ac0b19df8d75569"
-    field 110 ""
-    field 111 ""
-    field 112 ""
-    field 113 ""
-    field 114 ""
-    field 115 ""
-    field 116 ""
-    field 117 ""
-    field 118 ""
-    field 119 ""
-    field 120 ""
-    field 121 ""
-    field 122 ""
-    field 123 ""
-node 109 106 "" "Wood"
+  component 16
+    field 50 "b8c610395357bc6912285c8606162b93"
+    field 51 "897de7cdab50e7a45ac0b19df8d75569"
+    field 52 ""
+    field 53 ""
+    field 54 ""
+    field 55 ""
+    field 56 ""
+    field 57 ""
+    field 58 ""
+    field 59 ""
+    field 60 ""
+    field 61 ""
+    field 62 ""
+    field 63 ""
+    field 64 ""
+    field 65 ""
+node 110 108 "" "Wood"
   component 3
     field 3 0 0 0 1
     field 4 0 0 0
@@ -2293,60 +2233,35 @@ node 109 106 "" "Wood"
   component 15
     field 48 "de1a901224aed4300b2114ff9b216576"
     field 49 "770a2168e0b1d5ecb081c50a7f5a773b"
-  component 26
-    field 108 "770a2168e0b1d5ecb081c50a7f5a773b"
-    field 109 "5badfac6baa67336f9bb551e0a4f361e"
-    field 110 ""
-    field 111 ""
-    field 112 ""
-    field 113 ""
-    field 114 ""
-    field 115 ""
-    field 116 ""
-    field 117 ""
-    field 118 ""
-    field 119 ""
-    field 120 ""
-    field 121 ""
-    field 122 ""
-    field 123 ""
-node 110 - "" "Worker 9"
+  component 16
+    field 50 "770a2168e0b1d5ecb081c50a7f5a773b"
+    field 51 "5badfac6baa67336f9bb551e0a4f361e"
+    field 52 ""
+    field 53 ""
+    field 54 ""
+    field 55 ""
+    field 56 ""
+    field 57 ""
+    field 58 ""
+    field 59 ""
+    field 60 ""
+    field 61 ""
+    field 62 ""
+    field 63 ""
+    field 64 ""
+    field 65 ""
+node 111 - "" "Worker 9"
   component 3
     field 3 0 0 0 1
     field 4 23.2 1 87.7
     field 5 1 1 1
   component 15
-    field 48 "8a72a978262e11527a1fa608f7728f9d"
-    field 49 "6d9b07d4a6660b0d92a3015da4cb46f3"
-  component 18
-    field 55 "Worker"
+    field 48 "4b00ee438a08f77c35b52d9ae3fd6d35"
+    field 49 "2e76f5e140911b9c9829f66d9a153ff2"
+  component 19
+    field 71 "Worker"
     field 133 0
-node 111 110 "" "Hat"
-  component 3
-    field 3 0 0 0 1
-    field 4 0 0 0
-    field 5 1 1 1
-  component 15
-    field 48 "b128261c725b5c5a9c42ab87232d5bfc"
-    field 49 "1c42a0b9e3770c0b04425c24b2e8b08e"
-  component 26
-    field 108 "1c42a0b9e3770c0b04425c24b2e8b08e"
-    field 109 "6d9b07d4a6660b0d92a3015da4cb46f3"
-    field 110 ""
-    field 111 ""
-    field 112 ""
-    field 113 ""
-    field 114 ""
-    field 115 ""
-    field 116 ""
-    field 117 ""
-    field 118 ""
-    field 119 ""
-    field 120 ""
-    field 121 ""
-    field 122 ""
-    field 123 ""
-node 112 110 "" "Gold"
+node 112 111 "" "Gold"
   component 3
     field 3 0 0 0 1
     field 4 0 0 0
@@ -2357,24 +2272,24 @@ node 112 110 "" "Gold"
   component 15
     field 48 "5387c441454ffdee8ceb6a50a72fcaa3"
     field 49 "b8c610395357bc6912285c8606162b93"
-  component 26
-    field 108 "b8c610395357bc6912285c8606162b93"
-    field 109 "897de7cdab50e7a45ac0b19df8d75569"
-    field 110 ""
-    field 111 ""
-    field 112 ""
-    field 113 ""
-    field 114 ""
-    field 115 ""
-    field 116 ""
-    field 117 ""
-    field 118 ""
-    field 119 ""
-    field 120 ""
-    field 121 ""
-    field 122 ""
-    field 123 ""
-node 113 110 "" "Wood"
+  component 16
+    field 50 "b8c610395357bc6912285c8606162b93"
+    field 51 "897de7cdab50e7a45ac0b19df8d75569"
+    field 52 ""
+    field 53 ""
+    field 54 ""
+    field 55 ""
+    field 56 ""
+    field 57 ""
+    field 58 ""
+    field 59 ""
+    field 60 ""
+    field 61 ""
+    field 62 ""
+    field 63 ""
+    field 64 ""
+    field 65 ""
+node 113 111 "" "Wood"
   component 3
     field 3 0 0 0 1
     field 4 0 0 0
@@ -2385,24 +2300,69 @@ node 113 110 "" "Wood"
   component 15
     field 48 "de1a901224aed4300b2114ff9b216576"
     field 49 "770a2168e0b1d5ecb081c50a7f5a773b"
-  component 26
-    field 108 "770a2168e0b1d5ecb081c50a7f5a773b"
-    field 109 "5badfac6baa67336f9bb551e0a4f361e"
-    field 110 ""
-    field 111 ""
-    field 112 ""
-    field 113 ""
-    field 114 ""
-    field 115 ""
-    field 116 ""
-    field 117 ""
-    field 118 ""
-    field 119 ""
-    field 120 ""
-    field 121 ""
-    field 122 ""
-    field 123 ""
-node 114 - "" "Red Soldier"
+  component 16
+    field 50 "770a2168e0b1d5ecb081c50a7f5a773b"
+    field 51 "5badfac6baa67336f9bb551e0a4f361e"
+    field 52 ""
+    field 53 ""
+    field 54 ""
+    field 55 ""
+    field 56 ""
+    field 57 ""
+    field 58 ""
+    field 59 ""
+    field 60 ""
+    field 61 ""
+    field 62 ""
+    field 63 ""
+    field 64 ""
+    field 65 ""
+node 114 - "" "Fallen Soldier"
+  component 3
+    field 3 0 0 0 1
+    field 4 48 1 48
+    field 5 1 1 1
+  component 4
+    field 6 false
+    field 7 false
+  component 15
+    field 48 "6f0182ca84d9bd439b1320252bc8e0e6"
+    field 49 "02e845e4fcd2204ab09a867dcd6f4a82"
+  component 19
+    field 71 "Fallen"
+    field 133 0
+    field 151 "swordsman"
+node 115 - "" "Fallen Archer"
+  component 3
+    field 3 0 0 0 1
+    field 4 48 1 48
+    field 5 1 1 1
+  component 4
+    field 6 false
+    field 7 false
+  component 15
+    field 48 "b80d37648c47bfd7c4e0e6f34b3d257b"
+    field 49 "29ad30470e5fcbef2ee67b28c1776067"
+  component 19
+    field 71 "Fallen"
+    field 133 0
+    field 151 "archer"
+node 116 - "" "Fallen Worker"
+  component 3
+    field 3 0 0 0 1
+    field 4 48 1 48
+    field 5 1 1 1
+  component 4
+    field 6 false
+    field 7 false
+  component 15
+    field 48 "4b00ee438a08f77c35b52d9ae3fd6d35"
+    field 49 "2e76f5e140911b9c9829f66d9a153ff2"
+  component 19
+    field 71 "Fallen"
+    field 133 0
+    field 151 "worker"
+node 117 - "" "Red Soldier"
   component 3
     field 3 0 0 0 1
     field 4 75 1 22
@@ -2411,56 +2371,56 @@ node 114 - "" "Red Soldier"
     field 6 false
     field 7 false
   component 15
-    field 48 "8a72a978262e11527a1fa608f7728f9d"
-    field 49 "a9bcba031d5bc4a8b8084f3996163476"
-  component 18
-    field 55 "Soldier"
+    field 48 "6f0182ca84d9bd439b1320252bc8e0e6"
+    field 49 "4faffa0a5f9d397cedd44328155c8966"
+  component 19
+    field 71 "Soldier"
     field 133 1
-node 115 - "" "Red Soldier 2"
+node 118 - "" "Red Soldier 2"
   component 3
     field 3 0 0 0 1
     field 4 73.9 1 22
     field 5 1 1 1
   component 15
-    field 48 "8a72a978262e11527a1fa608f7728f9d"
-    field 49 "a9bcba031d5bc4a8b8084f3996163476"
-  component 18
-    field 55 "Soldier"
+    field 48 "6f0182ca84d9bd439b1320252bc8e0e6"
+    field 49 "4faffa0a5f9d397cedd44328155c8966"
+  component 19
+    field 71 "Soldier"
     field 133 1
-node 116 - "" "Red Soldier 3"
+node 119 - "" "Red Soldier 3"
   component 3
     field 3 0 0 0 1
     field 4 72.8 1 22
     field 5 1 1 1
   component 15
-    field 48 "8a72a978262e11527a1fa608f7728f9d"
-    field 49 "a9bcba031d5bc4a8b8084f3996163476"
-  component 18
-    field 55 "Soldier"
+    field 48 "6f0182ca84d9bd439b1320252bc8e0e6"
+    field 49 "4faffa0a5f9d397cedd44328155c8966"
+  component 19
+    field 71 "Soldier"
     field 133 1
-node 117 - "" "Red Soldier 4"
+node 120 - "" "Red Soldier 4"
   component 3
     field 3 0 0 0 1
     field 4 71.7 1 22
     field 5 1 1 1
   component 15
-    field 48 "8a72a978262e11527a1fa608f7728f9d"
-    field 49 "a9bcba031d5bc4a8b8084f3996163476"
-  component 18
-    field 55 "Soldier"
+    field 48 "6f0182ca84d9bd439b1320252bc8e0e6"
+    field 49 "4faffa0a5f9d397cedd44328155c8966"
+  component 19
+    field 71 "Soldier"
     field 133 1
-node 118 - "" "Red Soldier 5"
+node 121 - "" "Red Soldier 5"
   component 3
     field 3 0 0 0 1
     field 4 70.6 1 22
     field 5 1 1 1
   component 15
-    field 48 "8a72a978262e11527a1fa608f7728f9d"
-    field 49 "a9bcba031d5bc4a8b8084f3996163476"
-  component 18
-    field 55 "Soldier"
+    field 48 "6f0182ca84d9bd439b1320252bc8e0e6"
+    field 49 "4faffa0a5f9d397cedd44328155c8966"
+  component 19
+    field 71 "Soldier"
     field 133 1
-node 119 - "" "Red Archer"
+node 122 - "" "Red Archer"
   component 3
     field 3 0 0 0 1
     field 4 69 1 22
@@ -2469,10 +2429,10 @@ node 119 - "" "Red Archer"
     field 6 false
     field 7 false
   component 15
-    field 48 "8a72a978262e11527a1fa608f7728f9d"
-    field 49 "e1e48dab2b76cf8f287bacde7ea6eb2f"
-  component 18
-    field 55 "Soldier"
+    field 48 "b80d37648c47bfd7c4e0e6f34b3d257b"
+    field 49 "dc196c4db5b584f2603ae8a5aee538e4"
+  component 19
+    field 71 "Soldier"
     field 126 40
     field 130 8
     field 131 1.5
@@ -2482,32 +2442,7 @@ node 119 - "" "Red Archer"
     field 148 11
     field 149 14
     field 150 0.6
-node 120 119 "" "Hood"
-  component 3
-    field 3 0 0 0 1
-    field 4 0 0 0
-    field 5 1 1 1
-  component 15
-    field 48 "11f1d20cc4990f99b601d402edb22ecc"
-    field 49 "4f6ff8b774aaa4e2dd9f2e17ad10a141"
-  component 26
-    field 108 "4f6ff8b774aaa4e2dd9f2e17ad10a141"
-    field 109 "278d9ab5fbfbb7c434332cfbd567f4b1"
-    field 110 "4faa3e5293ef15309a80f9327a56c771"
-    field 111 "5b7b8ac1dbc5767988d8bb2349b2b9a6"
-    field 112 "8d8b74e0c7eea962d48e000919d9a9d8"
-    field 113 ""
-    field 114 ""
-    field 115 ""
-    field 116 ""
-    field 117 ""
-    field 118 ""
-    field 119 ""
-    field 120 ""
-    field 121 ""
-    field 122 ""
-    field 123 ""
-node 121 - "" "Red Worker"
+node 123 - "" "Red Worker"
   component 3
     field 3 0 0 0 1
     field 4 75 1 10.5
@@ -2516,37 +2451,12 @@ node 121 - "" "Red Worker"
     field 6 false
     field 7 false
   component 15
-    field 48 "8a72a978262e11527a1fa608f7728f9d"
-    field 49 "a9bcba031d5bc4a8b8084f3996163476"
-  component 18
-    field 55 "Worker"
+    field 48 "4b00ee438a08f77c35b52d9ae3fd6d35"
+    field 49 "ce63869ea07f6b3f6d0c25536c9241a3"
+  component 19
+    field 71 "Worker"
     field 133 1
-node 122 121 "" "Hat"
-  component 3
-    field 3 0 0 0 1
-    field 4 0 0 0
-    field 5 1 1 1
-  component 15
-    field 48 "b128261c725b5c5a9c42ab87232d5bfc"
-    field 49 "1c42a0b9e3770c0b04425c24b2e8b08e"
-  component 26
-    field 108 "1c42a0b9e3770c0b04425c24b2e8b08e"
-    field 109 "6d9b07d4a6660b0d92a3015da4cb46f3"
-    field 110 ""
-    field 111 ""
-    field 112 ""
-    field 113 ""
-    field 114 ""
-    field 115 ""
-    field 116 ""
-    field 117 ""
-    field 118 ""
-    field 119 ""
-    field 120 ""
-    field 121 ""
-    field 122 ""
-    field 123 ""
-node 123 121 "" "Gold"
+node 124 123 "" "Gold"
   component 3
     field 3 0 0 0 1
     field 4 0 0 0
@@ -2557,24 +2467,24 @@ node 123 121 "" "Gold"
   component 15
     field 48 "5387c441454ffdee8ceb6a50a72fcaa3"
     field 49 "b8c610395357bc6912285c8606162b93"
-  component 26
-    field 108 "b8c610395357bc6912285c8606162b93"
-    field 109 "897de7cdab50e7a45ac0b19df8d75569"
-    field 110 ""
-    field 111 ""
-    field 112 ""
-    field 113 ""
-    field 114 ""
-    field 115 ""
-    field 116 ""
-    field 117 ""
-    field 118 ""
-    field 119 ""
-    field 120 ""
-    field 121 ""
-    field 122 ""
-    field 123 ""
-node 124 121 "" "Wood"
+  component 16
+    field 50 "b8c610395357bc6912285c8606162b93"
+    field 51 "897de7cdab50e7a45ac0b19df8d75569"
+    field 52 ""
+    field 53 ""
+    field 54 ""
+    field 55 ""
+    field 56 ""
+    field 57 ""
+    field 58 ""
+    field 59 ""
+    field 60 ""
+    field 61 ""
+    field 62 ""
+    field 63 ""
+    field 64 ""
+    field 65 ""
+node 125 123 "" "Wood"
   component 3
     field 3 0 0 0 1
     field 4 0 0 0
@@ -2585,60 +2495,35 @@ node 124 121 "" "Wood"
   component 15
     field 48 "de1a901224aed4300b2114ff9b216576"
     field 49 "770a2168e0b1d5ecb081c50a7f5a773b"
-  component 26
-    field 108 "770a2168e0b1d5ecb081c50a7f5a773b"
-    field 109 "5badfac6baa67336f9bb551e0a4f361e"
-    field 110 ""
-    field 111 ""
-    field 112 ""
-    field 113 ""
-    field 114 ""
-    field 115 ""
-    field 116 ""
-    field 117 ""
-    field 118 ""
-    field 119 ""
-    field 120 ""
-    field 121 ""
-    field 122 ""
-    field 123 ""
-node 125 - "" "Red Worker 2"
+  component 16
+    field 50 "770a2168e0b1d5ecb081c50a7f5a773b"
+    field 51 "5badfac6baa67336f9bb551e0a4f361e"
+    field 52 ""
+    field 53 ""
+    field 54 ""
+    field 55 ""
+    field 56 ""
+    field 57 ""
+    field 58 ""
+    field 59 ""
+    field 60 ""
+    field 61 ""
+    field 62 ""
+    field 63 ""
+    field 64 ""
+    field 65 ""
+node 126 - "" "Red Worker 2"
   component 3
     field 3 0 0 0 1
     field 4 73.9 1 10.5
     field 5 1 1 1
   component 15
-    field 48 "8a72a978262e11527a1fa608f7728f9d"
-    field 49 "a9bcba031d5bc4a8b8084f3996163476"
-  component 18
-    field 55 "Worker"
+    field 48 "4b00ee438a08f77c35b52d9ae3fd6d35"
+    field 49 "ce63869ea07f6b3f6d0c25536c9241a3"
+  component 19
+    field 71 "Worker"
     field 133 1
-node 126 125 "" "Hat"
-  component 3
-    field 3 0 0 0 1
-    field 4 0 0 0
-    field 5 1 1 1
-  component 15
-    field 48 "b128261c725b5c5a9c42ab87232d5bfc"
-    field 49 "1c42a0b9e3770c0b04425c24b2e8b08e"
-  component 26
-    field 108 "1c42a0b9e3770c0b04425c24b2e8b08e"
-    field 109 "6d9b07d4a6660b0d92a3015da4cb46f3"
-    field 110 ""
-    field 111 ""
-    field 112 ""
-    field 113 ""
-    field 114 ""
-    field 115 ""
-    field 116 ""
-    field 117 ""
-    field 118 ""
-    field 119 ""
-    field 120 ""
-    field 121 ""
-    field 122 ""
-    field 123 ""
-node 127 125 "" "Gold"
+node 127 126 "" "Gold"
   component 3
     field 3 0 0 0 1
     field 4 0 0 0
@@ -2649,24 +2534,24 @@ node 127 125 "" "Gold"
   component 15
     field 48 "5387c441454ffdee8ceb6a50a72fcaa3"
     field 49 "b8c610395357bc6912285c8606162b93"
-  component 26
-    field 108 "b8c610395357bc6912285c8606162b93"
-    field 109 "897de7cdab50e7a45ac0b19df8d75569"
-    field 110 ""
-    field 111 ""
-    field 112 ""
-    field 113 ""
-    field 114 ""
-    field 115 ""
-    field 116 ""
-    field 117 ""
-    field 118 ""
-    field 119 ""
-    field 120 ""
-    field 121 ""
-    field 122 ""
-    field 123 ""
-node 128 125 "" "Wood"
+  component 16
+    field 50 "b8c610395357bc6912285c8606162b93"
+    field 51 "897de7cdab50e7a45ac0b19df8d75569"
+    field 52 ""
+    field 53 ""
+    field 54 ""
+    field 55 ""
+    field 56 ""
+    field 57 ""
+    field 58 ""
+    field 59 ""
+    field 60 ""
+    field 61 ""
+    field 62 ""
+    field 63 ""
+    field 64 ""
+    field 65 ""
+node 128 126 "" "Wood"
   component 3
     field 3 0 0 0 1
     field 4 0 0 0
@@ -2677,60 +2562,35 @@ node 128 125 "" "Wood"
   component 15
     field 48 "de1a901224aed4300b2114ff9b216576"
     field 49 "770a2168e0b1d5ecb081c50a7f5a773b"
-  component 26
-    field 108 "770a2168e0b1d5ecb081c50a7f5a773b"
-    field 109 "5badfac6baa67336f9bb551e0a4f361e"
-    field 110 ""
-    field 111 ""
-    field 112 ""
-    field 113 ""
-    field 114 ""
-    field 115 ""
-    field 116 ""
-    field 117 ""
-    field 118 ""
-    field 119 ""
-    field 120 ""
-    field 121 ""
-    field 122 ""
-    field 123 ""
+  component 16
+    field 50 "770a2168e0b1d5ecb081c50a7f5a773b"
+    field 51 "5badfac6baa67336f9bb551e0a4f361e"
+    field 52 ""
+    field 53 ""
+    field 54 ""
+    field 55 ""
+    field 56 ""
+    field 57 ""
+    field 58 ""
+    field 59 ""
+    field 60 ""
+    field 61 ""
+    field 62 ""
+    field 63 ""
+    field 64 ""
+    field 65 ""
 node 129 - "" "Red Worker 3"
   component 3
     field 3 0 0 0 1
     field 4 72.8 1 10.5
     field 5 1 1 1
   component 15
-    field 48 "8a72a978262e11527a1fa608f7728f9d"
-    field 49 "a9bcba031d5bc4a8b8084f3996163476"
-  component 18
-    field 55 "Worker"
+    field 48 "4b00ee438a08f77c35b52d9ae3fd6d35"
+    field 49 "ce63869ea07f6b3f6d0c25536c9241a3"
+  component 19
+    field 71 "Worker"
     field 133 1
-node 130 129 "" "Hat"
-  component 3
-    field 3 0 0 0 1
-    field 4 0 0 0
-    field 5 1 1 1
-  component 15
-    field 48 "b128261c725b5c5a9c42ab87232d5bfc"
-    field 49 "1c42a0b9e3770c0b04425c24b2e8b08e"
-  component 26
-    field 108 "1c42a0b9e3770c0b04425c24b2e8b08e"
-    field 109 "6d9b07d4a6660b0d92a3015da4cb46f3"
-    field 110 ""
-    field 111 ""
-    field 112 ""
-    field 113 ""
-    field 114 ""
-    field 115 ""
-    field 116 ""
-    field 117 ""
-    field 118 ""
-    field 119 ""
-    field 120 ""
-    field 121 ""
-    field 122 ""
-    field 123 ""
-node 131 129 "" "Gold"
+node 130 129 "" "Gold"
   component 3
     field 3 0 0 0 1
     field 4 0 0 0
@@ -2741,24 +2601,24 @@ node 131 129 "" "Gold"
   component 15
     field 48 "5387c441454ffdee8ceb6a50a72fcaa3"
     field 49 "b8c610395357bc6912285c8606162b93"
-  component 26
-    field 108 "b8c610395357bc6912285c8606162b93"
-    field 109 "897de7cdab50e7a45ac0b19df8d75569"
-    field 110 ""
-    field 111 ""
-    field 112 ""
-    field 113 ""
-    field 114 ""
-    field 115 ""
-    field 116 ""
-    field 117 ""
-    field 118 ""
-    field 119 ""
-    field 120 ""
-    field 121 ""
-    field 122 ""
-    field 123 ""
-node 132 129 "" "Wood"
+  component 16
+    field 50 "b8c610395357bc6912285c8606162b93"
+    field 51 "897de7cdab50e7a45ac0b19df8d75569"
+    field 52 ""
+    field 53 ""
+    field 54 ""
+    field 55 ""
+    field 56 ""
+    field 57 ""
+    field 58 ""
+    field 59 ""
+    field 60 ""
+    field 61 ""
+    field 62 ""
+    field 63 ""
+    field 64 ""
+    field 65 ""
+node 131 129 "" "Wood"
   component 3
     field 3 0 0 0 1
     field 4 0 0 0
@@ -2769,60 +2629,35 @@ node 132 129 "" "Wood"
   component 15
     field 48 "de1a901224aed4300b2114ff9b216576"
     field 49 "770a2168e0b1d5ecb081c50a7f5a773b"
-  component 26
-    field 108 "770a2168e0b1d5ecb081c50a7f5a773b"
-    field 109 "5badfac6baa67336f9bb551e0a4f361e"
-    field 110 ""
-    field 111 ""
-    field 112 ""
-    field 113 ""
-    field 114 ""
-    field 115 ""
-    field 116 ""
-    field 117 ""
-    field 118 ""
-    field 119 ""
-    field 120 ""
-    field 121 ""
-    field 122 ""
-    field 123 ""
-node 133 - "" "Red Worker 4"
+  component 16
+    field 50 "770a2168e0b1d5ecb081c50a7f5a773b"
+    field 51 "5badfac6baa67336f9bb551e0a4f361e"
+    field 52 ""
+    field 53 ""
+    field 54 ""
+    field 55 ""
+    field 56 ""
+    field 57 ""
+    field 58 ""
+    field 59 ""
+    field 60 ""
+    field 61 ""
+    field 62 ""
+    field 63 ""
+    field 64 ""
+    field 65 ""
+node 132 - "" "Red Worker 4"
   component 3
     field 3 0 0 0 1
     field 4 75 1 9.4
     field 5 1 1 1
   component 15
-    field 48 "8a72a978262e11527a1fa608f7728f9d"
-    field 49 "a9bcba031d5bc4a8b8084f3996163476"
-  component 18
-    field 55 "Worker"
+    field 48 "4b00ee438a08f77c35b52d9ae3fd6d35"
+    field 49 "ce63869ea07f6b3f6d0c25536c9241a3"
+  component 19
+    field 71 "Worker"
     field 133 1
-node 134 133 "" "Hat"
-  component 3
-    field 3 0 0 0 1
-    field 4 0 0 0
-    field 5 1 1 1
-  component 15
-    field 48 "b128261c725b5c5a9c42ab87232d5bfc"
-    field 49 "1c42a0b9e3770c0b04425c24b2e8b08e"
-  component 26
-    field 108 "1c42a0b9e3770c0b04425c24b2e8b08e"
-    field 109 "6d9b07d4a6660b0d92a3015da4cb46f3"
-    field 110 ""
-    field 111 ""
-    field 112 ""
-    field 113 ""
-    field 114 ""
-    field 115 ""
-    field 116 ""
-    field 117 ""
-    field 118 ""
-    field 119 ""
-    field 120 ""
-    field 121 ""
-    field 122 ""
-    field 123 ""
-node 135 133 "" "Gold"
+node 133 132 "" "Gold"
   component 3
     field 3 0 0 0 1
     field 4 0 0 0
@@ -2833,24 +2668,24 @@ node 135 133 "" "Gold"
   component 15
     field 48 "5387c441454ffdee8ceb6a50a72fcaa3"
     field 49 "b8c610395357bc6912285c8606162b93"
-  component 26
-    field 108 "b8c610395357bc6912285c8606162b93"
-    field 109 "897de7cdab50e7a45ac0b19df8d75569"
-    field 110 ""
-    field 111 ""
-    field 112 ""
-    field 113 ""
-    field 114 ""
-    field 115 ""
-    field 116 ""
-    field 117 ""
-    field 118 ""
-    field 119 ""
-    field 120 ""
-    field 121 ""
-    field 122 ""
-    field 123 ""
-node 136 133 "" "Wood"
+  component 16
+    field 50 "b8c610395357bc6912285c8606162b93"
+    field 51 "897de7cdab50e7a45ac0b19df8d75569"
+    field 52 ""
+    field 53 ""
+    field 54 ""
+    field 55 ""
+    field 56 ""
+    field 57 ""
+    field 58 ""
+    field 59 ""
+    field 60 ""
+    field 61 ""
+    field 62 ""
+    field 63 ""
+    field 64 ""
+    field 65 ""
+node 134 132 "" "Wood"
   component 3
     field 3 0 0 0 1
     field 4 0 0 0
@@ -2861,60 +2696,35 @@ node 136 133 "" "Wood"
   component 15
     field 48 "de1a901224aed4300b2114ff9b216576"
     field 49 "770a2168e0b1d5ecb081c50a7f5a773b"
-  component 26
-    field 108 "770a2168e0b1d5ecb081c50a7f5a773b"
-    field 109 "5badfac6baa67336f9bb551e0a4f361e"
-    field 110 ""
-    field 111 ""
-    field 112 ""
-    field 113 ""
-    field 114 ""
-    field 115 ""
-    field 116 ""
-    field 117 ""
-    field 118 ""
-    field 119 ""
-    field 120 ""
-    field 121 ""
-    field 122 ""
-    field 123 ""
-node 137 - "" "Red Worker 5"
+  component 16
+    field 50 "770a2168e0b1d5ecb081c50a7f5a773b"
+    field 51 "5badfac6baa67336f9bb551e0a4f361e"
+    field 52 ""
+    field 53 ""
+    field 54 ""
+    field 55 ""
+    field 56 ""
+    field 57 ""
+    field 58 ""
+    field 59 ""
+    field 60 ""
+    field 61 ""
+    field 62 ""
+    field 63 ""
+    field 64 ""
+    field 65 ""
+node 135 - "" "Red Worker 5"
   component 3
     field 3 0 0 0 1
     field 4 73.9 1 9.4
     field 5 1 1 1
   component 15
-    field 48 "8a72a978262e11527a1fa608f7728f9d"
-    field 49 "a9bcba031d5bc4a8b8084f3996163476"
-  component 18
-    field 55 "Worker"
+    field 48 "4b00ee438a08f77c35b52d9ae3fd6d35"
+    field 49 "ce63869ea07f6b3f6d0c25536c9241a3"
+  component 19
+    field 71 "Worker"
     field 133 1
-node 138 137 "" "Hat"
-  component 3
-    field 3 0 0 0 1
-    field 4 0 0 0
-    field 5 1 1 1
-  component 15
-    field 48 "b128261c725b5c5a9c42ab87232d5bfc"
-    field 49 "1c42a0b9e3770c0b04425c24b2e8b08e"
-  component 26
-    field 108 "1c42a0b9e3770c0b04425c24b2e8b08e"
-    field 109 "6d9b07d4a6660b0d92a3015da4cb46f3"
-    field 110 ""
-    field 111 ""
-    field 112 ""
-    field 113 ""
-    field 114 ""
-    field 115 ""
-    field 116 ""
-    field 117 ""
-    field 118 ""
-    field 119 ""
-    field 120 ""
-    field 121 ""
-    field 122 ""
-    field 123 ""
-node 139 137 "" "Gold"
+node 136 135 "" "Gold"
   component 3
     field 3 0 0 0 1
     field 4 0 0 0
@@ -2925,24 +2735,24 @@ node 139 137 "" "Gold"
   component 15
     field 48 "5387c441454ffdee8ceb6a50a72fcaa3"
     field 49 "b8c610395357bc6912285c8606162b93"
-  component 26
-    field 108 "b8c610395357bc6912285c8606162b93"
-    field 109 "897de7cdab50e7a45ac0b19df8d75569"
-    field 110 ""
-    field 111 ""
-    field 112 ""
-    field 113 ""
-    field 114 ""
-    field 115 ""
-    field 116 ""
-    field 117 ""
-    field 118 ""
-    field 119 ""
-    field 120 ""
-    field 121 ""
-    field 122 ""
-    field 123 ""
-node 140 137 "" "Wood"
+  component 16
+    field 50 "b8c610395357bc6912285c8606162b93"
+    field 51 "897de7cdab50e7a45ac0b19df8d75569"
+    field 52 ""
+    field 53 ""
+    field 54 ""
+    field 55 ""
+    field 56 ""
+    field 57 ""
+    field 58 ""
+    field 59 ""
+    field 60 ""
+    field 61 ""
+    field 62 ""
+    field 63 ""
+    field 64 ""
+    field 65 ""
+node 137 135 "" "Wood"
   component 3
     field 3 0 0 0 1
     field 4 0 0 0
@@ -2953,60 +2763,35 @@ node 140 137 "" "Wood"
   component 15
     field 48 "de1a901224aed4300b2114ff9b216576"
     field 49 "770a2168e0b1d5ecb081c50a7f5a773b"
-  component 26
-    field 108 "770a2168e0b1d5ecb081c50a7f5a773b"
-    field 109 "5badfac6baa67336f9bb551e0a4f361e"
-    field 110 ""
-    field 111 ""
-    field 112 ""
-    field 113 ""
-    field 114 ""
-    field 115 ""
-    field 116 ""
-    field 117 ""
-    field 118 ""
-    field 119 ""
-    field 120 ""
-    field 121 ""
-    field 122 ""
-    field 123 ""
-node 141 - "" "Red Worker 6"
+  component 16
+    field 50 "770a2168e0b1d5ecb081c50a7f5a773b"
+    field 51 "5badfac6baa67336f9bb551e0a4f361e"
+    field 52 ""
+    field 53 ""
+    field 54 ""
+    field 55 ""
+    field 56 ""
+    field 57 ""
+    field 58 ""
+    field 59 ""
+    field 60 ""
+    field 61 ""
+    field 62 ""
+    field 63 ""
+    field 64 ""
+    field 65 ""
+node 138 - "" "Red Worker 6"
   component 3
     field 3 0 0 0 1
     field 4 72.8 1 9.4
     field 5 1 1 1
   component 15
-    field 48 "8a72a978262e11527a1fa608f7728f9d"
-    field 49 "a9bcba031d5bc4a8b8084f3996163476"
-  component 18
-    field 55 "Worker"
+    field 48 "4b00ee438a08f77c35b52d9ae3fd6d35"
+    field 49 "ce63869ea07f6b3f6d0c25536c9241a3"
+  component 19
+    field 71 "Worker"
     field 133 1
-node 142 141 "" "Hat"
-  component 3
-    field 3 0 0 0 1
-    field 4 0 0 0
-    field 5 1 1 1
-  component 15
-    field 48 "b128261c725b5c5a9c42ab87232d5bfc"
-    field 49 "1c42a0b9e3770c0b04425c24b2e8b08e"
-  component 26
-    field 108 "1c42a0b9e3770c0b04425c24b2e8b08e"
-    field 109 "6d9b07d4a6660b0d92a3015da4cb46f3"
-    field 110 ""
-    field 111 ""
-    field 112 ""
-    field 113 ""
-    field 114 ""
-    field 115 ""
-    field 116 ""
-    field 117 ""
-    field 118 ""
-    field 119 ""
-    field 120 ""
-    field 121 ""
-    field 122 ""
-    field 123 ""
-node 143 141 "" "Gold"
+node 139 138 "" "Gold"
   component 3
     field 3 0 0 0 1
     field 4 0 0 0
@@ -3017,24 +2802,24 @@ node 143 141 "" "Gold"
   component 15
     field 48 "5387c441454ffdee8ceb6a50a72fcaa3"
     field 49 "b8c610395357bc6912285c8606162b93"
-  component 26
-    field 108 "b8c610395357bc6912285c8606162b93"
-    field 109 "897de7cdab50e7a45ac0b19df8d75569"
-    field 110 ""
-    field 111 ""
-    field 112 ""
-    field 113 ""
-    field 114 ""
-    field 115 ""
-    field 116 ""
-    field 117 ""
-    field 118 ""
-    field 119 ""
-    field 120 ""
-    field 121 ""
-    field 122 ""
-    field 123 ""
-node 144 141 "" "Wood"
+  component 16
+    field 50 "b8c610395357bc6912285c8606162b93"
+    field 51 "897de7cdab50e7a45ac0b19df8d75569"
+    field 52 ""
+    field 53 ""
+    field 54 ""
+    field 55 ""
+    field 56 ""
+    field 57 ""
+    field 58 ""
+    field 59 ""
+    field 60 ""
+    field 61 ""
+    field 62 ""
+    field 63 ""
+    field 64 ""
+    field 65 ""
+node 140 138 "" "Wood"
   component 3
     field 3 0 0 0 1
     field 4 0 0 0
@@ -3045,60 +2830,35 @@ node 144 141 "" "Wood"
   component 15
     field 48 "de1a901224aed4300b2114ff9b216576"
     field 49 "770a2168e0b1d5ecb081c50a7f5a773b"
-  component 26
-    field 108 "770a2168e0b1d5ecb081c50a7f5a773b"
-    field 109 "5badfac6baa67336f9bb551e0a4f361e"
-    field 110 ""
-    field 111 ""
-    field 112 ""
-    field 113 ""
-    field 114 ""
-    field 115 ""
-    field 116 ""
-    field 117 ""
-    field 118 ""
-    field 119 ""
-    field 120 ""
-    field 121 ""
-    field 122 ""
-    field 123 ""
-node 145 - "" "Red Worker 7"
+  component 16
+    field 50 "770a2168e0b1d5ecb081c50a7f5a773b"
+    field 51 "5badfac6baa67336f9bb551e0a4f361e"
+    field 52 ""
+    field 53 ""
+    field 54 ""
+    field 55 ""
+    field 56 ""
+    field 57 ""
+    field 58 ""
+    field 59 ""
+    field 60 ""
+    field 61 ""
+    field 62 ""
+    field 63 ""
+    field 64 ""
+    field 65 ""
+node 141 - "" "Red Worker 7"
   component 3
     field 3 0 0 0 1
     field 4 75 1 8.3
     field 5 1 1 1
   component 15
-    field 48 "8a72a978262e11527a1fa608f7728f9d"
-    field 49 "a9bcba031d5bc4a8b8084f3996163476"
-  component 18
-    field 55 "Worker"
+    field 48 "4b00ee438a08f77c35b52d9ae3fd6d35"
+    field 49 "ce63869ea07f6b3f6d0c25536c9241a3"
+  component 19
+    field 71 "Worker"
     field 133 1
-node 146 145 "" "Hat"
-  component 3
-    field 3 0 0 0 1
-    field 4 0 0 0
-    field 5 1 1 1
-  component 15
-    field 48 "b128261c725b5c5a9c42ab87232d5bfc"
-    field 49 "1c42a0b9e3770c0b04425c24b2e8b08e"
-  component 26
-    field 108 "1c42a0b9e3770c0b04425c24b2e8b08e"
-    field 109 "6d9b07d4a6660b0d92a3015da4cb46f3"
-    field 110 ""
-    field 111 ""
-    field 112 ""
-    field 113 ""
-    field 114 ""
-    field 115 ""
-    field 116 ""
-    field 117 ""
-    field 118 ""
-    field 119 ""
-    field 120 ""
-    field 121 ""
-    field 122 ""
-    field 123 ""
-node 147 145 "" "Gold"
+node 142 141 "" "Gold"
   component 3
     field 3 0 0 0 1
     field 4 0 0 0
@@ -3109,24 +2869,24 @@ node 147 145 "" "Gold"
   component 15
     field 48 "5387c441454ffdee8ceb6a50a72fcaa3"
     field 49 "b8c610395357bc6912285c8606162b93"
-  component 26
-    field 108 "b8c610395357bc6912285c8606162b93"
-    field 109 "897de7cdab50e7a45ac0b19df8d75569"
-    field 110 ""
-    field 111 ""
-    field 112 ""
-    field 113 ""
-    field 114 ""
-    field 115 ""
-    field 116 ""
-    field 117 ""
-    field 118 ""
-    field 119 ""
-    field 120 ""
-    field 121 ""
-    field 122 ""
-    field 123 ""
-node 148 145 "" "Wood"
+  component 16
+    field 50 "b8c610395357bc6912285c8606162b93"
+    field 51 "897de7cdab50e7a45ac0b19df8d75569"
+    field 52 ""
+    field 53 ""
+    field 54 ""
+    field 55 ""
+    field 56 ""
+    field 57 ""
+    field 58 ""
+    field 59 ""
+    field 60 ""
+    field 61 ""
+    field 62 ""
+    field 63 ""
+    field 64 ""
+    field 65 ""
+node 143 141 "" "Wood"
   component 3
     field 3 0 0 0 1
     field 4 0 0 0
@@ -3137,60 +2897,35 @@ node 148 145 "" "Wood"
   component 15
     field 48 "de1a901224aed4300b2114ff9b216576"
     field 49 "770a2168e0b1d5ecb081c50a7f5a773b"
-  component 26
-    field 108 "770a2168e0b1d5ecb081c50a7f5a773b"
-    field 109 "5badfac6baa67336f9bb551e0a4f361e"
-    field 110 ""
-    field 111 ""
-    field 112 ""
-    field 113 ""
-    field 114 ""
-    field 115 ""
-    field 116 ""
-    field 117 ""
-    field 118 ""
-    field 119 ""
-    field 120 ""
-    field 121 ""
-    field 122 ""
-    field 123 ""
-node 149 - "" "Red Worker 8"
+  component 16
+    field 50 "770a2168e0b1d5ecb081c50a7f5a773b"
+    field 51 "5badfac6baa67336f9bb551e0a4f361e"
+    field 52 ""
+    field 53 ""
+    field 54 ""
+    field 55 ""
+    field 56 ""
+    field 57 ""
+    field 58 ""
+    field 59 ""
+    field 60 ""
+    field 61 ""
+    field 62 ""
+    field 63 ""
+    field 64 ""
+    field 65 ""
+node 144 - "" "Red Worker 8"
   component 3
     field 3 0 0 0 1
     field 4 73.9 1 8.3
     field 5 1 1 1
   component 15
-    field 48 "8a72a978262e11527a1fa608f7728f9d"
-    field 49 "a9bcba031d5bc4a8b8084f3996163476"
-  component 18
-    field 55 "Worker"
+    field 48 "4b00ee438a08f77c35b52d9ae3fd6d35"
+    field 49 "ce63869ea07f6b3f6d0c25536c9241a3"
+  component 19
+    field 71 "Worker"
     field 133 1
-node 150 149 "" "Hat"
-  component 3
-    field 3 0 0 0 1
-    field 4 0 0 0
-    field 5 1 1 1
-  component 15
-    field 48 "b128261c725b5c5a9c42ab87232d5bfc"
-    field 49 "1c42a0b9e3770c0b04425c24b2e8b08e"
-  component 26
-    field 108 "1c42a0b9e3770c0b04425c24b2e8b08e"
-    field 109 "6d9b07d4a6660b0d92a3015da4cb46f3"
-    field 110 ""
-    field 111 ""
-    field 112 ""
-    field 113 ""
-    field 114 ""
-    field 115 ""
-    field 116 ""
-    field 117 ""
-    field 118 ""
-    field 119 ""
-    field 120 ""
-    field 121 ""
-    field 122 ""
-    field 123 ""
-node 151 149 "" "Gold"
+node 145 144 "" "Gold"
   component 3
     field 3 0 0 0 1
     field 4 0 0 0
@@ -3201,24 +2936,24 @@ node 151 149 "" "Gold"
   component 15
     field 48 "5387c441454ffdee8ceb6a50a72fcaa3"
     field 49 "b8c610395357bc6912285c8606162b93"
-  component 26
-    field 108 "b8c610395357bc6912285c8606162b93"
-    field 109 "897de7cdab50e7a45ac0b19df8d75569"
-    field 110 ""
-    field 111 ""
-    field 112 ""
-    field 113 ""
-    field 114 ""
-    field 115 ""
-    field 116 ""
-    field 117 ""
-    field 118 ""
-    field 119 ""
-    field 120 ""
-    field 121 ""
-    field 122 ""
-    field 123 ""
-node 152 149 "" "Wood"
+  component 16
+    field 50 "b8c610395357bc6912285c8606162b93"
+    field 51 "897de7cdab50e7a45ac0b19df8d75569"
+    field 52 ""
+    field 53 ""
+    field 54 ""
+    field 55 ""
+    field 56 ""
+    field 57 ""
+    field 58 ""
+    field 59 ""
+    field 60 ""
+    field 61 ""
+    field 62 ""
+    field 63 ""
+    field 64 ""
+    field 65 ""
+node 146 144 "" "Wood"
   component 3
     field 3 0 0 0 1
     field 4 0 0 0
@@ -3229,60 +2964,35 @@ node 152 149 "" "Wood"
   component 15
     field 48 "de1a901224aed4300b2114ff9b216576"
     field 49 "770a2168e0b1d5ecb081c50a7f5a773b"
-  component 26
-    field 108 "770a2168e0b1d5ecb081c50a7f5a773b"
-    field 109 "5badfac6baa67336f9bb551e0a4f361e"
-    field 110 ""
-    field 111 ""
-    field 112 ""
-    field 113 ""
-    field 114 ""
-    field 115 ""
-    field 116 ""
-    field 117 ""
-    field 118 ""
-    field 119 ""
-    field 120 ""
-    field 121 ""
-    field 122 ""
-    field 123 ""
-node 153 - "" "Red Worker 9"
+  component 16
+    field 50 "770a2168e0b1d5ecb081c50a7f5a773b"
+    field 51 "5badfac6baa67336f9bb551e0a4f361e"
+    field 52 ""
+    field 53 ""
+    field 54 ""
+    field 55 ""
+    field 56 ""
+    field 57 ""
+    field 58 ""
+    field 59 ""
+    field 60 ""
+    field 61 ""
+    field 62 ""
+    field 63 ""
+    field 64 ""
+    field 65 ""
+node 147 - "" "Red Worker 9"
   component 3
     field 3 0 0 0 1
     field 4 72.8 1 8.3
     field 5 1 1 1
   component 15
-    field 48 "8a72a978262e11527a1fa608f7728f9d"
-    field 49 "a9bcba031d5bc4a8b8084f3996163476"
-  component 18
-    field 55 "Worker"
+    field 48 "4b00ee438a08f77c35b52d9ae3fd6d35"
+    field 49 "ce63869ea07f6b3f6d0c25536c9241a3"
+  component 19
+    field 71 "Worker"
     field 133 1
-node 154 153 "" "Hat"
-  component 3
-    field 3 0 0 0 1
-    field 4 0 0 0
-    field 5 1 1 1
-  component 15
-    field 48 "b128261c725b5c5a9c42ab87232d5bfc"
-    field 49 "1c42a0b9e3770c0b04425c24b2e8b08e"
-  component 26
-    field 108 "1c42a0b9e3770c0b04425c24b2e8b08e"
-    field 109 "6d9b07d4a6660b0d92a3015da4cb46f3"
-    field 110 ""
-    field 111 ""
-    field 112 ""
-    field 113 ""
-    field 114 ""
-    field 115 ""
-    field 116 ""
-    field 117 ""
-    field 118 ""
-    field 119 ""
-    field 120 ""
-    field 121 ""
-    field 122 ""
-    field 123 ""
-node 155 153 "" "Gold"
+node 148 147 "" "Gold"
   component 3
     field 3 0 0 0 1
     field 4 0 0 0
@@ -3293,24 +3003,24 @@ node 155 153 "" "Gold"
   component 15
     field 48 "5387c441454ffdee8ceb6a50a72fcaa3"
     field 49 "b8c610395357bc6912285c8606162b93"
-  component 26
-    field 108 "b8c610395357bc6912285c8606162b93"
-    field 109 "897de7cdab50e7a45ac0b19df8d75569"
-    field 110 ""
-    field 111 ""
-    field 112 ""
-    field 113 ""
-    field 114 ""
-    field 115 ""
-    field 116 ""
-    field 117 ""
-    field 118 ""
-    field 119 ""
-    field 120 ""
-    field 121 ""
-    field 122 ""
-    field 123 ""
-node 156 153 "" "Wood"
+  component 16
+    field 50 "b8c610395357bc6912285c8606162b93"
+    field 51 "897de7cdab50e7a45ac0b19df8d75569"
+    field 52 ""
+    field 53 ""
+    field 54 ""
+    field 55 ""
+    field 56 ""
+    field 57 ""
+    field 58 ""
+    field 59 ""
+    field 60 ""
+    field 61 ""
+    field 62 ""
+    field 63 ""
+    field 64 ""
+    field 65 ""
+node 149 147 "" "Wood"
   component 3
     field 3 0 0 0 1
     field 4 0 0 0
@@ -3321,24 +3031,69 @@ node 156 153 "" "Wood"
   component 15
     field 48 "de1a901224aed4300b2114ff9b216576"
     field 49 "770a2168e0b1d5ecb081c50a7f5a773b"
-  component 26
-    field 108 "770a2168e0b1d5ecb081c50a7f5a773b"
-    field 109 "5badfac6baa67336f9bb551e0a4f361e"
-    field 110 ""
-    field 111 ""
-    field 112 ""
-    field 113 ""
-    field 114 ""
-    field 115 ""
-    field 116 ""
-    field 117 ""
-    field 118 ""
-    field 119 ""
-    field 120 ""
-    field 121 ""
-    field 122 ""
-    field 123 ""
-node 157 - "" "Red Barracks"
+  component 16
+    field 50 "770a2168e0b1d5ecb081c50a7f5a773b"
+    field 51 "5badfac6baa67336f9bb551e0a4f361e"
+    field 52 ""
+    field 53 ""
+    field 54 ""
+    field 55 ""
+    field 56 ""
+    field 57 ""
+    field 58 ""
+    field 59 ""
+    field 60 ""
+    field 61 ""
+    field 62 ""
+    field 63 ""
+    field 64 ""
+    field 65 ""
+node 150 - "" "Red Fallen Soldier"
+  component 3
+    field 3 0 0 0 1
+    field 4 48 1 48
+    field 5 1 1 1
+  component 4
+    field 6 false
+    field 7 false
+  component 15
+    field 48 "6f0182ca84d9bd439b1320252bc8e0e6"
+    field 49 "4faffa0a5f9d397cedd44328155c8966"
+  component 19
+    field 71 "Fallen"
+    field 133 1
+    field 151 "swordsman"
+node 151 - "" "Red Fallen Archer"
+  component 3
+    field 3 0 0 0 1
+    field 4 48 1 48
+    field 5 1 1 1
+  component 4
+    field 6 false
+    field 7 false
+  component 15
+    field 48 "b80d37648c47bfd7c4e0e6f34b3d257b"
+    field 49 "dc196c4db5b584f2603ae8a5aee538e4"
+  component 19
+    field 71 "Fallen"
+    field 133 1
+    field 151 "archer"
+node 152 - "" "Red Fallen Worker"
+  component 3
+    field 3 0 0 0 1
+    field 4 48 1 48
+    field 5 1 1 1
+  component 4
+    field 6 false
+    field 7 false
+  component 15
+    field 48 "4b00ee438a08f77c35b52d9ae3fd6d35"
+    field 49 "ce63869ea07f6b3f6d0c25536c9241a3"
+  component 19
+    field 71 "Fallen"
+    field 133 1
+    field 151 "worker"
+node 153 - "" "Red Barracks"
   component 3
     field 3 0 0 0 1
     field 4 48 0 48
@@ -3346,50 +3101,50 @@ node 157 - "" "Red Barracks"
   component 4
     field 6 false
     field 7 false
-  component 16
   component 17
-    field 50 "box"
-    field 51 4 4.5 3.1
-    field 52 0.5
-    field 53 2
-    field 54 false
   component 18
-    field 55 "Building"
+    field 66 "box"
+    field 67 4 4.5 3.1
+    field 68 0.5
+    field 69 2
+    field 70 false
+  component 19
+    field 71 "Building"
     field 124 "barracks"
     field 133 1
-  component 23
-    field 89 1
-    field 90 0 0 0
-    field 91 0
-    field 92 1
-    field 93 4.6 3 3.8
-    field 94 63
-node 158 157 "" "Shell"
+  component 24
+    field 105 1
+    field 106 0 0 0
+    field 107 0
+    field 108 1
+    field 109 4.6 3 3.8
+    field 110 63
+node 154 153 "" "Shell"
   component 3
-    field 3 0 0 0 1
+    field 3 0 1 0 0
     field 4 0 0 0
     field 5 1 1 1
   component 15
-    field 48 "ef28baf1c44244e1d822f302f983b67e"
-    field 49 "0c795fd1b049ff731ca8d57ce21b0b36"
-  component 26
-    field 108 "0c795fd1b049ff731ca8d57ce21b0b36"
-    field 109 "83e4cbd1060a11b1e751b4e17041b3a8"
-    field 110 "bfec28768cd2ee37932fd106fb7d4ca2"
-    field 111 "4cf47927a8040a877318513ec4e6b86e"
-    field 112 "0513704014fd05c916a0b76e3f34c77d"
-    field 113 "b8e732b4a754e426f5d9c1d5b1615e90"
-    field 114 "a3b3d963e0a571419288ca11291c06b8"
-    field 115 "7db3249745e54f14fb5c6f4d852e3b1b"
-    field 116 "884acd58ac57e7c983e4e247e9e4fae9"
-    field 117 ""
-    field 118 ""
-    field 119 ""
-    field 120 ""
-    field 121 ""
-    field 122 ""
-    field 123 ""
-node 159 157 "" "Scaffold"
+    field 48 "5a09d04bee0d92e096fc479bd36f8cb2"
+    field 49 "f4b522f462861459095d9b5aefd5e7e2"
+  component 16
+    field 50 "f4b522f462861459095d9b5aefd5e7e2"
+    field 51 "b386747d8eeec4f186d0014eb7ccd598"
+    field 52 "94597e85adbe566b446a6b85c935d516"
+    field 53 "ae57ddce47ffc3e0d915909b91cbab92"
+    field 54 "ef9078b6ef7181da883294662ca06268"
+    field 55 "a8344a3e88e297fffee0e8b23069210c"
+    field 56 "b22d66278dfdf038b70180082a1f856e"
+    field 57 ""
+    field 58 ""
+    field 59 ""
+    field 60 ""
+    field 61 ""
+    field 62 ""
+    field 63 ""
+    field 64 ""
+    field 65 ""
+node 155 153 "" "Scaffold"
   component 3
     field 3 0 0 0 1
     field 4 0 0 0
@@ -3397,24 +3152,24 @@ node 159 157 "" "Scaffold"
   component 15
     field 48 "2c6fafea4fb9268c0b720bf293049771"
     field 49 "196520f2cab9e525b6ea03f2861da524"
-  component 26
-    field 108 "196520f2cab9e525b6ea03f2861da524"
-    field 109 "5333bd46adcc23825300a75e98e30b3b"
-    field 110 ""
-    field 111 ""
-    field 112 ""
-    field 113 ""
-    field 114 ""
-    field 115 ""
-    field 116 ""
-    field 117 ""
-    field 118 ""
-    field 119 ""
-    field 120 ""
-    field 121 ""
-    field 122 ""
-    field 123 ""
-node 160 - "" "Red Storehouse"
+  component 16
+    field 50 "196520f2cab9e525b6ea03f2861da524"
+    field 51 "5333bd46adcc23825300a75e98e30b3b"
+    field 52 ""
+    field 53 ""
+    field 54 ""
+    field 55 ""
+    field 56 ""
+    field 57 ""
+    field 58 ""
+    field 59 ""
+    field 60 ""
+    field 61 ""
+    field 62 ""
+    field 63 ""
+    field 64 ""
+    field 65 ""
+node 156 - "" "Red Storehouse"
   component 3
     field 3 0 0 0 1
     field 4 48 0 48
@@ -3422,50 +3177,50 @@ node 160 - "" "Red Storehouse"
   component 4
     field 6 false
     field 7 false
-  component 16
   component 17
-    field 50 "box"
-    field 51 3 3.5 2.5
-    field 52 0.5
-    field 53 2
-    field 54 false
   component 18
-    field 55 "Building"
+    field 66 "box"
+    field 67 3 3.5 2.5
+    field 68 0.5
+    field 69 2
+    field 70 false
+  component 19
+    field 71 "Building"
     field 124 "storehouse"
     field 133 1
-  component 23
-    field 89 1
-    field 90 0 0 0
-    field 91 0
-    field 92 1
-    field 93 3.6 3 3.2
-    field 94 63
-node 161 160 "" "Shell"
+  component 24
+    field 105 1
+    field 106 0 0 0
+    field 107 0
+    field 108 1
+    field 109 3.6 3 3.2
+    field 110 63
+node 157 156 "" "Shell"
   component 3
-    field 3 0 0 0 1
+    field 3 0 1 0 0
     field 4 0 0 0
     field 5 1 1 1
   component 15
-    field 48 "fcf84599ab50cb3a228c8fc64748c4f0"
-    field 49 "f932472465421e19663325131894fd64"
-  component 26
-    field 108 "f932472465421e19663325131894fd64"
-    field 109 "3d61f8347cdd8b133b10745f17f0b9f3"
-    field 110 "6fc35ae99a30a6c792fff7cdb1ecce75"
-    field 111 "4b1c27f9a4158be2eb669691ba2e79a8"
-    field 112 "5a8107e1e819125a303fde51ef9a0d12"
-    field 113 "45a0b12e46024e47b7a816262b9e042e"
-    field 114 "01178ab2df4584082d091fcf8c2d31e9"
-    field 115 "327e4b184f8d62e7d7013b9e951c7873"
-    field 116 ""
-    field 117 ""
-    field 118 ""
-    field 119 ""
-    field 120 ""
-    field 121 ""
-    field 122 ""
-    field 123 ""
-node 162 160 "" "Scaffold"
+    field 48 "0b60006ea43f84b4dd7471fc58288cec"
+    field 49 "f4b522f462861459095d9b5aefd5e7e2"
+  component 16
+    field 50 "f4b522f462861459095d9b5aefd5e7e2"
+    field 51 "b386747d8eeec4f186d0014eb7ccd598"
+    field 52 "94597e85adbe566b446a6b85c935d516"
+    field 53 "ae57ddce47ffc3e0d915909b91cbab92"
+    field 54 "ef9078b6ef7181da883294662ca06268"
+    field 55 "a8344a3e88e297fffee0e8b23069210c"
+    field 56 "b22d66278dfdf038b70180082a1f856e"
+    field 57 ""
+    field 58 ""
+    field 59 ""
+    field 60 ""
+    field 61 ""
+    field 62 ""
+    field 63 ""
+    field 64 ""
+    field 65 ""
+node 158 156 "" "Scaffold"
   component 3
     field 3 0 0 0 1
     field 4 0 0 0
@@ -3473,95 +3228,102 @@ node 162 160 "" "Scaffold"
   component 15
     field 48 "3aa0ee3dbc5b7edc38d654f2ed444563"
     field 49 "22124281fcb12b121869f9ed88e68829"
-  component 26
-    field 108 "22124281fcb12b121869f9ed88e68829"
-    field 109 "06e71f296afb303e10b3baa5b1ba3f42"
-    field 110 ""
-    field 111 ""
-    field 112 ""
-    field 113 ""
-    field 114 ""
-    field 115 ""
-    field 116 ""
-    field 117 ""
-    field 118 ""
-    field 119 ""
-    field 120 ""
-    field 121 ""
-    field 122 ""
-    field 123 ""
-node 163 - "" "Match"
+  component 16
+    field 50 "22124281fcb12b121869f9ed88e68829"
+    field 51 "06e71f296afb303e10b3baa5b1ba3f42"
+    field 52 ""
+    field 53 ""
+    field 54 ""
+    field 55 ""
+    field 56 ""
+    field 57 ""
+    field 58 ""
+    field 59 ""
+    field 60 ""
+    field 61 ""
+    field 62 ""
+    field 63 ""
+    field 64 ""
+    field 65 ""
+node 159 - "" "Match"
   component 3
     field 3 0 0 0 1
     field 4 48 0 48
     field 5 1 1 1
-  component 18
-    field 55 "Match"
-node 164 - "" "Easy"
+  component 19
+    field 71 "Match"
+node 160 - "" "Easy"
   component 3
     field 3 0 0 0 1
     field 4 48 0 48
     field 5 1 1 1
-  component 18
-    field 55 "Temper"
-    field 151 150
-    field 152 12
-    field 153 2
-    field 154 1
-    field 155 1
-    field 156 0.2
-    field 157 14
-    field 158 9000
-    field 159 3.5
-    field 160 4200
-node 165 - "" "Normal"
-  component 3
-    field 3 0 0 0 1
-    field 4 48 0 48
-    field 5 1 1 1
-  component 18
-    field 55 "Temper"
-    field 151 60
-    field 152 20
-    field 153 3
+  component 19
+    field 71 "Temper"
+    field 152 150
+    field 153 12
     field 154 2
+    field 155 1
+    field 156 1
+    field 157 0.2
+    field 158 14
+    field 159 9000
+    field 160 3.5
+    field 161 4200
+node 161 - "" "Normal"
+  component 3
+    field 3 0 0 0 1
+    field 4 48 0 48
+    field 5 1 1 1
+  component 19
+    field 71 "Temper"
+    field 152 60
+    field 153 20
+    field 154 3
     field 155 2
-    field 156 0.35
-    field 157 22
-    field 158 6000
-    field 159 2
-    field 160 2400
-node 166 - "" "Hard"
+    field 156 2
+    field 157 0.35
+    field 158 22
+    field 159 6000
+    field 160 2
+    field 161 2400
+node 162 - "" "Hard"
   component 3
     field 3 0 0 0 1
     field 4 48 0 48
     field 5 1 1 1
-  component 18
-    field 55 "Temper"
-    field 151 24
+  component 19
+    field 71 "Temper"
     field 152 24
-    field 153 4
+    field 153 24
     field 154 4
-    field 155 3
-    field 156 0.4
-    field 157 28
-    field 158 4200
-    field 159 1.5
-    field 160 1500
-node 167 - "" "Red Opponent"
+    field 155 4
+    field 156 3
+    field 157 0.4
+    field 158 28
+    field 159 4200
+    field 160 1.5
+    field 161 1500
+node 163 - "" "Red Opponent"
   component 3
     field 3 0 0 0 1
     field 4 48 0 48
     field 5 1 1 1
-  component 18
-    field 55 "Opponent"
+  component 19
+    field 71 "Opponent"
     field 133 1
-    field 161 1
     field 162 1
-node 168 - "" "Soundscape"
+    field 163 1
+node 164 - "" "Soundscape"
   component 3
     field 3 0 0 0 1
     field 4 48 0 48
     field 5 1 1 1
-  component 18
-    field 55 "Soundscape"
+  component 19
+    field 71 "Soundscape"
+node 165 - "" "Menu"
+  component 3
+    field 3 0 0 0 1
+    field 4 48 0 48
+    field 5 1 1 1
+  component 19
+    field 71 "Menu"

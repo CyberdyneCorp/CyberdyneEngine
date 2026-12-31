@@ -116,8 +116,8 @@ namespace {
         event.y = number(w[3]);
         return event.x >= 1.0F && event.y >= 1.0F;
     }
-    if (verb == "quit" && w.size() == 2) {
-        event.verb = ScriptVerb::Quit;
+    if ((verb == "quit" || verb == "close") && w.size() == 2) {
+        event.verb = verb == "quit" ? ScriptVerb::Quit : ScriptVerb::Close;
         return true;
     }
     return false;
@@ -227,6 +227,8 @@ Status InputScript::push(const ScriptEvent& event, const ScriptTarget& target) n
             return target.display->set_window_size(
                 static_cast<WindowId>(target.window),
                 Extent{static_cast<i32>(event.x), static_cast<i32>(event.y)});
+        case ScriptVerb::Close:
+            return inject.window_close(target.native_window);
         case ScriptVerb::Text:
         case ScriptVerb::Compose:
             return inject.text(event.text, event.verb == ScriptVerb::Compose);

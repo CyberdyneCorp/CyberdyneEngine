@@ -12,7 +12,8 @@ and the embed command that reproduce it. `check` copies the working tree into a 
 runs every group there, formats the outputs with clang-format as `just quality-format` would, and
 compares them byte for byte with the committed headers. It also fails when a header matching one
 of the embedded-shader name patterns is in the tree but in no group and not excluded, so a new
-header cannot escape the check by never being listed.
+header cannot escape the check by never being listed. Before any of that it measures the text of the
+headers: `LITERAL_LIMIT` is a limit of compilers this machine's may not share.
 
     python3 tools/shaders/embedded_headers.py check --slangc <build>/Development/bin/slangc
     python3 tools/shaders/embedded_headers.py regenerate --slangc <slangc> [--group <name> ...]
@@ -25,6 +26,7 @@ from __future__ import annotations
 import argparse
 import dataclasses
 import pathlib
+import re
 import shutil
 import subprocess
 import sys
@@ -33,6 +35,10 @@ import tomllib
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 MANIFEST = pathlib.Path("tools/shaders/embedded_headers.toml")
+# Bytes of one string literal, once the compiler has joined adjacent ones. MSVC takes 65,535 and
+# AppleClang refuses more than 65,536 with its terminator; GCC takes any length and says nothing.
+LITERAL_LIMIT = 65535
+RAW_LITERAL = re.compile(r'R"(\w*)\((.*?)\)\1"', re.DOTALL)
 TARGET_ARGS = {
     "spirv": ["-target", "spirv", "-profile", "spirv_1_5"],
     "metal": ["-target", "metal"],
@@ -152,6 +158,24 @@ def copy_tree(root: pathlib.Path, destination: pathlib.Path) -> None:
         shutil.copy2(source, target)
 
 
+def longest_literal(text: str) -> int:
+    """The bytes of the longest raw string literal in `text`, adjacent ones joined."""
+    longest = length = end = 0
+    for literal in RAW_LITERAL.finditer(text):
+        joined = text[end:literal.start()].strip() == ""
+        length = (length if joined else 0) + len(literal.group(2).encode("utf-8"))
+        longest = max(longest, length)
+        end = literal.end()
+    return longest
+
+
+def overlong_literals(groups: list[Group], root: pathlib.Path) -> list[str]:
+    sizes = {header: longest_literal((root / header).read_text(encoding="utf-8"))
+             for group in groups for header in group.headers if (root / header).is_file()}
+    return [f"{header}: a string literal of {size} bytes, and compilers take {LITERAL_LIMIT}"
+            for header, size in sizes.items() if size > LITERAL_LIMIT]
+
+
 def stale_headers(groups: list[Group], root: pathlib.Path,
                   copy: pathlib.Path) -> list[tuple[str, str]]:
     return [(header, group.name) for group in groups for header in group.headers
@@ -170,6 +194,7 @@ def check(manifest: Manifest, groups: list[Group], root: pathlib.Path, tools: To
           artifacts: pathlib.Path | None) -> int:
     problems = [f"not in {MANIFEST}: {header}" for header in unlisted_headers(manifest, root)]
     problems += [f"declared but absent: {header}" for header in missing_headers(manifest, root)]
+    problems += overlong_literals(groups, root)
     with tempfile.TemporaryDirectory(prefix="cy-shader-headers-") as directory:
         copy = pathlib.Path(directory)
         copy_tree(root, copy)

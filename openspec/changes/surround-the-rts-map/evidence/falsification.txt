@@ -1,0 +1,28 @@
+Each change below was made, the suites built and run, and the source put back. All pass without it.
+
+ground for 144 m round the map with 3 m to spare, in place of 156 and 5
+  smoke.rts_game_controls: "8 times a corner of the picture saw past the end of the ground"
+the farthest distance is 70 m in any window
+  smoke.rts_game_controls: "2560x1080: 1137 times a corner of the picture saw past the end of the ground"
+an order on the hills is not brought back to the map
+  smoke.rts_game_controls: "an order on the hills went to (-42.4, 66.4)"
+the shader has no tint; the tint keeps the hue; the host's twin has no tint
+  render.fog_of_war: "(a)(b) the device's visibility texture is the grid, and every pixel the host twin's";
+  the last also unit.render_fog_of_war: "a visible surface is untouched, an explored one greyed, an unknown one hidden"
+a cell that comes back from a rest is not packed; one rests while it is still fading
+  unit.render_fog_of_war: "a cell at rest keeps its texel, and one that comes back is packed"
+a cell is counted once for each who sees it
+  unit.gameplay_fog: "a cell that several units see is counted once, whoever they are"
+what is seen is not explored; the last step is not cleared
+  unit.gameplay_fog: four and five cases, the committed digest among them
+
+Not covered: which way a large mesh's collision tree is split. Both answer alike and differ in time only.
+
+THE MARCH'S ORDER WAS MOVED
+
+play/take-the-pass.input sends two hundred through the pass, and smoke.rts_game wants all of them there. On this map 13 to
+25 of them fell. The relief of the played ground is drawn anew, the last to arrive stand a little further out, and some of
+them came within the 10 m in which they see the red garrison and went for it. The old map did the same for an order 1.4 m
+from the old one (21 lost): the place was at the edge of what the garrison leaves alone. The order now points 3 m
+nearer (pixel 640,405 and not 640,360), and all arrive for every one of 45 orders within 4 pixels across and 5 up or down of it. The test asks what it
+asked before.

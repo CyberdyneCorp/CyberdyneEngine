@@ -752,7 +752,8 @@ if try Time.phase == .fixedUpdate { … }
 ```
 
 `GameTime` carries `phase`, `tick` (in `F` the tick being simulated, otherwise the last committed
-one), `fixedDelta`, `frameDelta`, `interpolation`, `isResimulating` and `isPaused`. In a fixed step
+one), `fixedDelta`, `frameDelta`, `interpolation`, `isResimulating`, `isPaused` and `isClosing` (the last frame of a window that is
+being closed: write what is to be kept). In a fixed step
 the engine writes `frameDelta` and `interpolation` as zero, so a fixed step cannot come to depend on
 the frame rate by accident. Use `fixedDelta` there.
 
@@ -1005,6 +1006,34 @@ on to their end, and the next step is the new world's first: every behaviour is 
 and the same input gives the same match. **Statics are yours**: the module stays loaded, so empty them in `onDestroy`,
 where no engine service answers any more. What is to outlast the world, such as the difficulty a player chose, may be
 kept in one on purpose. `Play.quit()` closes a packaged game; the editor's Play is ended with Stop.
+
+### Saving a world that is played, and going on from it (ABI 1.28)
+
+```swift
+let state = try Play.state()                 // onUpdate: the engine's part, as bytes
+try UserData.write("slot-1", bytes: state + mine)
+try Play.goOn(from: state)                   // in the first fixed step of the same world
+```
+
+`Play.state()` has the nodes, what was spawned, exports, navigation, combat and the fog. **Members of your behaviours are
+yours to write.** Load by starting over: keep the file in a static, `Play.restart()`, and in the first fixed step of
+the new world call `goOn`. Everybody is there when it returns; in the next step each `onReady` has run and you put your members back;
+the step after that is the one after the save. Do nothing else in those two. `goOn` throws `.versionMismatch`, `.notFound`
+for another world and `.invalidArgument` for a damaged state, and has changed nothing then. A world with characters or bodies that the
+solver moves cannot be kept. `samples/12-rts/project/game/Session.swift` does all of it.
+
+`UserData` works in a packaged world, and is unavailable in the editor's Play. `UserData.read(_:first:)` reads the head of a
+file, for a list of saves. Save as well when `Time.now.isClosing`: the player has closed the window. The state of a large world
+takes some milliseconds, and so do your sums and the write: do them in three frames, as `Menu.swift` there does.
+
+What was spawned is spawned again on a load, in the same order. So `Play.state()` throws `.unavailable`, and says why, in a
+play in which
+
+- a behaviour that was spawned or enabled during play spawned or destroyed somebody in its `onReady`, which the load would do twice: do it in
+  `onCreate` or in the first step. Those that were in the world from its first step may;
+- `makeEntity`, `destroy(_:)` or a change of parent went to the `World` itself and not through `Spawn`;
+- more than some 20,000 things were spawned and destroyed (65,536 entries). Shots and effects that a game makes by the thousand are
+  better `Combat`'s arrows and the particles'.
 
 ### Audio
 

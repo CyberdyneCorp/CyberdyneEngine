@@ -15,6 +15,12 @@ struct Site {
     /// Metres it keeps from the map's edge.
     private static let margin: Float = 3
 
+    /// One that was thought of before, where it was.
+    init(_ plan: Plan, on ground: Footprint) {
+        self.plan = plan
+        self.ground = ground
+    }
+
     /// On a grid of half a metre, so that buildings line up.
     init?(_ plan: Plan, at point: Vec3) throws {
         func snapped(_ lane: Float) -> Float { (lane * 2).rounded() / 2 }
@@ -66,6 +72,9 @@ struct SitePictures {
 
     private var pairs: [Plan: Pair] = [:]
     private var shown: Entity?
+
+    /// The picture that is shown is shown again, for this to take away.
+    mutating func keep(in archive: inout Archive) throws { try archive.keep(&shown) }
 
     init(beside entity: Entity) {
         for plan in [Plan.barracks, .storehouse] {

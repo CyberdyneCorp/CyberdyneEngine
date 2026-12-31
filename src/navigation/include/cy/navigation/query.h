@@ -50,6 +50,13 @@ struct PathFilter {
     CapabilityMask capabilities = kAllCapabilities;
     /// The most polygons A* will expand before answering with its best partial result.
     u32 node_budget = 2048;
+
+    /// Written to `archive`, or read from it.
+    template <class Archive>
+    void keep(Archive& archive) noexcept {
+        costs.keep(archive);
+        archive(areas, capabilities, node_budget);
+    }
 };
 
 /// The polygon sequence a search produced. `links[i]` is the off-mesh link traversed to ENTER
@@ -211,6 +218,25 @@ public:
     [[nodiscard]] u32 pending() const noexcept;
     /// How many queries it still knows. Bounded by those not yet consumed or cancelled, and a few.
     [[nodiscard]] u32 remembered() const noexcept { return static_cast<u32>(entries_.size()); }
+
+    /// The queries that are still to be searched for, written to `archive` or read from it, each
+    /// with its id and its turn. One that was found and not consumed is cancelled by it.
+    template <class Archive>
+    void keep(Archive& archive) noexcept {
+        archive(first_);
+        archive.list(
+            entries_, [this] { return Entry(entries_.allocator()); },
+            [&archive](Entry& entry) {
+                QueryState state = entry.state == QueryState::Pending ? QueryState::Pending
+                                                                      : QueryState::Cancelled;
+                archive(entry.owner, entry.start, entry.end, entry.extents, entry.deliver_tick,
+                        state);
+                entry.filter.keep(archive);
+                if (archive.reading()) {
+                    entry.state = state;
+                }
+            });
+    }
 
 private:
     struct Entry {

@@ -547,6 +547,17 @@ function(cy__configure_jolt)
     endif()
 endfunction()
 
+# JOLT IS COMPILED OPTIMISED IN THE Debug PROFILE TOO, as Slang is above and for the same reason. A
+# game hands it its whole ground as one mesh when it starts, two million triangles of a 408 m
+# terrain, and at `-O0` that was most of a start of nine seconds: every Debug suite that plays the
+# strategy game paid it several times over, and `smoke.rts_saves` met its 300 s. The engine's own
+# side of physics, src/backends/physics-jolt, stays at `-O0`. GCC and Clang only, again as above.
+function(cy__finalise_jolt target)
+    if(NOT MSVC)
+        target_compile_options(Jolt PRIVATE $<$<CONFIG:Debug>:-O2>)
+    endif()
+endfunction()
+
 function(cy__configure_vma)
     set(VMA_BUILD_SAMPLES OFF CACHE BOOL "" FORCE)
     set(VMA_BUILD_DOCUMENTATION OFF CACHE BOOL "" FORCE)

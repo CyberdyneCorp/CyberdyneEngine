@@ -38,6 +38,7 @@ cy_add_module(
         src/instance_history.cpp
         src/material_textures.cpp
         src/spot_shadows.cpp
+        src/sun_shadows.cpp
         src/texture_reload.cpp
     PUBLIC_INCLUDE_DIRS "${CMAKE_CURRENT_SOURCE_DIR}/include"
     # shaders/ holds committed SPIR-V and MSL headers; it is private because a consumer binds a

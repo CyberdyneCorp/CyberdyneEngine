@@ -1,5 +1,5 @@
 # What the bake of worlds/ridge.cyworld left to record. Written by `just author-rts`.
-scene.set-field entity=97b42da2524d60b691fcd3fccc519c13 component=NavigationWorld field=bake_identity value=8537668081387049593
-scene.set-field entity=97b42da2524d60b691fcd3fccc519c13 component=NavigationWorld field=source_fingerprint value=-809624001470988231
-scene.set-field entity=97b42da2524d60b691fcd3fccc519c13 component=NavigationWorld field=tile_count value=36
-scene.set-field entity=97b42da2524d60b691fcd3fccc519c13 component=NavigationWorld field=sidecar value=navigation/767be3e2b1441279.cynavmesh
+scene.set-field entity=ed98c1e55b4d5f760126a4e5c6bab1e3 component=NavigationWorld field=bake_identity value=8247348267421907561
+scene.set-field entity=ed98c1e55b4d5f760126a4e5c6bab1e3 component=NavigationWorld field=source_fingerprint value=7205420501037273571
+scene.set-field entity=ed98c1e55b4d5f760126a4e5c6bab1e3 component=NavigationWorld field=tile_count value=36
+scene.set-field entity=ed98c1e55b4d5f760126a4e5c6bab1e3 component=NavigationWorld field=sidecar value=navigation/7274778d8a9dba69.cynavmesh

@@ -48,6 +48,7 @@ cy_add_module(
         src/game/navigation_thunks.cpp
         src/game/combat_thunks.cpp
         src/game/play_request_thunk.cpp
+        src/game/play_state_thunks.cpp
         src/game/audio_thunks.cpp
         src/game/spawn_thunks.cpp
         # ABI 1.5 (`add-swift-m12-gaps`): scheduled systems, node paths, bodies and characters.

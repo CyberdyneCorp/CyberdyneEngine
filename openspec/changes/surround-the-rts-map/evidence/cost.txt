@@ -1,0 +1,29 @@
+What the ground round the strategy map costs. "Before" is the commit that the branch starts from, d5bcde2e0, and so without the
+sun's cascades either. An NVIDIA desktop GPU under Vulkan, the dev profile, 1270 frames full screen at 1920 x 1080 without
+vertical sync, a fixed clock, on a machine that others were using a little. Two runs of each, taken in turn, milliseconds.
+
+                                   before                                     after
+                                   mean         p99           worst           mean         p99            worst        draw calls
+ridge, 240 units, as it starts     6.8   6.8    10.1   8.4    12.8  13.2      8.6   8.6    12.3  11.3     22.3  14.1   1303 -> 4062
+ridge, as far away as it goes      6.4   6.3     8.5   7.5    12.2   9.6      8.5   8.5    11.1  11.0     19.7  15.4   1340 -> 2895
+match, 12 units, as it starts      3.4   3.4     5.2   5.3     8.4   8.5      4.8   4.9     7.3   8.2     11.0  12.7    212 -> 1790
+match, as far away as it goes      3.1   3.0     4.7   4.9     7.9   5.3      4.9   4.9     7.6   8.7     10.8  17.0    248 -> 1301
+
+The frame's budget is 16.7. Single frames go over it. In three more runs of the ridge from far away the worst was 13.8, 21.4 and
+15.3, never at the same frame: with a fixed clock every run has the same frames, so it is not the work of one of them.
+
+The sun's pass is 0.65 to 0.66 of it on the ridge as it starts and 0.41 from far away, and 0.28 and 0.20 in the match.
+
+A tick without a picture, 3,000 of the match: 0.33 to 0.37 before, 0.35 to 0.36 after.
+A game without a picture, from its start to the end of those: 1.4 to 1.7 s before, 2.3 to 2.7 s after.
+Its memory at the most: 125 MB before, 454 MB after, most of it the ground's mesh and its collision tree.
+
+An unoptimised build, 5 frames of the match without a picture: 25.0 s with the ground's tree split where it is cheapest
+to query, 12.1 with it split at the mean. The world after 2,800 ticks of the march is the same in every byte.
+
+smoke.rts_duel, unoptimised: 221 s by hand with the old map, 271 s with this one, and once 299 of its 300 under ctest. The match
+without gold took 28,564 ticks on the new ground and 8,261 on the old. It is played with other seeds now, 3 and 6, which
+are over at tick 9,615, and the test takes 178 s. What it asks is what it was. A hosted runner took 147 s for the old map.
+
+smoke.rts_api_stress, which draws with the same surface shader and no cascade, works 5.26 ms a frame before and 5.23 after, means of six
+runs of 1,000 frames. Its limit is on the worst single frame, 16.7 ms: 17.8 and 16.7 in two of the six before, 17.1 in one after.

@@ -32,7 +32,8 @@ is the frame before this module, byte for byte.
    off the grid is never explored, whatever the edge cells hold: size the grid over everything the
    frame draws.
 3. The colour: `explored = lerp(luma, colour, saturation) × brightness`,
-   `hidden = lerp(unexplored colour, explored, explored level)`,
+   `unexplored = unexplored colour + luma × unexplored tint`,
+   `hidden = lerp(unexplored, explored, explored level)`,
    `result = lerp(hidden, colour, visible level)`. A fully visible pixel is written as read, bit
    for bit.
 

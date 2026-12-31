@@ -53,6 +53,7 @@ public:
     [[nodiscard]] cy::Status frame(const cy::play::FrameClock& clock) noexcept override;
     [[nodiscard]] cy::Expected<cy::play::PresentSource, cy::Error> draw() noexcept override;
     [[nodiscard]] bool finished() noexcept override { return play_.finished(); }
+    [[nodiscard]] bool starts_over() noexcept override { return play_.starts_over(); }
 
 private:
     [[nodiscard]] cy::Status declare_flight() noexcept;

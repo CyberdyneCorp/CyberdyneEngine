@@ -1,0 +1,13 @@
+cyrig 1
+rig "worker"
+model "characters/worker.glb"
+skeleton "13f1ace9c84889750f43d3ea76852366"
+mesh "4b00ee438a08f77c35b52d9ae3fd6d35"
+program "program.cyasset"
+clip "idle" "clips/0.cyasset"
+clip "chop" "clips/1.cyasset"
+clip "dig" "clips/2.cyasset"
+clip "fall" "clips/3.cyasset"
+clip "hammer" "clips/4.cyasset"
+clip "lying" "clips/5.cyasset"
+clip "run" "clips/6.cyasset"

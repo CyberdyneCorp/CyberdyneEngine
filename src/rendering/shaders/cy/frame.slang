@@ -115,6 +115,8 @@ public static const uint kCyMaxSpotShadows = 8u;
 public static const uint kCySpotShadowTile = 512u;
 public static const uint kCySpotShadowColumns = 4u;
 static const uint kCySpotShadowRows = kCyMaxSpotShadows * 4u;
+/// The most cascades the sun has before the world's own map. `kMaxSunCascades` is the same number.
+public static const uint kCyMaxSunCascades = 4u;
 
 // --- The per-view block -------------------------------------------------------------------------
 
@@ -294,12 +296,28 @@ public struct CyFrameData
     public uint4 spotShadowControl;
     /// Camera-relative space to each tile's clip space, four rows a tile.
     public float4 spotShadowToClip[kCySpotShadowRows];
+    /// The sun's cascades, appended for the reason `materialTextures` gives. x: how many, with
+    /// `kCySunShadowTiled` set when the texture `shadowControl.x` names holds the world's map as a
+    /// tile among others. Zero, the default, is one map that fills its texture. y: that tile's
+    /// corner, x in the low half. z: a cascade's side in texels. w: reserved.
+    /// `pipeline::write_sun_shadows` fills this and the three fields after it.
+    public uint4 sunCascadeControl;
+    /// Each cascade's corner, as above.
+    public uint4 sunCascadeCorners;
+    /// x: the last part of a cascade's reach over which the next takes over. y: how much of the last
+    /// cascade is used. zw: reserved.
+    public float4 sunCascadeBlend;
+    /// From the clip space of `shadowToClip` to each cascade's: scale, offset x, offset y. w: the
+    /// distance from the eye it reaches.
+    public float4 sunCascades[kCyMaxSunCascades];
 };
 
 /// `CyDrawInstance::flags`' bit for a draw in the weapon view. `cy::render::kInstanceViewmodel` is
 /// the same number. The bit next to it, 8, is `kInstanceReceivesShadow`.
 public static const uint kCyInstanceViewmodel = 256u;
 public static const uint kCyInstanceReceivesShadow = 8u;
+/// `sunCascadeControl.x`'s flag. `kSunShadowTiled` is the same number.
+public static const uint kCySunShadowTiled = 0x80000000u;
 
 /// `viewmodelControl.x`'s bits. `cy::rendering::viewmodel::kViewmodelContactShadows` is the same
 /// number: the weapon view's surfaces take the screen-space contact term as well as the shadow
@@ -790,6 +808,160 @@ float contactShadowVisibility(float2 fragmentCentre)
     return cyMaterialSampleTextureLevel(cyFrame.softShadowControl.y, uv, 0.0).r;
 }
 
+// --- The sun's cascades ---------------------------------------------------------------------------
+//
+// `pipeline::SunShadowAtlas`: the world's map and up to four finer ones about the camera, all in one
+// light space. A receiver reads the first cascade that reaches it, by its distance from the eye;
+// over the last part of that reach the next one takes over, and past them all the world's map is
+// what is left. Read texel by texel: which texels a place falls on depends on the map alone, so a
+// shadow's edge stands still under a camera that moves.
+
+/// One lookup in the sun's maps: which, and how much of the one after it. Index `count` is the
+/// world's.
+public struct CySunMaps
+{
+    public uint count;
+    public uint index;
+    public float next;
+};
+
+/// `select_sun_cascade`.
+public CySunMaps cySunShadowMaps(float3 relativePosition)
+{
+    CySunMaps maps;
+    maps.count = min(cyFrame.sunCascadeControl.x & 0xFFu, kCyMaxSunCascades);
+    maps.index = maps.count;
+    maps.next = 0.0;
+    let away = length(relativePosition);
+    for (uint candidate = 0u; candidate < maps.count; ++candidate)
+    {
+        let reach = cyFrame.sunCascades[candidate].w;
+        if (away < reach)
+        {
+            let band = max(reach * cyFrame.sunCascadeBlend.x, 1e-3);
+            maps.next = saturate((away - (reach - band)) / band);
+            if (candidate + 1u == maps.count)
+            {
+                maps.next = 1.0 - ((1.0 - maps.next) * cyFrame.sunCascadeBlend.y);
+            }
+            maps.index = candidate;
+            break;
+        }
+    }
+    return maps;
+}
+
+/// Where a place is in one of the sun's maps.
+public struct CySunPlace
+{
+    /// In texels of the map, from the middle of its first.
+    public float2 texel;
+    /// Its depth, reversed Z, with the bias: about two of the map's texels towards the sun.
+    public float reference;
+    /// One of the map's texels as a depth.
+    public float texelDepth;
+    public int2 corner;
+    public int side;
+    public bool inside;
+};
+
+public CySunPlace cySunPlace(uint map, float3 relativePosition)
+{
+    let point = float4(relativePosition, 1.0);
+    var at = float2(dot(cyFrame.shadowToClipRow0, point), dot(cyFrame.shadowToClipRow1, point));
+    CySunPlace place;
+    var corner = cyFrame.sunCascadeControl.y;
+    var side = cyFrame.shadowControl.z;
+    // The world's map is as wide as half the depth it covers.
+    var texelDepth = 0.5 / float(max(side, 1u));
+    if (map < min(cyFrame.sunCascadeControl.x & 0xFFu, kCyMaxSunCascades))
+    {
+        let cascade = cyFrame.sunCascades[map];
+        at = (at * cascade.x) + cascade.yz;
+        corner = cyFrame.sunCascadeCorners[map];
+        side = cyFrame.sunCascadeControl.z;
+        texelDepth = 0.5 / (cascade.x * float(max(side, 1u)));
+    }
+    place.corner = int2(int(corner & 0xFFFFu), int(corner >> 16u));
+    place.side = int(side);
+    place.texelDepth = texelDepth;
+    place.inside = all(abs(at) <= 1.0);
+    place.texel = ((float2(at.x, -at.y) * 0.5) + 0.5) * float(side) - 0.5;
+    place.reference = dot(cyFrame.shadowToClipRow2, point) + (2.0 * texelDepth);
+    return place;
+}
+
+/// The depth one of its texels holds, kept inside the map: what lies beside it is another.
+public float cySunDepth(CySunPlace place, int2 texel)
+{
+    let inside = clamp(texel, int2(0, 0), int2(place.side - 1, place.side - 1));
+    return cyMaterialLoadTexture(cyFrame.shadowControl.x, uint2(place.corner + inside)).r;
+}
+
+/// How much of the sun one map lets through: a tent of four by four comparisons, as a spot's.
+float sunMapVisibility(uint map, float3 relativePosition)
+{
+    let place = cySunPlace(map, relativePosition);
+    if (!place.inside)
+    {
+        return 1.0;
+    }
+    let base = floor(place.texel);
+    let part = place.texel - base;
+    let weightX = float4(1.0 - part.x, 1.0, 1.0, part.x) / 3.0;
+    let weightY = float4(1.0 - part.y, 1.0, 1.0, part.y) / 3.0;
+    float visible = 0.0;
+    for (int y = 0; y < 4; ++y)
+    {
+        for (int x = 0; x < 4; ++x)
+        {
+            let stored = cySunDepth(place, int2(base) + int2(x - 1, y - 1));
+            visible += place.reference >= stored ? weightX[x] * weightY[y] : 0.0;
+        }
+    }
+    return visible;
+}
+
+float sunCascadeVisibility(float3 relativePosition, float3 normal)
+{
+    let maps = cySunShadowMaps(relativePosition);
+    let from = relativePosition + normal * 0.005;
+    float visible = 0.0;
+    // Once for most pixels, and twice in the band between two maps. A loop, so that the filter is in
+    // the program once.
+    for (uint step = 0u; step < 2u; ++step)
+    {
+        let share = step == 0u ? 1.0 - maps.next : maps.next;
+        if (share > 0.0)
+        {
+            visible += share * sunMapVisibility(maps.index + step, from);
+        }
+    }
+    return visible;
+}
+
+/// Four taps `spread` texels from a place, for light that has been through a leaf or a blade.
+/// `lift` is a depth, how far behind what shades it the place may be and still be lit.
+public float cySunThroughVisibility(float3 relativePosition, float spread, float lift)
+{
+    let maps = cySunShadowMaps(relativePosition);
+    // The nearer half of the band reads one map and the farther half the other: nobody sees the seam
+    // in what shines through a leaf.
+    let place = cySunPlace(maps.next < 0.5 ? maps.index : maps.index + 1u, relativePosition);
+    if (!place.inside)
+    {
+        return 1.0;
+    }
+    float visible = 0.0;
+    for (uint tap = 0u; tap < 4u; ++tap)
+    {
+        let offset = float2((tap & 1u) != 0u ? spread : -spread, (tap & 2u) != 0u ? spread : -spread);
+        let stored = cySunDepth(place, int2(floor(place.texel + 0.5 + offset)));
+        visible += place.reference + lift >= stored ? 0.25 : 0.0;
+    }
+    return visible;
+}
+
 /// The light loop, over the cluster this pixel falls in.
 ///
 /// `counts.w` of zero means the frame declared no cluster grid — a view with no lights, or a grid
@@ -801,6 +973,10 @@ float directionalShadowVisibility(float3 relativePosition, float3 normal, float2
     if (cyFrame.shadowControl.w == 0 || cyFrame.shadowControl.x == kCyNoMaterialTexture)
     {
         return 1.0;
+    }
+    if ((cyFrame.sunCascadeControl.x & kCySunShadowTiled) != 0u)
+    {
+        return sunCascadeVisibility(relativePosition, normal);
     }
     let clip = transformToShadowClip(relativePosition + normal * 0.005);
     if (clip.w <= 0.0)

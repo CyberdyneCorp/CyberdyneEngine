@@ -65,6 +65,7 @@
 #include <cy/core/base/expected.h>
 #include <cy/core/base/types.h>
 #include <cy/core/math/vec.h>
+#include <cy/rendering/lighting/cascades.h>
 
 #include <cstddef>
 
@@ -114,6 +115,8 @@ inline constexpr u32 kMaterialTextureSlots = 128;
 /// How many spot shadow maps one frame draws (`spot_shadows.h`). `cy/frame.slang`'s
 /// `kCyMaxSpotShadows`.
 inline constexpr u32 kMaxSpotShadows = 8;
+/// `sun_cascade_control[0]`'s flag, `cy/frame.slang`'s `kCySunShadowTiled`.
+inline constexpr u32 kSunShadowTiled = 0x80000000U;
 
 /// Field images sampled through `cy.field` at set 0, binding 3. This bounded table is written
 /// alongside the frame globals so a material can sample a field without a per-draw descriptor.
@@ -402,6 +405,22 @@ struct alignas(16) FrameViewData {
     u32 spot_shadow_control[4] = {kNoMaterialTexture, 0, 0, 0};
     /// Camera-relative to each tile's clip space, four rows a tile.
     f32 spot_shadow_to_clip[kMaxSpotShadows][16] = {};
+    /// The sun's cascades (`sun_shadows.h`). x: how many, with `kSunShadowTiled` set when the
+    /// texture `shadow_control[0]` names holds the world's map as a tile among others. Zero, the
+    /// default, is one map that fills its texture, which is what every caller that predates the
+    /// field draws. y: that tile's corner, x in the low half. z: a cascade's side in texels.
+    /// `write_sun_shadows` fills this and the three fields after it.
+    ///
+    /// APPENDED, for the reason `material_textures` gives.
+    u32 sun_cascade_control[4] = {0, 0, 0, 0};
+    /// Each cascade's corner, as above.
+    u32 sun_cascade_corners[kMaxSunCascades] = {};
+    /// x: the last part of a cascade's reach over which the next takes over. y: how much of the
+    /// last cascade is used. zw: reserved.
+    f32 sun_cascade_blend[4] = {};
+    /// From the clip space of `shadow_to_clip` to each cascade's: scale, offset x, offset y. w: the
+    /// distance from the eye it reaches.
+    f32 sun_cascades[kMaxSunCascades][4] = {};
 };
 
 /// `directional_lights[3]`'s flag, `cy/frame.slang`'s `kCyDirectionalListed`.
@@ -440,7 +459,11 @@ inline constexpr u32 kNoPreviousInstances = 0xFFFFFFFFU;
 inline constexpr u32 kSoftShadowPcss = 1U;
 inline constexpr u32 kSoftShadowContact = 2U;
 
-static_assert(sizeof(FrameViewData) == 1360, "CyFrameData's std140 block is 1360 bytes");
+static_assert(sizeof(FrameViewData) == 1472, "CyFrameData's std140 block is 1472 bytes");
+static_assert(offsetof(FrameViewData, sun_cascade_control) == 1360);
+static_assert(offsetof(FrameViewData, sun_cascade_corners) == 1376);
+static_assert(offsetof(FrameViewData, sun_cascade_blend) == 1392);
+static_assert(offsetof(FrameViewData, sun_cascades) == 1408);
 static_assert(offsetof(FrameViewData, spot_shadow_control) == 832);
 static_assert(offsetof(FrameViewData, spot_shadow_to_clip) == 848);
 static_assert(offsetof(FrameViewData, viewmodel_to_clip) == 688);

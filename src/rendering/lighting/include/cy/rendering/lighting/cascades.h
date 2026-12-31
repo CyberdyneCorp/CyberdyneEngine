@@ -129,4 +129,97 @@ struct CascadeLookup {
                                            Span<const ShadowCascade> cascades,
                                            f32 view_depth) noexcept;
 
+// ================================================================================================
+// THE SUN'S SHADOWS OVER A WORLD OF KNOWN SIZE
+// ================================================================================================
+//
+// `compute_cascades` divides a depth range between a near plane and a shadow distance, which suits
+// a camera that stands in what it looks at. A camera high over a map has nothing in its first tens
+// of metres, and a world has an end: past it there is nothing to shadow. `fit_sun_shadows` is for
+// those. One map holds the whole world, as coarse as the world is large, and before it stand up to
+// four finer ones fitted to the camera:
+//
+//   A LADDER OF DISTANCES that never moves: 8, 16, 32 ... metres. Cascade i shadows what is nearer
+//   the eye than its rung. The first in use is the first that reaches the world's box, so a
+//   camera that rises lets go of the low ones when nothing is left below them. Nothing in the
+//   picture changes at that moment, and the size of a texel never changes gradually, which would
+//   make every shadow's edge crawl.
+//
+//   THE BOX, AND NOT WHAT IS IN THE PICTURE. A thing close to the eye that comes into the picture
+//   would call for low rungs, take them from the far end, and every distant shadow would coarsen in
+//   that frame. The eye's distance to the box changes only as the eye does. What the picture holds
+//   decides how many rungs are worth drawing, and the ones left out are past all of it.
+//
+//   ONE LIGHT SPACE. Every map has the same axes and the same depth range, the world's own, so what
+//   casts from outside the picture is in each of them, and a cascade is the world's map scaled and
+//   moved: three numbers.
+//
+//   NEVER COARSER THAN THE WORLD'S MAP. A cascade that would be is left out, so a small world has
+//   its one map and nothing else.
+
+inline constexpr u32 kMaxSunCascades = 4;
+
+struct SunCascadeSettings {
+    /// How many cascades stand before the world's map, at most `kMaxSunCascades`.
+    u32 count = kMaxSunCascades;
+    /// Texels on a side: a cascade's, and the world's map's.
+    u32 resolution = 1536;
+    u32 world_resolution = 2048;
+    /// The first rung of the ladder, metres. Each next one is twice as far.
+    f32 nearest_reach = 8.0F;
+    /// The last part of a cascade's reach, as a fraction of it, over which the next takes over.
+    f32 blend = 0.15F;
+};
+
+/// What the shadows are fitted to.
+struct SunShadowScene {
+    /// Everything that casts or receives.
+    Aabb bounds;
+    /// The box the first rung is chosen by: `bounds`, or less of it. What stands out of it is
+    /// shadowed as finely as what is inside, by the first rung there is.
+    Aabb body;
+    /// How far from the eye the farthest thing in the picture is, metres; 0 for an empty picture.
+    f32 farthest_seen = 0.0F;
+};
+
+struct SunCascade {
+    /// It shadows what is nearer the eye than this, metres.
+    f32 reach = 0.0F;
+    /// From the world's map's clip space to this one's: `xy * scale + (offset_x, offset_y)`.
+    f32 scale = 1.0F;
+    f32 offset_x = 0.0F;
+    f32 offset_y = 0.0F;
+    f32 texel_world_size = 0.0F;
+};
+
+struct SunShadowFit {
+    /// The way the light travels.
+    Vec3 direction{0.0F, -1.0F, 0.0F};
+    /// Half the width of the world's map, and the depth every map covers, metres.
+    f32 radius = 1.0F;
+    f32 depth_range = 1.0F;
+    f32 texel_world_size = 0.0F;
+    /// The world's map: from the world, and from camera-relative space.
+    Mat4 world_to_clip = Mat4::identity();
+    Mat4 relative_to_clip = Mat4::identity();
+    u32 cascade_count = 0;
+    SunCascade cascades[kMaxSunCascades];
+    /// How much of the last cascade is used, 0 to 1. A camera that rises lets go of the lowest rung
+    /// and gains one at the far end; that one comes in by degrees.
+    f32 last_strength = 1.0F;
+};
+
+/// Fit the sun's maps. `light_direction` is the direction the light TRAVELS.
+[[nodiscard]] SunShadowFit fit_sun_shadows(const SunCascadeSettings& settings,
+                                           const CascadeCamera& camera, Vec3 light_direction,
+                                           const SunShadowScene& scene) noexcept;
+
+/// `to_clip`, one of the fit's two matrices, taken on to a cascade's clip space.
+[[nodiscard]] Mat4 sun_cascade_clip(const SunCascade& cascade, const Mat4& to_clip) noexcept;
+
+/// Where a receiver `distance` metres from the eye is looked up, as the shader does it: cascade
+/// `index`, or the world's map for `index == cascade_count`, and how much of the next one.
+[[nodiscard]] CascadeLookup select_sun_cascade(const SunCascadeSettings& settings,
+                                               const SunShadowFit& fit, f32 distance) noexcept;
+
 }  // namespace cy::rendering

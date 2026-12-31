@@ -362,6 +362,52 @@ Status BehaviourRuntime::destroy(u32 slot) noexcept {
     return ok();
 }
 
+Status BehaviourRuntime::save(u32 slot, Array<u8>& out) const noexcept {
+    if (slot >= instances_.size() || instances_[slot].instance == nullptr) {
+        return fail(ErrorCode::NotFound, "no live instance in that slot");
+    }
+    const BehaviourInstance& live = instances_[slot];
+    const CyBehaviourVTable& vtable = live.record->vtable;
+    const u32 schema = vtable.schema_version;
+    if (Status put =
+            out.append(Span<const u8>(reinterpret_cast<const u8*>(&schema), sizeof(schema)));
+        !put || vtable.serialize == nullptr) {
+        return put;
+    }
+    const u32 size = vtable.serialize(live.instance, nullptr, 0, vtable.user_data);
+    const usize at = out.size();
+    if (Status grown = out.resize(at + size); !grown) {
+        return grown;
+    }
+    return size == 0U ||
+                   vtable.serialize(live.instance, out.data() + at, size, vtable.user_data) == size
+               ? ok()
+               : Status(fail(ErrorCode::Internal,
+                             "a behaviour's serialize disagreed with its own size query"));
+}
+
+Status BehaviourRuntime::load(u32 slot, Span<const u8> bytes) noexcept {
+    if (slot >= instances_.size() || instances_[slot].instance == nullptr) {
+        return fail(ErrorCode::NotFound, "no live instance in that slot");
+    }
+    u32 schema = 0;
+    if (bytes.size() < sizeof(schema)) {
+        return fail(ErrorCode::InvalidArgument, "the state of a behaviour is cut off");
+    }
+    std::memcpy(&schema, bytes.data(), sizeof(schema));
+    const BehaviourInstance& live = instances_[slot];
+    const CyBehaviourVTable& vtable = live.record->vtable;
+    const auto size = static_cast<u32>(bytes.size() - sizeof(schema));
+    if (size == 0U || vtable.deserialize == nullptr) {
+        return ok();
+    }
+    return vtable.deserialize(live.instance, bytes.data() + sizeof(schema), size, schema,
+                              vtable.user_data) == CY_RESULT_OK
+               ? ok()
+               : Status(fail(ErrorCode::InvalidArgument,
+                             "a behaviour could not read the state it was given"));
+}
+
 void BehaviourRuntime::fixed_update(f32 dt) noexcept {
     // The phase is set for the whole dispatch and restored after it, so a 1.3 entry a callback
     // calls sees CY_PHASE_FIXED_UPDATE and applies the fixed step's rules — and no callback can

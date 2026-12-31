@@ -83,9 +83,9 @@ constexpr std::string_view kSkinnedMesh = "editor:skinned-preview";
 constexpr rhi::Format kOutputFormat = rhi::Format::Rgba8Srgb;
 /// The editor preview's studio fill: the flat ambient the Editor view adds to the sky's.
 constexpr f32 kStudioFill = 12000.0F;
-constexpr u32 kShadowExtent = 2048;
-/// What cy/frame.slang adds to a depth before it is compared with the map.
-constexpr f32 kShadowBias = 0.0005F;
+/// About two texels of the sun's map, whatever the size of the world: what cy/frame.slang adds to a
+/// depth before it is compared.
+constexpr f32 kShadowBias = 1.0F / static_cast<f32>(kSunWorldTile);
 /// The error material's radiance: about a sunlit wall's.
 constexpr f32 kErrorGlow = 6000.0F;
 
@@ -387,7 +387,8 @@ AuthoredFrame::AuthoredFrame(Allocator& allocator, rhi::Device& device) noexcept
       motion_texels_(allocator),
       terrain_detail_(allocator),
       fog_(allocator, device),
-      exposure_(allocator, device) {
+      exposure_(allocator, device),
+      bloom_(device) {
 }
 
 const ser::WorldValue* AuthoredFrame::ObjectParameters::override_of(
@@ -892,15 +893,7 @@ AuthoredFrame::~AuthoredFrame() {
     if (gi_overlay_ != nullptr) {
         gi_overlay_->shutdown();
     }
-    if (!shadow_view_.is_null()) {
-        device_->destroy_texture_view(shadow_view_);
-    }
-    if (!shadow_color_.is_null()) {
-        device_->destroy_texture(shadow_color_);
-    }
-    if (!shadow_depth_.is_null()) {
-        device_->destroy_texture(shadow_depth_);
-    }
+    sun_atlas_.destroy();
     spot_atlas_.destroy();
     terrain_ground_.reset();
     plants_.reset();
@@ -1077,33 +1070,9 @@ Status AuthoredFrame::initialize(u32 width, u32 height, const char* project, boo
     }
     output_ = *texture;
 
-    rhi::TextureDescription shadow;
-    shadow.name = "editor directional shadow color";
-    shadow.format = rhi::Format::R32Sfloat;
-    shadow.extent = rhi::Extent3D{kShadowExtent, kShadowExtent, 1};
-    shadow.usage = rhi::TextureUsage::ColorAttachment | rhi::TextureUsage::Sampled;
-    Expected<rhi::TextureHandle, Error> shadow_color = device_->create_texture(shadow);
-    if (!shadow_color) {
-        return make_unexpected(shadow_color.error());
+    if (Status made = sun_atlas_.create(*device_); !made) {
+        return made;
     }
-    shadow_color_ = *shadow_color;
-    shadow.name = "editor directional shadow depth";
-    shadow.format = rhi::Format::D32Sfloat;
-    shadow.usage = rhi::TextureUsage::DepthStencilAttachment;
-    Expected<rhi::TextureHandle, Error> shadow_depth = device_->create_texture(shadow);
-    if (!shadow_depth) {
-        return make_unexpected(shadow_depth.error());
-    }
-    shadow_depth_ = *shadow_depth;
-    rhi::TextureViewDescription shadow_view;
-    shadow_view.name = "editor directional shadow sampled";
-    shadow_view.texture = shadow_color_;
-    Expected<rhi::TextureViewHandle, Error> created_view =
-        device_->create_texture_view(shadow_view);
-    if (!created_view) {
-        return make_unexpected(created_view.error());
-    }
-    shadow_view_ = *created_view;
     shadow_slot_ = kMaterialTextureSlots - 1U;
     gi_overlay_slot_ = kMaterialTextureSlots - 2U;
     gi_diffuse_slot_ = kMaterialTextureSlots - 3U;
@@ -1168,7 +1137,7 @@ Status AuthoredFrame::bind_scene_textures() noexcept {
     }
     usize bound = count;
     resident[bound].slot = shadow_slot_;
-    resident[bound++].view = shadow_view_;
+    resident[bound++].view = sun_atlas_.view();
     if (gi_overlay) {
         resident[bound++] = gi_overlay_->slot(gi_overlay_slot_);
         // The view is drawn afresh each frame: no history of the lit frame bleeds into it.
@@ -3148,6 +3117,10 @@ Status AuthoredFrame::render(const ser::World& world, const first_light::Camera&
     if (Status made = exposure_.prepare(kOutputFormat); !made) {
         return made;
     }
+    bloom_.read(world);
+    if (Status made = bloom_.prepare(pipelines_, width_, height_); !made) {
+        return made;
+    }
     const Vec3 eye{static_cast<f32>(camera.position[0]), static_cast<f32>(camera.position[1]),
                    static_cast<f32>(camera.position[2])};
     field_camera_ =
@@ -3227,6 +3200,10 @@ Status AuthoredFrame::render(const ser::World& world, const first_light::Camera&
         if (Status bound = bindings_.set_environment_fields({&field, 1}); !bound) {
             return bound;
         }
+    }
+    fit_sun(camera);
+    if (Status room = sun_atlas_.make_room(sun_fit_.cascade_count); !room) {
+        return room;
     }
     if (auto status = bind_scene_textures(); !status) {
         return status;
@@ -3529,26 +3506,21 @@ Status AuthoredFrame::capture(u32 slot, const ser::World& world, const first_lig
     output.height = height_;
     output.extra_usage = rhi::TextureUsage::TransferSource;
     view.output = graph_.import_texture(output, output_, rhi::ImageUse::Undefined);
-    u32 shadow_light = static_cast<u32>(lights_.size());
-    for (u32 index = 0; index < lights_.size(); ++index) {
-        if (lights_[index].kind == render::LightKind::Directional && lights_[index].casts_shadow) {
-            shadow_light = index;
-            break;
-        }
-    }
+    const u32 shadow_light = sun_light_;
     if (shadow_light < lights_.size()) {
-        TextureRequest shadow;
-        shadow.name = "editor directional shadow color";
-        shadow.format = rhi::Format::R32Sfloat;
-        shadow.width = kShadowExtent;
-        shadow.height = kShadowExtent;
-        view.shadow_color = graph_.import_texture(shadow, shadow_color_, rhi::ImageUse::Undefined);
-        shadow.name = "editor directional shadow depth";
-        shadow.format = rhi::Format::D32Sfloat;
-        view.shadow_depth = graph_.import_texture(shadow, shadow_depth_, rhi::ImageUse::Undefined);
+        const SunShadowTargets targets = sun_atlas_.import_into(graph_);
+        view.shadow_color = targets.color;
+        view.shadow_depth = targets.depth;
     }
+    // The GI's and the lightmaps' views are colours with a meaning, and no light of the scene's.
+    const bool shows_light =
+        gi_mode_ == render::DebugViewMode::Off && gi_device_mode_ == render::DebugViewMode::Off;
+    bloom_.attach(assembly_, recorder_, graph_, view, exposure_.stops_in_force(), shows_light);
+    // The glow has motion vectors to follow however fast the camera turns.
+    bloom_.follow(!history_.cuts_world());
     recorder_.set_black_background(exposure_.settings().authored);
-    recorder_.set_shadow_targets(view.shadow_color, view.shadow_depth, kShadowExtent);
+    recorder_.set_shadow_targets(view.shadow_color, view.shadow_depth, kSunWorldTile);
+    recorder_.set_sun_atlas(sun_atlas_.grown(), sun_fit_.cascade_count);
     if (Status status = recorder_.bind(assembly_); !status) {
         return status;
     }
@@ -3569,6 +3541,8 @@ Status AuthoredFrame::capture(u32 slot, const ser::World& world, const first_lig
         sinks.passes[static_cast<usize>(kind)].vertex_reads = {skinned_reads_.data(),
                                                                skinned_reads_.size()};
     }
+    FramePassCallback& shadow_pass = sinks.passes[static_cast<usize>(FramePassKind::Shadow)];
+    shadow_pass = sun_atlas_.timed(shadow_pass);
     if (Status status = plants_->declare(graph_); !status) {
         return status;
     }
@@ -3680,19 +3654,18 @@ Status AuthoredFrame::capture(u32 slot, const ser::World& world, const first_lig
     }
     // A hill or a wall outside the picture still throws its shadow into it.
     ShadowCullView casters;
-    if (shadow_light < lights_.size() && !instances_.empty()) {
-        const ShadowFit fit = fit_shadow(shadow_light);
-        casters.shadow_frustum = Frustum::from_view_projection(fit.to_clip);
-        casters.camera_frustum = view.cull.frustum;
-        casters.light_direction = fit.direction;
-        casters.sweep_distance = fit.radius * 4.0F;
+    ShadowCullView cascade_casters[kMaxSunCascades];
+    if (sun_shadows_) {
+        casters = sun_world_casters(sun_fit_, view.cull.frustum);
         view.shadow_casters = &casters;
+        for (u32 index = 0; index < sun_fit_.cascade_count; ++index) {
+            cascade_casters[index] = sun_cascade_casters(sun_fit_, index, view.cull.frustum);
+        }
+        view.sun_cascade_casters = {cascade_casters, sun_fit_.cascade_count};
     }
-    // The GI's and the lightmaps' views are colours with a meaning, and no light of the scene's.
-    exposure_.attach(
-        graph_,
-        gi_mode_ == render::DebugViewMode::Off && gi_device_mode_ == render::DebugViewMode::Off,
-        sinks.passes[static_cast<usize>(FramePassKind::PostProcess)]);
+    exposure_.attach(graph_, shows_light,
+                     sinks.passes[static_cast<usize>(FramePassKind::PostProcess)]);
+    bloom_.time(sinks.passes[static_cast<usize>(FramePassKind::Bloom)]);
     AssemblyReport report;
     if (Status status = assembly_.assemble(index_, view, sinks, graph_, report); !status) {
         return status;
@@ -3720,7 +3693,7 @@ Status AuthoredFrame::capture(u32 slot, const ser::World& world, const first_lig
     FrameUpload data = upload_for(assembly_, report, projection * relative_view, relative_view,
                                   transforms_.span(), globals, material_offsets_);
     data.instance_ids = row_identities_.span();
-    apply_lighting(data, eye, editor_lighting, shadow_light, gi_attached);
+    apply_lighting(data, editor_lighting, gi_attached);
     if (ocean_enabled_) {
         if (auto status = ocean_->prepare(data, assembly_.sky(), lights_.span(), field_camera_);
             !status) {
@@ -3736,30 +3709,78 @@ Status AuthoredFrame::capture(u32 slot, const ser::World& world, const first_lig
     return execute_capture(report);
 }
 
-AuthoredFrame::ShadowFit AuthoredFrame::fit_shadow(u32 shadow_light) const noexcept {
-    Aabb bounds = Aabb::empty();
-    for (const Instance& instance : instances_) {
-        bounds.min = Vec3{std::min(bounds.min.x, instance.bounds.min.x),
-                          std::min(bounds.min.y, instance.bounds.min.y),
-                          std::min(bounds.min.z, instance.bounds.min.z)};
-        bounds.max = Vec3{std::max(bounds.max.x, instance.bounds.max.x),
-                          std::max(bounds.max.y, instance.bounds.max.y),
-                          std::max(bounds.max.z, instance.bounds.max.z)};
+void AuthoredFrame::fit_sun(const first_light::Camera& camera) noexcept {
+    const auto* const casting =
+        std::ranges::find_if(lights_, [](const render::LightDescription& light) {
+            return light.kind == render::LightKind::Directional && light.casts_shadow;
+        });
+    sun_light_ = static_cast<u32>(casting - lights_.begin());
+    sun_shadows_ = sun_light_ < lights_.size() && !instances_.empty();
+    sun_fit_ = {};
+    if (!sun_shadows_) {
+        return;
     }
-    bounds.min = cwise_min(bounds.min, plants_->bounds().min);
-    bounds.max = cwise_max(bounds.max, plants_->bounds().max);
-    const Vec3 center = (bounds.min + bounds.max) * 0.5F;
-    const Vec3 size = bounds.max - bounds.min;
-    const f32 radius = std::max({size.x, size.y, size.z, 1.0F}) * 0.85F;
-    const Mat4 light_transform = lights_[shadow_light].transform.to_matrix();
-    const Vec3 direction = normalize(point(light_transform, Vec3{0.0F, 0.0F, -1.0F}) -
-                                     lights_[shadow_light].transform.translation);
-    const Vec3 up =
-        std::fabs(direction.y) > 0.95F ? Vec3{0.0F, 0.0F, 1.0F} : Vec3{0.0F, 1.0F, 0.0F};
-    const Mat4 shadow_view = look_at(center - direction * (radius * 2.0F), center, up);
-    const Mat4 shadow_projection =
-        orthographic_reversed_z(-radius, radius, -radius, radius, 0.1F, radius * 4.0F);
-    return {shadow_projection * shadow_view, direction, radius};
+    CascadeCamera seen;
+    seen.position = Vec3{static_cast<f32>(camera.position[0]), static_cast<f32>(camera.position[1]),
+                         static_cast<f32>(camera.position[2])};
+    seen.forward = camera.forward;
+    seen.fov_y_radians = field_of_view(camera);
+    seen.aspect = static_cast<f32>(width_) / static_cast<f32>(height_);
+    const f32 near_plane = camera.near_plane > 0.0F ? camera.near_plane : 0.1F;
+    const Frustum view = Frustum::from_view_projection(
+        perspective_reversed_z(seen.fov_y_radians, seen.aspect, near_plane, 10000.0F) *
+        look_at(seen.position, seen.position + seen.forward, camera.up));
+    SunShadowScene scene;
+    scene.body = Aabb::empty();
+    for (const Instance& instance : instances_) {
+        scene.body = merge(scene.body, instance.bounds);
+        if (view.intersects(instance.bounds)) {
+            const Vec3 farthest =
+                cwise_max(seen.position - instance.bounds.min, instance.bounds.max - seen.position);
+            scene.farthest_seen = std::max(scene.farthest_seen, length(farthest));
+        }
+    }
+    // The tops of the trees are not what a camera over them looks at: with them in the box it would
+    // spend a rung on the air between them.
+    scene.bounds = merge(scene.body, plants_->bounds());
+    const Quat turned = lights_[sun_light_].transform.rotation;
+    sun_fit_ =
+        fit_sun_shadows(sun_cascade_settings(), seen, turned * Vec3{0.0F, 0.0F, -1.0F}, scene);
+    for (u32 index = 0; index < sun_fit_.cascade_count; ++index) {
+        sun_clips_[index] = sun_cascade_clip(sun_fit_.cascades[index], sun_fit_.relative_to_clip);
+    }
+}
+
+fog::FogShadow AuthoredFrame::fog_shadow() const noexcept {
+    // The map is written and read in this frame, and only when something is there to draw into it.
+    fog::FogShadow shadow;
+    shadow.enabled = sun_shadows_;
+    if (!shadow.enabled) {
+        return shadow;
+    }
+    shadow.relative_to_uv = fog::shadow_uv_rows(sun_fit_.relative_to_clip, true);
+    shadow.bias = kShadowBias;
+    shadow.extent = kSunWorldTile;
+    const rhi::Rect2D world = sun_world_tile(sun_atlas_.grown());
+    shadow.x = static_cast<u32>(world.x);
+    shadow.y = static_cast<u32>(world.y);
+    shadow.cascade_count = sun_fit_.cascade_count;
+    shadow.cascade_extent = kSunCascadeTile;
+    shadow.cascade_blend = sun_cascade_settings().blend;
+    shadow.last_strength = sun_fit_.last_strength;
+    static_assert(fog::kMaxFogShadowCascades == kMaxSunCascades);
+    for (u32 index = 0; index < sun_fit_.cascade_count; ++index) {
+        const SunCascade& cascade = sun_fit_.cascades[index];
+        const rhi::Rect2D tile = sun_cascade_tile(index);
+        fog::FogShadowCascade& out = shadow.cascades[index];
+        out.scale = cascade.scale;
+        out.offset_u = (1.0F - cascade.scale + cascade.offset_x) * 0.5F;
+        out.offset_v = (1.0F - cascade.scale - cascade.offset_y) * 0.5F;
+        out.reach = cascade.reach;
+        out.x = static_cast<u32>(tile.x);
+        out.y = static_cast<u32>(tile.y);
+    }
+    return shadow;
 }
 
 fog::FogLight AuthoredFrame::fog_light(u32 shadow_light, bool editor_lighting) const noexcept {
@@ -3884,19 +3905,10 @@ fog::FogLamps AuthoredFrame::fog_lamps() const noexcept {
 Status AuthoredFrame::attach_fog(const Mat4& relative_view, f32 fov, Vec3 eye, u32 shadow_light,
                                  ResourceId lamp_shadows, bool editor_lighting, AssemblyView& view,
                                  FrameSinks& sinks) noexcept {
-    // The map is written and read in this frame, and only when something is there to draw into it.
-    fog::FogShadow shadow;
-    shadow.enabled = shadow_light < lights_.size() && !instances_.empty();
-    if (shadow.enabled) {
-        shadow.relative_to_uv = fog::shadow_uv_rows(
-            fit_shadow(shadow_light).to_clip * Mat4::from_translation(eye), true);
-        shadow.bias = kShadowBias;
-        shadow.extent = kShadowExtent;
-    }
     const f32 aspect = static_cast<f32>(width_) / static_cast<f32>(height_);
     if (Status attached =
             fog_.attach(graph_, fog::fog_view_from(relative_view, fov, aspect, Vec3{}, eye),
-                        fog_light(shadow_light, editor_lighting), shadow, view.shadow_color,
+                        fog_light(shadow_light, editor_lighting), fog_shadow(), view.shadow_color,
                         lamp_shadows, assembly_, view.volumetric_fog, sinks.volumetric_fog);
         !attached) {
         return attached;
@@ -3905,8 +3917,8 @@ Status AuthoredFrame::attach_fog(const Mat4& relative_view, f32 fov, Vec3 eye, u
     return ok();
 }
 
-void AuthoredFrame::apply_lighting(FrameUpload& data, Vec3 eye, bool editor_lighting,
-                                   u32 shadow_light, bool gi_attached) noexcept {
+void AuthoredFrame::apply_lighting(FrameUpload& data, bool editor_lighting,
+                                   bool gi_attached) noexcept {
     // The studio fill belongs to Editor preview only. Game renders the authored lighting without
     // silently adding a light the scene does not contain.
     if (editor_lighting) {
@@ -3922,17 +3934,10 @@ void AuthoredFrame::apply_lighting(FrameUpload& data, Vec3 eye, bool editor_ligh
             data.view.material_textures[map] = map_offsets_[map];
         }
     }
-    if (shadow_light < lights_.size() && !instances_.empty()) {
-        const Mat4 shadow_to_clip = fit_shadow(shadow_light).to_clip * Mat4::from_translation(eye);
-        for (u32 row = 0; row < 4; ++row) {
-            for (u32 column = 0; column < 4; ++column) {
-                data.view.shadow_to_clip[(row * 4U) + column] = shadow_to_clip.at(row, column);
-            }
-        }
-        data.view.shadow_control[0] = shadow_slot_;
-        data.view.shadow_control[1] = shadow_light;
-        data.view.shadow_control[2] = kShadowExtent;
-        data.view.shadow_control[3] = 1;
+    if (sun_shadows_) {
+        write_sun_shadows(shadow_slot_, sun_light_, sun_fit_, sun_cascade_settings().blend,
+                          sun_atlas_.grown(), data.view);
+        data.sun_cascades = {sun_clips_, sun_fit_.cascade_count};
     }
     if (fog_.active()) {
         data.view.volumetric_fog_control[0] = fog_slot_;
@@ -4006,6 +4011,9 @@ Status AuthoredFrame::execute_capture(AssemblyReport& report) noexcept {
     Status executed = assembly_.execute(executor, graph_, report);
     if (executed) {
         executed = device_->wait_idle();
+    }
+    if (executed) {
+        bloom_.executed();
     }
     if (executed && ocean_enabled_) {
         executed = ocean_->recorded;

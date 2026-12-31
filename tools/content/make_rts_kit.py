@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MIT
-"""The models of samples/12-rts that nobody drew: models/*.glb, buildings, resources and what workers wear.
+"""The models of samples/12-rts that nobody drew: what there is to gather and to carry, scaffolds and an arrow.
 
     python3 tools/content/make_rts_kit.py            write them
     python3 tools/content/make_rts_kit.py --check    compare them with what is committed
 
-Every model is boxes, roofs, cylinders and broken stones, put together here, over four small images made here
-too. Metres, +Y up, the front toward +Z, and the ground at y = 0. Each colour is one material, and each file one
-mesh.
+Its units and buildings are tools/content/make_rts_models.py's.
+
+Every model is boxes, cylinders and broken stones, put together here, over two small images made here too.
+Metres, +Y up, and the ground at y = 0. Each colour is one material, and each file one mesh.
 
 It needs numpy and Pillow, and a build does not run it.
 """
@@ -58,36 +59,12 @@ def planks(rng: np.random.Generator) -> np.ndarray:
     return np.where(seam[:, None], 0.3, shade)
 
 
-def shingles(rng: np.random.Generator) -> np.ndarray:
-    """Eight courses of tiles, each half a tile along from the next and dark under its edge."""
-    x, y = np.meshgrid(np.arange(EDGE), np.arange(EDGE))
-    high, wide = EDGE // 8, EDGE // 8
-    course = y // high
-    along = (x + course % 2 * wide // 2) % EDGE
-    tile = rng.random((8, 8))[course, along // wide]
-    down = (y % high) / high
-    gap = along % wide < 2
-    return np.where(gap | (down > 0.9), 0.35, 0.62 + 0.22 * tile + 0.16 * down)
-
-
-def stones(rng: np.random.Generator) -> np.ndarray:
-    """Six courses of cut stone with mortar between them."""
-    x, y = np.meshgrid(np.arange(EDGE), np.arange(EDGE))
-    high, wide = EDGE / 6, EDGE / 4
-    course = (y // high).astype(int)
-    along = (x + course % 2 * wide / 2) % EDGE
-    block = rng.random((6, 4))[course, (along // wide).astype(int)]
-    mortar = (along % wide < 4) | (y % high < 4)
-    rough = noise(rng, 32, 32)
-    return np.where(mortar, 0.5, 0.66 + 0.2 * block + 0.14 * rough)
-
-
 def crags(rng: np.random.Generator) -> np.ndarray:
     return 0.55 + 0.25 * noise(rng, 6, 6) + 0.2 * noise(rng, 40, 40)
 
 
 IMAGES: dict[str, Callable[[np.random.Generator], np.ndarray]] = {
-    "planks": planks, "shingles": shingles, "stones": stones, "crags": crags}
+    "planks": planks, "crags": crags}
 
 
 def png(name: str) -> bytes:
@@ -100,36 +77,21 @@ def png(name: str) -> bytes:
 
 #: Linear colour, roughness, how much a metal, and the image it is multiplied with.
 MATERIALS: dict[str, tuple[tuple[float, float, float], float, float, str | None]] = {
-    "stone": ((0.62, 0.6, 0.55), 0.9, 0.0, "stones"),
-    "plaster": ((0.72, 0.64, 0.48), 0.95, 0.0, "crags"),
-    "timber": ((0.3, 0.17, 0.08), 0.85, 0.0, "planks"),
     "boards": ((0.55, 0.36, 0.19), 0.85, 0.0, "planks"),
-    "roof": ((0.06, 0.2, 0.62), 0.7, 0.0, "shingles"),
-    "cloth": ((0.03, 0.14, 0.55), 0.9, 0.0, None),
     "dark": ((0.025, 0.02, 0.018), 0.9, 0.0, None),
-    "iron": ((0.2, 0.2, 0.22), 0.45, 0.8, None),
     "rock": ((0.36, 0.33, 0.3), 0.95, 0.0, "crags"),
     "gold": ((1.0, 0.62, 0.1), 0.35, 0.6, None),
     "bark": ((0.2, 0.12, 0.07), 0.95, 0.0, "crags"),
     "cut": ((0.78, 0.55, 0.3), 0.8, 0.0, None),
     "sack": ((0.5, 0.4, 0.24), 0.95, 0.0, None),
     "straw": ((0.82, 0.6, 0.22), 0.9, 0.0, "planks"),
-    "tunic": ((0.42, 0.22, 0.09), 0.9, 0.0, None),
-    "roof-red": ((0.55, 0.07, 0.04), 0.7, 0.0, "shingles"),
-    "cloth-red": ((0.55, 0.03, 0.02), 0.9, 0.0, None),
-    "soldier-blue": ((0.03, 0.15, 0.62), 0.55, 0.2, None),
-    "soldier-red": ((0.6, 0.035, 0.02), 0.55, 0.2, None),
-    "hood-blue": ((0.05, 0.24, 0.8), 0.9, 0.0, None),
-    "hood-red": ((0.78, 0.06, 0.03), 0.9, 0.0, None),
-    "linen": ((0.62, 0.57, 0.44), 0.95, 0.0, None),
     "feather": ((0.9, 0.88, 0.8), 0.9, 0.0, None),
-    "allowed": ((0.08, 0.75, 0.16), 0.8, 0.0, None),
     "refused": ((0.85, 0.05, 0.03), 0.8, 0.0, None),
 }
 #: What shines by itself, so that it reads the same in shadow, and how brightly.
-SHINES = {"allowed": 0.35, "refused": 0.35, "feather": 0.3}
+SHINES = {"refused": 0.35, "feather": 0.3}
 #: Metres an image covers.
-REPEAT = {"planks": 1.6, "shingles": 2.4, "stones": 2.4, "crags": 1.5}
+REPEAT = {"planks": 1.6, "crags": 1.5}
 
 
 # --- Shapes ------------------------------------------------------------------------------------------
@@ -186,30 +148,6 @@ class Kit:
                     grain = spin @ np.eye(3)[longest]
                 self.face(material, corners, grain)
 
-    def gable(self, material: str, low: tuple, high: tuple, rise: float, thick: float,
-              over: float, ends: str) -> None:
-        """A roof over the box, its ridge along x: two slabs that hang over, and the walls under its ends."""
-        (x0, y, z0), (x1, _, z1) = low, high
-        z = (z0 + z1) / 2
-        for side in (x0, x1):
-            corners = [(side, y, z1), (side, y, z0), (side, y + rise, z)]
-            self.face(ends, corners if side == x1 else corners[::-1])
-        slope = np.array([0, rise, (z1 - z0) / 2])
-        slope /= np.linalg.norm(slope)
-        for way in (-1, 1):
-            out = np.array([0, slope[2], way * slope[1]])
-            eave = np.array([0, y, z + way * (z1 - z0) / 2]) + over * np.array([0, -slope[1], way * slope[2]])
-            ridge = np.array([0, y + rise, z])
-            left, right = np.array([x0 - over, 0, 0]), np.array([x1 + over, 0, 0])
-            lift = out * thick
-            ring = [eave + left, eave + right, ridge + right, ridge + left]
-            ring = ring if way == 1 else [ring[1], ring[0], ring[3], ring[2]]
-            top = [corner + lift for corner in ring]
-            self.face(material, top)
-            self.face("timber", ring[::-1])
-            for k in range(4):
-                self.face("timber", [ring[k], ring[(k + 1) % 4], top[(k + 1) % 4], top[k]])
-
     def rod(self, side: str, end: str, start: tuple, stop: tuple, radius: float, tip: float | None = None,
             sides: int = 10) -> None:
         """A round bar from `start` to `stop`, `tip` thick there."""
@@ -248,78 +186,6 @@ class Kit:
 
 
 # --- Models ------------------------------------------------------------------------------------------
-
-
-def barracks() -> Kit:
-    """8 by 6 metres: stone below, timber and plaster over it, and a door wide enough for two."""
-    kit = Kit()
-    kit.box("stone", (-4.0, -1.3, -3.0), (4.0, 0.45, 3.0))
-    kit.box("stone", (-3.7, 0.45, -2.7), (3.7, 2.0, 2.7))
-    kit.box("plaster", (-3.6, 2.0, -2.6), (3.6, 3.3, 2.6))
-    for x in (-3.62, -1.8, 1.8, 3.62):
-        for z in (-2.62, 2.62):
-            kit.box("timber", (x - 0.13, 2.0, z - 0.1), (x + 0.13, 3.3, z + 0.1))
-    for y in (2.0, 3.2):
-        kit.box("timber", (-3.85, y - 0.13, -2.82), (3.85, y + 0.13, -2.55))
-        kit.box("timber", (-3.85, y - 0.13, 2.55), (3.85, y + 0.13, 2.82))
-        for x in (-3.72, 3.72):
-            kit.box("timber", (x - 0.13, y - 0.13, -2.7), (x + 0.13, y + 0.13, 2.7))
-    kit.gable("roof", (-3.75, 3.3, -2.75), (3.75, 3.3, 2.75), 2.3, 0.2, 0.45, "plaster")
-    kit.rod("timber", "timber", (-4.35, 5.72, 0), (4.35, 5.72, 0), 0.14, sides=6)
-    # The door, its porch and the step before it.
-    kit.box("dark", (-1.05, 0.45, 2.6), (1.05, 2.75, 2.74))
-    for x in (-0.53, 0.53):
-        kit.box("boards", (x - 0.49, 0.47, 2.7), (x + 0.49, 2.65, 2.8))
-        for y in (0.9, 2.2):
-            kit.box("iron", (x - 0.49, y - 0.06, 2.8), (x + 0.49, y + 0.06, 2.84))
-    for x in (-1.2, 1.2):
-        kit.box("timber", (x - 0.14, 0.4, 2.6), (x + 0.14, 2.95, 3.0))
-    kit.box("timber", (-1.5, 2.75, 2.6), (1.5, 3.03, 3.08))
-    kit.box("stone", (-1.5, -0.4, 3.0), (1.5, 0.22, 3.5))
-    # A flag on the roof, a banner on either side of the door, and a window in each end.
-    kit.rod("timber", "gold", (-3.0, 5.5, 0), (-3.0, 8.3, 0), 0.07, sides=6)
-    kit.box("cloth", (-2.93, 7.25, -0.03), (-1.35, 8.15, 0.03))
-    kit.box("gold", (-2.93, 7.25, -0.04), (-1.35, 7.37, 0.04))
-    for x in (-2.55, 2.55):
-        kit.box("timber", (x - 0.55, 3.02, 2.75), (x + 0.55, 3.12, 2.95))
-        kit.box("cloth", (x - 0.42, 1.2, 2.84), (x + 0.42, 3.05, 2.89))
-        kit.box("gold", (x - 0.42, 1.36, 2.885), (x + 0.42, 1.48, 2.905))
-    for side in (-1, 1):
-        kit.box("dark", (side * 3.66 - 0.06, 2.35, -0.5), (side * 3.66 + 0.06, 3.0, 0.5))
-    kit.box("stone", (2.3, 3.6, -1.9), (3.1, 6.1, -1.1))
-    kit.box("dark", (2.42, 6.02, -1.78), (2.98, 6.14, -1.22))
-    return kit
-
-
-def storehouse() -> Kit:
-    """6 by 5 metres: a boarded shed, open to the front, with goods in it."""
-    kit = Kit()
-    kit.box("stone", (-3.0, -1.3, -2.5), (3.0, 0.25, 2.5))
-    kit.box("boards", (-2.8, 0.25, -2.35), (2.8, 2.6, -2.2))
-    for side in (-1, 1):
-        x = side * 2.72
-        kit.box("boards", (x - 0.08, 0.25, -2.3), (x + 0.08, 2.6, 1.0))
-        for z in (-2.25, 0.95, 2.2):
-            kit.box("timber", (x - 0.15, 0.2, z - 0.15), (x + 0.15, 2.7, z + 0.15))
-    kit.box("timber", (-3.0, 2.5, 2.05), (3.0, 2.78, 2.35))
-    kit.box("timber", (-3.0, 2.5, -2.4), (3.0, 2.78, -2.15))
-    kit.gable("roof", (-2.9, 2.75, -2.4), (2.9, 2.75, 2.4), 1.6, 0.18, 0.4, "boards")
-    kit.rod("timber", "timber", (-3.4, 4.46, 0), (3.4, 4.46, 0), 0.12, sides=6)
-    kit.box("cloth", (-0.9, 2.0, 2.34), (0.9, 2.86, 2.4))
-    kit.box("gold", (-0.9, 2.08, 2.39), (0.9, 2.18, 2.42))
-    # Crates, barrels, and sacks by the open side.
-    for low, high in (((-2.3, 0.25, -1.9), (-1.0, 1.45, -0.7)), ((-2.2, 1.45, -1.7), (-1.3, 2.25, -0.9)),
-                      ((-0.7, 0.25, -2.0), (0.4, 1.25, -1.0))):
-        kit.box("boards", low, high)
-        for y in (low[1] + 0.07, high[1] - 0.07):
-            kit.box("timber", (low[0] - 0.03, y - 0.07, low[2] - 0.03), (high[0] + 0.03, y + 0.07, high[2] + 0.03))
-    for x, z in ((1.9, -1.5), (1.1, -1.7), (1.8, 0.7)):
-        kit.rod("boards", "timber", (x, 0.25, z), (x, 1.3, z), 0.42)
-        for y in (0.45, 1.1):
-            kit.rod("iron", "iron", (x, y, z), (x, y + 0.08, z), 0.44)
-    for k, (x, z) in enumerate(((-1.9, 1.3), (-1.2, 1.5), (-1.6, 0.8))):
-        kit.stone("sack", (x, 0.52, z), (0.36, 0.42, 0.32), 40 + k)
-    return kit
 
 
 def scaffold(width: float, depth: float, height: float) -> Kit:
@@ -374,34 +240,6 @@ def timber() -> Kit:
     return kit
 
 
-def worker() -> Kit:
-    """A straw hat, in the space of the soldier's model, whose middle is its origin: it hides the helmet."""
-    kit = Kit()
-    kit.rod("straw", "straw", (0, 0.78, 0), (0, 0.84, 0), 0.36, 0.3, sides=14)
-    kit.rod("straw", "straw", (0, 0.84, 0), (0, 1.02, 0), 0.19, 0.11, sides=12)
-    kit.rod("tunic", "tunic", (0, 0.84, 0), (0, 0.89, 0), 0.2, 0.19, sides=12)
-    return kit
-
-
-def archer(side: str) -> Kit:
-    """What an archer wears over the soldier's model: a pointed hood and its collar, a bow and a quiver."""
-    kit = Kit()
-    hood = f"hood-{side}"
-    kit.rod(hood, hood, (0, 0.4, 0.03), (0, 0.62, 0.02), 0.4, 0.22, sides=12)
-    kit.rod(hood, hood, (0, 0.6, 0.0), (0, 0.96, 0.03), 0.25, 0.14, sides=12)
-    kit.rod(hood, hood, (0, 0.93, 0.0), (0, 0.98, 0.42), 0.15, 0.03, sides=8)
-    kit.rod("bark", "dark", (0.02, -0.12, 0.3), (0.3, 0.5, 0.3), 0.085, sides=8)
-    for x, y in ((0.27, 0.52), (0.33, 0.5), (0.3, 0.57)):
-        kit.rod("feather", "feather", (x, y, 0.3), (x + 0.05, y + 0.14, 0.3), 0.03, sides=5)
-    # The bow is slung across the back, from the left hip over the right shoulder and beyond.
-    bend = np.linspace(-1, 1, 7)
-    points = [(-0.55 * t - 0.22 * (1 - t * t), 0.15 + 0.75 * t + 0.16 * (1 - t * t), 0.42) for t in bend]
-    for start, stop in zip(points, points[1:]):
-        kit.rod("cut", "cut", start, stop, 0.035, sides=6)
-    kit.rod("feather", "feather", points[0], points[-1], 0.012, sides=4)
-    return kit
-
-
 def arrow() -> Kit:
     """An arrow that flies toward -Z: three times as thick as one is, to be seen from as high as the game is."""
     kit = Kit()
@@ -409,21 +247,6 @@ def arrow() -> Kit:
     kit.rod("dark", "dark", (0, 0, -0.7), (0, 0, -1.0), 0.1, 0.004, sides=5)
     kit.box("feather", (-0.15, -0.02, 0.4), (0.15, 0.02, 0.85))
     kit.box("feather", (-0.02, -0.15, 0.4), (0.02, 0.15, 0.85))
-    return kit
-
-
-def in_red(of: Kit) -> Kit:
-    """`of` as the red side has it."""
-    kit = Kit()
-    kit.parts = {f"{name}-red" if name in ("roof", "cloth") else name: faces for name, faces in of.parts.items()}
-    return kit
-
-
-def dyes() -> Kit:
-    """Nothing to look at: the materials that the soldier's model has for each side, and for an archer."""
-    kit = Kit()
-    for k, name in enumerate(("soldier-blue", "soldier-red", "linen")):
-        kit.box(name, (k, 0, 0), (k + 0.9, 0.9, 0.9))
     return kit
 
 
@@ -444,14 +267,6 @@ def load_of_wood() -> Kit:
     return kit
 
 
-def plan(of: Kit, width: float, depth: float) -> Kit:
-    """`of` in one colour, on a slab that is the ground it takes: where it would stand."""
-    kit = Kit()
-    kit.parts = {"allowed": [face for faces in of.parts.values() for face in faces]}
-    kit.box("allowed", (-width / 2, -1.2, -depth / 2), (width / 2, 0.3, depth / 2))
-    return kit
-
-
 def refusal() -> Kit:
     """Nothing to look at: the material a plan has where the building may not stand."""
     kit = Kit()
@@ -460,12 +275,8 @@ def refusal() -> Kit:
 
 
 MODELS: dict[str, Callable[[], Kit]] = {
-    "plan-barracks": lambda: plan(barracks(), 9.0, 7.0), "plan-storehouse": lambda: plan(storehouse(), 7.0, 6.0),
-    "refused": refusal,
-    "barracks": barracks, "storehouse": storehouse, "gold": gold, "timber": timber, "worker": worker,
-    "load-gold": load_of_gold, "load-wood": load_of_wood,
-    "archer-blue": lambda: archer("blue"), "archer-red": lambda: archer("red"), "arrow": arrow, "dyes": dyes,
-    "barracks-red": lambda: in_red(barracks()), "storehouse-red": lambda: in_red(storehouse()),
+    "refused": refusal, "gold": gold, "timber": timber, "load-gold": load_of_gold, "load-wood": load_of_wood,
+    "arrow": arrow,
     "scaffold-barracks": lambda: scaffold(8.4, 6.4, 5.2), "scaffold-storehouse": lambda: scaffold(6.4, 5.4, 3.9),
 }
 

@@ -18,6 +18,9 @@
                  adds another and lets it go; F selects everyone; a click on the ground selects nobody.
   4. FLOWN       the keys and the picture's edges pan the camera, no further than the map; Q and E turn
                  it and the wheel zooms it. An order given through the picture shows where it looks.
+  5. SURROUNDED  from every corner of the map, as far away as it goes and turned all the way round, no
+                 corner of the picture shows the end of the ground, in a window of another shape either. An order given
+                 on the hills round the map goes to the nearest place on it.
 
 `just author-rts` runs the first act for the project's two worlds and keeps what it made. See tools/ship/authored_level.py.
 """
@@ -68,10 +71,16 @@ APART = 0.7
 MIDDLE, ASIDE = (640, 360), (900, 360)
 #: The map's edge, how near it the camera looks, and where it starts.
 EXTENT, MARGIN, START = 96.0, 6.0, (30.0, 64.0)
+#: The windows it looks round in: the usual shape, and one so wide that the camera has to stay nearer.
+WINDOWS = ("1280x720", "2560x1080")
+#: The widest there is, for which an unoptimised build has no time. One narrower than the usual sees less.
+WIDEST = "3840x1080"
 #: Where in the picture two soldiers stand before anyone moves, and a place with nothing but grass.
 FIRST, SECOND, GRASS = (417, 446), (836, 450), (300, 330)
 
 
+#: The game begins with its menu, and with this in a match. A map without a menu always does.
+AT_ONCE_IN_A_MATCH = {"CY_RTS_START": "match"}
 #: How many games are played at once. An unoptimised one keeps about one core busy, and its waiting workers
 #: some of another: on four cores three at once are done sooner than four.
 AT_ONCE = min(3, os.cpu_count() or 1)
@@ -93,7 +102,7 @@ class Game:
 
     def play(self, name: str, script: Path, frames: int, looks: list | None = None) -> tuple[str, str]:
         """The state at the end and what the game said."""
-        environment = clean_environment(self.scratch / "users" / name, traced=False)
+        environment = {**clean_environment(self.scratch / "users" / name, traced=False), **AT_ONCE_IN_A_MATCH}
         state, result = played([*self.command, *(looks or [])], self.scratch, name, script, None, environment,
                                frames=frames)
         return state, result.stdout
@@ -228,6 +237,51 @@ def act_flown(game: Game, report: Report) -> None:
     report.did("the wheel zooms it and Q turns it", f"{ratio:.2f} of the way, {angle:.0f} degrees")
 
 
+def round_the_map(across: int) -> tuple[list[str], tuple[int, ...]]:
+    """A hand that goes as far away as it can, and to every corner of the map in turn, `across` frames from one to
+    the next, and there turns all the way round. And the frames at which it stands in one."""
+    lines = ["1 mouse to 640 360", *[f"{2 + n} mouse wheel -1" for n in range(12)]]
+    stands, frame = [], 20
+    for keys in ("wd", "wa", "sa", "sd"):
+        lines += [f"{frame} key {key} down" for key in keys]
+        frame += across
+        lines += [f"{frame} key {key} up" for key in keys]
+        stands.append(frame + 2)
+        # 1.6 radians a second.
+        lines += [f"{frame + 4} key q down", f"{frame + 240} key q up"]
+        frame += 245
+    return lines, (*stands, frame)
+
+
+def act_surrounded(game: Game, windows: tuple[str, ...], report: Report) -> None:
+    """The corners of the map stand for all of it. The picture's corners reach a certain way from where it looks,
+    farthest when it is farthest away, and the ground is a square: what the four corners do not reach past the
+    end of, no place between them does."""
+
+    def flown(window: str) -> list[str]:
+        # The camera goes slower the nearer it is, and the widest window keeps it at little more than half the way.
+        lines, at = round_the_map(240 if window == WIDEST else 150)
+        name = f"round-{window}"
+        script = game.scratch / f"{name}.input"
+        script.write_text("\n".join(lines) + "\n")
+        end, _ = game.play(name, script, at[-1] + 5, ["--window", window, "--state-at", ",".join(map(str, at))])
+        return [(game.scratch / f"{name}.state.{frame}").read_text() for frame in at] + [end]
+
+    near, far = MARGIN, EXTENT - MARGIN
+    for window, states in zip(windows, together(*[lambda window=window: flown(window) for window in windows])):
+        for state, corner in zip(states, ((far, near), (near, near), (near, far), (far, far))):
+            x, _, z = floats(state, "export Commander.looksAt")[:3]
+            expect(math.dist((x, z), corner) < 3, f"{window}: the camera looks at {x:.1f}, {z:.1f}, not {corner}")
+        past = whole(states[-1], "export Commander.pastTheEnd")
+        expect(past == 0, f"{window}: {past} times a corner of the picture saw past the end of the ground")
+    report.did("from every corner of the map and all round, the picture ends on the ground",
+               f"in windows of {', '.join(windows)}")
+    sent = game.looks_at("outside", ["5 mouse to 640 360", *[f"{6 + n} mouse wheel -1" for n in range(12)],
+                                     "20 key a down", "120 key a up"], 125, (200, 360))
+    expect(0 <= sent[0] <= 3 and 0 < sent[1] < EXTENT, f"an order on the hills went to {sent}")
+    report.did("an order given on the hills goes to the nearest place on the map", f"{sent[0]:.1f}, {sent[1]:.1f}")
+
+
 def in_play_mode(build: package.Build, world: package.AuthoredWorld, scratch: Path, frames: int,
                  hand: Path = MARCH) -> str:
     """`hand` in the editor's Play mode, over the export and module the package was made of."""
@@ -257,6 +311,7 @@ def play_through(editor: Path, build: package.Build, controls: bool, scratch: Pa
     if controls:
         act_picked(game, report)
         act_flown(game, report)
+        act_surrounded(game, WINDOWS if build.profile == "debug" else (*WINDOWS, WIDEST), report)
     else:
         act_march(game, lambda frames: in_play_mode(build, world, scratch, frames), report)
 

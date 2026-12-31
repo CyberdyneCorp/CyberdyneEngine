@@ -352,6 +352,9 @@ ENTRIES: dict[str, Entry] = {
     "fog_show": Entry(("engine", "team"), result="throwing"),
     # 1.27: starting over, and ending
     "play_request": Entry(("engine", "request"), result="throwing"),
+    # 1.28: a play that is gone on with
+    "play_state_save": Entry(("engine", "buffer", "capacity", "out_size"), result="throwing"),
+    "play_state_restore": Entry(("engine", "bytes", "size"), result="throwing"),
 }
 
 RESULT_KINDS = frozenset({"value", "throwing"})

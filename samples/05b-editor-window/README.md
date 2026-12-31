@@ -524,6 +524,39 @@ the fields. Without one the picture is set for daylight, at EV 15.74, as it alwa
 [`samples/17-authored-world`](../17-authored-world/README.md)'s dusk world has one, with lamps of 600 to 9000 candela.
 `smoke.editor_exposure` draws it, and `CY_EXPOSURE_SHOTS=<directory>` keeps the pictures.
 
+## The sun's shadows
+
+The first directional light with `casts_shadow` has one shadow map of the whole world and, where that is not fine enough, up to
+four finer ones about the camera. How sharp a shadow is depends on how far from the camera it falls and not on how large the world
+is: a texel is 7 mm within 8 metres, and twice that for each doubling of the distance, up to what one map of the world gives. It is
+the same in the viewport, Play and a packaged game, for terrain, objects, characters, compiled materials, plants, grass and fog.
+
+- **Shadows stand still** while the camera moves, turns and goes nearer or farther, and one map gives way to the next over a
+  band. A zoom by the lens moves an edge by about a texel each time the field of view has narrowed by a twelfth or so.
+- **What is out of the picture casts into it**, and what comes into the picture changes no shadow that was there.
+- The finest map begins 8 metres from the camera where the camera is no higher than the world's highest object. From above
+  that it begins farther off, so what is far away is sharper too. Below it, and past 64 metres, a shadow is as sharp as one map
+  of the world gives.
+- A world of up to some ten metres has one map, and 32 MiB for it. Larger ones take 126 MiB.
+- A packaged game says on leaving how it was: `world sun  cascades=3 texel=0.0074 world_texel=0.0462 bytes=132120576 device_ms=0.128`.
+
+`smoke.editor_sun_shadows` measures them, and with `CY_SUN_SHADOW_SHOTS=<directory>` keeps the pictures.
+
+## Bloom
+
+Create > Bloom, or `scene.create-bloom` over MCP, for lamps, flames and bright metal that glow. `runtime/authored_bloom.h` lists the
+fields, and the [fog guide](../../docs/guides/volumetric-fog.md#the-glow-of-a-lamp) says how to set them. A world without one draws
+the picture it always drew, byte for byte.
+
+- **`threshold_stops` counts from the picture's white**, and follows the exposure, manual or automatic. An automatic exposure is
+  metered without the glow.
+- **The glow has a history of its own**, so a small lamp's does not pulse while the camera moves. It is dropped when the view is of
+  another place, nothing of it stays when the lamp is gone, and a lamp that appears glows at once.
+- **What does not glow**: selection outlines, interfaces, the grid and handles, and the GI's and lightmaps' debug views.
+- The number fields have ranges: the inspector stops at them, and `scene.set-field` refuses a number outside.
+
+`smoke.editor_bloom` draws it. `CY_BLOOM_SHOTS=<directory>` keeps the pictures, and `CY_BLOOM_COST=1` prints what it costs.
+
 ## Spot light shadows
 
 A spot light with `casts_shadow` throws the shadow of what stands in its light: on the ground, the terrain, plants, grass,

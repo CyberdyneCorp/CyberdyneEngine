@@ -10,13 +10,13 @@
 
 namespace cy::rendering::selection {
 
-/// cyOutlineMaskVertex.metal, 5374 bytes.
+/// cyOutlineMaskVertex.metal, 5507 bytes.
 inline constexpr char kOutlineMaskVertexMsl[] = R"cy_msl(#include <metal_stdlib>
 #include <metal_math>
 #include <metal_texture>
 using namespace metal;
 
-#line 378 "src/rendering/shaders/cy/frame.slang"
+#line 396 "src/rendering/shaders/cy/frame.slang"
 struct CyInstanceTransform_0
 {
     float4 row0_0;
@@ -26,7 +26,7 @@ struct CyInstanceTransform_0
 };
 
 
-#line 469
+#line 487
 float3 transformToRelative_0(const CyInstanceTransform_0 thread* instance_0, float3 modelPosition_0)
 {
     float4 _S1 = float4(modelPosition_0, 1.0);
@@ -46,7 +46,7 @@ struct ClusterGrid_0
 };
 
 
-#line 123 "src/rendering/shaders/cy/frame.slang"
+#line 125 "src/rendering/shaders/cy/frame.slang"
 struct CyFrameData_0
 {
     float4 relativeToClipRow0_0;
@@ -102,6 +102,10 @@ struct CyFrameData_0
     uint4 viewmodelControl_0;
     uint4 spotShadowControl_0;
     array<float4, int(32)> spotShadowToClip_0;
+    uint4 sunCascadeControl_0;
+    uint4 sunCascadeCorners_0;
+    float4 sunCascadeBlend_0;
+    array<float4, int(4)> sunCascades_0;
 };
 
 
@@ -120,7 +124,7 @@ struct Light_0
 };
 
 
-#line 365 "src/rendering/shaders/cy/frame.slang"
+#line 383 "src/rendering/shaders/cy/frame.slang"
 struct CyDrawInstance_0
 {
     uint instanceSlot_0;
@@ -134,7 +138,7 @@ struct CyDrawInstance_0
 };
 
 
-#line 387
+#line 405
 struct CyFrameViewSet_default_0
 {
     CyFrameData_0 constant* frame_0;
@@ -147,7 +151,7 @@ struct CyFrameViewSet_default_0
 };
 
 
-#line 443
+#line 461
 struct CyDrawPush_0
 {
     uint drawIndex_0;
@@ -162,7 +166,7 @@ struct KernelContext_0
 };
 
 
-#line 453 "src/rendering/shaders/cy/frame.slang"
+#line 471 "src/rendering/shaders/cy/frame.slang"
 float4 transformToClip_0(float3 relative_0, KernelContext_0 thread* kernelContext_0)
 {
     float4 _S2 = float4(relative_0, 1.0);
@@ -170,14 +174,14 @@ float4 transformToClip_0(float3 relative_0, KernelContext_0 thread* kernelContex
 }
 
 
-#line 456
+#line 474
 struct cyOutlineMaskVertex_Result_0
 {
     float4 position_0 [[position]];
 };
 
 
-#line 456
+#line 474
 struct vertexInput_0
 {
     float3 modelPosition_1 [[attribute(0)]];
@@ -192,7 +196,7 @@ struct CyOutlineMaskVertex_0
 
 
 #line 37
-[[vertex]] cyOutlineMaskVertex_Result_0 cyOutlineMaskVertex(vertexInput_0 _S3 [[stage_in]], CyFrameViewSet_default_0 constant* cyFrameView_1 [[buffer(0)]], CyDrawPush_0 constant* cyDraw_1 [[buffer(2)]])
+[[vertex]] cyOutlineMaskVertex_Result_0 cyOutlineMaskVertex(vertexInput_0 _S3 [[stage_in]], CyFrameViewSet_default_0 constant* cyFrameView_1 [[buffer(1)]], CyDrawPush_0 constant* cyDraw_1 [[buffer(2)]])
 {
 
 #line 37
@@ -242,7 +246,7 @@ struct pixelOutput_0
 };
 
 
-#line 443 "src/rendering/shaders/cy/frame.slang"
+#line 461 "src/rendering/shaders/cy/frame.slang"
 struct CyDrawPush_0
 {
     uint drawIndex_0;

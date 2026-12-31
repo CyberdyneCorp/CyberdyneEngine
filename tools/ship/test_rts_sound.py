@@ -69,8 +69,8 @@ BLUE_CAMP, RED_CAMP, PASS = (24, 72), (76, 12), (48, 48)
 MEADOW = (38, 74)
 #: The corner that is farthest from red.
 CORNER_OF_BLUE = (8, 88)
-#: Frames in which red's workers have dug for long, and nobody of theirs has set out.
-IN_THE_DARK = 1200
+#: Frames in which red's workers have dug for long. Blue sees their first scout some 150 frames later.
+IN_THE_DARK = 840
 
 
 def on_minimap(at: tuple[float, float], window: tuple[int, int] = WINDOW) -> str:

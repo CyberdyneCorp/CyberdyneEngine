@@ -131,6 +131,19 @@ Status UiAdapter::start() noexcept {
     return interaction_.push_layer(layer);
 }
 
+void UiAdapter::clear() noexcept {
+    clear_widgets();
+    for (const auto& record : records_) {
+        // Those under one that went are gone by their turn.
+        if (record.element.is_valid() && store_.alive(record.element)) {
+            (void)store_.destroy(record.element);
+        }
+    }
+    forget_dead();
+    focus_ = interaction_.focus();
+    events_.clear();
+}
+
 // --- The embedder's frame ----------------------------------------------------------------------
 
 Status UiAdapter::layout(const ui::ScaleSettings& settings, Vec2 viewport) noexcept {

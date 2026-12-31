@@ -254,6 +254,13 @@ state that a run is compared by.
 > fall in, but their node stands there. `state.isAlive` is false; read it in the fixed step and destroy the node, and
 > take it out of your own lists at once.
 
+**The animation follows the blow, and not the other way round.** `state.struck` is true in the step after the one in
+which a blow was dealt or an arrow left, and nothing tells of one that is about to be. So let the clip of a stroke begin
+at its hit and end drawn back for the next, make it exactly as long as `cooldown`, and play it when `struck` is true:
+whoever goes on fighting stays in step. Leave a body as a node of its own, a `Spawn.copy(of:)` a hidden one with no
+agent and no arms, and destroy the unit as before. [`Motion.swift`](../../samples/12-rts/project/game/Motion.swift) and
+[`Fallen.swift`](../../samples/12-rts/project/game/Fallen.swift) do.
+
 **Arrows** are a `Projectile` in the arms. Without one a hit lands in the tick it is made in.
 
 ```swift
@@ -273,7 +280,8 @@ side who is hurt, or marked with a highlight, under your own interface. `height:
 `setHealth` gives health back: a building that goes up gains it as it is built, a healer mends.
 
 **Fog of war** covers the terrain of any world that has one, in cells of a metre. Give sight with
-`FogOfWar.setVision` and call `FogOfWar.show(team:)`: the picture is then what that team sees. See
+`FogOfWar.setVision` and call `FogOfWar.show(team:)`: the picture is then what that team sees, and where it has never
+been a dim haze that the shape of the land shows through, without anybody else's units and buildings. See
 [the fog's guide](fog-of-war.md#in-a-game-made-in-the-editor).
 
 **What it does not do.** A building's footprint does not turn. The fog does not limit whom a unit fights: give it at

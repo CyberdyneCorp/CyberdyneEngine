@@ -20,6 +20,70 @@ enum Order {
     case found(Site, [Worker])
 }
 
+/// An order as it is kept from the frame it was given in, when a match is saved before the step that does it.
+struct OrderNote {
+    private enum Kind: Int {
+        case move, attackMove, attack, stop, hold, gather, help, rally, train, found
+    }
+
+    private var kind = Kind.stop
+    private var units: [Entity] = []
+    /// The enemy, the source or the building.
+    private var whom = Entity.null
+    private var point = Vec3()
+    private var trade = Trade.worker
+    private var plan = Plan.barracks
+
+    init() {}
+
+    init(_ order: Order) {
+        switch order {
+        case .command(let units, let what):
+            self.units = units
+            switch what {
+            case .move(let point): (kind, self.point) = (.move, point)
+            case .attackMove(let point): (kind, self.point) = (.attackMove, point)
+            case .attack(let enemy): (kind, whom) = (.attack, enemy)
+            case .stop: kind = .stop
+            case .hold: kind = .hold
+            }
+        case .gather(let workers, let source): (kind, units, whom) = (.gather, workers.map(\.entity), source.entity)
+        case .help(let workers, let building): (kind, units, whom) = (.help, workers.map(\.entity), building.entity)
+        case .rally(let building, let point): (kind, whom, self.point) = (.rally, building.entity, point)
+        case .train(let building, let trade): (kind, whom, self.trade) = (.train, building.entity, trade)
+        case .found(let site, let workers):
+            (kind, units, plan, point) = (.found, workers.map(\.entity), site.plan, site.ground.centre)
+        }
+    }
+
+    mutating func keep(in archive: inout Archive) throws {
+        try archive.keep(&kind)
+        try archive.keep(&units)
+        try archive.keep(&whom)
+        try archive.keep(&point)
+        try archive.keep(&trade)
+        try archive.keep(&plan)
+    }
+
+    /// The order it is of, given to `realm`; none when there is nobody or nothing left that it is about.
+    func order(to realm: Realm) -> Order? {
+        let workers = units.compactMap { realm.worker($0) }
+        let building = realm.building(whom)
+        switch kind {
+        case .move: return .command(units, .move(to: point))
+        case .attackMove: return .command(units, .attackMove(to: point))
+        case .attack: return .command(units, .attack(whom))
+        case .stop: return .command(units, .stop)
+        case .hold: return .command(units, .hold)
+        case .gather: return Source.at(whom).map { .gather(workers, $0) }
+        case .help: return building.map { .help(workers, $0) }
+        case .rally: return building.map { .rally($0, point) }
+        case .train: return building.map { .train($0, trade) }
+        case .found: return .found(Site(plan, on: Footprint(centre: point, half: plan.half)), workers)
+        }
+    }
+}
+
 struct Quartermaster {
     let realm: Realm
     /// The map's edge in metres, and those between two units where they are sent.
@@ -29,6 +93,14 @@ struct Quartermaster {
     private let player: Entity
     /// Those sent at a unit, and where their side last saw it.
     private var chases: [(units: [Entity], enemy: Entity, seen: Vec3)] = []
+
+    mutating func keep(in archive: inout Archive) throws {
+        try archive.keep(&chases, blank: ([], .null, Vec3())) {
+            try $0.keep(&$1.units)
+            try $0.keep(&$1.enemy)
+            try $0.keep(&$1.seen)
+        }
+    }
 
     init(_ realm: Realm, extent: Float, spacing: Float, beside entity: Entity) throws {
         self.realm = realm

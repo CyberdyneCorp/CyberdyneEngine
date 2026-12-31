@@ -885,7 +885,9 @@ void ForwardFrame::declare_post_chain(RenderGraph& graph, BuildState& state) noe
         status_ = declare_bloom_chain(
             graph, state.current_color, output_width(description), output_height(description),
             description.color_format, features.bloom_levels,
-            description.callbacks[static_cast<u32>(FramePassKind::Bloom)], bloom_);
+            description.callbacks[static_cast<u32>(FramePassKind::Bloom)], bloom_,
+            BloomHistory{description.bloom_previous, description.bloom_current,
+                         state.stage_velocity, state.stage_depth});
         for (u32 index = 0; index < bloom_.step_count; ++index) {
             stage(FramePassKind::Bloom, graph.pass_name(bloom_.steps[index].pass),
                   bloom_.steps[index].pass);

@@ -251,3 +251,64 @@ CY_TEST_CASE("a point the shadow map puts behind an occluder receives no sun") {
     shadow.enabled = false;
     CY_CHECK_EQ(fog_shadow_visibility(shadow, map, Vec3{-3.0F, 1.0F, 0.0F}), 1.0F);
 }
+
+CY_TEST_CASE("the march reads the sun's cascades near the eye and the world's map past them") {
+    using cy::rendering::fog::fog_shadow_visibility;
+    using cy::rendering::fog::HostShadowMap;
+    // A texture 64 wide of two maps of 32 texels. The first is a cascade, with a roof over all it
+    // holds; the second is the world's, open.
+    constexpr u32 kSide = 32;
+    std::vector<f32> depth(static_cast<usize>(kSide) * 2U * kSide, 0.0F);
+    for (u32 y = 0; y < kSide; ++y) {
+        for (u32 x = 0; x < kSide; ++x) {
+            depth[(static_cast<usize>(y) * kSide * 2U) + x] = 0.4F;
+        }
+    }
+    FogShadow shadow;
+    shadow.enabled = true;
+    shadow.extent = kSide;
+    shadow.x = kSide;
+    shadow.relative_to_uv = cy::Mat4::zero();
+    shadow.relative_to_uv.at(0, 0) = 0.01F;
+    shadow.relative_to_uv.at(0, 3) = 0.5F;
+    shadow.relative_to_uv.at(1, 2) = 0.01F;
+    shadow.relative_to_uv.at(1, 3) = 0.5F;
+    shadow.relative_to_uv.at(2, 1) = 0.1F;
+    shadow.relative_to_uv.at(3, 3) = 1.0F;
+    shadow.cascade_count = 1;
+    shadow.cascade_extent = kSide;
+    shadow.cascade_blend = 0.2F;
+    // Twenty metres across, about the eye.
+    shadow.cascades[0].scale = 5.0F;
+    shadow.cascades[0].offset_u = -2.0F;
+    shadow.cascades[0].offset_v = -2.0F;
+    shadow.cascades[0].reach = 10.0F;
+    const HostShadowMap map{cy::Span<const f32>(depth), kSide * 2U, kSide * 2U};
+    const auto at = [&](f32 x) { return fog_shadow_visibility(shadow, map, Vec3{x, 1.0F, 0.0F}); };
+    CY_CHECK_EQ(at(0.0F), 0.0F);
+    CY_CHECK_EQ(at(7.0F), 0.0F);
+    // The last fifth of its reach is where the world's map takes over.
+    CY_CHECK_NEAR(at(std::sqrt(80.0F)), 0.5F, 1e-3F);
+    CY_CHECK_EQ(at(12.0F), 1.0F);
+    // With one more behind it, that one does, and the world's map past both.
+    shadow.cascade_count = 2;
+    shadow.cascades[1] = shadow.cascades[0];
+    shadow.cascades[1].scale = 1.0F;
+    shadow.cascades[1].offset_u = 0.0F;
+    shadow.cascades[1].offset_v = 0.0F;
+    shadow.cascades[1].reach = 20.0F;
+    CY_CHECK_EQ(at(12.0F), 0.0F);
+    CY_CHECK_EQ(at(25.0F), 1.0F);
+    shadow.cascade_count = 1;
+    // A last cascade just gained is hardly used.
+    shadow.last_strength = 0.25F;
+    CY_CHECK_NEAR(at(0.0F), 0.75F, 1e-5F);
+    shadow.last_strength = 1.0F;
+    // A cascade's bias is as many of its own texels: a fifth of the world's in metres.
+    shadow.bias = 0.32F;
+    CY_CHECK_EQ(at(0.0F), 0.0F);
+    shadow.cascades[0].scale = 1.0F;
+    shadow.cascades[0].offset_u = 0.0F;
+    shadow.cascades[0].offset_v = 0.0F;
+    CY_CHECK_EQ(at(0.0F), 1.0F);
+}

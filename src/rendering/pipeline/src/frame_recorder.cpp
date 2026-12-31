@@ -3,6 +3,7 @@
 #include <cy/rendering/pipeline/frame_recorder.h>
 
 #include <cy/rendering/pipeline/bloom_renderer.h>
+#include <cy/rendering/pipeline/sun_shadows.h>
 
 #include <cy/core/math/matrix.h>
 
@@ -362,14 +363,6 @@ void bind_skinned_streams(rhi::CommandBuffer& commands, const GeometrySource& ge
            a.vertex_offset == b.vertex_offset && a.vertex_count == b.vertex_count;
 }
 
-/// Whether the pass being recorded takes an instance at all: every one does but a spot shadow's,
-/// which takes what its lamp's cone holds.
-[[nodiscard]] bool in_drawn_view(const FrameRecorder& recorder,
-                                 const GpuDrawInstance& record) noexcept {
-    return recorder.spot_shadow() == FrameRecorder::kNoSpotShadow ||
-           recorder.assembly()->spot_casts(record.instance_slot, recorder.spot_shadow());
-}
-
 /// How many draws from `offset` on are one instanced draw. The records are uploaded in the list's
 /// order, so neighbours in it are neighbours in the buffer the vertex stage indexes. The list is
 /// left in its order: a run is drawn front to back exactly as its draws were.
@@ -388,7 +381,7 @@ void bind_skinned_streams(rhi::CommandBuffer& commands, const GeometrySource& ge
         DrawGeometry candidate;
         if (!render::draws_can_merge(range.items[first], range.items[next]) ||
             record.material != head.material || ((record.flags ^ head.flags) & kDeciding) != 0U ||
-            !in_drawn_view(recorder, record) ||
+            !recorder.in_drawn_view(record.instance_slot) ||
             !geometry.geometry(range.items[next], record, geometry.user, candidate) ||
             !same_rigid_geometry(draw, candidate)) {
             break;
@@ -462,7 +455,7 @@ void draw_items(FrameRecorder& recorder, const PassContext& context, FramePipeli
     for (u32 offset = 0; offset < range.count; ++offset) {
         const u32 index = range.first + offset;
         if (!drawn_in(pipeline, range.instances[index].flags) ||
-            !in_drawn_view(recorder, range.instances[index])) {
+            !recorder.in_drawn_view(range.instances[index].instance_slot)) {
             continue;
         }
         DrawGeometry draw;
@@ -616,23 +609,38 @@ void record_depth_prepass(const PassContext& context, void* user) noexcept {
     ++recorder.mutable_report().passes;
 }
 
+void set_tile(rhi::CommandBuffer& commands, const rhi::Rect2D& tile) noexcept {
+    commands.set_viewport(rhi::Viewport{static_cast<f32>(tile.x), static_cast<f32>(tile.y),
+                                        static_cast<f32>(tile.width), static_cast<f32>(tile.height),
+                                        0.0F, 1.0F});
+    commands.set_scissor(tile);
+}
+
+/// The sun's map, and with a `SunShadowAtlas` its cascades beside it, in one pass.
 void record_shadow(const PassContext& context, void* user) noexcept {
     FrameRecorder& recorder = *recorder_of(user);
+    const bool atlas = recorder.sun_atlas();
     rhi::RenderAttachment color =
         color_attachment(*context.executor, recorder.shadow_color(), true);
     color.clear.color[0] = 0.0F;
     rhi::RenderingInfo info;
-    info.render_area = rhi::Rect2D{0, 0, recorder.shadow_extent(), recorder.shadow_extent()};
+    info.render_area = atlas
+                           ? rhi::Rect2D{0, 0, kSunAtlasWidth, kSunAtlasHeight}
+                           : rhi::Rect2D{0, 0, recorder.shadow_extent(), recorder.shadow_extent()};
     info.color_attachments = Span<const rhi::RenderAttachment>(&color, 1);
     info.depth_attachment = depth_attachment(*context.executor, recorder.shadow_depth(), true);
     context.commands->begin_rendering(info);
-    set_full_viewport(*context.commands, recorder.shadow_extent(), recorder.shadow_extent());
+    set_tile(*context.commands, atlas ? sun_world_tile(true) : info.render_area);
     bind_frame_sets(*context.commands, *recorder.pipelines(), *recorder.bindings(),
                     FramePipelineKind::Shadow);
-    u32 draws = 0;
+    u32& draws = recorder.mutable_report().sun_shadow_draws;
     draw_layer(recorder, context, FramePipelineKind::Shadow, render::SortLayer::Opaque, draws);
     draw_items(recorder, context, FramePipelineKind::Shadow, recorder.assembly()->unseen_casters(),
                draws);
+    for (u32 cascade = 0; cascade < recorder.sun_cascades(); ++cascade) {
+        set_tile(*context.commands, sun_cascade_tile(cascade));
+        recorder.draw_sun_cascade(context, cascade);
+    }
     context.commands->end_rendering();
     ++recorder.mutable_report().passes;
 }
@@ -795,18 +803,32 @@ Status FrameRecorder::initialize(FramePipelines& pipelines, FrameBindings& bindi
 }
 
 void FrameRecorder::draw_spot_shadow(const PassContext& context, u32 view) noexcept {
-    const Span<const rhi::DescriptorSetHandle> sets = bindings_->spot_shadow_sets(view);
-    if (sets.empty()) {
-        return;
-    }
     spot_shadow_ = view;
+    if (draw_shadow_view(context, bindings_->spot_shadow_sets(view), report_.spot_shadow_draws)) {
+        draw_items(*this, context, FramePipelineKind::Shadow, assembly_->spot_casters(),
+                   report_.spot_shadow_draws);
+    }
+    spot_shadow_ = kNoShadowView;
+}
+
+void FrameRecorder::draw_sun_cascade(const PassContext& context, u32 cascade) noexcept {
+    sun_cascade_ = cascade;
+    (void)draw_shadow_view(context, bindings_->sun_cascade_sets(cascade),
+                           report_.sun_cascade_draws);
+    sun_cascade_ = kNoShadowView;
+}
+
+bool FrameRecorder::draw_shadow_view(const PassContext& context,
+                                     Span<const rhi::DescriptorSetHandle> sets,
+                                     u32& draws) noexcept {
+    if (sets.empty()) {
+        return false;
+    }
     context.commands->bind_graphics_pipeline(pipelines_->pipeline(FramePipelineKind::Shadow));
     context.commands->bind_descriptor_sets(pipelines_->layout(), 0, sets);
-    u32& draws = report_.spot_shadow_draws;
     draw_layer(*this, context, FramePipelineKind::Shadow, render::SortLayer::Opaque, draws);
     draw_items(*this, context, FramePipelineKind::Shadow, assembly_->unseen_casters(), draws);
-    draw_items(*this, context, FramePipelineKind::Shadow, assembly_->spot_casters(), draws);
-    spot_shadow_ = kNoSpotShadow;
+    return true;
 }
 
 Status FrameRecorder::add_extension(const PassExtension& extension) noexcept {
