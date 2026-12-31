@@ -60,6 +60,10 @@ inline constexpr u32 kMaxFieldLevels = 8;
 /// (`CardNeighbourGrid::shells`) in one word.
 inline constexpr u32 kCardHandleBits = 21;
 inline constexpr u32 kMaxCards = 1U << kCardHandleBits;
+/// The room to make for a running world that holds `cards` now: twice that, as far as there is any.
+[[nodiscard]] constexpr u32 card_room(usize cards) noexcept {
+    return cards < (kMaxCards - 1024U) / 2U ? (static_cast<u32>(cards) * 2U) + 1024U : kMaxCards;
+}
 
 /// How large a scene the device copy is sized for. One allocation per buffer, at creation: the
 /// buffers do not grow, and an upload that would overflow one is refused by name.

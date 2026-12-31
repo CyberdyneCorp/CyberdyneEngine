@@ -28,9 +28,7 @@ namespace {
     scene.max_window_bricks = std::max(scene.max_window_bricks, bricks);
     scene.max_brick_slots =
         std::max(scene.max_brick_slots, field.levels * bricks * bricks * bricks);
-    // Room for the cards a running world adds: what it holds now, twice over.
-    scene.max_cards = std::max(scene.max_cards,
-                               (static_cast<u32>(system.surfaces().pages().size()) * 2U) + 1024U);
+    scene.max_cards = std::max(scene.max_cards, card_room(system.surfaces().pages().size()));
     return scene;
 }
 
