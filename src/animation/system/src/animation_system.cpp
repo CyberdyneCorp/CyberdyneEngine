@@ -12,6 +12,7 @@
 #include <cy/scene/tree.h>
 
 #include <atomic>
+#include <type_traits>
 
 namespace cy::animation {
 namespace {
@@ -63,13 +64,90 @@ Expected<ecs::ComponentTypeId, Error> register_animator(ecs::World& world) noexc
 AnimationSystem::Batch::Batch(Allocator& allocator, const AnimationRig& rig) noexcept
     : instances(allocator, rig), owners(allocator) {}
 
-/// What the workers share during one evaluation: the system, and the first failure.
-struct AnimationSystem::EvaluateJob {
+/// What the workers share during one evaluation: the work, and the first failure.
+template <class Work>
+struct AnimationSystem::SpreadJob {
     AnimationSystem* system = nullptr;
+    Work* work = nullptr;
+    usize widest = 0;
     std::atomic<bool> failed{false};
     Error error;
     std::atomic<u64> workers{0};
+
+    /// One piece, with THE WORKER'S SCRATCH ARENA, released when the piece ends. A rig too large
+    /// for it falls back to the heap rather than failing a frame.
+    [[nodiscard]] Status run_one(const jobs::TaskContext& context, u64 item) noexcept {
+        if (context.scratch != nullptr) {
+            const usize mark = context.scratch->mark();
+            auto* storage = context.scratch->allocate_array<Transform>(widest);
+            const Status ran =
+                storage != nullptr ? (*work)(item, Span<Transform>(storage, widest)) : ok();
+            context.scratch->release_to(mark);
+            if (storage != nullptr) {
+                return ran;
+            }
+        }
+        Array<Transform> heap(*system->allocator_);
+        if (Status sized = heap.resize(widest); !sized) {
+            return sized;
+        }
+        return (*work)(item, heap.span());
+    }
+
+    void operator()(const jobs::TaskContext& context, u64 begin, u64 end) noexcept {
+        const u32 bit = context.worker < kCallerBit ? static_cast<u32>(context.worker) : kCallerBit;
+        workers.fetch_or(u64{1} << bit, std::memory_order_relaxed);
+        for (u64 item = begin; item < end; ++item) {
+            const Status ran = run_one(context, item);
+            bool expected = false;
+            if (!ran && failed.compare_exchange_strong(expected, true)) {
+                error = ran.error();
+            }
+        }
+    }
 };
+
+template <class Work>
+Status AnimationSystem::spread(jobs::JobSystem* jobs, u64 count, Work&& work) noexcept {
+    usize widest = 0;
+    for (const Batch& batch : batches_) {
+        if (batch.instances.size() != 0) {
+            const usize needed = slice_transforms(batch.instances.rig());
+            widest = needed > widest ? needed : widest;
+        }
+    }
+    if (jobs == nullptr) {
+        if (serial_scratch_.size() < widest) {
+            if (Status sized = serial_scratch_.resize(widest); !sized) {
+                return sized;
+            }
+        }
+        for (u64 item = 0; item < count; ++item) {
+            if (Status ran = work(item, serial_scratch_.span()); !ran) {
+                return ran;
+            }
+        }
+        stats_.workers |= u64{1} << kCallerBit;
+        return ok();
+    }
+    if (count == 0) {
+        return ok();
+    }
+    SpreadJob<std::remove_reference_t<Work>> job;
+    job.system = this;
+    job.work = &work;
+    job.widest = widest;
+    if (Status ran =
+            jobs::parallel_for(*jobs, count, 1, job, "cy::animation::AnimationSystem::evaluate");
+        !ran) {
+        return ran;
+    }
+    if (job.failed.load()) {
+        return Status{make_unexpected(job.error)};
+    }
+    stats_.workers |= job.workers.load();
+    return ok();
+}
 
 AnimationSystem::AnimationSystem(Allocator& allocator, ecs::World& world,
                                  ecs::ComponentTypeId animator, scene::SceneTree* tree,
@@ -162,6 +240,10 @@ Status AnimationSystem::set_parameter(ecs::Entity entity, Name parameter, f32 va
     if (slot == nullptr) {
         return fail(ErrorCode::NotFound, "this entity has no animation instance");
     }
+    // What the last tick's pose was made from is about to change.
+    if (Status settled = settle(entity); !settled) {
+        return settled;
+    }
     Batch& batch = batches_[slot->rig];
     return batch.instances.instance(slot->index)
         .set_parameter(batch.instances.rig(), parameter, value);
@@ -192,6 +274,10 @@ Status AnimationSystem::play(ecs::Entity entity, Name state, f32 seconds) noexce
     if (index == 0xFFFFU) {
         return fail(ErrorCode::NotFound, "the animation program has no state of that name");
     }
+    // What the last tick's pose was made from is about to change.
+    if (Status settled = settle(entity); !settled) {
+        return settled;
+    }
     return request_state(batch.instances.rig(), batch.instances.instance(slot->index), index,
                          seconds);
 }
@@ -200,6 +286,10 @@ Status AnimationSystem::stop(ecs::Entity entity, f32 seconds) noexcept {
     const Slot* slot = slot_of(entity);
     if (slot == nullptr) {
         return fail(ErrorCode::NotFound, "this entity has no animation instance");
+    }
+    // What the last tick's pose was made from is about to change.
+    if (Status settled = settle(entity); !settled) {
+        return settled;
     }
     Batch& batch = batches_[slot->rig];
     const AnimationRig& rig = batch.instances.rig();
@@ -408,6 +498,7 @@ Status AnimationSystem::create(ecs::Entity entity) noexcept {
     // Evaluated on its first frame whatever its tier's rate, so the pose world never shows an
     // instance it has not posed. A `Baked` instance keeps the reference pose published here.
     slot.due = true;
+    slot.deferred = false;
     // The event identifier is the SLOT, which a swap-remove in the batch does not move.
     batch.instances.instance(slot.index).set_identifier(index);
     configure(slot, *animator);
@@ -603,9 +694,8 @@ Status AnimationSystem::step(u32 ticks, f32 tick_seconds) noexcept {
 
 // --- Evaluate ------------------------------------------------------------------------------------
 
-Status AnimationSystem::evaluate_slice(const Slice& slice, Span<Transform> scratch) noexcept {
-    Batch& batch = batches_[slice.rig];
-    const AnimationRig& rig = batch.instances.rig();
+Status AnimationSystem::pose_into(const AnimationRig& rig, AnimationInstance& instance,
+                                  Span<Transform> scratch, Span<Mat4> matrices) noexcept {
     const Skeleton& skeleton = rig.skeleton();
     const usize joints = skeleton.joint_count();
     const usize program = PoseScratch::transforms_needed(rig);
@@ -617,114 +707,76 @@ Status AnimationSystem::evaluate_slice(const Slice& slice, Span<Transform> scrat
     }
     const Span<Transform> local = scratch.subspan(program, joints);
     const Span<Transform> model = scratch.subspan(program + joints, joints);
+    const u8 bone_lod = bone_lod_for(instance.tier());
+    skeleton.reference_pose(local);
+    EvaluationStats stats;
+    if (Status evaluated = animation::evaluate(rig, instance, bone_lod, pose_scratch, local, stats);
+        !evaluated) {
+        return evaluated;
+    }
+    // Straight into what was given: the same arithmetic `publish_pose` does, without a matrix
+    // scratch to copy out of.
+    const JointMask& retained = skeleton.retained(bone_lod);
+    skeleton.to_model(local, retained, model);
+    skeleton.to_skinning(model, retained, matrices);
+    return ok();
+}
 
+bool AnimationSystem::stands_on_ground(const Slot& slot) const noexcept {
+    return ground_ != nullptr &&
+           !batches_[slot.rig].instances.rig().program().foot_placements().empty();
+}
+
+Status AnimationSystem::evaluate_slice(const Slice& slice, Span<Transform> scratch) noexcept {
+    Batch& batch = batches_[slice.rig];
     for (u32 offset = 0; offset < slice.count; ++offset) {
         const u32 index = slice.first + offset;
         const Slot& slot = slots_[batch.owners[index]];
         AnimationInstance& instance = batch.instances.instance(index);
-        if (!slot.due || !evaluates_pose(instance.tier())) {
+        if (!slot.due || slot.deferred || !evaluates_pose(instance.tier())) {
             continue;
         }
-        const u8 bone_lod = bone_lod_for(instance.tier());
-        if (ground_ != nullptr && !rig.program().foot_placements().empty()) {
+        if (stands_on_ground(slot)) {
             FootPlacementContext context;
             context.model_to_world = placement_of(slot.entity);
             context.elapsed = slot.ground_elapsed;
             context.owner = slot.entity.bits();
             instance.set_ground(ground_, context);
         }
-        skeleton.reference_pose(local);
-        EvaluationStats stats;
-        if (Status evaluated =
-                animation::evaluate(rig, instance, bone_lod, pose_scratch, local, stats);
-            !evaluated) {
-            return evaluated;
+        if (Status posed =
+                pose_into(batch.instances.rig(), instance, scratch, poses_.staging(slot.pose));
+            !posed) {
+            return posed;
         }
-        // Straight into the pose world's staging half: the same arithmetic `publish_pose` does,
-        // without a matrix scratch to copy out of.
-        const JointMask& retained = skeleton.retained(bone_lod);
-        skeleton.to_model(local, retained, model);
-        skeleton.to_skinning(model, retained, poses_.staging(slot.pose));
     }
     return ok();
 }
 
+Status AnimationSystem::commit(Slot& slot) noexcept {
+    slot.due = false;
+    slot.ground_elapsed = 0.0F;
+    ++stats_.evaluated_total;
+    return poses_.commit(slot.pose);
+}
+
 Status AnimationSystem::evaluate(jobs::JobSystem* jobs) noexcept {
     slices_.clear();
-    usize widest = 0;
     for (u32 rig = 0; rig < batches_.size(); ++rig) {
-        const Batch& batch = batches_[rig];
-        const u32 size = batch.instances.size();
+        const u32 size = batches_[rig].instances.size();
         for (u32 first = 0; first < size; first += config_.slice) {
             const u32 count = (size - first) < config_.slice ? (size - first) : config_.slice;
             if (Status pushed = slices_.push_back(Slice{rig, first, count}); !pushed) {
                 return pushed;
             }
         }
-        if (size != 0) {
-            const usize needed = slice_transforms(batch.instances.rig());
-            widest = needed > widest ? needed : widest;
-        }
     }
     stats_.slices = static_cast<u32>(slices_.size());
-
-    if (jobs == nullptr) {
-        if (serial_scratch_.size() < widest) {
-            if (Status sized = serial_scratch_.resize(widest); !sized) {
-                return sized;
-            }
-        }
-        for (const Slice& slice : slices_) {
-            if (Status ran = evaluate_slice(slice, serial_scratch_.span()); !ran) {
-                return ran;
-            }
-        }
-        stats_.workers |= u64{1} << kCallerBit;
-    } else if (!slices_.empty()) {
-        EvaluateJob job;
-        job.system = this;
-        auto body = [&job](const jobs::TaskContext& context, u64 begin, u64 end) noexcept {
-            const u32 bit =
-                context.worker < kCallerBit ? static_cast<u32>(context.worker) : kCallerBit;
-            job.workers.fetch_or(u64{1} << bit, std::memory_order_relaxed);
-            for (u64 item = begin; item < end; ++item) {
-                const Slice& slice = job.system->slices_[item];
-                const usize needed =
-                    slice_transforms(job.system->batches_[slice.rig].instances.rig());
-                Status ran = ok();
-                // THE WORKER'S SCRATCH ARENA, released when the slice ends. A rig too large for it
-                // falls back to the heap rather than failing a frame.
-                Transform* storage = nullptr;
-                usize mark = 0;
-                if (context.scratch != nullptr) {
-                    mark = context.scratch->mark();
-                    storage = context.scratch->allocate_array<Transform>(needed);
-                }
-                if (storage != nullptr) {
-                    ran = job.system->evaluate_slice(slice, Span<Transform>(storage, needed));
-                    context.scratch->release_to(mark);
-                } else {
-                    Array<Transform> heap(*job.system->allocator_);
-                    ran = heap.resize(needed);
-                    if (ran) {
-                        ran = job.system->evaluate_slice(slice, heap.span());
-                    }
-                }
-                bool expected = false;
-                if (!ran && job.failed.compare_exchange_strong(expected, true)) {
-                    job.error = ran.error();
-                }
-            }
-        };
-        if (Status ran = jobs::parallel_for(*jobs, slices_.size(), 1, body,
-                                            "cy::animation::AnimationSystem::evaluate");
-            !ran) {
-            return ran;
-        }
-        if (job.failed.load()) {
-            return Status{make_unexpected(job.error)};
-        }
-        stats_.workers |= job.workers.load();
+    if (Status ran = spread(jobs, slices_.size(),
+                            [this](u64 item, Span<Transform> scratch) noexcept {
+                                return evaluate_slice(slices_[item], scratch);
+                            });
+        !ran) {
+        return ran;
     }
 
     // THE COMMITS, in slot order on this thread: `PoseWorld::commit` is not thread-safe, and its
@@ -735,20 +787,96 @@ Status AnimationSystem::evaluate(jobs::JobSystem* jobs) noexcept {
         if (!slot.live) {
             continue;
         }
-        const LodTier tier = batches_[slot.rig].instances.instance(slot.index).tier();
-        if (!slot.due || !evaluates_pose(tier)) {
-            slot.due = false;
+        const bool posed = evaluates_pose(batches_[slot.rig].instances.instance(slot.index).tier());
+        if (!slot.due || slot.deferred || !posed) {
+            slot.due = slot.due && slot.deferred && posed;
             ++stats_.skipped;
             continue;
         }
-        slot.due = false;
-        slot.ground_elapsed = 0.0F;
-        if (Status committed = poses_.commit(slot.pose); !committed) {
+        if (Status committed = commit(slot); !committed) {
             return committed;
         }
         ++stats_.evaluated;
     }
     return ok();
+}
+
+// --- Poses that nobody draws in every tick -------------------------------------------------------
+
+void AnimationSystem::defer(ecs::Entity entity, bool deferred) noexcept {
+    if (Slot* const slot = slot_of(entity); slot != nullptr) {
+        slot->deferred = deferred && !stands_on_ground(*slot);
+    }
+}
+
+void AnimationSystem::defer_all() noexcept {
+    for (Slot& slot : slots_) {
+        slot.deferred = slot.live && !stands_on_ground(slot);
+    }
+}
+
+Status AnimationSystem::settle(ecs::Entity entity) noexcept {
+    Slot* const slot = slot_of(entity);
+    if (slot == nullptr || !slot->due || !slot->deferred) {
+        return ok();
+    }
+    Batch& batch = batches_[slot->rig];
+    AnimationInstance& instance = batch.instances.instance(slot->index);
+    if (!evaluates_pose(instance.tier())) {
+        return ok();
+    }
+    const usize needed = slice_transforms(batch.instances.rig());
+    if (serial_scratch_.size() < needed) {
+        if (Status sized = serial_scratch_.resize(needed); !sized) {
+            return sized;
+        }
+    }
+    if (Status posed = pose_into(batch.instances.rig(), instance, serial_scratch_.span(),
+                                 poses_.staging(slot->pose));
+        !posed) {
+        return posed;
+    }
+    return commit(*slot);
+}
+
+Status AnimationSystem::foresee_one(const Foreseen& wanted, Span<Transform> scratch) noexcept {
+    const Slot* const slot = slot_of(wanted.entity);
+    if (slot == nullptr) {
+        return fail(ErrorCode::NotFound, "the entity has no animation instance");
+    }
+    const AnimationBatch& batch = batches_[slot->rig].instances;
+    if (wanted.matrices.size() < batch.rig().skeleton().joint_count()) {
+        return fail(ErrorCode::InvalidArgument, "the foreseen pose is smaller than the skeleton");
+    }
+    AnimationInstance later(*allocator_);
+    if (Status prepared = later.prepare(batch.rig()); !prepared) {
+        return prepared;
+    }
+    if (Status taken = later.take_state(batch.instance(slot->index)); !taken) {
+        return taken;
+    }
+    if (wanted.seconds > 0.0F) {
+        if (Status advanced = animation::advance(batch.rig(), later, wanted.seconds, nullptr);
+            !advanced) {
+            return advanced;
+        }
+    }
+    return pose_into(batch.rig(), later, scratch, wanted.matrices);
+}
+
+Status AnimationSystem::foresee(Span<const Foreseen> wanted, jobs::JobSystem* jobs) noexcept {
+    stats_.foreseen_total += wanted.size();
+    constexpr usize kTogether = 8;
+    return spread(jobs, (wanted.size() + kTogether - 1U) / kTogether,
+                  [this, wanted](u64 item, Span<Transform> scratch) noexcept {
+                      const usize first = static_cast<usize>(item) * kTogether;
+                      for (usize at = first; at < wanted.size() && at < first + kTogether; ++at) {
+                          if (Status posed = foresee_one(wanted[at], scratch); !posed) {
+                              return posed;
+                          }
+                      }
+                      return ok();
+                  });
 }
 
 Status AnimationSystem::run(u32 ticks, f32 tick_seconds, jobs::JobSystem* jobs) noexcept {

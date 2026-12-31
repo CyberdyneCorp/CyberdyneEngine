@@ -156,9 +156,13 @@ struct AnimationSystemStats {
     /// Ticks the last run advanced, and over the system's life.
     u32 ticks = 0;
     u64 ticks_total = 0;
-    /// Poses evaluated by the last run, and instances skipped by their tier's rate or by `Baked`.
+    /// Poses evaluated by the last run, and instances skipped by their tier's rate, by `Baked` or
+    /// because they are deferred.
     u32 evaluated = 0;
     u32 skipped = 0;
+    /// Over the system's life: poses evaluated by `evaluate` and `settle`, and by `foresee`.
+    u64 evaluated_total = 0;
+    u64 foreseen_total = 0;
     /// The slices the last evaluation was split into.
     u32 slices = 0;
     /// One bit per job participant that evaluated a slice, over the system's life. Bit 63 is the
@@ -208,6 +212,35 @@ public:
     /// The pose half, over the job system when one is given and on this thread otherwise. The
     /// result is identical either way; only who computes it differs.
     [[nodiscard]] Status evaluate(jobs::JobSystem* jobs) noexcept;
+
+    // --- Poses that nobody draws in every tick ---------------------------------------------------
+
+    /// Whether `evaluate` leaves the entity's pose for when it is asked for. The instance is
+    /// advanced as ever; its matrices in the pose world stay those of its last evaluation until
+    /// `settle`. False as an instance begins. One whose feet stand on a ground is never deferred:
+    /// what its feet do follows from every evaluation before.
+    void defer(ecs::Entity entity, bool deferred) noexcept;
+    /// `defer` for every instance there is.
+    void defer_all() noexcept;
+    /// Evaluate the entity's pose now if a tick has passed since it was. Who reads a pose, or
+    /// changes what it is made from, calls this first; the pose is then the one that `evaluate`
+    /// would have made after the last tick, bit for bit. `play`, `stop`, `set_parameter` and
+    /// `fire_trigger` do so themselves; `joint_model_matrix` reads what is there.
+    [[nodiscard]] Status settle(ecs::Entity entity) noexcept;
+
+    /// The pose an entity will have `seconds` from now if nothing is asked of it meanwhile.
+    struct Foreseen {
+        ecs::Entity entity;
+        f32 seconds = 0.0F;
+        /// A matrix for each joint.
+        Span<Mat4> matrices;
+    };
+    /// Work those out, over the job system when one is given. Changes nothing of the instances, of
+    /// the pose world or of the events.
+    [[nodiscard]] Status foresee(Span<const Foreseen> wanted, jobs::JobSystem* jobs) noexcept;
+
+    /// Where the entity stands: its `WorldTransform`, or the identity with no scene tree.
+    [[nodiscard]] Transform placement_of(ecs::Entity entity) const noexcept;
 
     /// `sync`, then `advance`, then `evaluate`: one frame of a host that has no schedule.
     [[nodiscard]] Status run(u32 ticks, f32 tick_seconds, jobs::JobSystem* jobs) noexcept;
@@ -311,6 +344,8 @@ private:
         bool live = false;
         /// Set by `advance` for every instance that has to be evaluated this frame.
         bool due = false;
+        /// `defer`: it stays due until somebody settles it.
+        bool deferred = false;
         /// Simulation time since the pose was last evaluated, which foot placement smooths over.
         f32 ground_elapsed = 0.0F;
     };
@@ -329,7 +364,8 @@ private:
         u32 count = 0;
     };
 
-    struct EvaluateJob;
+    template <class Work>
+    struct SpreadJob;
 
     /// A trigger raised since the last tick: the slot whose instance holds it, and its parameter.
     struct PendingTrigger {
@@ -352,7 +388,15 @@ private:
     [[nodiscard]] Status publish_reference(Slot& slot) noexcept;
     [[nodiscard]] Status evaluate_slice(const Slice& slice, Span<Transform> scratch) noexcept;
     void refuse(const char* reason) noexcept;
-    [[nodiscard]] Transform placement_of(ecs::Entity entity) const noexcept;
+    /// Evaluate `instance` as it is into `matrices`, with a slice's scratch.
+    [[nodiscard]] Status pose_into(const AnimationRig& rig, AnimationInstance& instance,
+                                   Span<Transform> scratch, Span<Mat4> matrices) noexcept;
+    [[nodiscard]] Status foresee_one(const Foreseen& wanted, Span<Transform> scratch) noexcept;
+    /// `count` pieces of work, each with scratch for the widest rig, on the workers or here.
+    template <class Work>
+    [[nodiscard]] Status spread(jobs::JobSystem* jobs, u64 count, Work&& work) noexcept;
+    [[nodiscard]] bool stands_on_ground(const Slot& slot) const noexcept;
+    [[nodiscard]] Status commit(Slot& slot) noexcept;
 
     Allocator* allocator_;
     ecs::World* world_;

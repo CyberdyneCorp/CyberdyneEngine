@@ -131,6 +131,11 @@ traced this way. They were the game's update, every time the hero crossed a GI b
 distance field was re-solving the slab it uncovered from every placement
 ([third-person-demo.md](../../docs/guides/third-person-demo.md#frame-spikes)).
 
+`--draw-unseen`, with `--play`, opens no window and still draws every picture on the device: for timing a run, or
+for `--capture`, while somebody works at the screen. The packaged world's player has it
+(`samples/17-authored-world`), and its rows have the device time of the opaque, sun and lamp shadow passes, the
+characters, the poses worked out and the shadow draws.
+
 ## A lost graphics device
 
 The game ends with a report of what the card was doing, and the player is told

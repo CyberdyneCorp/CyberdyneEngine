@@ -43,8 +43,14 @@ public:
     [[nodiscard]] const std::vector<game_backend::RigProblem>& problems() const noexcept {
         return animation_.problems();
     }
-    /// The nodes of `world`, the one Play entered with, that have a pose. Until the next tick.
-    [[nodiscard]] Span<const AnimatedNode> posed(const scene::serialization::World& world);
+    /// The nodes of `world`, the one Play entered with, that have a pose, for a picture seen from
+    /// `viewer`. Until the next tick. With none, every pose is that of the last tick; with one,
+    /// those that are small in the picture are blended (`game_backend::DistantPoses`).
+    [[nodiscard]] Span<const AnimatedNode> posed(const scene::serialization::World& world,
+                                                 const game_backend::PoseViewer* viewer = nullptr);
+    [[nodiscard]] const game_backend::AuthoredAnimation& animation() const noexcept {
+        return animation_;
+    }
 
 private:
     std::string project_;
@@ -52,6 +58,7 @@ private:
     game_backend::AuthoredAnimation animation_;
     gameplay::PlaySession* play_ = nullptr;
     std::vector<AnimatedNode> posed_;
+    std::vector<ecs::Entity> drawn_;
 };
 
 }  // namespace cy::sample::editor_window

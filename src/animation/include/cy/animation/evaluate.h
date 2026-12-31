@@ -175,6 +175,10 @@ public:
     explicit AnimationInstance(Allocator& allocator) noexcept;
 
     [[nodiscard]] Status prepare(const AnimationRig& rig) noexcept;
+    /// Be where `other` is: its states, its parameters and its clocks. Both were prepared for one
+    /// rig. The clip cursors are this one's own, and find their place again; what the feet stand on
+    /// is not taken along.
+    [[nodiscard]] Status take_state(const AnimationInstance& other) noexcept;
 
     [[nodiscard]] graph::pose::PoseInstance& machine() noexcept { return machine_; }
     [[nodiscard]] const graph::pose::PoseInstance& machine() const noexcept { return machine_; }

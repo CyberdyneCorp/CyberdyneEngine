@@ -8,6 +8,7 @@
 
 #include <cy/abi/host.h>
 #include <cy/core/base/expected.h>
+#include <cy/core/math/vec.h>
 #include <cy/gameplay/play/session.h>
 #include <cy/scene/serialization/worldfile.h>
 
@@ -47,8 +48,12 @@ public:
     /// Before the behaviours' frame, which reads the animation events since the last.
     [[nodiscard]] cy::Status begin_frame() noexcept;
 
-    /// Until the next step.
-    [[nodiscard]] cy::Span<const cy::sample::editor_window::AnimatedNode> posed();
+    /// For a picture seen from `eye`, in which a radian is so many pixels tall. Until the next
+    /// step.
+    [[nodiscard]] cy::Span<const cy::sample::editor_window::AnimatedNode> posed(
+        cy::Vec3 eye, cy::f32 pixels_per_radian);
+    /// Poses worked out since the start.
+    [[nodiscard]] cy::u64 poses_worked_out() const noexcept;
     /// The effects as the last step left them, or null when the world has none.
     [[nodiscard]] const cy::vfx::SimulationWorld* effects() const noexcept;
     [[nodiscard]] cy::u32 rig_count() const noexcept;

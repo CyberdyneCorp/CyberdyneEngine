@@ -33,10 +33,21 @@ void PlayAnimation::stop() noexcept {
     play_ = nullptr;
 }
 
-Span<const AnimatedNode> PlayAnimation::posed(const scene::serialization::World& world) {
+Span<const AnimatedNode> PlayAnimation::posed(const scene::serialization::World& world,
+                                              const game_backend::PoseViewer* viewer) {
     posed_.clear();
     if (play_ == nullptr || animation_.rigs().empty()) {
         return {};
+    }
+    if (viewer != nullptr) {
+        drawn_.clear();
+        for (u32 row = 0; row < world.nodes().size(); ++row) {
+            if (world.nodes()[row].shown()) {
+                drawn_.push_back(play_->entity_at(row));
+            }
+        }
+        // One that could not be blended is drawn as the last tick posed it.
+        (void)animation_.present(*viewer, {drawn_.data(), drawn_.size()});
     }
     for (u32 row = 0; row < world.nodes().size(); ++row) {
         const scene::serialization::WorldNode& node = world.nodes()[row];

@@ -383,6 +383,27 @@ duration is refused.** `die` has no outgoing transition, and its clip is `loopin
 parameters (four requests, four clocks) by name, and `request(state)` raises exactly one request.
 With `AnimationSystem` the clocks are the runtime's and only the four requests are the game's.
 
+### Distant characters
+
+In an authored world only the characters a picture shows are posed, and the small ones not in every tick
+(`cy/game_backend/distant_poses.h`):
+
+| How tall it is in the picture | Posed |
+|---|---|
+| 96 pixels and more | in every tick |
+| 44 to 96 | in every second |
+| 12 to 44 | in every fourth |
+| under 12 | in every eighth |
+
+In between it is drawn as a mix of two poses, the later of which was worked out ahead, so it moves in every
+frame. The units of a crowd take turns. One that the camera comes up to is brought to its exact pose over six
+ticks. A game notices none of this: clocks, transitions, events and root motion advance in every tick, and a
+joint that a game asks for is exact. `AnimationSystem::stats()` counts the poses worked out (`evaluated_total`)
+and those worked out ahead (`foreseen_total`).
+
+A host of its own calls `AuthoredAnimation::present(viewer, drawn)` after the ticks and before it draws, and
+skins from `DistantPoses::pose_of` where that has something. Without a viewer everybody is posed in every tick.
+
 ### Authoring a graph in the editor (issue #29)
 
 The editor's **Animation** panel ([`editor/README.md`](../../editor/README.md#the-animation-editor))

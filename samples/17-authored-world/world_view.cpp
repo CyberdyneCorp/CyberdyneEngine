@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MIT
 #include "world_view.h"
 
+#include <cy/terrain/detail.h>
+
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -104,7 +106,8 @@ Status WorldView::start(const AuthoredWorld& world, const std::string& directory
 
 Status WorldView::draw(const Eye& eye, cy::f32 seconds, WorldPresence& presence,
                        cy::gameplay::PlaySession& play) noexcept {
-    frame_.set_animated_nodes(presence.posed());
+    frame_.set_animated_nodes(
+        presence.posed(eye.position, cy::terrain::pixels_per_radian(frame_.height(), eye.fov_y)));
     cy::sample::first_light::Camera camera;
     camera.position[0] = static_cast<cy::f64>(eye.position.x);
     camera.position[1] = static_cast<cy::f64>(eye.position.y);

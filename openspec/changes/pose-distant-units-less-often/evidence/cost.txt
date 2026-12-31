@@ -1,0 +1,9 @@
+The ridge RTS map, profile build, 1920x1080, `--play --draw-unseen --fast-cores`, 1600 frames of standing,
+marching, panning, zooming and fighting. The main thread's time in posing, sampled each millisecond of its CPU time:
+
+units   before            after
+240     0.50 ms a frame   0.17 ms
+600     1.1 ms a frame    0.31 ms
+
+Poses worked out in a frame: 84 for 240 units and 178 for 600, on the job workers. The device's time does not change:
+every character is still skinned in every frame.

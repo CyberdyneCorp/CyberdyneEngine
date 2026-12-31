@@ -10,7 +10,7 @@ cy_add_module(
     LAYER abi
     ALIAS cy::game-backend-animation
     TYPE STATIC
-    SOURCES src/animation_backend.cpp src/authored_animation.cpp
+    SOURCES src/animation_backend.cpp src/authored_animation.cpp src/distant_poses.cpp
     PUBLIC_INCLUDE_DIRS "${CMAKE_CURRENT_SOURCE_DIR}/include"
     PUBLIC_DEPENDENCIES cy::abi cy::animation cy::animation-system cy::ecs cy::scene
     PRIVATE_DEPENDENCIES cy::animation-assets cy::core-assets cy::core-jobs)
@@ -30,6 +30,7 @@ if(CY_BUILD_TESTS)
             NAME game_backend_animation
             KIND integration
             SOURCES "${tests_dir}/test_animation_backend.cpp"
+                    "${tests_dir}/test_distant_poses.cpp"
             DEPENDENCIES cy::game-backend cy::game-backend-animation cy::graph
                          cy::physics-reference cy::runtime)
         target_include_directories(cy_test_integration_game_backend_animation

@@ -417,12 +417,15 @@ Status PlayHost::simulate(const StepPlan& plan, Nanoseconds now) noexcept {
 Status PlayHost::present_frame(f64& waited_ms) noexcept {
     waited_ms = 0.0;
     Platform& platform = *platform_;
-    if (platform.presenter == nullptr) {
+    if (platform.presenter == nullptr && !options_.draw_unseen) {
         return ok();
     }
     const Expected<PresentSource, Error> picture = game_->draw();
     if (!picture) {
         return make_unexpected(picture.error());
+    }
+    if (platform.presenter == nullptr) {
+        return ok();
     }
     const bool capture = options_.capture_every != 0U && frame_ % options_.capture_every == 0U;
     const Expected<PresentResult, Error> shown = platform.presenter->present(*picture, capture);

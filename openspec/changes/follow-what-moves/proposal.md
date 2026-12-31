@@ -27,4 +27,5 @@ most of it was looked at:
   `src/rendering/particles`, `cy/fullscreen.slang` and the header generated from it, `samples/05b-editor-window/runtime`
   (`skinned_characters`).
 - A world whose instances keep their places, whose camera turns slowly and that has no sprites draws the bytes it drew.
-- No ABI change. No package has to be made again: `cy/fullscreen.slang` is compiled into the program.
+- No ABI change. Packaged worlds have to be packaged again: a package records which shader sources its materials were
+  compiled beside, and `cy/fullscreen.slang` is one of them.

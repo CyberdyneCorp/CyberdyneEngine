@@ -14,6 +14,8 @@
 //   --play               play it in a window (samples/play): its behaviours' camera, or one that
 //   flies
 //   --module <file>      the project's Swift module; a packaged game has its own
+//   --draw-unseen        with --play: draw every picture and open no window, for --frame-log and
+//                        --capture on a machine that somebody else is using
 //   --state <file>       with --play: write the state the world was left in, and a digest of every
 //   tick
 //   --state-at <n,...>   with --state: write it to <file>.<n> too, as it is after each of those
@@ -401,6 +403,34 @@ struct Arguments {
     return copied ? cy::render_test::write_png((directory + name).c_str(), image) : copied;
 }
 
+/// The device of `--draw-unseen`, which no window gives.
+class UnseenDevice {
+public:
+    explicit UnseenDevice(bool wanted) {
+        if (!wanted) {
+            return;
+        }
+        (void)cy::rhi::vulkan::register_vulkan_backend();
+        cy::rhi::DeviceDescription description;
+        description.application_name = kTag;
+        cy::rhi::BackendSelection selection;
+        const auto made = cy::rhi::create_device(cy::system_allocator(cy::MemoryDomain::Gpu),
+                                                 "vulkan", description, selection);
+        device_ = made ? *made : nullptr;
+    }
+    ~UnseenDevice() {
+        if (device_ != nullptr) {
+            cy::rhi::destroy_device(cy::system_allocator(cy::MemoryDomain::Gpu), device_);
+        }
+    }
+    UnseenDevice(const UnseenDevice&) = delete;
+    UnseenDevice& operator=(const UnseenDevice&) = delete;
+    [[nodiscard]] cy::rhi::Device* get() const noexcept { return device_; }
+
+private:
+    cy::rhi::Device* device_ = nullptr;
+};
+
 /// Everything a run needs but a window: the bodies, the module, every behaviour and its exports.
 [[nodiscard]] int check(AuthoredWorld& world, const Arguments& arguments) {
     cy::Allocator& allocator = cy::system_allocator(cy::MemoryDomain::Engine);
@@ -467,20 +497,30 @@ void print_window(const cy::play::PlayHost& host, const cy::play::PlayOptions& o
     }
     const auto width = static_cast<u32>(arguments.play.options.window_width);
     const auto height = static_cast<u32>(arguments.play.options.window_height);
+    const UnseenDevice unseen(arguments.play.options.draw_unseen);
+    cy::rhi::Device* const device = unseen.get() != nullptr ? unseen.get() : host.device();
+    const cy::u32 every = unseen.get() != nullptr ? arguments.play.options.capture_every : 0U;
     std::unique_ptr<WorldView> view;
     Status ready = cy::ok();
     Eye eye = arguments.eye;
-    if (host.device() != nullptr) {
-        view = std::make_unique<WorldView>(allocator, *host.device());
+    if (device != nullptr) {
+        view = std::make_unique<WorldView>(allocator, *device);
         view->prefer_upscaling(arguments.upscaling);
         ready = view->start(world, arguments.world, width, height);
-        view->keep_pixels(false);
+        view->keep_pixels(every != 0U);
         eye = arguments.placed ? eye : view->first_eye();
     }
     int code = 0;
     {
         sample::authored::WorldGame game(allocator, world, view.get(), eye, width, height,
                                          host.audio_device(), &host.ui());
+        if (every != 0U) {
+            game.on_picture = [&](cy::u64 frame, cy::Span<const u32> pixels) {
+                return frame % every != 0U ? cy::ok()
+                                           : keep_frame(arguments.play.capture_directory, frame,
+                                                        pixels, width, height);
+            };
+        }
         std::string detail = "the player's files";
         cy::game_backend::UserDataDirectory files(allocator);
         if (ready && !arguments.user_data.empty()) {

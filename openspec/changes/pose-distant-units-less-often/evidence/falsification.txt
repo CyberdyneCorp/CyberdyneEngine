@@ -1,0 +1,16 @@
+Each change below was made, the suite built and run, and the source put back. All pass without it.
+The suite is integration.game_backend_animation.
+
+every unit's first interval the same length
+  "a crowd that set off together is not posed in the same tick"
+no blend between two poses
+  "a distant crowd moves in every tick, near where it should be, for less work"
+  "one that the camera comes up to does not jump, and is exact when it is near"
+no return to the exact pose by degrees
+  "one that a lens brings near in one tick is brought to its exact pose by degrees"
+a rate that changes back at the threshold where it changed
+  "a character is posed as often as its size in the picture asks for"
+a cut to another place treated as a camera that moves
+  "one that the camera comes up to does not jump, and is exact when it is near"
+a parameter set before the pose that was put off is worked out
+  "a game that asks for a distant character's pose is given the exact one"

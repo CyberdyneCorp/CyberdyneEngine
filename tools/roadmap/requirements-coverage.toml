@@ -4016,7 +4016,7 @@ note = "Current and previous bone matrices are kept per instance and rotated on 
 row = "animation-and-skinning"
 requirement = "Animation level of detail"
 evidence = "exempt:m11e"
-note = "unit.animation covers tier selection from distance, coverage and visibility, hysteresis ('lod: the boundary an instance leaves by is further out than the one it entered by'), the authoritative floor and pinning. Missing: no display interpolation between reduced-rate evaluations, and promotion is hysteretic but not blended. Re-enter with an instance evaluated at 10 Hz and displayed at 120 Hz without stepping, and a Cached-to-Full promotion crossfaded over a window rather than snapping."
+note = "unit.animation covers tier selection from distance, coverage and visibility, hysteresis ('lod: the boundary an instance leaves by is further out than the one it entered by'), the authoritative floor and pinning. In authored worlds the rate goes by the size in the picture, what is drawn is blended between poses and a promotion takes six ticks: integration.game_backend_animation, 'a distant crowd moves in every tick, near where it should be, for less work' and 'one that the camera comes up to does not jump, and is exact when it is near'. Missing: tiers with fewer bones, the shared pose cache and baked poses are driven by no frame. Re-enter with an authored crowd that uses them."
 
 [[coverage]]
 row = "animation-and-skinning"

@@ -368,6 +368,8 @@ public:
     /// The size the last frame's scene was drawn at: the picture's, unless it was upscaled.
     [[nodiscard]] u32 scene_width() const noexcept { return assembly_.render_width(); }
     [[nodiscard]] u32 scene_height() const noexcept { return assembly_.render_height(); }
+    /// The picture's own rows.
+    [[nodiscard]] u32 height() const noexcept { return height_; }
     /// The last frame's other effects (samples/effects): which of them it had.
     [[nodiscard]] const effects::AuthoredEffects& effects() const noexcept { return effects_; }
     /// The flat ambient radiance the frame shades with where nothing replaces it: the sky's, and
