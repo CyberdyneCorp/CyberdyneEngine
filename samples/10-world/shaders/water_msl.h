@@ -24,7 +24,7 @@ constexpr auto join_msl(const char (&... parts)[Sizes]) {
 }
 #endif
 
-/// water_vertex.metal, 1561 bytes.
+/// water_vertex.metal, 1580 bytes.
 inline constexpr char kWaterVertexMsl[] =
     R"cy_msl(#include <metal_stdlib>
 #include <metal_math>
@@ -50,7 +50,7 @@ struct vertexInput_0
 };
 
 
-#line 105 "water.slang"
+#line 7 "water_params.slang"
 struct WorldPush_0
 {
     float4 row0_0;
@@ -64,7 +64,7 @@ struct WorldPush_0
 };
 
 
-#line 200
+#line 140 "water.slang"
 struct VertexOutput_0
 {
     float4 clip_1;
@@ -74,11 +74,11 @@ struct VertexOutput_0
 };
 
 
-#line 200
+#line 140
 [[vertex]] waterVertex_Result_0 waterVertex(vertexInput_0 _S1 [[stage_in]], WorldPush_0 constant* push_0 [[buffer(2)]])
 {
 
-#line 211
+#line 151
     float4 _S2 = float4(_S1.position_0, 1.0);
     thread VertexOutput_0 output_0;
     (&output_0)->clip_1 = float4(dot(push_0->row0_0, _S2), dot(push_0->row1_0, _S2), dot(push_0->row2_0, _S2), dot(push_0->row3_0, _S2));
@@ -87,35 +87,35 @@ struct VertexOutput_0
     (&output_0)->normal_2 = _S1.normal_1;
     (&output_0)->color_2 = _S1.color_1;
 
-#line 217
+#line 157
     thread waterVertex_Result_0 _S3;
 
-#line 217
+#line 157
     (&_S3)->clip_0 = output_0.clip_1;
 
-#line 217
+#line 157
     (&_S3)->world_0 = output_0.world_1;
 
-#line 217
+#line 157
     (&_S3)->normal_0 = output_0.normal_2;
 
-#line 217
+#line 157
     (&_S3)->color_0 = output_0.color_2;
 
-#line 217
+#line 157
     return _S3;
 }
 
 )cy_msl";
 
-/// water_fragment.metal, 102154 bytes.
+/// water_fragment.metal, 102289 bytes.
 inline const auto kWaterFragmentMsl = join_msl(
     R"cy_msl(#include <metal_stdlib>
 #include <metal_math>
 #include <metal_texture>
 using namespace metal;
 
-#line 824 "water.slang"
+#line 621 "water_shading.slang"
 struct WaterFoam_0
 {
     float base_0;
@@ -124,7 +124,7 @@ struct WaterFoam_0
 };
 
 
-#line 123
+#line 25 "water_params.slang"
 struct WaterParams_0
 {
     float4 inverse0_0;
@@ -149,7 +149,7 @@ struct WaterParams_0
 };
 
 
-#line 1074
+#line 307 "water.slang"
 struct WaterSurface_default_0
 {
     texture2d<float, access::sample> refraction_0;
@@ -159,7 +159,7 @@ struct WaterSurface_default_0
 };
 
 
-#line 105
+#line 7 "water_params.slang"
 struct WorldPush_0
 {
     float4 row0_0;
@@ -191,26 +191,26 @@ struct KernelContext_0
 };
 
 
-#line 917 "water.slang"
+#line 714 "water_shading.slang"
 float3 foamRadiance_0(const WaterFoam_0 thread* foam_0, float3 direct_0, float lambert_0, KernelContext_0 thread* kernelContext_0)
 {
 
-#line 927
+#line 724
     return float3(0.89999997615814209)  * (kernelContext_0->push_0->ambient_0.xyz + direct_0 * float3(lambert_0) );
 }
 
 
-#line 917
+#line 714
 float3 foamRadiance_1(const WaterFoam_0 thread* foam_1, float3 direct_1, float lambert_1, KernelContext_0 thread* kernelContext_1)
 {
     float3 radiance_0 = float3(0.89999997615814209)  * (kernelContext_1->push_0->ambient_0.xyz + direct_1 * float3(lambert_1) );
 
-#line 927
+#line 724
     return mix(radiance_0, mix(radiance_0, float3(dot(radiance_0, float3(0.2125999927520752, 0.71520000696182251, 0.07220000028610229))) , float3(0.62999999523162842) ) * float3(1.27999997138977051) , float3(saturate((foam_1->total_0 - foam_1->base_0) / max(foam_1->total_0, 0.00009999999747379))) );
 }
 
 
-#line 200
+#line 140 "water.slang"
 struct VertexOutput_0
 {
     float4 clip_0;
@@ -220,7 +220,7 @@ struct VertexOutput_0
 };
 
 
-#line 364
+#line 157 "water_shading.slang"
 struct SurfaceDetail_0
 {
     float3 normal_1;
@@ -1548,7 +1548,7 @@ float cyCloudShadowAtImage_0(uint device* image_words_10, float x_4, float y_3, 
 }
 
 
-#line 245 "water.slang"
+#line 38 "water_shading.slang"
 float sunThroughClouds_0(float3 world_1, KernelContext_0 thread* kernelContext_2)
 {
     float4 placement_1 = kernelContext_2->cloudShadow_0->placement_0[int(0)];
@@ -1557,7 +1557,7 @@ float sunThroughClouds_0(float3 world_1, KernelContext_0 thread* kernelContext_2
         return 1.0;
     }
 
-#line 250
+#line 43
     float _S53 = cyCloudShadowAtImage_0(kernelContext_2->cloudShadow_0->field_0, world_1.x + placement_1.x, world_1.y, world_1.z + placement_1.y);
 
 
@@ -1566,7 +1566,7 @@ float sunThroughClouds_0(float3 world_1, KernelContext_0 thread* kernelContext_2
 }
 
 
-#line 530
+#line 325
 struct WaterBed_0
 {
     int2 pixel_0;
@@ -1591,7 +1591,7 @@ float3 worldAt_0(WaterParams_0 device* _S54, int _S55, float2 _S56, float _S57)
 #line 10027
     WaterParams_0 device* _S58 = _S54+_S55;
 
-#line 282 "water.slang"
+#line 75 "water_shading.slang"
     float4 _S59 = float4(_S56.x * 2.0 / _S58->viewport_0.x - 1.0, 1.0 - _S56.y * 2.0 / _S58->viewport_0.y, _S57, 1.0);
 
 
@@ -1604,65 +1604,65 @@ float3 worldAt_0(WaterParams_0 device* _S54, int _S55, float2 _S56, float _S57)
 int2 clampPixel_0(WaterParams_0 device* _S60, int _S61, int2 _S62)
 {
 
-#line 291 "water.slang"
+#line 84 "water_shading.slang"
     return clamp(_S62, int2(int(0), int(0)), int2((_S60+_S61)->viewport_0.xy) - int2(int(1), int(1)));
 }
 
 
-#line 291
+#line 84
 WaterBed_0 findWaterBed_0(const VertexOutput_0 thread* _S63, WaterParams_0 device* _S64, int _S65, float3 _S66, float3 _S67, KernelContext_0 thread* kernelContext_3)
 {
 
-#line 291
+#line 84
     WaterParams_0 device* _S68 = _S64+_S65;
 
-#line 555
+#line 350
     thread WaterBed_0 result_1;
 
-#line 555
+#line 350
     float4 _S69 = _S63->clip_0;
     int2 _S70 = int2(_S63->clip_0.xy);
 
 )cy_msl",
-    R"cy_msl(#line 556
+    R"cy_msl(#line 351
     (&result_1)->pixel_0 = _S70;
     int3 _S71 = int3(_S70, int(0));
 
-#line 557
+#line 352
     float _S72 = ((kernelContext_3->water_0->refractionDepth_0).read(vec<uint,2>(((_S71)).xy), uint(((_S71)).z)).x);
     bool _S73 = _S72 > 0.0;
 
-#line 558
+#line 353
     (&result_1)->hasBed_0 = _S73;
 
-#line 558
+#line 353
     float2 _S74 = float2(0.5) ;
 
-#line 558
+#line 353
     float3 _S75 = worldAt_0(_S64, _S65, float2(_S70) + _S74, _S72);
 
     (&result_1)->straightBed_0 = _S75;
 
-#line 560
+#line 355
     float _S76;
     if(_S73)
     {
 
-#line 561
+#line 356
         _S76 = max(_S63->world_0.y - _S75.y, 0.0);
 
-#line 561
+#line 356
     }
     else
     {
 
-#line 561
+#line 356
         _S76 = 10000.0;
 
-#line 561
+#line 356
     }
 
-#line 561
+#line 356
     (&result_1)->column_0 = _S76;
 
     float3 _S77 = dfdx(_S75);
@@ -1673,21 +1673,21 @@ WaterBed_0 findWaterBed_0(const VertexOutput_0 thread* _S63, WaterParams_0 devic
     if((&result_1)->hasBed_0)
     {
 
-#line 568
+#line 363
         _S76 = 1.0 - smoothstep(0.34999999403953552, 0.75, _S80);
 
-#line 568
+#line 363
     }
     else
     {
 
-#line 568
+#line 363
         _S76 = 0.0;
 
-#line 568
+#line 363
     }
 
-#line 568
+#line 363
     (&result_1)->wall_0 = _S76;
     (&result_1)->shallow_0 = 0.0;
 
@@ -1697,90 +1697,90 @@ WaterBed_0 findWaterBed_0(const VertexOutput_0 thread* _S63, WaterParams_0 devic
 
     (&result_1)->bend_0 = _S81;
 
-#line 575
+#line 370
     int2 _S82 = clampPixel_0(_S64, _S65, (&result_1)->pixel_0 + int2(round(_S81)));
     (&result_1)->bentPixel_0 = _S82;
     int3 _S83 = int3(_S82, int(0));
 
-#line 577
+#line 372
     float _S84 = ((kernelContext_3->water_0->refractionDepth_0).read(vec<uint,2>(((_S83)).xy), uint(((_S83)).z)).x);
 
-#line 577
+#line 372
     (&result_1)->bentDepth_0 = _S84;
 
-#line 577
+#line 372
     bool _S85;
 
     if(_S84 > (_S69.z))
     {
 
-#line 579
+#line 374
         _S85 = true;
 
-#line 579
+#line 374
     }
     else
     {
 
-#line 579
+#line 374
         if((&result_1)->hasBed_0)
         {
 
-#line 579
+#line 374
             _S85 = ((&result_1)->bentDepth_0) <= 0.0;
 
-#line 579
+#line 374
         }
         else
         {
 
-#line 579
+#line 374
             _S85 = false;
 
-#line 579
+#line 374
         }
 
-#line 579
+#line 374
     }
 
-#line 579
+#line 374
     if(_S85)
     {
         (&result_1)->bentPixel_0 = (&result_1)->pixel_0;
         (&result_1)->bentDepth_0 = _S72;
 
-#line 579
+#line 374
     }
 
-#line 579
+#line 374
     float3 _S86 = worldAt_0(_S64, _S65, float2((&result_1)->bentPixel_0) + _S74, (&result_1)->bentDepth_0);
 
-#line 584
+#line 379
     (&result_1)->bed_0 = _S86;
     if(((&result_1)->bentDepth_0) > 0.0)
     {
 
-#line 585
+#line 380
         _S76 = length((&result_1)->bed_0 - _S63->world_0);
 
-#line 585
+#line 380
     }
     else
     {
 
-#line 585
+#line 380
         _S76 = 10000.0;
 
-#line 585
+#line 380
     }
 
-#line 585
+#line 380
     (&result_1)->path_0 = _S76;
     return result_1;
 }
 
 
-#line 235
+#line 28
 float3 untonemap_0(float3 display_0, KernelContext_0 thread* kernelContext_4)
 {
     if((kernelContext_4->push_0->ambient_0.w) > 0.0)
@@ -1802,25 +1802,25 @@ float causticFocus_0(WaterParams_0 device* _S88, int _S89, float2 _S90, float _S
 #line 9173
     float4 _S94 = _S93->caustic_0;
 
-#line 341 "water.slang"
+#line 134 "water_shading.slang"
     uint _S95 = min(uint(_S93->caustic_0.x), 16U);
 
-#line 341
+#line 134
     uint index_5 = 0U;
 
-#line 341
+#line 134
     float laplacian_0 = 0.0;
     for(;;)
     {
 
-#line 342
+#line 135
         if(index_5 < _S95)
         {
         }
         else
         {
 
-#line 342
+#line 135
             break;
         }
 
@@ -1829,99 +1829,99 @@ float causticFocus_0(WaterParams_0 device* _S88, int _S89, float2 _S90, float _S
 
         float laplacian_1 = laplacian_0 - saturate(2.0 - _S96 * _S92 * 0.63661974668502808) * _S93->trains_0[index_5].w * _S96 * _S96 * cos(dot(_S93->trains_0[index_5].xy, _S90) * _S96 + _S93->phases_0[index_5 / 4U][index_5 % 4U]);
 
-#line 342
+#line 135
         index_5 = index_5 + 1U;
 
-#line 342
+#line 135
         laplacian_0 = laplacian_1;
 
-#line 342
+#line 135
     }
 
-#line 351
+#line 144
     return min(1.0 / max(abs(1.0 + _S91 * _S93->surface_0.w * laplacian_0), 0.00009999999747379), _S94.y);
 }
 
 
-#line 351
+#line 144
 float causticGain_0(WaterParams_0 device* _S97, int _S98, const WaterBed_0 thread* _S99, float3 _S100, KernelContext_0 thread* kernelContext_5)
 {
 
-#line 351
+#line 144
     WaterParams_0 device* _S101 = _S97+_S98;
 
-#line 351
+#line 144
     float4 _S102 = _S101->surface_0;
 
-#line 593
+#line 388
     float _S103 = max(_S101->surface_0.x - _S99->bed_0.y, 0.0);
     float3 _S104 = _S100 * float3(saturate(- kernelContext_5->push_0->light_0.y)) ;
     float3 _S105 = float3(1.0) ;
 
-#line 595
+#line 390
     float _S106 = dot(_S104, _S105) / max(dot(_S104 + kernelContext_5->push_0->ambient_0.xyz, _S105), 9.99999997475242708e-07);
     float _S107 = exp(- _S101->extinction_0.y * _S103);
 
-#line 596
+#line 391
     float _S108 = causticFocus_0(_S97, _S98, _S99->bed_0.xz, _S103, _S99->footprint_0);
 
-#line 608
+#line 403
     return 1.0 + _S102.z * _S106 * _S107 * (_S108 - 1.0);
 }
 
 
-#line 608
+#line 403
 float3 refractedRadiance_0(const VertexOutput_0 thread* _S109, WaterParams_0 device* _S110, int _S111, float4 device* _S112, const WaterBed_0 thread* _S113, float3 _S114, float3 _S115, KernelContext_0 thread* kernelContext_6)
 {
 
-#line 608
+#line 403
     WaterParams_0 device* _S116 = _S110+_S111;
 
-#line 648
+#line 443
     float3 _S117 = exp(- _S116->extinction_0.xyz * float3(_S113->path_0) );
     int3 _S118 = int3(_S113->bentPixel_0, int(0));
 
-#line 649
+#line 444
     float3 _S119 = untonemap_0(((kernelContext_6->water_0->refraction_0).read(vec<uint,2>(((_S118)).xy), uint(((_S118)).z))).xyz, kernelContext_6);
 
-#line 649
+#line 444
     float3 bedRadiance_0;
     if((_S113->bentDepth_0) > 0.0)
     {
 
-#line 662
+#line 457
         if((_S116->surface_0.z) > 0.0)
         {
 
-#line 662
+#line 457
             float _S120 = causticGain_0(_S110, _S111, _S113, _S114, kernelContext_6);
 
-#line 662
+#line 457
             bedRadiance_0 = _S119 * float3(_S120) ;
 
-#line 662
+#line 457
         }
         else
         {
 
-#line 662
+#line 457
             bedRadiance_0 = _S119;
 
-#line 662
+#line 457
         }
 
-#line 650
+#line 445
     }
     else
     {
 
-#line 650
+#line 445
         bedRadiance_0 = _S119;
 
-#line 650
+#line 445
     }
 
-#line 667
+#line 462
     return bedRadiance_0 * _S117 + (float3(1.0)  - _S117) * _S116->inScatter_0.xyz * _S115;
 }
 
@@ -1931,19 +1931,19 @@ float3 refractedRadiance_0(const VertexOutput_0 thread* _S109, WaterParams_0 dev
 float waterFresnel_0(WaterParams_0 device* _S121, int _S122, float3 _S123, float3 _S124)
 {
 
-#line 715 "water.slang"
+#line 512 "water_shading.slang"
     float _S125 = (_S121+_S122)->inScatter_0.w;
 
-#line 722
+#line 519
     return _S125 + (1.0 - _S125) * pow(1.0 - saturate(dot(_S123, _S124)), 5.0);
 }
 
 
-#line 722
+#line 519
 float sunHighlight_0(WaterParams_0 device* _S126, int _S127, float3 _S128, float3 _S129, float3 _S130, float _S131, KernelContext_0 thread* kernelContext_7)
 {
 
-#line 734
+#line 531
     return pow(saturate(dot(_S128, normalize(- kernelContext_7->push_0->light_0.xyz + _S130))), 120.0);
 }
 
@@ -2016,7 +2016,7 @@ float valueNoise_0(float3 position_0)
 }
 
 
-#line 356 "water.slang"
+#line 149 "water_shading.slang"
 float foamBreakup_0(float2 xz_0, float seconds_0)
 {
 
@@ -2025,77 +2025,77 @@ float foamBreakup_0(float2 xz_0, float seconds_0)
 }
 
 
-#line 360
+#line 153
 WaterFoam_0 waterFoam_0(const VertexOutput_0 thread* _S140, WaterParams_0 device* _S141, int _S142, const WaterBed_0 thread* _S143, float _S144)
 {
 
-#line 360
+#line 153
     WaterParams_0 device* _S145 = _S141+_S142;
 
-#line 855
+#line 652
     thread WaterFoam_0 result_4;
 
-#line 855
+#line 652
     float _S146 = _S143->column_0;
     (&result_4)->filmColumn_0 = _S143->column_0;
     float open_0 = saturate((_S140->color_0.x - 0.01999999955296516) / 0.82999998331069946);
 
-#line 862
+#line 659
     float _S147 = _S145->extinction_0.w;
 
-#line 862
+#line 659
     bool _S148;
 
-#line 862
+#line 659
     if(_S147 > 0.0)
     {
 
-#line 862
+#line 659
         _S148 = _S143->hasBed_0;
 
-#line 862
+#line 659
     }
     else
     {
 
-#line 862
+#line 659
         _S148 = false;
 
-#line 862
+#line 659
     }
 
-#line 862
+#line 659
     float shore_0;
 
-#line 862
+#line 659
     if(_S148)
     {
 
-#line 862
+#line 659
         shore_0 = saturate(1.0 - _S146 / _S147) * foamBreakup_0(_S140->world_0.xz, _S145->surface_0.y);
 
-#line 862
+#line 659
     }
     else
     {
 
-#line 862
+#line 659
         shore_0 = 0.0;
 
-#line 862
+#line 659
     }
 
-#line 867
+#line 664
     float _S149 = max(shore_0, open_0);
 
-#line 867
+#line 664
     (&result_4)->base_0 = _S149;
     (&result_4)->total_0 = _S149;
     return result_4;
 }
 
 
-#line 223
+#line 16
 float3 tonemap_0(float3 radiance_1, KernelContext_0 thread* kernelContext_8)
 {
     if((kernelContext_8->push_0->ambient_0.w) > 0.0)
@@ -2107,106 +2107,106 @@ float3 tonemap_0(float3 radiance_1, KernelContext_0 thread* kernelContext_8)
 }
 
 
-#line 936
+#line 169 "water.slang"
 float4 shadeWater_0(const VertexOutput_0 thread* input_0, float4 device* table_words_0, KernelContext_0 thread* kernelContext_9)
 {
 
-#line 936
+#line 169
     WaterParams_0 device* _S150 = kernelContext_9->water_0->params_0;
 
-#line 936
+#line 169
     WaterParams_0 device* _S151 = kernelContext_9->water_0->params_0+int(0);
 
-#line 941
+#line 174
     float3 normal_2 = normalize(input_0->normal_0);
 
-#line 941
+#line 174
     float3 _S152 = input_0->world_0;
     float3 _S153 = normalize(kernelContext_9->push_0->eye_0.xyz - input_0->world_0);
 
-#line 942
+#line 175
     float3 normal_3;
     if((dot(normal_2, _S153)) < 0.0)
     {
 
-#line 943
+#line 176
         normal_3 = - normal_2;
 
-#line 943
+#line 176
     }
     else
     {
 
-#line 943
+#line 176
         normal_3 = normal_2;
 
-#line 943
+#line 176
     }
 
-#line 949
+#line 182
     thread SurfaceDetail_0 detail_0;
     (&detail_0)->normal_1 = normal_3;
     (&detail_0)->folding_0 = 0.0;
     (&detail_0)->unresolvedSlope_0 = 0.0;
 
-#line 957
+#line 190
     float3 _S154 = (&detail_0)->normal_1;
     float3 _S155 = kernelContext_9->push_0->sun_0.xyz;
 
-#line 958
+#line 191
     float _S156 = sunThroughClouds_0(_S152, kernelContext_9);
 
-#line 958
+#line 191
     float3 _S157 = _S155 * float3(_S156) ;
     float _S158 = saturate(dot(normal_3, - kernelContext_9->push_0->light_0.xyz));
 
 
     float3 _S159 = kernelContext_9->push_0->ambient_0.xyz + _S157 * float3(saturate(- kernelContext_9->push_0->light_0.y)) ;
 
-#line 962
+#line 195
     WaterBed_0 _S160 = findWaterBed_0(input_0, _S150, int(0), normal_3, (&detail_0)->normal_1, kernelContext_9);
 
-#line 962
+#line 195
     thread WaterBed_0 _S161 = _S160;
 
-#line 962
+#line 195
     float3 _S162 = refractedRadiance_0(input_0, _S150, int(0), table_words_0, &_S161, _S157, _S159, kernelContext_9);
 
-#line 962
+#line 195
     int2 _S163 = clampPixel_0(_S150, int(0), _S160.pixel_0 + int2(round(normal_3.xz * float2(_S151->viewport_0.w) )));
 
-#line 983
+#line 216
     int3 _S164 = int3(_S163, int(0));
 
-#line 983
+#line 216
     float3 _S165 = untonemap_0(((kernelContext_9->water_0->reflection_0).read(vec<uint,2>(((_S164)).xy), uint(((_S164)).z))).xyz, kernelContext_9);
 
-#line 983
+#line 216
     float _S166 = waterFresnel_0(_S150, int(0), _S154, _S153);
 
-#line 983
+#line 216
     float _S167 = sunHighlight_0(_S150, int(0), normal_3, _S154, _S153, (&detail_0)->unresolvedSlope_0, kernelContext_9);
 
 
 
     float3 _S168 = _S157 * float3(_S167)  * float3(kernelContext_9->push_0->sun_0.w) ;
 
-#line 987
+#line 220
     thread WaterBed_0 _S169 = _S160;
 
-#line 987
+#line 220
     WaterFoam_0 _S170 = waterFoam_0(input_0, _S150, int(0), &_S169, (&detail_0)->folding_0);
 
-#line 987
+#line 220
     thread WaterFoam_0 _S171 = _S170;
 
-#line 987
+#line 220
     float3 _S172 = foamRadiance_0(&_S171, _S157, _S158, kernelContext_9);
 
-#line 987
+#line 220
     float3 _S173 = tonemap_0(mix(mix(_S162, _S165, float3(_S166) ) + _S168, _S172, float3(_S170.total_0) ), kernelContext_9);
 
-#line 1006
+#line 239
     return float4(_S173, 1.0);
 }
 
@@ -2218,71 +2218,71 @@ SurfaceDetail_0 detailSurface_0(WaterParams_0 device* _S174, int _S175, float3 _
 #line 14729
     WaterParams_0 device* _S178 = _S174+_S175;
 
-#line 390 "water.slang"
+#line 183 "water_shading.slang"
     float2 _S179 = dfdx(_S177);
     float2 _S180 = dfdy(_S177);
     float _S181 = length(_S177 - kernelContext_10->push_0->eye_0.xz);
 
-#line 392
+#line 185
     float4 _S182 = _S178->mesh_0;
     float _S183 = max(_S178->mesh_0.x, _S178->mesh_0.y * _S181);
     float _S184 = _S178->mesh_0.z;
 
 )cy_msl",
-    R"cy_msl(#line 394
+    R"cy_msl(#line 187
     float _S185;
 
-#line 394
+#line 187
     if(_S184 > 0.0)
     {
 
-#line 394
+#line 187
         _S185 = 1.0 - smoothstep(0.5 * _S184, _S184, _S181);
 
-#line 394
+#line 187
     }
     else
     {
 
-#line 394
+#line 187
         _S185 = 1.0;
 
-#line 394
+#line 187
     }
 
     float2 _S186 = float2(0.0) ;
 
-#line 401
+#line 194
     thread SurfaceDetail_0 result_5;
     (&result_5)->folding_0 = 0.0;
     (&result_5)->unresolvedSlope_0 = 0.0;
 
-#line 403
+#line 196
     float4 _S187 = _S178->sea_0;
 
 
     uint _S188 = max(uint(_S178->sea_0.z), 1U);
     float _S189 = sqrt(float(_S188));
 
-#line 407
+#line 200
     uint n_0 = 0U;
 
-#line 407
+#line 200
     float2 carried_0 = _S177;
 
-#line 407
+#line 200
     float2 slope_0 = _S186;
     for(;;)
     {
 
-#line 408
+#line 201
         if(n_0 < 48U)
         {
         }
         else
         {
 
-#line 408
+#line 201
             break;
         }
 
@@ -2291,7 +2291,7 @@ SurfaceDetail_0 detailSurface_0(WaterParams_0 device* _S174, int _S175, float3 _
         float _S190 = length(train_0.xy);
         float _S191 = max(_S190, 0.00009999999747379);
 
-#line 414
+#line 207
         float _S192 = 6.28318548202514648 / _S191;
         float _S193 = _S185 * smoothstep(3.0, 5.0, _S192 / _S183);
 
@@ -2301,43 +2301,43 @@ SurfaceDetail_0 detailSurface_0(WaterParams_0 device* _S174, int _S175, float3 _
 
         float _S195 = _S182.w;
 
-#line 421
+#line 214
         float _S196 = train_0.w * mix(_S195, 1.0, _S193);
         (&result_5)->unresolvedSlope_0 = (&result_5)->unresolvedSlope_0 + (1.0 - _S194) * 0.5 * _S196 * _S196 * _S190 * _S190;
 
-#line 422
+#line 215
         bool _S197;
 
 
         if(_S193 >= 1.0)
         {
 
-#line 425
+#line 218
             _S197 = true;
 
-#line 425
+#line 218
         }
         else
         {
 
-#line 425
+#line 218
             _S197 = _S194 <= 0.0;
 
-#line 425
+#line 218
         }
 
-#line 425
+#line 218
         if(_S197)
         {
 
-#line 426
+#line 219
             n_0 = n_0 + _S188;
 
-#line 408
+#line 201
             continue;
         }
 
-#line 427
+#line 220
         float _S198 = train_0.w * (1.0 - _S193) * _S195;
         float _S199 = dot(train_0.xy, carried_0) + train_0.z;
         float _S200 = _S198 * _S194;
@@ -2345,44 +2345,44 @@ SurfaceDetail_0 detailSurface_0(WaterParams_0 device* _S174, int _S175, float3 _
         float2 slope_1 = slope_0 - train_0.xy * float2((_S200 * _S201)) ;
         float _S202 = _S187.y;
 
-#line 432
+#line 225
         float2 carried_1 = carried_0 - train_0.xy * float2((3.0 * _S202 * _S198 * _S201 / _S191)) ;
 
         if(_S192 > 0.30000001192092896)
         {
             (&result_5)->folding_0 = (&result_5)->folding_0 + _S202 * _S200 * _S190 * cos(_S199) * smoothstep(0.30000001192092896, 1.0, _S192);
 
-#line 434
+#line 227
         }
 
-#line 434
+#line 227
         carried_0 = carried_1;
 
-#line 434
+#line 227
         slope_0 = slope_1;
 
-#line 408
+#line 201
         n_0 = n_0 + _S188;
 
-#line 408
+#line 201
     }
 
-#line 441
+#line 234
     if((_S176.y) < 0.0)
     {
 
-#line 441
+#line 234
         _S185 = -1.0;
 
-#line 441
+#line 234
     }
     else
     {
 
-#line 441
+#line 234
         _S185 = 1.0;
 
-#line 441
+#line 234
     }
     float3 _S203 = _S176 * float3(_S185) ;
 
@@ -2392,59 +2392,59 @@ SurfaceDetail_0 detailSurface_0(WaterParams_0 device* _S174, int _S175, float3 _
 }
 
 
-#line 446
+#line 239
 WaterBed_0 findWaterBed_1(const VertexOutput_0 thread* _S205, WaterParams_0 device* _S206, int _S207, float3 _S208, float3 _S209, KernelContext_0 thread* kernelContext_11)
 {
 
-#line 446
+#line 239
     WaterParams_0 device* _S210 = _S206+_S207;
 
-#line 555
+#line 350
     thread WaterBed_0 result_6;
 
-#line 555
+#line 350
     float4 _S211 = _S205->clip_0;
     int2 _S212 = int2(_S205->clip_0.xy);
 
-#line 556
+#line 351
     (&result_6)->pixel_0 = _S212;
     int3 _S213 = int3(_S212, int(0));
 
-#line 557
+#line 352
     float _S214 = ((kernelContext_11->water_0->refractionDepth_0).read(vec<uint,2>(((_S213)).xy), uint(((_S213)).z)).x);
     bool _S215 = _S214 > 0.0;
 
-#line 558
+#line 353
     (&result_6)->hasBed_0 = _S215;
 
-#line 558
+#line 353
     float2 _S216 = float2(0.5) ;
 
-#line 558
+#line 353
     float3 _S217 = worldAt_0(_S206, _S207, float2(_S212) + _S216, _S214);
 
     (&result_6)->straightBed_0 = _S217;
 
-#line 560
+#line 355
     float _S218;
     if(_S215)
     {
 
-#line 561
+#line 356
         _S218 = max(_S205->world_0.y - _S217.y, 0.0);
 
-#line 561
+#line 356
     }
     else
     {
 
-#line 561
+#line 356
         _S218 = 10000.0;
 
-#line 561
+#line 356
     }
 
-#line 561
+#line 356
     (&result_6)->column_0 = _S218;
 
     float3 _S219 = dfdx(_S217);
@@ -2455,137 +2455,137 @@ WaterBed_0 findWaterBed_1(const VertexOutput_0 thread* _S205, WaterParams_0 devi
     if((&result_6)->hasBed_0)
     {
 
-#line 568
+#line 363
         _S218 = 1.0 - smoothstep(0.34999999403953552, 0.75, _S222);
 
-#line 568
+#line 363
     }
     else
     {
 
-#line 568
+#line 363
         _S218 = 0.0;
 
-#line 568
+#line 363
     }
 
-#line 568
+#line 363
     (&result_6)->wall_0 = _S218;
 
     if((&result_6)->hasBed_0)
     {
 
-#line 570
+#line 365
         _S218 = _S210->opticalDetail_0.x * (1.0 - smoothstep(2.59999990463256836, 7.0, (&result_6)->column_0));
 
-#line 570
+#line 365
     }
     else
     {
 
-#line 570
+#line 365
         _S218 = 0.0;
 
-#line 570
+#line 365
     }
 
-#line 569
+#line 364
     (&result_6)->shallow_0 = _S218;
 
 
 
     float2 _S223 = _S208.xz;
 
-#line 573
+#line 368
     float _S224 = _S210->viewport_0.z;
 
-#line 573
+#line 368
     float2 _S225 = _S223 * float2(_S224)  * float2(saturate((&result_6)->column_0 * 0.5)) ;
     float2 _S226 = (_S209.xz - _S223) * float2((_S218 * 0.25999999046325684 * _S224)) ;
     float2 _S227 = _S225 + _S226;
 
-#line 575
+#line 370
     (&result_6)->bend_0 = _S227;
 
-#line 575
+#line 370
     int2 _S228 = clampPixel_0(_S206, _S207, (&result_6)->pixel_0 + int2(round(_S227)));
     (&result_6)->bentPixel_0 = _S228;
     int3 _S229 = int3(_S228, int(0));
 
-#line 577
+#line 372
     float _S230 = ((kernelContext_11->water_0->refractionDepth_0).read(vec<uint,2>(((_S229)).xy), uint(((_S229)).z)).x);
 
-#line 577
+#line 372
     (&result_6)->bentDepth_0 = _S230;
 
-#line 577
+#line 372
     bool _S231;
 
     if(_S230 > (_S211.z))
     {
 
-#line 579
+#line 374
         _S231 = true;
 
-#line 579
+#line 374
     }
     else
     {
 
 )cy_msl",
-    R"cy_msl(#line 579
+    R"cy_msl(#line 374
         if((&result_6)->hasBed_0)
         {
 
-#line 579
+#line 374
             _S231 = ((&result_6)->bentDepth_0) <= 0.0;
 
-#line 579
+#line 374
         }
         else
         {
 
-#line 579
+#line 374
             _S231 = false;
 
-#line 579
+#line 374
         }
 
-#line 579
+#line 374
     }
 
-#line 579
+#line 374
     if(_S231)
     {
         (&result_6)->bentPixel_0 = (&result_6)->pixel_0;
         (&result_6)->bentDepth_0 = _S214;
 
-#line 579
+#line 374
     }
 
-#line 579
+#line 374
     float3 _S232 = worldAt_0(_S206, _S207, float2((&result_6)->bentPixel_0) + _S216, (&result_6)->bentDepth_0);
 
-#line 584
+#line 379
     (&result_6)->bed_0 = _S232;
     if(((&result_6)->bentDepth_0) > 0.0)
     {
 
-#line 585
+#line 380
         _S218 = length((&result_6)->bed_0 - _S205->world_0);
 
-#line 585
+#line 380
     }
     else
     {
 
-#line 585
+#line 380
         _S218 = 10000.0;
 
-#line 585
+#line 380
     }
 
-#line 585
+#line 380
     (&result_6)->path_0 = _S218;
     return result_6;
 }
@@ -2598,279 +2598,279 @@ float3 shallowBedFilter_0(WaterParams_0 device* _S233, int _S234, float2 _S235, 
 #line 9081
     WaterParams_0 device* _S240 = _S233+_S234;
 
-#line 300 "water.slang"
+#line 93 "water_shading.slang"
     float2 _S241 = clamp(_S235, float2(0.0) , _S240->viewport_0.xy - float2(1.0) );
     int2 _S242 = int2(floor(_S241));
     float2 _S243 = fract(_S241);
     float _S244 = clamp(0.34999999403953552 + _S238, 0.34999999403953552, 1.29999995231628418);
     float3 _S245 = float3(0.0) ;
 
-#line 304
+#line 97
     int y_4 = int(0);
 
-#line 304
+#line 97
     float3 sum_0 = _S245;
 
-#line 304
+#line 97
     float total_1 = 0.0;
 
     for(;;)
     {
 
-#line 306
+#line 99
         if(y_4 < int(2))
         {
         }
         else
         {
 
-#line 306
+#line 99
             break;
         }
 
-#line 306
+#line 99
         int x_5 = int(0);
 
-#line 306
+#line 99
         float3 sum_1 = sum_0;
 
-#line 306
+#line 99
         float total_2 = total_1;
 
         for(;;)
         {
 
-#line 308
+#line 101
             if(x_5 < int(2))
             {
             }
             else
             {
 
-#line 308
+#line 101
                 break;
             }
 
-#line 308
+#line 101
             int2 _S246 = clampPixel_0(_S233, _S234, _S242 + int2(x_5, y_4));
 
 
             int3 _S247 = int3(_S246, int(0));
 
-#line 311
+#line 104
             float _S248 = ((kernelContext_12->water_0->refractionDepth_0).read(vec<uint,2>(((_S247)).xy), uint(((_S247)).z)).x);
 
-#line 311
+#line 104
             bool _S249;
             if(_S248 <= 0.0)
             {
 
-#line 312
+#line 105
                 _S249 = true;
 
-#line 312
+#line 105
             }
             else
             {
 
-#line 312
+#line 105
                 _S249 = _S248 > _S236;
 
-#line 312
+#line 105
             }
 
-#line 312
+#line 105
             if(_S249)
             {
 
-#line 313
+#line 106
                 x_5 = x_5 + int(1);
 
-#line 308
+#line 101
                 continue;
             }
 
-#line 308
+#line 101
             float3 _S250 = worldAt_0(_S233, _S234, float2(_S246) + float2(0.5) , _S248);
 
-#line 314
+#line 107
             float _S251 = _S250.y;
             if(_S251 > (_S240->surface_0.x + 0.05999999865889549))
             {
 
-#line 316
+#line 109
                 x_5 = x_5 + int(1);
 
-#line 308
+#line 101
                 continue;
             }
 
-#line 317
+#line 110
             float _S252 = 1.0 - smoothstep(0.10000000149011612, _S244, abs(_S251 - _S237));
 
-#line 317
+#line 110
             float _S253;
             if(x_5 == int(0))
             {
 
-#line 318
+#line 111
                 _S253 = 1.0 - _S243.x;
 
-#line 318
+#line 111
             }
             else
             {
 
-#line 318
+#line 111
                 _S253 = _S243.x;
 
-#line 318
+#line 111
             }
 
-#line 318
+#line 111
             float _S254;
 
-#line 318
+#line 111
             if(y_4 == int(0))
             {
 
-#line 318
+#line 111
                 _S254 = 1.0 - _S243.y;
 
-#line 318
+#line 111
             }
             else
             {
 
-#line 318
+#line 111
                 _S254 = _S243.y;
 
-#line 318
+#line 111
             }
 
-#line 318
+#line 111
             float _S255 = _S253 * _S254 * _S252;
 
-#line 318
+#line 111
             float3 _S256 = untonemap_0(((kernelContext_12->water_0->refraction_0).read(vec<uint,2>(((_S247)).xy), uint(((_S247)).z))).xyz, kernelContext_12);
 
             float total_3 = total_2 + _S255;
 
-#line 320
+#line 113
             sum_1 = sum_1 + float3(_S255)  * _S256;
 
-#line 320
+#line 113
             total_2 = total_3;
 
-#line 308
+#line 101
             x_5 = x_5 + int(1);
 
-#line 308
+#line 101
         }
 
-#line 306
+#line 99
         y_4 = y_4 + int(1);
 
-#line 306
+#line 99
         sum_0 = sum_1;
 
-#line 306
+#line 99
         total_1 = total_2;
 
-#line 306
+#line 99
     }
 
-#line 323
+#line 116
     if(total_1 > 0.00999999977648258)
     {
 
-#line 323
+#line 116
         sum_0 = sum_0 / float3(total_1) ;
 
-#line 323
+#line 116
     }
     else
     {
 
-#line 323
+#line 116
         sum_0 = _S239;
 
-#line 323
+#line 116
     }
 
-#line 323
+#line 116
     return sum_0;
 }
 
 
-#line 323
+#line 116
 float causticGain_1(WaterParams_0 device* _S257, int _S258, const WaterBed_0 thread* _S259, float3 _S260, KernelContext_0 thread* kernelContext_13)
 {
 
-#line 323
+#line 116
     WaterParams_0 device* _S261 = _S257+_S258;
 
-#line 323
+#line 116
     float4 _S262 = _S261->surface_0;
 
-#line 323
+#line 116
     float3 _S263 = _S259->bed_0;
 
-#line 593
+#line 388
     float _S264 = max(_S261->surface_0.x - _S259->bed_0.y, 0.0);
     float3 _S265 = _S260 * float3(saturate(- kernelContext_13->push_0->light_0.y)) ;
     float3 _S266 = float3(1.0) ;
 
-#line 595
+#line 390
     float _S267 = dot(_S265, _S266) / max(dot(_S265 + kernelContext_13->push_0->ambient_0.xyz, _S266), 9.99999997475242708e-07);
     float _S268 = exp(- _S261->extinction_0.y * _S264);
 
-#line 596
+#line 391
     float _S269 = _S259->shallow_0;
 
 
     bool _S270 = (_S259->shallow_0) > 0.0;
 
-#line 599
+#line 394
     float focus_0;
 
 )cy_msl",
     R"cy_msl(    if(_S270)
     {
 
-#line 601
+#line 396
         focus_0 = mix(_S259->footprint_0, max(_S259->footprint_0, 0.34999999403953552 + 0.15999999642372131 * _S264), _S269);
 
-#line 601
+#line 396
     }
     else
     {
 
-#line 601
+#line 396
         focus_0 = _S259->footprint_0;
 
-#line 601
+#line 396
     }
 
-#line 601
+#line 396
     float _S271 = causticFocus_0(_S257, _S258, _S263.xz, _S264, focus_0);
 
 
     if(_S270)
     {
 
-#line 604
+#line 399
         focus_0 = 1.0 + (_S271 - 1.0) * (1.0 - 0.46000000834465027 * _S269);
 
-#line 604
+#line 399
     }
     else
     {
 
-#line 604
+#line 399
         focus_0 = _S271;
 
-#line 604
+#line 399
     }
 
 
@@ -2879,20 +2879,20 @@ float causticGain_1(WaterParams_0 device* _S257, int _S258, const WaterBed_0 thr
 }
 
 
-#line 608
+#line 403
 float3 refractedRadiance_1(const VertexOutput_0 thread* _S272, WaterParams_0 device* _S273, int _S274, float4 device* _S275, const WaterBed_0 thread* _S276, float3 _S277, float3 _S278, KernelContext_0 thread* kernelContext_14)
 {
 
-#line 608
+#line 403
     WaterParams_0 device* _S279 = _S273+_S274;
 
-#line 608
+#line 403
     float _S280 = _S276->shallow_0;
 
-#line 642
+#line 437
     bool _S281 = (_S276->shallow_0) > 0.0;
 
-#line 642
+#line 437
     float3 bedRadiance_1;
 
 
@@ -2900,92 +2900,92 @@ float3 refractedRadiance_1(const VertexOutput_0 thread* _S272, WaterParams_0 dev
     if(_S281)
     {
 
-#line 646
+#line 441
         bedRadiance_1 = _S279->extinction_0.xyz * (float3(1.0)  - float3(_S280)  * float3(0.31999999284744263, 0.57999998331069946, 0.05000000074505806));
 
-#line 646
+#line 441
     }
     else
     {
 
-#line 646
+#line 441
         bedRadiance_1 = _S279->extinction_0.xyz;
 
-#line 646
+#line 441
     }
 
     float3 _S282 = exp(- bedRadiance_1 * float3(_S276->path_0) );
     int3 _S283 = int3(_S276->bentPixel_0, int(0));
 
-#line 649
+#line 444
     float3 _S284 = untonemap_0(((kernelContext_14->water_0->refraction_0).read(vec<uint,2>(((_S283)).xy), uint(((_S283)).z))).xyz, kernelContext_14);
     if((_S276->bentDepth_0) > 0.0)
     {
         if(_S281)
         {
 
-#line 652
+#line 447
             float3 _S285 = shallowBedFilter_0(_S273, _S274, float2(_S276->pixel_0) + _S276->bend_0, _S272->clip_0.z, _S276->bed_0.y, _S276->footprint_0, _S284, kernelContext_14);
 
-#line 652
+#line 447
             bedRadiance_1 = mix(_S284, _S285, float3(_S280) );
 
-#line 652
+#line 447
         }
         else
         {
 
-#line 652
+#line 447
             bedRadiance_1 = _S284;
 
-#line 652
+#line 447
         }
 
-#line 662
+#line 457
         if((_S279->surface_0.z) > 0.0)
         {
 
-#line 662
+#line 457
             float _S286 = causticGain_1(_S273, _S274, _S276, _S277, kernelContext_14);
 
-#line 662
+#line 457
             bedRadiance_1 = bedRadiance_1 * float3(_S286) ;
 
-#line 662
+#line 457
         }
 
-#line 650
+#line 445
     }
     else
     {
 
-#line 650
+#line 445
         bedRadiance_1 = _S284;
 
-#line 650
+#line 445
     }
 
-#line 667
+#line 462
     return bedRadiance_1 * _S282 + (float3(1.0)  - _S282) * _S279->inScatter_0.xyz * _S278;
 }
 
 
-#line 667
+#line 462
 float3 crestTransmission_0(const VertexOutput_0 thread* _S287, WaterParams_0 device* _S288, int _S289, float3 _S290, float3 _S291, float3 _S292, KernelContext_0 thread* kernelContext_15)
 {
 
-#line 667
+#line 462
     WaterParams_0 device* _S293 = _S288+_S289;
 
-#line 621
+#line 416
     float3 _S294 = - kernelContext_15->push_0->light_0.xyz;
 
-#line 633
+#line 428
     return mix(float3(0.05000000074505806, 0.62000000476837158, 0.46000000834465027), _S293->inScatter_0.xyz / float3(max(max(_S293->inScatter_0.x, _S293->inScatter_0.y), max(_S293->inScatter_0.z, 0.00009999999747379))) , float3(0.34999999403953552) ) * _S292 * float3(((2.40000009536743164 * pow(saturate(dot(_S291, kernelContext_15->push_0->light_0.xyz)), 4.0) * pow(saturate(0.5 - 0.5 * dot(_S294, _S290)), 3.0) + 0.05999999865889549 * pow(saturate(dot(_S291, _S290)), 2.0)) * saturate((_S287->world_0.y - _S293->surface_0.x) / max(0.5 * _S293->sea_0.x, 0.20000000298023224)) * (1.0 + 0.60000002384185791 * _S293->opticalDetail_0.x) * smoothstep(0.0, 0.11999999731779099, _S294.y) * _S293->caustic_0.z)) ;
 }
 
 
-#line 452
+#line 246
 float2 boundedReflectionOffset_0(float2 pixel_1, float2 extent_0, float2 offset_1)
 {
 
@@ -2994,164 +2994,164 @@ float2 boundedReflectionOffset_0(float2 pixel_1, float2 extent_0, float2 offset_
 }
 
 
-#line 491
+#line 285
 float3 filteredWaterReflection_0(WaterParams_0 device* _S296, int _S297, float2 _S298, float _S299, float _S300, KernelContext_0 thread* kernelContext_16)
 {
 
-#line 491
+#line 285
     WaterParams_0 device* _S301 = _S296+_S297;
 
-#line 491
+#line 285
     float4 _S302 = _S301->viewport_0;
 
-#line 491
+#line 285
     float2 _S303 = float2(1.0) ;
 
-#line 467
+#line 261
     float2 _S304 = clamp(_S298, float2(0.0) , _S301->viewport_0.xy - _S303);
     int2 _S305 = int2(floor(_S304 + float2(0.5) ));
     float _S306 = _S301->caustic_0.z;
 
-#line 469
+#line 263
     float2 _S307 = _S303 / (_S303 + float2((_S306 * _S299))  * float2(0.5, 0.41999998688697815));
     float2 _S308 = _S304 - float2(_S305);
     float3 _S309 = float3(0.0) ;
 
-#line 471
+#line 265
     int y_5 = int(-1);
 
-#line 471
+#line 265
     float3 radiance_2 = _S309;
 
-#line 471
+#line 265
     float total_4 = 0.0;
 
     for(;;)
     {
 
-#line 473
+#line 267
         if(y_5 <= int(1))
         {
         }
         else
         {
 
-#line 473
+#line 267
             break;
         }
 
-#line 473
+#line 267
         int x_6 = int(-1);
 
         for(;;)
         {
 
-#line 475
+#line 269
             if(x_6 <= int(1))
             {
             }
             else
             {
 
-#line 475
+#line 269
                 break;
             }
             int2 _S310 = int2(x_6, y_5);
             float2 _S311 = saturate(_S303 - abs(float2(_S310) - _S308) * _S307);
             float _S312 = _S311.x * _S311.y;
 
-#line 479
+#line 273
             int2 _S313 = clampPixel_0(_S296, _S297, _S305 + _S310);
 
             int3 _S314 = int3(_S313, int(0));
 
-#line 481
+#line 275
             float3 _S315 = untonemap_0(((kernelContext_16->water_0->reflection_0).read(vec<uint,2>(((_S314)).xy), uint(((_S314)).z))).xyz, kernelContext_16);
 
-#line 481
+#line 275
             float3 radiance_3 = radiance_2 + float3(_S312)  * _S315;
             float total_5 = total_4 + _S312;
 
-#line 475
+#line 269
             x_6 = x_6 + int(1);
 
-#line 475
+#line 269
             radiance_2 = radiance_3;
 
-#line 475
+#line 269
             total_4 = total_5;
 
-#line 475
+#line 269
         }
 
-#line 473
+#line 267
         y_5 = y_5 + int(1);
 
-#line 473
+#line 267
     }
 
-#line 485
+#line 279
     float3 _S316 = radiance_2 / float3(max(total_4, 0.00009999999747379)) ;
 
-#line 490
+#line 284
     float2 _S317 = float2(((3.0 + 39.0 * _S300) * (0.34999999403953552 + 0.64999997615814209 * _S299) * (_S302.y / 720.0)))  * float2(1.08000004291534424, 0.69999998807907104);
     array<float2, int(4)> _S318 = { float2(0.20000000298023224, 0.92000001668930054), float2(-0.80000001192092896, 0.55000001192092896), float2(0.98000001907348633, 0.15000000596046448), float2(0.62000000476837158, -0.69999998807907104) };
 
-#line 491
+#line 285
     uint i_0 = 0U;
 
-#line 491
+#line 285
     float3 farRadiance_0 = _S309;
 
 
     for(;;)
     {
 
-#line 494
+#line 288
         if(i_0 < 4U)
         {
         }
         else
         {
 
-#line 494
+#line 288
             break;
         }
         float2 _S319 = _S318[i_0] * _S317;
 
-#line 496
+#line 290
         int2 _S320 = clampPixel_0(_S296, _S297, int2(round(_S304 + _S319)));
 
-#line 496
+#line 290
         int2 _S321 = clampPixel_0(_S296, _S297, int2(round(_S304 - _S319)));
 
 
         int3 _S322 = int3(_S320, int(0));
 
-#line 499
+#line 293
         float3 _S323 = untonemap_0(((kernelContext_16->water_0->reflection_0).read(vec<uint,2>(((_S322)).xy), uint(((_S322)).z))).xyz, kernelContext_16);
 
-#line 499
+#line 293
         float3 farRadiance_1 = farRadiance_0 + _S323;
         int3 _S324 = int3(_S321, int(0));
 
-#line 500
+#line 294
         float3 _S325 = untonemap_0(((kernelContext_16->water_0->reflection_0).read(vec<uint,2>(((_S324)).xy), uint(((_S324)).z))).xyz, kernelContext_16);
 
 )cy_msl",
-    R"cy_msl(#line 500
+    R"cy_msl(#line 294
         float3 farRadiance_2 = farRadiance_1 + _S325;
 
-#line 494
+#line 288
         i_0 = i_0 + 1U;
 
-#line 494
+#line 288
         farRadiance_0 = farRadiance_2;
 
-#line 494
+#line 288
     }
 
-#line 503
+#line 297
     return mix(_S316, farRadiance_0 * float3(0.125) , float3((_S306 * smoothstep(0.05000000074505806, 0.43000000715255737, _S300) * (0.51999998092651367 + 0.43000000715255737 * _S299))) );
 }
 
@@ -3163,7 +3163,7 @@ float3 oceanSkyProbe_0(WaterParams_0 device* _S326, int _S327, float3 _S328, flo
 #line 14251
     WaterParams_0 device* _S330 = _S326+_S327;
 
-#line 510 "water.slang"
+#line 305 "water_shading.slang"
     float _S331 = mix(clamp(_S328.y, -1.0, 1.0), 0.27000001072883606, _S329 * _S329);
 
 
@@ -3171,27 +3171,27 @@ float3 oceanSkyProbe_0(WaterParams_0 device* _S326, int _S327, float3 _S328, flo
 }
 
 
-#line 513
+#line 308
 float3 detailedReflection_0(const VertexOutput_0 thread* _S332, WaterParams_0 device* _S333, int _S334, int2 _S335, float3 _S336, float3 _S337, float3 _S338, float _S339, KernelContext_0 thread* kernelContext_17)
 {
 
-#line 513
+#line 308
     WaterParams_0 device* _S340 = _S333+_S334;
 
-#line 513
+#line 308
     float4 _S341 = _S340->caustic_0;
 
-#line 675
+#line 471
     float _S342 = _S340->caustic_0.w;
 
-#line 675
+#line 471
     float _S343 = min(sqrt(_S342 * _S342 + _S339), 1.0);
     float _S344 = 1.0 - saturate(dot(_S336, _S338));
 
 
     float2 _S345 = _S336.xz;
 
-#line 679
+#line 475
     float2 _S346 = _S337.xz - _S345;
 
     float2 _S347 = _S346 * float2((6.0 * _S342 * _S344)) ;
@@ -3201,17 +3201,17 @@ float3 detailedReflection_0(const VertexOutput_0 thread* _S332, WaterParams_0 de
     float2 _S348 = normalize(kernelContext_17->push_0->row0_0.xz);
     float2 _S349 = _S345 + (_S346 * float2(0.46000000834465027)  + _S347 * float2(rsqrt(1.0 + 49.0 * dot(_S347, _S347))) );
 
-#line 686
+#line 482
     float4 _S350 = _S340->viewport_0;
 
     float2 _S351 = float2(dot(_S349, _S348), dot(_S349, float2(- _S348.y, _S348.x))) * float2(_S340->viewport_0.w) ;
 
     float2 _S352 = float2(_S335);
 
-#line 690
+#line 486
     float2 _S353 = _S340->viewport_0.xy;
 
-#line 690
+#line 486
     float3 _S354 = filteredWaterReflection_0(_S333, _S334, _S352 + boundedReflectionOffset_0(_S352, _S353, _S351), _S344, _S343, kernelContext_17);
 
     if((_S340->probeHorizon_0.w) <= 0.5)
@@ -3224,33 +3224,33 @@ float3 detailedReflection_0(const VertexOutput_0 thread* _S332, WaterParams_0 de
     float2 _S355 = _S352 + _S351;
     float2 _S356 = min(_S355, _S353 - float2(1.0)  - _S355);
 
-#line 706
+#line 502
     float _S357 = 1.0 - smoothstep(-0.02500000037252903, 0.03999999910593033, min(_S356.x, _S356.y) / _S350.y) * (1.0 - 0.64999997615814209 * (smoothstep(105.0, 620.0, length(kernelContext_17->push_0->eye_0.xyz - _S332->world_0)) * smoothstep(0.05000000074505806, 0.46000000834465027, _S343)));
 
-#line 706
+#line 502
     float3 _S358 = oceanSkyProbe_0(_S333, _S334, reflect(- _S338, _S337), _S343);
 
     return mix(_S354, _S358, float3((_S357 * _S341.z)) );
 }
 
 
-#line 708
+#line 504
 float waterFresnel_1(WaterParams_0 device* _S359, int _S360, float3 _S361, float3 _S362)
 {
 
-#line 708
+#line 504
     WaterParams_0 device* _S363 = _S359+_S360;
 
-#line 715
+#line 512
     float _S364 = _S363->inScatter_0.w;
     float _S365 = 1.0 - saturate(dot(_S361, _S362));
 
-#line 722
+#line 519
     return _S364 + (1.0 - _S364) * (pow(_S365, 5.0) / (1.0 + 2.59999990463256836 * _S363->caustic_0.z * _S363->caustic_0.w * _S365 * _S365));
 }
 
 
-#line 518
+#line 313
 float boundedWaterHighlight_0(float normalDotHalf_0, float roughness_0)
 {
     float _S366 = roughness_0 * roughness_0;
@@ -3260,67 +3260,67 @@ float boundedWaterHighlight_0(float normalDotHalf_0, float roughness_0)
 }
 
 
-#line 523
+#line 318
 float sunHighlight_1(WaterParams_0 device* _S368, int _S369, float3 _S370, float3 _S371, float3 _S372, float _S373, KernelContext_0 thread* kernelContext_18)
 {
 
-#line 730
+#line 527
     float3 _S374 = normalize(- kernelContext_18->push_0->light_0.xyz + _S372);
 
-#line 736
+#line 533
     float _S375 = saturate(dot(_S371, _S374));
 
 
     float _S376 = 0.5 * _S373;
 
-#line 739
+#line 536
     float _S377 = sqrt(0.00810000021010637 + _S376);
     float _S378 = sqrt(0.04839999973773956 + _S376);
 
-#line 746
+#line 543
     return mix(pow(saturate(dot(_S370, _S374)), 120.0), (0.93999999761581421 * (boundedWaterHighlight_0(_S375, _S377) * (0.00810000021010637 / (_S377 * _S377))) + 0.05999999865889549 * (boundedWaterHighlight_0(_S375, _S378) * (0.04839999973773956 / (_S378 * _S378)))) * smoothstep(0.0, 0.05999999865889549, - kernelContext_18->push_0->light_0.y), (_S368+_S369)->caustic_0.z);
 }
 
 
-#line 782
+#line 579
 float bubbleHoles_0(float2 p_0, float openness_0)
 {
     float2 _S379 = floor(p_0);
 
-#line 784
+#line 581
     float hole_0 = 0.0;
 
-#line 784
+#line 581
     int y_6 = int(-1);
 
     for(;;)
     {
 
-#line 786
+#line 583
         if(y_6 <= int(1))
         {
         }
         else
         {
 
-#line 786
+#line 583
             break;
         }
 
-#line 786
+#line 583
         int x_7 = int(-1);
 
         for(;;)
         {
 
-#line 788
+#line 585
             if(x_7 <= int(1))
             {
             }
             else
             {
 
-#line 788
+#line 585
                 break;
             }
             float2 _S380 = _S379 + float2(float(x_7), float(y_6));
@@ -3330,30 +3330,30 @@ float bubbleHoles_0(float2 p_0, float openness_0)
             float _S382 = openness_0 * (0.34999999403953552 + 0.44999998807907104 * _S381.z);
             float _S383 = max(hole_0, 1.0 - smoothstep(0.55000001192092896 * _S382, _S382, length(p_0 - (_S380 + float2(0.15000000596046448)  + float2(0.69999998807907104)  * _S381.xy))));
 
-#line 788
+#line 585
             int x_8 = x_7 + int(1);
 
-#line 788
+#line 585
             hole_0 = _S383;
 
-#line 788
+#line 585
             x_7 = x_8;
 
-#line 788
+#line 585
         }
 
-#line 786
+#line 583
         y_6 = y_6 + int(1);
 
-#line 786
+#line 583
     }
 
-#line 798
+#line 595
     return hole_0;
 }
 
 
-#line 805
+#line 602
 float foamLace_0(float2 xz_1, float seconds_1, float pixelMetres_0)
 {
     float3 _S384 = float3(xz_1 * float2(0.89999997615814209) , seconds_1 * 0.05000000074505806);
@@ -3362,61 +3362,61 @@ float foamLace_0(float2 xz_1, float seconds_1, float pixelMetres_0)
 
     array<float, int(2)> _S387 = { 0.2199999988079071, 0.75 };
 
-#line 811
+#line 608
     uint i_1 = 0U;
 
-#line 811
+#line 608
     float lace_0 = 1.0;
     for(;;)
     {
 
-#line 812
+#line 609
         if(i_1 < 2U)
         {
         }
         else
         {
 
-#line 812
+#line 609
             break;
         }
         float2 _S388 = float2(0.10999999940395355, -0.07000000029802322) * float2(seconds_1) ;
 
-#line 814
+#line 611
         float _S389;
 
-#line 814
+#line 611
         if(i_1 == 0U)
         {
 
-#line 814
+#line 611
             _S389 = 1.0;
 
-#line 814
+#line 611
         }
         else
         {
 
-#line 814
+#line 611
             _S389 = 0.60000002384185791;
 
-#line 814
+#line 611
         }
 
 
 
         float lace_1 = lace_0 * mix(0.60000002384185791, 1.0 - bubbleHoles_0((xz_1 + _S385 * float2((0.80000001192092896 * _S387[i_1])) ) / float2(_S387[i_1])  + _S388 * float2(_S389)  + float2((float(i_1) * 17.29999923706054688)) , mix(0.55000001192092896, 1.14999997615814209, _S386)), 1.0 - smoothstep(0.18000000715255737, 0.40000000596046448, pixelMetres_0 / _S387[i_1]));
 
-#line 812
+#line 609
         i_1 = i_1 + 1U;
 
-#line 812
+#line 609
         lace_0 = lace_1;
 
-#line 812
+#line 609
     }
 
-#line 820
+#line 617
     return lace_0;
 }
 
@@ -3438,7 +3438,7 @@ float trailFoam_0(const VertexOutput_0 thread* _S390, WaterParams_0 device* _S39
 #line 116
     WaterParams_0 device* _S396 = _S391+_S392;
 
-#line 836 "water.slang"
+#line 633 "water_shading.slang"
     float _S397 = smoothstep(0.07999999821186066, 0.64999997615814209, saturate(_S390->color_0.y));
     if(_S397 <= 0.0)
     {
@@ -3451,23 +3451,23 @@ float trailFoam_0(const VertexOutput_0 thread* _S390, WaterParams_0 device* _S39
     float _S398 = mix(0.30000001192092896, 1.0 - smoothstep(0.04500000178813934, 0.18999999761581421, abs(valueNoise_0(float3(_S390->world_0.xz * float2(1.89999997615814209) , _S396->surface_0.y * 0.03999999910593033)) - 0.49000000953674316)), 1.0 - smoothstep(0.25, 1.20000004768371582, _S395));
     float _S399 = smoothstep(0.30000001192092896, 0.80000001192092896, (_S394 - 0.5) * 2.0);
 
-#line 845
+#line 642
     float _S400;
     if(_S393->hasBed_0)
     {
 
-#line 846
+#line 643
         _S400 = smoothstep(0.34999999403953552, 2.29999995231628418, _S393->column_0);
 
-#line 846
+#line 643
     }
     else
     {
 
-#line 846
+#line 643
         _S400 = 1.0;
 
-#line 846
+#line 643
     }
     return _S396->caustic_0.z * _S397 * (0.07000000029802322 + 0.87999999523162842 * _S398 * _S399) * _S400;
 }
@@ -3647,88 +3647,88 @@ bool shoreTapUsable_0(float tapHeight_0, float centreBedHeight_0, float apartMet
 float smoothedShoreColumn_0(const VertexOutput_0 thread* _S406, WaterParams_0 device* _S407, int _S408, const WaterBed_0 thread* _S409, float _S410, KernelContext_0 thread* kernelContext_19)
 {
 
-#line 756 "water.slang"
+#line 553 "water_shading.slang"
     float _S411 = clamp(1.39999997615814209 / max(_S410, 0.00100000004749745), 1.0, 24.0);
 
-#line 756
+#line 553
     float3 _S412 = _S409->straightBed_0;
     float _S413 = _S409->straightBed_0.y;
 
-#line 757
+#line 554
     int i_4 = int(0);
 
-#line 757
+#line 554
     float heightSum_0 = _S413;
 
-#line 757
+#line 554
     float weight_0 = 1.0;
 
     for(;;)
     {
 
-#line 759
+#line 556
         if(i_4 < int(6))
         {
         }
         else
         {
 
-#line 759
+#line 556
             break;
         }
 
-#line 759
+#line 556
         int2 _S414 = clampPixel_0(_S407, _S408, _S409->pixel_0 + int2(round(float2(shoreTapX_0(i_4), shoreTapZ_0(i_4)) * float2(_S411) )));
 
 
 
         int3 _S415 = int3(_S414, int(0));
 
-#line 763
+#line 560
         float _S416 = ((kernelContext_19->water_0->refractionDepth_0).read(vec<uint,2>(((_S415)).xy), uint(((_S415)).z)).x);
         if(_S416 <= 0.0)
         {
 
-#line 765
+#line 562
             i_4 = i_4 + int(1);
 
-#line 759
+#line 556
             continue;
         }
 
-#line 759
+#line 556
         float3 _S417 = worldAt_0(_S407, _S408, float2(_S414) + float2(0.5) , _S416);
 
-#line 767
+#line 564
         float _S418 = _S417.y;
 
-#line 767
+#line 564
         if(!shoreTapUsable_0(_S418, _S413, length(_S417.xz - _S412.xz)))
         {
 
-#line 768
+#line 565
             i_4 = i_4 + int(1);
 
-#line 759
+#line 556
             continue;
         }
 
-#line 770
+#line 567
         float weight_1 = weight_0 + 1.0;
 
-#line 770
+#line 567
         heightSum_0 = heightSum_0 + _S418;
 
-#line 770
+#line 567
         weight_0 = weight_1;
 
-#line 759
+#line 556
         i_4 = i_4 + int(1);
 
-#line 759
+#line 556
     }
 
-#line 775
+#line 572
     float _S419 = max(_S406->world_0.y - heightSum_0 / weight_0, 0.0);
 
     return mix(_S419, max(_S419, length(_S412.xz - _S406->world_0.xz)), _S409->wall_0);
@@ -3829,215 +3829,215 @@ WaterFoam_0 waterFoam_1(const VertexOutput_0 thread* _S421, WaterParams_0 device
 #line 56
     WaterParams_0 device* _S426 = _S422+_S423;
 
-#line 855 "water.slang"
+#line 652 "water_shading.slang"
     thread WaterFoam_0 result_7;
 
-#line 855
+#line 652
     float _S427 = _S424->column_0;
     (&result_7)->filmColumn_0 = _S424->column_0;
     float open_1 = saturate((_S421->color_0.x - 0.01999999955296516) / 0.82999998331069946);
 
-#line 875
+#line 672
     float open_2 = saturate(open_1 + max(_S425 - 0.11999999731779099, 0.0) * smoothstep(0.01999999955296516, 0.20000000298023224, open_1 + _S425));
 
-#line 875
+#line 672
     float3 _S428 = _S421->world_0;
     float2 _S429 = _S421->world_0.xz;
 
-#line 876
+#line 673
     float2 _S430 = _S429 + _S426->opticalDetail_0.yz;
 
-#line 876
+#line 673
     float4 _S431 = _S426->surface_0;
     float _S432 = _S426->surface_0.y;
 
-#line 877
+#line 674
     float _S433 = foamBreakup_0(_S430 * float2(1.70000004768371582)  + float2(2.0) , _S432);
     float _S434 = max(length(dfdx(_S429)), length(dfdy(_S429)));
 
 
     float _S435 = _S421->color_0.z;
 
-#line 881
+#line 678
     float _S436 = saturate(_S435 - 1.0);
 
-#line 881
+#line 678
     bool _S437;
 
     if(open_2 > 0.05999999865889549)
     {
 
-#line 883
+#line 680
         _S437 = true;
 
-#line 883
+#line 680
     }
     else
     {
 
-#line 883
+#line 680
         _S437 = _S436 > 0.0;
 
-#line 883
+#line 680
     }
 
-#line 883
+#line 680
     if(_S437)
     {
 
-#line 883
+#line 680
         _S437 = true;
 
-#line 883
+#line 680
     }
     else
     {
 
-#line 883
+#line 680
         if(_S424->hasBed_0)
         {
 
-#line 883
+#line 680
             _S437 = _S427 < (2.0 * _S426->extinction_0.w);
 
-#line 883
+#line 680
         }
         else
         {
 
-#line 883
+#line 680
             _S437 = false;
 
-#line 883
+#line 680
         }
 
-#line 883
+#line 680
     }
 
-#line 883
+#line 680
     bool _S438;
 
     if(_S437)
     {
 
-#line 885
+#line 682
         _S438 = (_S426->sea_0.z) < 4.0;
 
-#line 885
+#line 682
     }
     else
     {
 
-#line 885
+#line 682
         _S438 = false;
 
-#line 885
+#line 682
     }
 
-#line 885
+#line 682
     float shore_1;
     if(_S438)
     {
 
-#line 886
+#line 683
         shore_1 = foamLace_0(_S430, _S432, _S434);
 
-#line 886
+#line 683
     }
     else
     {
 
-#line 887
+#line 684
         if(_S437)
         {
 
-#line 887
+#line 684
             shore_1 = 0.5;
 
-#line 887
+#line 684
         }
         else
         {
 
-#line 887
+#line 684
             shore_1 = 0.0;
 
-#line 887
+#line 684
         }
 
-#line 886
+#line 683
     }
 
     float _S439 = lacedFoam_0(smoothstep(0.05999999865889549, 0.43999999761581421, open_2) * (0.55000001192092896 + 0.44999998807907104 * _S433), shore_1);
 
-#line 888
+#line 685
     float _S440 = trailFoam_0(_S421, _S422, _S423, _S424, _S433, _S434);
 
     float _S441 = _S426->caustic_0.z;
 
     float _S442 = max(mix(open_2, _S439, _S441), mix(_S436, lacedFoam_0(_S436 * (0.69999998807907104 + 0.30000001192092896 * _S433), shore_1), _S441));
 
-#line 892
+#line 689
     bool _S443 = _S424->hasBed_0;
 
     if(_S424->hasBed_0)
     {
 
-#line 894
+#line 691
         _S437 = _S427 < (2.0 * _S426->extinction_0.w);
 
-#line 894
+#line 691
     }
     else
     {
 
-#line 894
+#line 691
         _S437 = false;
 
-#line 894
+#line 691
     }
 
-#line 894
+#line 691
     float _S444;
     if(_S437)
     {
 
-#line 895
+#line 692
         float _S445 = smoothedShoreColumn_0(_S421, _S422, _S423, _S424, _S434, kernelContext_20);
 
-#line 895
+#line 692
         _S444 = _S445;
 
-#line 895
+#line 692
     }
     else
     {
 
-#line 895
+#line 692
         _S444 = _S427;
 
-#line 895
+#line 692
     }
 
     (&result_7)->filmColumn_0 = _S444;
     if(_S443)
     {
 
-#line 898
+#line 695
         _S437 = _S444 < (_S426->extinction_0.w);
 
-#line 898
+#line 695
     }
     else
     {
 
-#line 898
+#line 695
         _S437 = false;
 
-#line 898
+#line 695
     }
 
-#line 898
+#line 695
     if(_S437)
     {
         float _S446 = _S444 / _S426->extinction_0.w;
@@ -4048,25 +4048,25 @@ WaterFoam_0 waterFoam_1(const VertexOutput_0 thread* _S421, WaterParams_0 device
         float _S448 = mix(0.5, (_S433 - 0.5) * 2.0, 1.0 - smoothstep(0.11999999731779099, 0.60000002384185791, _S434));
         (&result_7)->filmColumn_0 = shoreFilm_0(_S444, _S448);
 
-#line 906
+#line 703
         shore_1 = mix((1.0 - _S446) * _S433, lacedFoam_0(shoreFoam_0(_S446, _S447, _S448, _S435), shore_1), _S441);
 
 )cy_msl",
-    R"cy_msl(#line 898
+    R"cy_msl(#line 695
     }
     else
     {
 
-#line 898
+#line 695
         shore_1 = 0.0;
 
-#line 898
+#line 695
     }
 
-#line 910
+#line 707
     float _S449 = max(shore_1, _S442);
 
-#line 910
+#line 707
     (&result_7)->base_0 = _S449;
     (&result_7)->total_0 = max(_S449, _S440);
     return result_7;
@@ -4109,46 +4109,46 @@ float swashCoverage_0(float column_2, float foam_3)
 }
 
 
-#line 936 "water.slang"
+#line 169 "water.slang"
 float4 shadeWater_1(const VertexOutput_0 thread* input_1, float4 device* table_words_1, KernelContext_0 thread* kernelContext_21)
 {
 
-#line 936
+#line 169
     WaterParams_0 device* _S452 = kernelContext_21->water_0->params_0;
 
-#line 941
+#line 174
     float3 normal_4 = normalize(input_1->normal_0);
 
-#line 941
+#line 174
     float3 _S453 = input_1->world_0;
     float3 _S454 = normalize(kernelContext_21->push_0->eye_0.xyz - input_1->world_0);
 
-#line 942
+#line 175
     float3 normal_5;
     if((dot(normal_4, _S454)) < 0.0)
     {
 
-#line 943
+#line 176
         normal_5 = - normal_4;
 
-#line 943
+#line 176
     }
     else
     {
 
-#line 943
+#line 176
         normal_5 = normal_4;
 
-#line 943
+#line 176
     }
 
-#line 949
+#line 182
     thread SurfaceDetail_0 detail_1;
     (&detail_1)->normal_1 = normal_5;
     (&detail_1)->folding_0 = 0.0;
     (&detail_1)->unresolvedSlope_0 = 0.0;
 
-#line 952
+#line 185
     SurfaceDetail_0 _S455 = detailSurface_0(_S452, int(0), normal_5, _S453.xz, kernelContext_21);
 
 
@@ -4157,101 +4157,101 @@ float4 shadeWater_1(const VertexOutput_0 thread* input_1, float4 device* table_w
     float3 _S456 = (&detail_1)->normal_1;
     float3 _S457 = kernelContext_21->push_0->sun_0.xyz;
 
-#line 958
+#line 191
     float _S458 = sunThroughClouds_0(_S453, kernelContext_21);
 
-#line 958
+#line 191
     float3 _S459 = _S457 * float3(_S458) ;
     float _S460 = saturate(dot(normal_5, - kernelContext_21->push_0->light_0.xyz));
 
 
     float3 _S461 = kernelContext_21->push_0->ambient_0.xyz + _S459 * float3(saturate(- kernelContext_21->push_0->light_0.y)) ;
 
-#line 962
+#line 195
     WaterBed_0 _S462 = findWaterBed_1(input_1, _S452, int(0), normal_5, (&detail_1)->normal_1, kernelContext_21);
 
-#line 962
+#line 195
     thread WaterBed_0 _S463 = _S462;
 
-#line 962
+#line 195
     float3 _S464 = refractedRadiance_1(input_1, _S452, int(0), table_words_1, &_S463, _S459, _S461, kernelContext_21);
 
-#line 962
+#line 195
     float3 _S465 = crestTransmission_0(input_1, _S452, int(0), _S456, _S454, _S459, kernelContext_21);
 
-#line 969
+#line 202
     float3 refracted_0 = _S464 + _S465;
 
-#line 969
+#line 202
     float3 _S466 = detailedReflection_0(input_1, _S452, int(0), _S462.pixel_0, normal_5, _S456, _S454, (&detail_1)->unresolvedSlope_0, kernelContext_21);
 
-#line 969
+#line 202
     float _S467 = waterFresnel_1(_S452, int(0), _S456, _S454);
 
-#line 969
+#line 202
     float _S468 = sunHighlight_1(_S452, int(0), normal_5, _S456, _S454, (&detail_1)->unresolvedSlope_0, kernelContext_21);
 
-#line 987
+#line 220
     float3 _S469 = _S459 * float3(_S468)  * float3(kernelContext_21->push_0->sun_0.w) ;
 
-#line 987
+#line 220
     thread WaterBed_0 _S470 = _S462;
 
-#line 987
+#line 220
     WaterFoam_0 _S471 = waterFoam_1(input_1, _S452, int(0), &_S470, (&detail_1)->folding_0, kernelContext_21);
 
-#line 987
+#line 220
     bool _S472;
 
-#line 994
+#line 227
     if(_S462.hasBed_0)
     {
 
-#line 994
+#line 227
         _S472 = (_S454.y) > 0.0;
 
-#line 994
+#line 227
     }
     else
     {
 
-#line 994
+#line 227
         _S472 = false;
 
-#line 994
+#line 227
     }
 
-#line 994
+#line 227
     float coverage_0;
 
-#line 994
+#line 227
     if(_S472)
     {
 
-#line 994
+#line 227
         coverage_0 = swashCoverage_0(_S471.filmColumn_0, saturate(_S471.total_0));
 
-#line 994
+#line 227
     }
     else
     {
 
-#line 994
+#line 227
         coverage_0 = 1.0;
 
-#line 994
+#line 227
     }
 
-#line 994
+#line 227
     thread WaterFoam_0 _S473 = _S471;
 
-#line 994
+#line 227
     float3 _S474 = foamRadiance_1(&_S473, _S459, _S460, kernelContext_21);
 
-#line 994
+#line 227
     float3 _S475 = tonemap_0(mix(mix(refracted_0, _S466, float3(_S467) ) + _S469, _S474, float3(_S471.total_0) ), kernelContext_21);
 
-#line 1006
+#line 239
     return float4(_S475, coverage_0);
 }
 
@@ -4458,11 +4458,11 @@ CyAerialPerspective_0 cyAerialPerspectiveAt_0(float4 device* table_words_4, floa
 }
 
 
-#line 259 "water.slang"
+#line 52 "water_shading.slang"
 float3 bedBeforeAir_0(float4 device* table_words_5, float3 stored_0, float3 bed_1, KernelContext_0 thread* kernelContext_22)
 {
 
-#line 259
+#line 52
     CyAerialPerspective_0 _S497 = cyAerialPerspectiveAt_0(table_words_5, bed_1 - kernelContext_22->push_0->eye_0.xyz);
 
 
@@ -4470,200 +4470,200 @@ float3 bedBeforeAir_0(float4 device* table_words_5, float3 stored_0, float3 bed_
 }
 
 
-#line 262
+#line 55
 float3 refractedRadiance_2(const VertexOutput_0 thread* _S498, WaterParams_0 device* _S499, int _S500, float4 device* _S501, const WaterBed_0 thread* _S502, float3 _S503, float3 _S504, KernelContext_0 thread* kernelContext_23)
 {
 
-#line 262
+#line 55
     WaterParams_0 device* _S505 = _S499+_S500;
 
-#line 648
+#line 443
     float3 _S506 = exp(- _S505->extinction_0.xyz * float3(_S502->path_0) );
     int3 _S507 = int3(_S502->bentPixel_0, int(0));
 
-#line 649
+#line 444
     float3 _S508 = untonemap_0(((kernelContext_23->water_0->refraction_0).read(vec<uint,2>(((_S507)).xy), uint(((_S507)).z))).xyz, kernelContext_23);
 
-#line 649
+#line 444
     float3 bedRadiance_2;
     if((_S502->bentDepth_0) > 0.0)
     {
 
-#line 650
+#line 445
         float3 _S509 = bedBeforeAir_0(_S501, _S508, _S502->bed_0, kernelContext_23);
 
-#line 662
+#line 457
         if((_S505->surface_0.z) > 0.0)
         {
 
-#line 662
+#line 457
             float _S510 = causticGain_0(_S499, _S500, _S502, _S503, kernelContext_23);
 
-#line 662
+#line 457
             bedRadiance_2 = _S509 * float3(_S510) ;
 
-#line 662
+#line 457
         }
         else
         {
 
-#line 662
+#line 457
             bedRadiance_2 = _S509;
 
-#line 662
+#line 457
         }
 
-#line 650
+#line 445
     }
     else
     {
 
-#line 650
+#line 445
         bedRadiance_2 = _S508;
 
-#line 650
+#line 445
     }
 
-#line 667
+#line 462
     return bedRadiance_2 * _S506 + (float3(1.0)  - _S506) * _S505->inScatter_0.xyz * _S504;
 }
 
 
-#line 267
+#line 60
 float3 seenThroughAir_0(float4 device* table_words_6, float3 world_2, float3 refracted_1, float3 reflected_0, float fresnel_0, float3 glitter_0, float3 foamRadiance_2, float foam_4, KernelContext_0 thread* kernelContext_24)
 {
     CyAerialPerspective_0 _S511 = cyAerialPerspectiveAt_0(table_words_6, world_2 - kernelContext_24->push_0->eye_0.xyz);
 
-#line 269
+#line 62
     float3 _S512 = float3((1.0 - fresnel_0)) ;
 
-#line 276
+#line 69
     return mix(float3(fresnel_0)  * reflected_0 + (_S512 * refracted_1 + glitter_0) * _S511.transmittance_0 + _S512 * _S511.inScattering_0, foamRadiance_2 * _S511.transmittance_0 + _S511.inScattering_0, float3(foam_4) );
 }
 
 
-#line 936
+#line 169 "water.slang"
 float4 shadeWater_2(const VertexOutput_0 thread* input_2, float4 device* table_words_7, KernelContext_0 thread* kernelContext_25)
 {
 
-#line 936
+#line 169
     WaterParams_0 device* _S513 = kernelContext_25->water_0->params_0;
 
-#line 936
+#line 169
     WaterParams_0 device* _S514 = kernelContext_25->water_0->params_0+int(0);
 
-#line 941
+#line 174
     float3 normal_6 = normalize(input_2->normal_0);
 
-#line 941
+#line 174
     float3 _S515 = input_2->world_0;
     float3 _S516 = normalize(kernelContext_25->push_0->eye_0.xyz - input_2->world_0);
 
-#line 942
+#line 175
     float3 normal_7;
     if((dot(normal_6, _S516)) < 0.0)
     {
 
-#line 943
+#line 176
         normal_7 = - normal_6;
 
-#line 943
+#line 176
     }
     else
     {
 
-#line 943
+#line 176
         normal_7 = normal_6;
 
-#line 943
+#line 176
     }
 
-#line 949
+#line 182
     thread SurfaceDetail_0 detail_2;
     (&detail_2)->normal_1 = normal_7;
     (&detail_2)->folding_0 = 0.0;
     (&detail_2)->unresolvedSlope_0 = 0.0;
 
-#line 957
+#line 190
     float3 _S517 = (&detail_2)->normal_1;
     float3 _S518 = kernelContext_25->push_0->sun_0.xyz;
 
-#line 958
+#line 191
     float _S519 = sunThroughClouds_0(_S515, kernelContext_25);
 
-#line 958
+#line 191
     float3 _S520 = _S518 * float3(_S519) ;
     float _S521 = saturate(dot(normal_7, - kernelContext_25->push_0->light_0.xyz));
 
 
     float3 _S522 = kernelContext_25->push_0->ambient_0.xyz + _S520 * float3(saturate(- kernelContext_25->push_0->light_0.y)) ;
 
-#line 962
+#line 195
     WaterBed_0 _S523 = findWaterBed_0(input_2, _S513, int(0), normal_7, (&detail_2)->normal_1, kernelContext_25);
 
-#line 962
+#line 195
     thread WaterBed_0 _S524 = _S523;
 
-#line 962
+#line 195
     float3 _S525 = refractedRadiance_2(input_2, _S513, int(0), table_words_7, &_S524, _S520, _S522, kernelContext_25);
 
-#line 962
+#line 195
     int2 _S526 = clampPixel_0(_S513, int(0), _S523.pixel_0 + int2(round(normal_7.xz * float2(_S514->viewport_0.w) )));
 
-#line 983
+#line 216
     int3 _S527 = int3(_S526, int(0));
 
-#line 983
+#line 216
     float3 _S528 = untonemap_0(((kernelContext_25->water_0->reflection_0).read(vec<uint,2>(((_S527)).xy), uint(((_S527)).z))).xyz, kernelContext_25);
 
-#line 983
+#line 216
     float _S529 = waterFresnel_0(_S513, int(0), _S517, _S516);
 
-#line 983
+#line 216
     float _S530 = sunHighlight_0(_S513, int(0), normal_7, _S517, _S516, (&detail_2)->unresolvedSlope_0, kernelContext_25);
 
 
 
     float3 _S531 = _S520 * float3(_S530)  * float3(kernelContext_25->push_0->sun_0.w) ;
 
-#line 987
+#line 220
     thread WaterBed_0 _S532 = _S523;
 
-#line 987
+#line 220
     WaterFoam_0 _S533 = waterFoam_0(input_2, _S513, int(0), &_S532, (&detail_2)->folding_0);
 
-#line 987
+#line 220
     thread WaterFoam_0 _S534 = _S533;
 
-#line 987
+#line 220
     float3 _S535 = foamRadiance_0(&_S534, _S520, _S521, kernelContext_25);
 
-#line 987
+#line 220
     float3 _S536 = seenThroughAir_0(table_words_7, _S515, _S525, _S528, _S529, _S531, _S535, _S533.total_0, kernelContext_25);
 
-#line 987
+#line 220
     float3 _S537 = tonemap_0(_S536, kernelContext_25);
 
-#line 1001
+#line 234
     return float4(_S537, 1.0);
 }
 
 
-#line 1001
+#line 234
 float3 refractedRadiance_3(const VertexOutput_0 thread* _S538, WaterParams_0 device* _S539, int _S540, float4 device* _S541, const WaterBed_0 thread* _S542, float3 _S543, float3 _S544, KernelContext_0 thread* kernelContext_26)
 {
 
-#line 1001
+#line 234
     WaterParams_0 device* _S545 = _S539+_S540;
 
 )cy_msl",
-    R"cy_msl(#line 1001
+    R"cy_msl(#line 234
     float _S546 = _S542->shallow_0;
 
-#line 642
+#line 437 "water_shading.slang"
     bool _S547 = (_S542->shallow_0) > 0.0;
 
-#line 642
+#line 437
     float3 bedRadiance_3;
 
 
@@ -4671,127 +4671,127 @@ float3 refractedRadiance_3(const VertexOutput_0 thread* _S538, WaterParams_0 dev
     if(_S547)
     {
 
-#line 646
+#line 441
         bedRadiance_3 = _S545->extinction_0.xyz * (float3(1.0)  - float3(_S546)  * float3(0.31999999284744263, 0.57999998331069946, 0.05000000074505806));
 
-#line 646
+#line 441
     }
     else
     {
 
-#line 646
+#line 441
         bedRadiance_3 = _S545->extinction_0.xyz;
 
-#line 646
+#line 441
     }
 
     float3 _S548 = exp(- bedRadiance_3 * float3(_S542->path_0) );
     int3 _S549 = int3(_S542->bentPixel_0, int(0));
 
-#line 649
+#line 444
     float3 _S550 = untonemap_0(((kernelContext_26->water_0->refraction_0).read(vec<uint,2>(((_S549)).xy), uint(((_S549)).z))).xyz, kernelContext_26);
     if((_S542->bentDepth_0) > 0.0)
     {
         if(_S547)
         {
 
-#line 652
+#line 447
             float3 _S551 = shallowBedFilter_0(_S539, _S540, float2(_S542->pixel_0) + _S542->bend_0, _S538->clip_0.z, _S542->bed_0.y, _S542->footprint_0, _S550, kernelContext_26);
 
-#line 652
+#line 447
             bedRadiance_3 = mix(_S550, _S551, float3(_S546) );
 
-#line 652
+#line 447
         }
         else
         {
 
-#line 652
+#line 447
             bedRadiance_3 = _S550;
 
-#line 652
+#line 447
         }
 
-#line 652
+#line 447
         float3 _S552 = bedBeforeAir_0(_S541, bedRadiance_3, _S542->bed_0, kernelContext_26);
 
-#line 662
+#line 457
         if((_S545->surface_0.z) > 0.0)
         {
 
-#line 662
+#line 457
             float _S553 = causticGain_1(_S539, _S540, _S542, _S543, kernelContext_26);
 
-#line 662
+#line 457
             bedRadiance_3 = _S552 * float3(_S553) ;
 
-#line 662
+#line 457
         }
         else
         {
 
-#line 662
+#line 457
             bedRadiance_3 = _S552;
 
-#line 662
+#line 457
         }
 
-#line 650
+#line 445
     }
     else
     {
 
-#line 650
+#line 445
         bedRadiance_3 = _S550;
 
-#line 650
+#line 445
     }
 
-#line 667
+#line 462
     return bedRadiance_3 * _S548 + (float3(1.0)  - _S548) * _S545->inScatter_0.xyz * _S544;
 }
 
 
-#line 936
+#line 169 "water.slang"
 float4 shadeWater_3(const VertexOutput_0 thread* input_3, float4 device* table_words_8, KernelContext_0 thread* kernelContext_27)
 {
 
-#line 936
+#line 169
     WaterParams_0 device* _S554 = kernelContext_27->water_0->params_0;
 
-#line 941
+#line 174
     float3 normal_8 = normalize(input_3->normal_0);
 
-#line 941
+#line 174
     float3 _S555 = input_3->world_0;
     float3 _S556 = normalize(kernelContext_27->push_0->eye_0.xyz - input_3->world_0);
 
-#line 942
+#line 175
     float3 normal_9;
     if((dot(normal_8, _S556)) < 0.0)
     {
 
-#line 943
+#line 176
         normal_9 = - normal_8;
 
-#line 943
+#line 176
     }
     else
     {
 
-#line 943
+#line 176
         normal_9 = normal_8;
 
-#line 943
+#line 176
     }
 
-#line 949
+#line 182
     thread SurfaceDetail_0 detail_3;
     (&detail_3)->normal_1 = normal_9;
     (&detail_3)->folding_0 = 0.0;
     (&detail_3)->unresolvedSlope_0 = 0.0;
 
-#line 952
+#line 185
     SurfaceDetail_0 _S557 = detailSurface_0(_S554, int(0), normal_9, _S555.xz, kernelContext_27);
 
 
@@ -4800,104 +4800,104 @@ float4 shadeWater_3(const VertexOutput_0 thread* input_3, float4 device* table_w
     float3 _S558 = (&detail_3)->normal_1;
     float3 _S559 = kernelContext_27->push_0->sun_0.xyz;
 
-#line 958
+#line 191
     float _S560 = sunThroughClouds_0(_S555, kernelContext_27);
 
-#line 958
+#line 191
     float3 _S561 = _S559 * float3(_S560) ;
     float _S562 = saturate(dot(normal_9, - kernelContext_27->push_0->light_0.xyz));
 
 
     float3 _S563 = kernelContext_27->push_0->ambient_0.xyz + _S561 * float3(saturate(- kernelContext_27->push_0->light_0.y)) ;
 
-#line 962
+#line 195
     WaterBed_0 _S564 = findWaterBed_1(input_3, _S554, int(0), normal_9, (&detail_3)->normal_1, kernelContext_27);
 
-#line 962
+#line 195
     thread WaterBed_0 _S565 = _S564;
 
-#line 962
+#line 195
     float3 _S566 = refractedRadiance_3(input_3, _S554, int(0), table_words_8, &_S565, _S561, _S563, kernelContext_27);
 
-#line 962
+#line 195
     float3 _S567 = crestTransmission_0(input_3, _S554, int(0), _S558, _S556, _S561, kernelContext_27);
 
-#line 969
+#line 202
     float3 refracted_2 = _S566 + _S567;
 
-#line 969
+#line 202
     float3 _S568 = detailedReflection_0(input_3, _S554, int(0), _S564.pixel_0, normal_9, _S558, _S556, (&detail_3)->unresolvedSlope_0, kernelContext_27);
 
-#line 969
+#line 202
     float _S569 = waterFresnel_1(_S554, int(0), _S558, _S556);
 
-#line 969
+#line 202
     float _S570 = sunHighlight_1(_S554, int(0), normal_9, _S558, _S556, (&detail_3)->unresolvedSlope_0, kernelContext_27);
 
-#line 987
+#line 220
     float3 _S571 = _S561 * float3(_S570)  * float3(kernelContext_27->push_0->sun_0.w) ;
 
-#line 987
+#line 220
     thread WaterBed_0 _S572 = _S564;
 
-#line 987
+#line 220
     WaterFoam_0 _S573 = waterFoam_1(input_3, _S554, int(0), &_S572, (&detail_3)->folding_0, kernelContext_27);
 
-#line 987
+#line 220
     bool _S574;
 
-#line 994
+#line 227
     if(_S564.hasBed_0)
     {
 
-#line 994
+#line 227
         _S574 = (_S556.y) > 0.0;
 
-#line 994
+#line 227
     }
     else
     {
 
-#line 994
+#line 227
         _S574 = false;
 
-#line 994
+#line 227
     }
 
-#line 994
+#line 227
     float coverage_1;
 
-#line 994
+#line 227
     if(_S574)
     {
 
-#line 994
+#line 227
         coverage_1 = swashCoverage_0(_S573.filmColumn_0, saturate(_S573.total_0));
 
-#line 994
+#line 227
     }
     else
     {
 
-#line 994
+#line 227
         coverage_1 = 1.0;
 
-#line 994
+#line 227
     }
 
-#line 994
+#line 227
     thread WaterFoam_0 _S575 = _S573;
 
-#line 994
+#line 227
     float3 _S576 = foamRadiance_1(&_S575, _S561, _S562, kernelContext_27);
 
-#line 994
+#line 227
     float3 _S577 = seenThroughAir_0(table_words_8, _S555, refracted_2, _S568, _S569, _S571, _S576, _S573.total_0, kernelContext_27);
 
-#line 994
+#line 227
     float3 _S578 = tonemap_0(_S577, kernelContext_27);
 
-#line 1001
+#line 234
     return float4(_S578, coverage_1);
 }
 
@@ -4940,87 +4940,87 @@ int2 submergedLookup_0(WaterParams_0 device* _S580, int _S581, float3 _S582, int
 #line 60
     WaterParams_0 device* _S584 = _S580+_S581;
 
-#line 1011 "water.slang"
+#line 244 "water.slang"
     float4 _S585 = float4(_S582, 1.0);
     float _S586 = dot(kernelContext_28->push_0->row3_0, _S585);
     if(_S586 <= 0.00100000004749745)
     {
 
-#line 1014
+#line 247
         return _S583;
     }
     float2 _S587 = float2(dot(kernelContext_28->push_0->row0_0, _S585), dot(kernelContext_28->push_0->row1_0, _S585)) / float2(_S586)  * float2(0.5, -0.5) + float2(0.5) ;
 
-#line 1016
+#line 249
     bool _S588;
     if(any(_S587 < (float2(0.0) )))
     {
 
-#line 1017
+#line 250
         _S588 = true;
 
 )cy_msl",
-    R"cy_msl(#line 1017
+    R"cy_msl(#line 250
     }
     else
     {
 
-#line 1017
+#line 250
         _S588 = any(_S587 >= (float2(1.0) ));
 
-#line 1017
+#line 250
     }
 
-#line 1017
+#line 250
     if(_S588)
     {
 
-#line 1018
+#line 251
         return _S583;
     }
 
-#line 1018
+#line 251
     int2 _S589 = clampPixel_0(_S580, _S581, int2(_S587 * _S584->viewport_0.xy));
     return _S589;
 }
 
 
-#line 1019
+#line 252
 float4 shadeSubmergedSurface_0(const VertexOutput_0 thread* _S590, WaterParams_0 device* _S591, int _S592, KernelContext_0 thread* kernelContext_29)
 {
 
-#line 1019
+#line 252
     WaterParams_0 device* _S593 = _S591+_S592;
 
-#line 1019
+#line 252
     float3 _S594 = _S590->world_0;
 
-#line 1025
+#line 258
     float3 _S595 = normalize(_S590->world_0 - kernelContext_29->push_0->eye_0.xyz);
     float3 normal_11 = normalize(_S590->normal_0);
 
-#line 1026
+#line 259
     float3 normal_12;
     if((dot(normal_11, _S595)) > 0.0)
     {
 
-#line 1027
+#line 260
         normal_12 = - normal_11;
 
-#line 1027
+#line 260
     }
     else
     {
 
-#line 1027
+#line 260
         normal_12 = normal_11;
 
-#line 1027
+#line 260
     }
 
     float _S596 = saturate(- dot(normal_12, _S595));
 
-#line 1029
+#line 262
     float4 _S597 = _S593->dive_0;
     float _S598 = _S593->dive_0.w;
     float _S599 = 1.0 - _S598 * _S598 * (1.0 - _S596 * _S596);
@@ -5029,107 +5029,107 @@ float4 shadeSubmergedSurface_0(const VertexOutput_0 thread* _S590, WaterParams_0
     float _S602 = max(12.0, _S601 * 2.0);
     float3 _S603 = kernelContext_29->push_0->sun_0.xyz;
 
-#line 1035
+#line 268
     float _S604 = sunThroughClouds_0(_S594, kernelContext_29);
     float3 _S605 = _S593->inScatter_0.xyz * (kernelContext_29->push_0->ambient_0.xyz + float3(0.34999999403953552)  * (_S603 * float3(_S604)  * float3(saturate(- kernelContext_29->push_0->light_0.y)) )) * float3(_S597.z) ;
 
-#line 1036
+#line 269
     float3 _S606 = float3(_S602) ;
 
-#line 1036
+#line 269
     int2 _S607 = submergedLookup_0(_S591, _S592, _S594 + reflect(_S595, normal_12) * _S606, _S600, kernelContext_29);
 
 
 
     int3 _S608 = int3(_S607, int(0));
 
-#line 1040
+#line 273
     float _S609 = ((kernelContext_29->water_0->refractionDepth_0).read(vec<uint,2>(((_S608)).xy), uint(((_S608)).z)).x);
 
-#line 1040
+#line 273
     float3 reflected_1;
 
     if(_S609 > 0.0)
     {
 
-#line 1042
+#line 275
         float3 _S610 = worldAt_0(_S591, _S592, float2(_S607) + float2(0.5) , _S609);
 
 
         if((_S610.y) < (_S594.y))
         {
 
-#line 1045
+#line 278
             float3 _S611 = untonemap_0(((kernelContext_29->water_0->refraction_0).read(vec<uint,2>(((_S608)).xy), uint(((_S608)).z))).xyz, kernelContext_29);
 
-#line 1045
+#line 278
             reflected_1 = cyThroughWater_0(_S605, _S593->extinction_0.xyz, _S611, length(_S610 - _S594));
 
-#line 1045
+#line 278
         }
         else
         {
 
-#line 1045
+#line 278
             reflected_1 = _S605;
 
-#line 1045
+#line 278
         }
 
-#line 1042
+#line 275
     }
     else
     {
 
-#line 1042
+#line 275
         reflected_1 = _S605;
 
-#line 1042
+#line 275
     }
 
-#line 1042
+#line 275
     float3 background_1;
 
-#line 1053
+#line 286
     if(_S599 > 0.0)
     {
         float _S612 = sqrt(_S599);
         float _S613 = _S598 * _S596;
 
-#line 1056
+#line 289
         float _S614 = _S613 - _S612;
 
-#line 1056
+#line 289
         int2 _S615 = submergedLookup_0(_S591, _S592, _S594 + (float3(_S598)  * _S595 + float3(_S614)  * normal_12) * _S606, _S600, kernelContext_29);
 
         int3 _S616 = int3(_S615, int(0));
 
-#line 1058
+#line 291
         float3 _S617 = untonemap_0(((kernelContext_29->water_0->reflection_0).read(vec<uint,2>(((_S616)).xy), uint(((_S616)).z))).xyz, kernelContext_29);
         float _S618 = _S614 / max(_S613 + _S612, 0.00000999999974738);
         float _S619 = _S598 * _S612;
 
-#line 1060
+#line 293
         float _S620 = (_S596 - _S619) / max(_S596 + _S619, 0.00000999999974738);
 
-#line 1060
+#line 293
         background_1 = mix(_S617, reflected_1, float3(saturate(0.5 * (_S618 * _S618 + _S620 * _S620))) );
 
-#line 1053
+#line 286
     }
     else
     {
 
-#line 1053
+#line 286
         background_1 = reflected_1;
 
-#line 1053
+#line 286
     }
 
-#line 1053
+#line 286
     float3 _S621 = tonemap_0(mix(background_1, cyThroughWater_0(_S605, _S593->extinction_0.xyz, background_1, _S601), float3(smoothstep(0.0, 1.0, _S597.x)) ), kernelContext_29);
 
-#line 1068
+#line 301
     return float4(_S621, 1.0);
 }
 
@@ -5137,197 +5137,197 @@ float4 shadeSubmergedSurface_0(const VertexOutput_0 thread* _S590, WaterParams_0
 [[fragment]] pixelOutput_0 waterFragment(pixelInput_0 _S622 [[stage_in]], float4 clip_1 [[position]], WaterSurface_default_0 constant* water_1 [[buffer(1)]], WorldPush_0 constant* push_1 [[buffer(2)]], WaterCloudShadow_default_0 constant* cloudShadow_1 [[buffer(0)]])
 {
 
-#line 1072
+#line 305
     thread KernelContext_0 kernelContext_30;
 
-#line 1072
+#line 305
     (&kernelContext_30)->water_0 = water_1;
 
-#line 1072
+#line 305
     (&kernelContext_30)->push_0 = push_1;
 
-#line 1072
+#line 305
     (&kernelContext_30)->cloudShadow_0 = cloudShadow_1;
 
-#line 1072
+#line 305
     WaterParams_0 device* _S623 = water_1->params_0;
 
-#line 1072
+#line 305
     bool _S624;
 
 
     if(((water_1->params_0+int(0))->dive_0.y) > 0.0)
     {
 
-#line 1075
+#line 308
         _S624 = (_S622.world_3.y) >= ((&kernelContext_30)->push_0->eye_0.y);
 
-#line 1075
+#line 308
     }
     else
     {
 
-#line 1075
+#line 308
         _S624 = false;
 
-#line 1075
+#line 308
     }
 
-#line 1075
+#line 308
     if(_S624)
     {
 
-#line 1075
+#line 308
         thread VertexOutput_0 _S625;
 
-#line 1075
+#line 308
         (&_S625)->clip_0 = clip_1;
 
-#line 1075
+#line 308
         (&_S625)->world_0 = _S622.world_3;
 
-#line 1075
+#line 308
         (&_S625)->normal_0 = _S622.normal_10;
 
-#line 1075
+#line 308
         (&_S625)->color_0 = _S622.color_1;
 
-#line 1075
+#line 308
         float4 _S626 = shadeSubmergedSurface_0(&_S625, _S623, int(0), &kernelContext_30);
 
-#line 1075
+#line 308
         pixelOutput_0 _S627 = { _S626 };
         return _S627;
     }
 
-#line 1076
+#line 309
     float4 device* table_words_10 = (&kernelContext_30)->cloudShadow_0->aerial_0;
 
 
 
     bool _S628 = ((water_1->params_0+int(0))->caustic_0.z) > 0.0;
 
-#line 1080
+#line 313
     float4 _S629;
     if(cyAerialPerspectiveEnabled_0(table_words_10))
     {
         if(_S628)
         {
 
-#line 1083
+#line 316
             thread VertexOutput_0 _S630;
 
-#line 1083
+#line 316
             (&_S630)->clip_0 = clip_1;
 
-#line 1083
+#line 316
             (&_S630)->world_0 = _S622.world_3;
 
-#line 1083
+#line 316
             (&_S630)->normal_0 = _S622.normal_10;
 
-#line 1083
+#line 316
             (&_S630)->color_0 = _S622.color_1;
 
-#line 1083
+#line 316
             float4 _S631 = shadeWater_3(&_S630, table_words_10, &kernelContext_30);
 
-#line 1083
+#line 316
             _S629 = _S631;
 
-#line 1083
+#line 316
         }
         else
         {
 
-#line 1083
+#line 316
             thread VertexOutput_0 _S632;
 
-#line 1083
+#line 316
             (&_S632)->clip_0 = clip_1;
 
-#line 1083
+#line 316
             (&_S632)->world_0 = _S622.world_3;
 
-#line 1083
+#line 316
             (&_S632)->normal_0 = _S622.normal_10;
 
-#line 1083
+#line 316
             (&_S632)->color_0 = _S622.color_1;
 
-#line 1083
+#line 316
             float4 _S633 = shadeWater_2(&_S632, table_words_10, &kernelContext_30);
 
-#line 1083
+#line 316
             _S629 = _S633;
 
 )cy_msl",
-    R"cy_msl(#line 1083
+    R"cy_msl(#line 316
         }
 
-#line 1083
+#line 316
         pixelOutput_0 _S634 = { _S629 };
 
-#line 1083
+#line 316
         return _S634;
     }
     if(_S628)
     {
 
-#line 1085
+#line 318
         thread VertexOutput_0 _S635;
 
-#line 1085
+#line 318
         (&_S635)->clip_0 = clip_1;
 
-#line 1085
+#line 318
         (&_S635)->world_0 = _S622.world_3;
 
-#line 1085
+#line 318
         (&_S635)->normal_0 = _S622.normal_10;
 
-#line 1085
+#line 318
         (&_S635)->color_0 = _S622.color_1;
 
-#line 1085
+#line 318
         float4 _S636 = shadeWater_1(&_S635, table_words_10, &kernelContext_30);
 
-#line 1085
+#line 318
         _S629 = _S636;
 
-#line 1085
+#line 318
     }
     else
     {
 
-#line 1085
+#line 318
         thread VertexOutput_0 _S637;
 
-#line 1085
+#line 318
         (&_S637)->clip_0 = clip_1;
 
-#line 1085
+#line 318
         (&_S637)->world_0 = _S622.world_3;
 
-#line 1085
+#line 318
         (&_S637)->normal_0 = _S622.normal_10;
 
-#line 1085
+#line 318
         (&_S637)->color_0 = _S622.color_1;
 
-#line 1085
+#line 318
         float4 _S638 = shadeWater_0(&_S637, table_words_10, &kernelContext_30);
 
-#line 1085
+#line 318
         _S629 = _S638;
 
-#line 1085
+#line 318
     }
 
-#line 1085
+#line 318
     pixelOutput_0 _S639 = { _S629 };
 
-#line 1085
+#line 318
     return _S639;
 }
 
