@@ -57,6 +57,27 @@ Vec4 rgba(Vec3 value) noexcept {
 
 }  // namespace
 
+void light_water(WorldPush& push, const pipeline::FrameUpload& data,
+                 Span<const render::LightDescription> lights) noexcept {
+    push.ambient[3] = kSceneUnits;
+    push.sun[3] = 24.0F;
+    for (usize i = 0; i < 3; ++i) {
+        push.ambient[i] = data.view.ambient_and_occlusion[i] / kSceneUnits;
+        push.sun[i] = 0.0F;
+    }
+    for (const auto& light : lights) {
+        if (light.kind != render::LightKind::Directional) {
+            continue;
+        }
+        const Mat4 matrix = light.transform.to_matrix();
+        for (usize i = 0; i < 3; ++i) {
+            push.light[i] = -matrix.at(i, 2);
+            push.sun[i] = light.color[i] * light.intensity / kSceneUnits;
+        }
+        break;
+    }
+}
+
 OceanPreview::OceanPreview(Allocator& allocator, rhi::Device& device) noexcept
     : device_(device), ocean_(allocator), leaving_(allocator) {}
 
@@ -341,27 +362,6 @@ Expected<WaterParams, Error> OceanPreview::parameters(const water::OceanParams& 
     return ocean_parameters(actor.material, view, &*model, sea, actor.visual_ripples, true);
 }
 
-void OceanPreview::lighting(const pipeline::FrameUpload& data,
-                            Span<const render::LightDescription> lights) noexcept {
-    push_.ambient[3] = kSceneUnits;
-    push_.sun[3] = 24.0F;
-    for (usize i = 0; i < 3; ++i) {
-        push_.ambient[i] = data.view.ambient_and_occlusion[i] / kSceneUnits;
-        push_.sun[i] = 0.0F;
-    }
-    for (const auto& light : lights) {
-        if (light.kind != render::LightKind::Directional) {
-            continue;
-        }
-        const Mat4 matrix = light.transform.to_matrix();
-        for (usize i = 0; i < 3; ++i) {
-            push_.light[i] = -matrix.at(i, 2);
-            push_.sun[i] = light.color[i] * light.intensity / kSceneUnits;
-        }
-        break;
-    }
-}
-
 Status OceanPreview::prepare(const pipeline::FrameUpload& data, const sky::SkyViewTable& sky,
                              Span<const render::LightDescription> lights,
                              cy::world::WorldVec3d camera) noexcept {
@@ -427,7 +427,7 @@ Status OceanPreview::prepare(const pipeline::FrameUpload& data, const sky::SkyVi
             mirrored_.at(i, j) = mirrored[i][j];
         }
     }
-    lighting(data, lights);
+    light_water(push_, data, lights);
     return surface_.upload(device_, *params);
 }
 

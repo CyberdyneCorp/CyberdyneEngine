@@ -83,6 +83,7 @@ pub mod scene_bloom;
 pub mod scene_exposure;
 pub mod scene_fog;
 pub mod scene_light_size;
+pub mod scene_water;
 pub mod scene_wind;
 pub mod script_commands;
 pub mod script_debug;

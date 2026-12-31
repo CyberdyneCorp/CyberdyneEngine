@@ -280,6 +280,15 @@ fn show_create_menu(panels: &mut Panels<'_>, ui: &mut egui::Ui) {
             ));
             ui.close();
         }
+        for (label, shape) in [("Lake", "ellipse"), ("Pool", "box")] {
+            if ui.button(label).clicked() {
+                panels.intents.push(Intent::Invoke(
+                    "scene.create-lake".into(),
+                    Arguments::new().with("shape", Value::Text(shape.into())),
+                ));
+                ui.close();
+            }
+        }
         ui.menu_button("Volumetric Clouds", |ui| {
             for (label, cover) in [
                 ("Create or Select", ""),

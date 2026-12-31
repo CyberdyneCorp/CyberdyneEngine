@@ -61,6 +61,8 @@ cy_add_module(
         authored_components.cpp
         authored_exposure.cpp
         authored_fog.cpp
+        authored_lakes.cpp
+        authored_water.cpp
         authored_wind.cpp
         war_fog.cpp
         authored_frame.cpp
@@ -70,6 +72,8 @@ cy_add_module(
         surface_programs.cpp
         ocean_preview.cpp
         sea_change.cpp
+        water_bodies.cpp
+        water_body.cpp
         authored_gi_world.cpp
         gi_runtime.cpp
         graph_runtime.cpp

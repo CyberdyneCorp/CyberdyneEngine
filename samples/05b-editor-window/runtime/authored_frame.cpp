@@ -34,6 +34,7 @@
 #include <cy/terrain/region.h>
 
 #include "ocean_preview.h"
+#include "water_bodies.h"
 
 #include <algorithm>
 #include <array>
@@ -3233,6 +3234,7 @@ Status AuthoredFrame::render(const ser::World& world, const first_light::Camera&
     if (auto status = update_ocean(world, eye); !status) {
         return status;
     }
+    read_waters(world, static_cast<f64>(seconds));
     for (const render::LightDescription& light : lights_) {
         sign_shading(light.kind);
         sign_shading(light.transform.rotation.x);
@@ -3626,6 +3628,9 @@ Status AuthoredFrame::capture(u32 slot, const ser::World& world, const first_lig
     if (ocean_enabled_) {
         ocean_->attach(sinks);
     }
+    if (Status status = attach_waters(view.cull.frustum, eye, sinks); !status) {
+        return status;
+    }
     sinks.surfaces = &AuthoredFrame::surfaces;
     sinks.surfaces_user = this;
     for (const FramePassKind kind : {FramePassKind::DepthPrepass, FramePassKind::Shadow,
@@ -3757,6 +3762,9 @@ Status AuthoredFrame::capture(u32 slot, const ser::World& world, const first_lig
             !attached) {
             return attached;
         }
+        if (waters_ != nullptr) {
+            waters_->see_through(view.volumetric_fog);
+        }
     }
     // A hill or a wall outside the picture still throws its shadow into it.
     ShadowCullView casters;
@@ -3807,6 +3815,9 @@ Status AuthoredFrame::capture(u32 slot, const ser::World& world, const first_lig
             !status) {
             return status;
         }
+    }
+    if (Status status = prepare_waters(data, forward, editor_lighting); !status) {
+        return status;
     }
     if (Status status = bindings_.upload(slot, data); !status) {
         return status;
@@ -4238,6 +4249,9 @@ Status AuthoredFrame::execute_capture(AssemblyReport& report) noexcept {
     }
     if (executed && ocean_enabled_) {
         executed = ocean_->recorded;
+    }
+    if (executed && waters_ != nullptr) {
+        executed = waters_->recorded;
     }
     if (executed) {
         executed = copy_motion_readback(motion);

@@ -71,6 +71,7 @@ class PaintedFoliage;
 namespace cy::sample::editor_window {
 
 class OceanPreview;
+class WaterBodies;
 class PaintedPlants;
 struct FoliageDrawn;
 struct FoliageView;
@@ -348,6 +349,8 @@ public:
     }
     /// The last frame's fog: whether it had any, what the world says of it, and what it cost.
     [[nodiscard]] const AuthoredFog& fog() const noexcept { return fog_; }
+    /// The lakes the last frame's world had, or null.
+    [[nodiscard]] const WaterBodies* waters() const noexcept { return waters_.get(); }
     [[nodiscard]] const AuthoredExposure& exposure() const noexcept { return exposure_; }
     /// The last frame's bloom: whether it had any, what the world says of it, and what it cost.
     [[nodiscard]] const AuthoredBloom& bloom() const noexcept { return bloom_; }
@@ -492,6 +495,11 @@ private:
                                      const vfx::SimulationWorld* scene_vfx, Vec3 eye) noexcept;
 #endif
     [[nodiscard]] Status update_ocean(const scene::serialization::World& world, Vec3 eye) noexcept;
+    void read_waters(const scene::serialization::World& world, f64 seconds);
+    [[nodiscard]] Status attach_waters(const Frustum& frustum, Vec3 eye,
+                                       rendering::assembly::FrameSinks& sinks) noexcept;
+    [[nodiscard]] Status prepare_waters(const rendering::pipeline::FrameUpload& data, Vec3 forward,
+                                        bool editor_lighting) noexcept;
     [[nodiscard]] Status bind_scene_textures() noexcept;
     /// Put what soft shadows read beside their maps in slots that nothing else has this frame. How
     /// many are bound with them.
@@ -685,6 +693,8 @@ private:
     WorldWind world_wind_;
     std::unique_ptr<OceanPreview> ocean_;
     bool ocean_enabled_ = false;
+    /// Null until the world has a lake.
+    std::unique_ptr<WaterBodies> waters_;
     std::optional<std::pair<std::string, GraphFile>> preview_graph_;
     world::WorldVec3d field_camera_;
     rhi::BufferHandle wind_buffer_;

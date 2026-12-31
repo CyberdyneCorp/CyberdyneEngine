@@ -500,6 +500,14 @@ Create > Volumetric Fog and Create > Fog Volume, or `scene.create-fog` and `scen
 
 `smoke.editor_volumetric_fog` and `smoke.editor_fog_bounce` draw it, and with `CY_EDITOR_FOG_CAPTURE=<path>` keeps the pictures.
 
+## Lakes and pools
+
+Create > Lake and Create > Pool, or `scene.create-lake` over MCP. Any number of them, each at its own height, drawn with the ocean's
+water shading and rippled by the world's [wind](#wind). `runtime/authored_lakes.h` lists the fields, and the
+[water guide](../../docs/guides/water.md) says how to use them. A world without one draws the same bytes as before.
+
+`unit.editor_water_settings` and `smoke.editor_ocean` hold them.
+
 ## Wind
 
 Create > Wind, or `scene.create-wind` over MCP. One to a world, and everything that a wind moves follows it.

@@ -20,6 +20,10 @@ struct ReflectedSection {
     i32 offset = 0;
 };
 
+/// The frame's ambient light and its sun, as a water's shader takes them.
+void light_water(world::WorldPush& push, const rendering::pipeline::FrameUpload& data,
+                 Span<const render::LightDescription> lights) noexcept;
+
 class OceanPreview {
 public:
     OceanPreview(Allocator& allocator, rhi::Device& device) noexcept;
@@ -64,8 +68,6 @@ private:
         const water::OceanParams& sea, const world::WaterView& view) const noexcept;
     [[nodiscard]] Status buffer(rhi::BufferHandle& handle, u64 bytes,
                                 rhi::BufferUsage usage) noexcept;
-    void lighting(const rendering::pipeline::FrameUpload& data,
-                  Span<const render::LightDescription> lights) noexcept;
     void begin(const rendering::PassContext& context, rendering::ResourceId colour,
                rendering::ResourceId depth, bool snapshot, bool clear_depth) const noexcept;
     static rendering::PassId declare(rendering::RenderGraph& graph,

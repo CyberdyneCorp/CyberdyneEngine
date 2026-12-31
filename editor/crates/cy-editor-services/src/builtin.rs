@@ -55,6 +55,7 @@ pub fn register(registry: &mut Registry) -> Result<()> {
     crate::scene_exposure::register(registry)?;
     crate::scene_bloom::register(registry)?;
     crate::scene_wind::register(registry)?;
+    crate::scene_water::register(registry)?;
     crate::scene_light_size::register(registry)?;
     crate::duplicate::register(registry)?;
     // Any component the world's schema declares, added, removed and set by name. See
@@ -879,6 +880,8 @@ mod tests {
         let bloom = 1;
         // The world's wind, in `crate::scene_wind`.
         let wind = 1;
+        // Lakes and pools, in `crate::scene_water`.
+        let water = 1;
         // How wide a light is, in `crate::scene_light_size`.
         let light_size = 1;
         // The switch that hands the viewport's left drag to the terrain brush.
@@ -918,6 +921,7 @@ mod tests {
                 + exposure
                 + bloom
                 + wind
+                + water
                 + light_size
                 + terrain_brush
         );

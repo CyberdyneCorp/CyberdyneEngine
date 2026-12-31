@@ -4,9 +4,11 @@
 #include "golden.h"
 #include "motion_pixels.h"
 #include "transaction_bytes.h"
+#include "water_bodies.h"
 
 #include <cy/backends/rhi/backend.h>
 #include <cy/core/memory/system_allocator.h>
+#include <cy/scene/serialization/resolve.h>
 #include <cy/scene/serialization/worldfile.h>
 #include <cy/test/test.h>
 #include <cy_features.h>
@@ -223,6 +225,108 @@ void a_new_wind_comes_up(AuthoredFrame& frame, Allocator& alloc) {
                 0.01);
 }
 
+constexpr const char* kPierAnd = R"(cyworld 1
+type 1 runtime "Transform"
+  field 1 quat "rotation" ""
+  field 2 vec3 "translation" ""
+  field 3 vec3 "scale" ""
+type 2 runtime "MeshRenderer"
+  field 4 text "mesh" ""
+  field 5 vec3 "tint" ""
+type 3 runtime "Ocean"
+  field 6 bool "enabled" ""
+  field 9 float "sea_level_metres" ""
+type 4 runtime "Lake"
+  field 10 bool "enabled" ""
+  field 11 float "foam" ""
+type 5 runtime "Wind"
+  field 12 float "speed_mps" ""
+node 0 - "test" "Bed"
+  component 1
+    field 1 0 0 0 1
+    field 2 0 -2 0
+    field 3 1 1 1
+  component 2
+    field 4 "content/beauty/meshes/ground.cyprim"
+    field 5 1 0.8 0.45
+node 1 - "test" "Pier"
+  component 1
+    field 1 0 0 0 1
+    field 2 0 -2 0
+    field 3 1.5 1.2 1.5
+  component 2
+    field 4 "content/beauty/meshes/pillar.cyprim"
+    field 5 1 0.55 0.22
+)";
+
+/// The pier's bed and pillar, and `more` than them.
+Pixels pier_and(AuthoredFrame& frame, Allocator& alloc, const std::string& more, const char* label,
+                f32 seconds = 3.0F) {
+    reflect::TypeRegistry types;
+    CY_REQUIRE(reflect::register_scene_types(types));
+    ser::AuthoringSchema schema(alloc);
+    CY_REQUIRE(ser::build_authoring_schema(types, schema));
+    ser::World world(alloc);
+    CY_REQUIRE(ser::read_world(kPierAnd + more, kPath, world));
+    CY_REQUIRE(ser::resolve_against(world, schema));
+    return capture(frame, world, label, seconds);
+}
+
+std::string lake(int index, const char* at, const char* fields = "    field 10 true\n") {
+    return "node " + std::to_string(index) + " - \"test\" \"Lake\"\n  component 1\n    field 2 " +
+           at + "\n    field 3 5 1 5\n  component 4\n" + fields;
+}
+
+/// Lakes at their own heights, over the ground and under it, by themselves and with an ocean.
+void lakes_are_drawn(AuthoredFrame& frame, Allocator& alloc) {
+    const auto dry = pier_and(frame, alloc, "", "lake-none");
+    CY_CHECK_EQ(
+        changed(dry, pier_and(frame, alloc, lake(2, "0 0 0", "    field 10 false\n"), "lake-off")),
+        0U);
+    CY_CHECK(frame.waters() == nullptr);
+    const auto wet = pier_and(frame, alloc, lake(2, "0 0 0"), "lake");
+    const usize water = changed(dry, wet);
+    std::printf("a lake is %zu pixels, ", water);
+    CY_CHECK(water > dry.size() / 20);
+    CY_CHECK_LT(water, dry.size() / 2);
+    constexpr usize centre = ((kHeight / 2) * kWidth) + (kWidth / 2);
+    CY_CHECK_EQ(wet[centre], dry[centre]);  // The pillar stands out of it.
+    // Behind the camera, and under the ground.
+    CY_CHECK_EQ(changed(dry, pier_and(frame, alloc, lake(2, "0 0 60"), "lake-behind")), 0U);
+    CY_CHECK_EQ(changed(dry, pier_and(frame, alloc, lake(2, "0 -6 0"), "lake-buried")), 0U);
+
+    const auto two = pier_and(frame, alloc, lake(2, "0 0 0") + lake(3, "-4 -1 -1"), "lake-two");
+    CY_CHECK(changed(wet, two) > dry.size() / 100);
+    constexpr const char* kSea =
+        "node 2 - \"test\" \"Ocean\"\n  component 3\n    field 6 true\n"
+        "    field 9 -1.5\n";
+    const auto sea = pier_and(frame, alloc, kSea, "lake-sea");
+    const auto both = pier_and(frame, alloc, kSea + lake(3, "0 0 0"), "lake-and-sea");
+    const usize over = changed(sea, both);
+    std::printf("%zu over an ocean\n", over);
+    CY_CHECK(over > water / 2);
+    CY_CHECK_LT(over, water * 2);
+}
+
+/// Its ripples are the wind's: they run on with time, and in still air it is a mirror.
+void lakes_follow_the_wind(AuthoredFrame& frame, Allocator& alloc) {
+    const auto windy = [&](const char* speed, const char* label, f32 seconds) {
+        const std::string wind = std::string(
+                                     "node 3 - \"test\" \"Wind\"\n  component 5\n"
+                                     "    field 12 ") +
+                                 speed + "\n";
+        return pier_and(frame, alloc,
+                        lake(2, "0 0 0", "    field 10 true\n    field 11 0\n") + wind, label,
+                        seconds);
+    };
+    // Back in time, where there is no change of wind to wait for.
+    const auto still = windy("0", "lake-still", 1.0F);
+    CY_CHECK_LT(mean_difference(still, windy("0", "lake-still-later", 2.0F)), 0.001);
+    const auto blown = windy("12", "lake-blown", 0.5F);
+    CY_CHECK(changed(still, blown) > still.size() / 50);
+    CY_CHECK(changed(blown, windy("12", "lake-blown-later", 1.5F)) > still.size() / 50);
+}
+
 void count_errors(rhi::ValidationSeverity severity, const char* message, void* user) noexcept {
     if (severity == rhi::ValidationSeverity::Error) {
         ++*static_cast<u32*>(user);
@@ -259,6 +363,18 @@ void only_the_pier_takes_history(AuthoredFrame& frame, const ser::World& world) 
         }
     }
     CY_CHECK_EQ(water, usize{40} * 200U);
+}
+
+void a_lake_takes_no_history(AuthoredFrame& frame, Allocator& alloc) {
+    (void)pier_and(frame, alloc, lake(2, "0 0 0"), "lake-first");
+    (void)pier_and(frame, alloc, lake(2, "0 0 0"), "lake-second");
+    CY_CHECK_FALSE(frame.history_dropped());
+    const auto motion = frame.motion_texels();
+    CY_REQUIRE_EQ(motion.size(), usize{kWidth} * kHeight);
+    constexpr usize kInIt = (usize{260} * kWidth) + 220;
+    constexpr usize kBeside = (usize{260} * kWidth) + 40;
+    CY_CHECK_FALSE(takes_history(motion[kInIt], kInIt));
+    CY_CHECK(takes_history(motion[kBeside], kBeside));
 }
 
 constexpr u32 kSettle = 24;
@@ -334,6 +450,8 @@ CY_TEST_CASE("the authored editor viewport renders Ocean edits from the world") 
         ocean_only(frame, alloc);
         compare(frame, alloc);
         a_new_wind_comes_up(frame, alloc);
+        lakes_are_drawn(frame, alloc);
+        lakes_follow_the_wind(frame, alloc);
     }
     CY_CHECK_EQ(errors, 0U);
     rhi::destroy_device(alloc, device);
@@ -365,6 +483,7 @@ CY_TEST_CASE("the authored editor viewport's running water is not blurred by its
             if (temporal) {
                 only_the_pier_takes_history(frame, pier.world());
                 water_keeps_its_shape(frame, ocean, exact);
+                a_lake_takes_no_history(frame, alloc);
             }
         }
         rhi::destroy_device(alloc, device);

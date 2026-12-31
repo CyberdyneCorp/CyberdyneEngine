@@ -1,0 +1,18 @@
+MUTATIONS. Each was put in on its own, the suite built and run, and the change taken out again. Linux, Vulkan, NVIDIA.
+
+unit.editor_water_settings
+    a hidden lake is read                               red   a world has the lakes that are shown and enabled, in its order
+    a disabled lake is read                             red   a world has the lakes that are shown and enabled, in its order
+    a tilted object tilts its water                     red   a lake turns about the vertical and lies level however its object stands
+    an ellipse is a box                                 red   a lake turns about the vertical and lies level however its object stands
+    the clearness of red instead of green               red   one sees as far through a lake as it says, ...
+    the spectrum's ripples as they are                  red   no ripple of a lake stands out of the others
+    the world's wind is not used                        red   a lake has the wind's ripples, more on more water, and none in still air
+
+smoke.editor_ocean
+    lakes keep a history                                red   ... running water is not blurred by its history
+    lakes are drawn without the depth test              red   ... running water is not blurred by its history
+    the ocean's stage is lost behind the lakes'         red   the authored editor viewport renders Ocean edits from the world
+
+The first run of "a hidden lake is read" and "the spectrum's ripples as they are" was green. The cases were made stronger: one lake is
+hidden in the first, and the second's bound went from 0.40 to 0.27 between the 0.23 there is and the 0.32 of the spectrum's own.
