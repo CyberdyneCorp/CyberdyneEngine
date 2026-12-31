@@ -173,9 +173,13 @@ float4 shadeWater<let kAir : bool, let kDetail : bool>(VertexOutput input,
 
     float3 normal = normalize(input.normal);
     let toEye = normalize(push.eye.xyz - input.world);
-    if (dot(normal, toEye) < 0.0)
+    let away = dot(normal, toEye);
+    if (away < 0.0)
     {
-        normal = -normal;
+        // From in the water, its underside. From above it, the slope behind a wave, which a mesh of
+        // long triangles shows past where the smoothed normal has turned from the eye: bent back to
+        // edge on, for turned about it would mirror what is under the water.
+        normal = push.eye.y < input.world.y ? -normal : normalize(normal - (away - 1e-3) * toEye);
     }
     // The detail spectrum perturbs the reflection, Fresnel, the sun and the glow; the mesh's own
     // normal keeps the refraction's guard and the foam's light.
