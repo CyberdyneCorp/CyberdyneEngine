@@ -1,0 +1,23 @@
+Linux, Vulkan, NVIDIA RTX 5060, development build.
+
+BYTES. The 11 pictures of the ocean that smoke.editor_ocean keeps, from a build of the commit before the wind's change and from this one:
+every file the same. A valley with an ocean that does not say `underwater_view`, a lake and a river, from under the sea and from over the
+sea, the lake and the river, at 1920x1080, and the valley whose ocean does say so from over the sea: every file the same as from a build of
+the commit before.
+
+WHAT IS LOST. A pillar 8 m off, red and blue of 255: 101 and 60 in air, 5 and 62 under 3 m of the sea, 0 and 56 under 13 m.
+Half in a still lake: 0 of 230400 pixels wet over the line, 0 dry under it.
+
+COST. A valley of 512 m with an ocean, a lake, a river, clouds, trees and grass, 1920x1080, one frame from its start to the picture back on
+the processor. The median of 300 frames after 300, the middle of three runs, the commit before and this one:
+
+    over the sea, out of the water          10.07  10.09 ms
+    in the sea, near the bed                10.35  10.72 ms     +0.4 ms
+    in the sea, 6 m down                    11.44  11.32 ms     -0.1 ms
+    half in the sea                         10.52  10.87 ms     +0.4 ms
+    in the lake                             10.44  10.37 ms     -0.1 ms
+    half in the lake                         9.59  10.30 ms     +0.7 ms
+    in the river                            10.73  10.63 ms     -0.1 ms
+
+The card's clocks change from run to run: at lower ones half in the lake was 1.6 ms more, of 11.7. The surface from above is left out where
+all of the picture is under water. Before that a dive near the surface cost 4 ms more.

@@ -517,6 +517,15 @@ The [water guide](../../docs/guides/water.md#rivers) says how to use them. A wor
 
 `unit.editor_water_settings` and `smoke.editor_ocean` hold them.
 
+## Under water
+
+A camera in a lake, a river or an ocean whose `underwater_view` is on sees the world from in it. `runtime/under_water.cpp` says which
+water that is and how much of the picture begins there, without a device, and `runtime/under_water_pass.cpp` draws it after the waters:
+the water over the whole picture, then the surface's mesh from below. Where the whole picture is under water the surface is not drawn from
+above. The [water guide](../../docs/guides/water.md#under-water) says what it has and has not. A camera in no water has none of its passes.
+
+`unit.editor_water_settings` and `smoke.editor_ocean` hold it.
+
 ## Wind
 
 Create > Wind, or `scene.create-wind` over MCP. One to a world, and everything that a wind moves follows it.

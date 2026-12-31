@@ -75,13 +75,40 @@ The rest is on the object, and is what a lake has (`clarity_metres`, `silt`, `ri
 A river that runs through the whole picture costs 1.1 to 1.4 ms at 1920x1080 on an RTX 5060, or nothing out of the picture. Lakes and
 rivers have the sun's shadows on them.
 
+## Under water
+
+![Diving off the shore, from the editor's frame at 1920x1080](../design/images/authored-underwater.png)
+
+Move the camera into a lake, a river or the ocean, in the viewport or in a game, and the picture is one from in the water:
+
+- **Colour goes with the distance**, red first, by the water's own clearness, and it is darker the deeper one is.
+- **The surface is a mirror from below but for a window overhead**, in which is the sky and what stands on the shore. Both ripple with it.
+- **Half in**, there is one line where the surface crosses the glass, with a dark rim, and it goes with the waves.
+- **The net of sunlight** lies on what is under water, with the water's `caustic_strength`.
+- Fog stays above the water. Exposure and bloom work as in air. Particles lose their colour and fade with the distance.
+
+A lake and a river need nothing for it. **An ocean has the field `underwater_view`**: Create > Ocean turns it on, and a world saved before
+there was one is drawn as it was until it is turned on.
+
+Under water a frame at 1920x1080 costs what it did or up to 0.5 ms more on an RTX 5060, for the surface is no longer drawn from above. Half
+in it is 0.2 to 1.6 ms more. Out of the water it costs nothing.
+
+What it does not have:
+
+- What is above the surface is in the window only where the picture has it. Elsewhere in the window is the plain sky, without its clouds.
+- Glass and other see-through models look as in air, foam is not seen from below, and particles above the surface are not seen from under
+  it.
+- From in one water no other is seen.
+- No shafts of light, no bubbles, no drops on the glass, and sound is not muffled.
+
 ## Where it is held
 
 | Suite | What it holds |
 |---|---|
-| `unit.editor_water_settings` | What is read from the world, the outlines, the clearness, the wind's ripples, a river's course, speeds and joins, the Metal bindings |
-| `smoke.editor_ocean` | The pictures on a device: the same bytes without one, under the ground and behind the camera; with an ocean; still and blown; a river that runs and breaks; shadows on the water; no history |
+| `unit.editor_water_settings` | What is read from the world, the outlines, the clearness, the wind's ripples, a river's course, speeds and joins, which water an eye is in and how much of the picture, the Metal bindings |
+| `smoke.editor_ocean` | The pictures on a device: the same bytes without one, under the ground and behind the camera; with an ocean; still and blown; a river that runs and breaks; shadows on the water; no history; the ocean, a lake and a river from below and half in |
 | The editor's tests | Creating, dragging, laying and carving, with undo, and that the world they save is the one the runtime reads |
 
 `runtime/authored_lakes.h` and `runtime/authored_rivers.h` list the fields, `runtime/water_bodies.cpp` draws them, and the shader is
-`samples/10-world/shaders/water_body.slang`.
+`samples/10-world/shaders/water_body.slang`. Under water it is `runtime/under_water.h`, `runtime/under_water_pass.cpp` and
+`water_under.slang`.

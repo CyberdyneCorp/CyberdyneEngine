@@ -153,7 +153,8 @@ changing clarity, scattering, sea level or wind updates it and resets temporal h
 disabling or removing the Ocean skips the stage. In a world with a `Wind` object the sea has that
 wind in place of its own, and a new one comes up over four seconds. The preview uses authored wind, instantaneous
 breaking and the same detailed shore material, including the smoothed bed. Game weather,
-persistent foam, wet sand, cloud shadows and aerial volumes are sample-only.
+persistent foam, wet sand, cloud shadows and aerial volumes are sample-only. With `underwater_view` on, as a new Ocean has it, a
+camera under the surface sees [the world from in the water](water.md#under-water).
 
 ![The editor preview on Vulkan: the Ocean disabled, enabled and edited, and reopened](../design/images/ocean-editor-vulkan.png)
 
@@ -195,7 +196,8 @@ water yet.
   depth contours; wave sets are a fixed modulation, not a wave-group simulation.
 - The detail spectrum is a sum of 48 trains per pixel, not an FFT: it does not tile, but it
   costs per pixel what an FFT would precompute once (see the quality tiers above).
-- The underwater view is one fixture, not a general medium; no light shafts or bubbles.
+- The sample's underwater view is one fixture; worlds made in the editor have [their own](water.md#under-water).
+  Neither has light shafts or bubbles.
 - No integrated GPU budget for the water; runtime is checked on Metal (Apple M3 Pro) and Vulkan
   (RTX 5060), not on D3D12.
 - Against Unreal Engine 5's Water plugin it still lacks breaking-wave curl and mist, foam with
