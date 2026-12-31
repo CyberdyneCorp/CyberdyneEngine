@@ -23,8 +23,9 @@ pub struct EngineField {
     pub tooltip: &'static str,
 }
 
-/// The fields with a range. `samples/05b-editor-window/runtime/authored_bloom.h` reads these.
-pub const ENGINE_FIELDS: [EngineField; 3] = [
+/// The fields with a range. `samples/05b-editor-window/runtime/authored_bloom.h` and `authored_wind.h`
+/// read these.
+pub const ENGINE_FIELDS: [EngineField; 6] = [
     EngineField {
         component: "Bloom",
         field: "intensity",
@@ -46,6 +47,28 @@ pub const ENGINE_FIELDS: [EngineField; 3] = [
         minimum: 0.0,
         maximum: 1.0,
         tooltip: "How far the glow reaches: 0 is a tight one, 1 the widest.",
+    },
+    EngineField {
+        component: "Wind",
+        field: "direction_degrees",
+        minimum: 0.0,
+        maximum: 360.0,
+        tooltip: "Where the wind blows to: 0 is along +x and 90 along +z, as an Ocean has it.",
+    },
+    EngineField {
+        component: "Wind",
+        field: "speed_mps",
+        minimum: 0.0,
+        maximum: 50.0,
+        tooltip: "Metres a second: 0 is still air, 3 a light breeze, 10 a fresh one, 20 a gale. \
+                  It is the ocean's too, in place of the Ocean's own.",
+    },
+    EngineField {
+        component: "Wind",
+        field: "gustiness",
+        minimum: 0.0,
+        maximum: 1.0,
+        tooltip: "How much of the speed comes and goes: 0 blows evenly.",
     },
 ];
 

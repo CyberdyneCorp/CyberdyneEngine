@@ -2,6 +2,7 @@
 #pragma once
 
 #include "../../10-world/water_surface.h"
+#include "sea_change.h"
 
 #include <cy/rendering/assembly/frame_assembly.h>
 #include <cy/rendering/pipeline/frame_bindings.h>
@@ -52,8 +53,15 @@ private:
     [[nodiscard]] Status make_pipeline(Picture picture,
                                        rhi::GraphicsPipelineHandle& result) noexcept;
     static void background(const rendering::PassContext& context, void* user) noexcept;
-    [[nodiscard]] Status prepare_mesh(const water::DisplacementModel& model,
-                                      const world::WaterView& view) noexcept;
+    /// The surface under the sea there is, or under both of a sea that changes.
+    [[nodiscard]] Status prepare_mesh(const world::WaterView& view) noexcept;
+    /// One vertex of the drawn surface, and how far the wave there breaks, 0 to 1.
+    [[nodiscard]] world::WaterVertex surface_at(usize vertex, Vec3 offset,
+                                                f32& breaking) const noexcept;
+    [[nodiscard]] Status build(water::OceanSurface& surface, const water::OceanParams& sea,
+                               const world::WaterView& view) const noexcept;
+    [[nodiscard]] Expected<world::WaterParams, Error> parameters(
+        const water::OceanParams& sea, const world::WaterView& view) const noexcept;
     [[nodiscard]] Status buffer(rhi::BufferHandle& handle, u64 bytes,
                                 rhi::BufferUsage usage) noexcept;
     void lighting(const rendering::pipeline::FrameUpload& data,
@@ -74,6 +82,9 @@ private:
 
     rhi::Device& device_;
     water::OceanSurface ocean_;
+    /// The sea that goes, while `change_` is on its way.
+    water::OceanSurface leaving_;
+    SeaChange change_;
     world::WaterSurface surface_;
     world::WaterTargets targets_;
     world::WorldPush push_;

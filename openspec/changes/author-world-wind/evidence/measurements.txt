@@ -1,0 +1,21 @@
+Linux, Vulkan, NVIDIA RTX 5060, development build.
+
+BYTES. The pictures that smoke.editor_ocean, smoke.editor_volumetric_clouds and smoke.editor_volumetric_fog keep, 31 of them, from a build
+of the commit before this change and from this one: every file the same.
+
+COST. The open sea alone, 1920x1080, one frame from its start to the picture back on the processor, median of 200, two runs:
+
+    a sea that stands                   7.22  7.35 ms
+    a sea that changes to another       8.81  8.28 ms
+
+Without a change of wind the frame does the work it did.
+
+HOW MUCH MOVES. smoke.editor_foliage, 640x360: pixels a third of a second changes among firs and ferns, and the longest motion in a
+sixtieth among grass.
+
+    still air                0        0.000 px
+    no Wind                  6538     0.708 px
+    14 m/s                   21060    2.564 px
+
+THE DROP. smoke.editor_ocean: the mean difference between frames a thirtieth of a second apart is at most 4.61/255 at 9.5 m/s, and
+at most 3.42/255 in the 4.3 s after the wind drops to nothing.

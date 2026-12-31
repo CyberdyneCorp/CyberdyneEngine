@@ -220,6 +220,12 @@ CY_TEST_CASE("the world's wind carries each mist at its own speed, and that is n
     drift_fog(mist, 100.0);
     drift_fog(mist, 4.0);
     check_near(mist.height.noise.drift, kWorldWind * 2.0F);
+    // A wind the world has set carries them as far as it has blown.
+    WorldWind set;
+    set.step({.authored = true, .velocity = Vec3{0.0F, 0.0F, -8.0F}}, 4.0);
+    drift_fog(mist, 4.0, set);
+    check_near(mist.height.noise.drift, Vec3{0.0F, 0.0F, -16.0F});
+    check_near(mist.volumes[0].volume.noise.drift, Vec3{0.0F, 0.0F, -64.0F});
     // And a change of any of the three is an edit.
     AuthoredFogSettings changed = mist;
     f32* const fields[] = {&changed.noise_speed, &changed.volumes[0].volume.noise.scale,

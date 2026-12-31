@@ -153,13 +153,6 @@ void ocean_only(AuthoredFrame& frame, Allocator& alloc) {
     CY_CHECK(changed(current, capture(frame, ocean, "ocean-later", 4.0F)) > current.size() / 20);
 }
 
-void count_errors(rhi::ValidationSeverity severity, const char* message, void* user) noexcept {
-    if (severity == rhi::ValidationSeverity::Error) {
-        ++*static_cast<u32*>(user);
-        std::fprintf(stderr, "ocean viewport: %s\n", message);
-    }
-}
-
 /// Of a colour channel, over the lower half of the picture.
 f64 mean_difference(const Pixels& a, const Pixels& b) {
     const usize half = a.size() / 2;
@@ -171,6 +164,70 @@ f64 mean_difference(const Pixels& a, const Pixels& b) {
         }
     }
     return static_cast<f64>(sum) / (static_cast<f64>(half) * 3.0);
+}
+
+void read_windy_ocean(ser::World& ocean, f32 speed, f32 heading) {
+    const std::string text = R"(cyworld 1
+type 1 runtime "Ocean"
+  field 1 bool "enabled" ""
+type 2 runtime "Wind"
+  field 2 float "speed_mps" ""
+  field 3 float "direction_degrees" ""
+node 0 - "test" "Ocean"
+  component 1
+    field 1 true
+node 1 - "test" "Wind"
+  component 2
+    field 2 )" + std::to_string(speed) +
+                             "\n    field 3 " + std::to_string(heading) + "\n";
+    CY_REQUIRE(ser::read_world(text, kPath, ocean));
+}
+
+/// The sea has the wind it had where the world's is the same, and comes to another a little a
+/// frame.
+void a_new_wind_comes_up(AuthoredFrame& frame, Allocator& alloc) {
+    ser::World ocean(alloc);
+    read_ocean_only(ocean);
+    ser::World same(alloc);
+    // What an `Ocean` that says nothing has.
+    read_windy_ocean(same, 9.5F, 20.0F);
+    const auto before = capture(frame, ocean, "own-wind");
+    CY_CHECK_EQ(changed(before, capture(frame, same, "same-wind")), 0U);
+
+    ser::World calm(alloc);
+    read_windy_ocean(calm, 0.0F, 0.0F);
+    const auto flat = capture(frame, calm, "calm");
+    CY_CHECK(changed(before, flat) > flat.size() / 4);
+    // Back in time, where there is no change to wait for.
+    constexpr f32 kFrom = 1.0F;
+    Pixels last = capture(frame, same, "blowing", kFrom);
+    f64 ordinary = 0.0;
+    f64 changing = 0.0;
+    constexpr u32 kEach = 60;
+    constexpr f32 kStep = 1.0F / 30.0F;
+    for (u32 step = 1; step <= kEach + 130; ++step) {
+        const f32 seconds = kFrom + (static_cast<f32>(step) * kStep);
+        const bool turned = step > kEach;
+        CY_REQUIRE(frame.render(turned ? calm : same, from_the_pier(), true, nullptr, seconds));
+        const auto shown = frame.pixels();
+        Pixels now{shown.begin(), shown.end()};
+        f64& most = turned ? changing : ordinary;
+        most = std::max(most, mean_difference(last, now));
+        last = std::move(now);
+    }
+    std::printf("a frame changes %.2f/255 in a wind, %.2f at most as it drops\n", ordinary,
+                changing);
+    CY_CHECK_LT(changing, ordinary * 1.5);
+    CY_CHECK_LT(mean_difference(last, capture(frame, calm, "calmed",
+                                              kFrom + (static_cast<f32>(kEach + 130) * kStep))),
+                0.01);
+}
+
+void count_errors(rhi::ValidationSeverity severity, const char* message, void* user) noexcept {
+    if (severity == rhi::ValidationSeverity::Error) {
+        ++*static_cast<u32*>(user);
+        std::fprintf(stderr, "ocean viewport: %s\n", message);
+    }
 }
 
 /// Whether a pixel's motion leads into the picture, where its history is taken from.
@@ -276,6 +333,7 @@ CY_TEST_CASE("the authored editor viewport renders Ocean edits from the world") 
         CY_REQUIRE(initialized.has_value());
         ocean_only(frame, alloc);
         compare(frame, alloc);
+        a_new_wind_comes_up(frame, alloc);
     }
     CY_CHECK_EQ(errors, 0U);
     rhi::destroy_device(alloc, device);

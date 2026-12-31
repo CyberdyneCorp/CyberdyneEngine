@@ -234,9 +234,10 @@ pub(super) fn show(panels: &mut Panels<'_>, ui: &mut egui::Ui) {
 }
 
 /// What a world has one of, and which has nothing to ask for: the menu's words and the command.
-const WORLD_SETTINGS: [(&str, &str); 3] = [
+const WORLD_SETTINGS: [(&str, &str); 4] = [
     ("Exposure", "scene.create-exposure"),
     ("Bloom", "scene.create-bloom"),
+    ("Wind", "scene.create-wind"),
     ("Volumetric Fog", "scene.create-fog"),
 ];
 

@@ -8,6 +8,7 @@
 
 #include <algorithm>
 #include <cstring>
+#include <thread>
 
 namespace cy::sample::editor_window {
 namespace {
@@ -18,6 +19,7 @@ constexpr rhi::Format kHdr = rhi::Format::Rgba16Sfloat;
 /// The depth prepass's motion vectors.
 constexpr rhi::Format kMotion = rhi::Format::Rg16Sfloat;
 constexpr auto kGraphics = rhi::ShaderStage::Vertex | rhi::ShaderStage::Fragment;
+constexpr u64 kSeed = 0x10'0D'5E'ED'C0DEULL;
 constexpr f32 kSceneUnits = 65536.0F;  // AuthoredFrame resolves at -16 stops.
 
 template <usize N, usize M>
@@ -56,7 +58,7 @@ Vec4 rgba(Vec3 value) noexcept {
 }  // namespace
 
 OceanPreview::OceanPreview(Allocator& allocator, rhi::Device& device) noexcept
-    : device_(device), ocean_(allocator) {}
+    : device_(device), ocean_(allocator), leaving_(allocator) {}
 
 OceanPreview::~OceanPreview() {
     surface_.destroy(device_);
@@ -250,8 +252,12 @@ Status OceanPreview::initialize(const assembly::AssemblyDescription& desc) noexc
     return surface_.create(device_, atmosphere_layout_, kHdr, width_, height_);
 }
 
-Status OceanPreview::prepare_mesh(const water::DisplacementModel& model,
-                                  const WaterView& view) noexcept {
+Status OceanPreview::build(water::OceanSurface& surface, const water::OceanParams& sea,
+                           const WaterView& view) const noexcept {
+    auto model = water::build_ocean_model(sea, kSeed);
+    if (!model) {
+        return make_unexpected(model.error());
+    }
     // Fixed topology, so the three mapped buffers can be reused after each viewport fence.
     water::OceanSurfaceParams patch;
     patch.rings = 7;
@@ -259,12 +265,28 @@ Status OceanPreview::prepare_mesh(const water::DisplacementModel& model,
     patch.near_cell_metres = 1.5F;
     patch.stitch_ring_edges = true;
     patch.visual_cross_swell = actor.visual_ripples;
-    patch.visual_cross_swell_heading_degrees = actor.params.wind_direction_degrees;
-    if (auto status = ocean_.configure(patch); !status) {
+    patch.visual_cross_swell_heading_degrees = sea.wind_direction_degrees;
+    if (auto status = surface.configure(patch); !status) {
         return status;
     }
-    if (auto status = ocean_.build(model, view.centre, view.water_time); !status) {
-        return status;
+    return surface.build(*model, view.centre, view.water_time);
+}
+
+Status OceanPreview::prepare_mesh(const WaterView& view) noexcept {
+    // Two seas while one gives way to the other, for no longer than one takes.
+    Status left = ok();
+    std::thread leaving;
+    if (change_.changing()) {
+        leaving = std::thread([&] { left = build(leaving_, change_.from(), view); });
+    }
+    const Status came = build(ocean_, change_.to(), view);
+    if (leaving.joinable()) {
+        leaving.join();
+    }
+    for (const Status& status : {left, came}) {
+        if (!status) {
+            return status;
+        }
     }
     const auto count = ocean_.vertex_count();
     const auto bytes = ocean_.indices().size() * sizeof(u32);
@@ -283,14 +305,40 @@ Status OceanPreview::prepare_mesh(const water::DisplacementModel& model,
     const auto origin = ocean_.origin();
     const Vec3 offset{static_cast<f32>(origin.x - view.centre.x), view.level,
                       static_cast<f32>(origin.z - view.centre.z)};
+    // The mapped memory is slow to read, so what goes there is written once.
     for (usize i = 0; i < count; ++i) {
-        vertices[i] = {ocean_.positions()[i] + offset, ocean_.normals()[i]};
-        const f32 breaking =
-            ocean_.breaking().empty() ? 0.0F : std::clamp(ocean_.breaking()[i], 0.0F, 1.0F);
+        f32 breaking = 0.0F;
+        vertices[i] = surface_at(i, offset, breaking);
         colours[i] = {0.02F + (0.83F * breaking), 0, 0};
     }
     std::memcpy(device_.buffer_mapped_pointer(triangles_), ocean_.indices().data(), bytes);
     return ok();
+}
+
+WaterVertex OceanPreview::surface_at(usize vertex, Vec3 offset, f32& breaking) const noexcept {
+    const auto broken = [vertex](const water::OceanSurface& surface) {
+        return surface.breaking().empty() ? 0.0F
+                                          : std::clamp(surface.breaking()[vertex], 0.0F, 1.0F);
+    };
+    WaterVertex out{ocean_.positions()[vertex] + offset, ocean_.normals()[vertex]};
+    breaking = broken(ocean_);
+    if (change_.changing()) {
+        const f32 share = change_.share();
+        const f32 was = broken(leaving_);
+        out.position = lerp(leaving_.positions()[vertex] + offset, out.position, share);
+        out.normal = normalize(lerp(leaving_.normals()[vertex], out.normal, share));
+        breaking = was + ((breaking - was) * share);
+    }
+    return out;
+}
+
+Expected<WaterParams, Error> OceanPreview::parameters(const water::OceanParams& sea,
+                                                      const WaterView& view) const noexcept {
+    auto model = water::build_ocean_model(sea, kSeed);
+    if (!model) {
+        return make_unexpected(model.error());
+    }
+    return ocean_parameters(actor.material, view, &*model, sea, actor.visual_ripples, true);
 }
 
 void OceanPreview::lighting(const pipeline::FrameUpload& data,
@@ -342,19 +390,22 @@ Status OceanPreview::prepare(const pipeline::FrameUpload& data, const sky::SkyVi
             rows[i][j] = view.world_to_clip.at(i, j) = data.view.relative_to_clip[(i * 4) + j];
         }
     }
-    auto model = water::build_ocean_model(actor.params, 0x10'0D'5E'ED'C0DEULL);
-    if (!model) {
-        return make_unexpected(model.error());
-    }
-    if (auto status = prepare_mesh(*model, view); !status) {
+    change_.step(actor.params, view.water_time);
+    if (auto status = prepare_mesh(view); !status) {
         return status;
     }
     view.mesh_near_cell_metres = ocean_.params().near_cell_metres;
     view.mesh_ring_quads = ocean_.params().ring_quads;
-    auto params =
-        ocean_parameters(actor.material, view, &*model, actor.params, actor.visual_ripples, true);
+    auto params = parameters(change_.to(), view);
     if (!params) {
         return make_unexpected(params.error());
+    }
+    if (change_.changing()) {
+        auto leaving = parameters(change_.from(), view);
+        if (!leaving) {
+            return make_unexpected(leaving.error());
+        }
+        *params = mix_seas(*leaving, *params, change_.share());
     }
     // Unlike the world sample's fixed centre, the preview rebases at each eye.
     // Restore scene coordinates for the shared detailed foam field.

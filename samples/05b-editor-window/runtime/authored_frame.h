@@ -34,6 +34,7 @@
 #include "authored_fog.h"
 #include "authored_gi.h"
 #include "authored_lamp_shadows.h"
+#include "authored_wind.h"
 #include "frame_history.h"
 #include "frame_overlay.h"
 #include "ground_materials.h"
@@ -435,6 +436,8 @@ private:
     [[nodiscard]] MaterialVariant* variant_of(u32 slot) noexcept;
     [[nodiscard]] const MaterialVariant* variant_of(u32 slot) const noexcept;
     [[nodiscard]] Status ensure_wind_field() noexcept;
+    /// Whether the field that materials read their wind from is this place's and this wind's.
+    [[nodiscard]] bool wind_field_fits() const noexcept;
     [[nodiscard]] Status bind_graph_variants(u32 frame_slot) noexcept;
     void release_graph_variant(MaterialVariant& variant) noexcept;
     [[nodiscard]] Status build_instances(const scene::serialization::World& world, Vec3 eye,
@@ -679,6 +682,7 @@ private:
     /// The graphs read from disk since this build of the scene began.
     std::vector<std::string> graphs_read_;
     std::unique_ptr<WindFieldPreview> wind_;
+    WorldWind world_wind_;
     std::unique_ptr<OceanPreview> ocean_;
     bool ocean_enabled_ = false;
     std::optional<std::pair<std::string, GraphFile>> preview_graph_;

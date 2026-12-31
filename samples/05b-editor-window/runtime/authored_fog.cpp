@@ -3,8 +3,6 @@
 
 #include "authored_fog.h"
 
-#include "authored_wind.h"
-
 #include <cy/core/math/scalar.h>
 #include <cy/rendering/assembly/frame_assembly.h>
 #include <cy/scene/serialization/component_reader.h>
@@ -173,9 +171,11 @@ void AuthoredFogSettings::append_to(std::vector<f32>& out) const {
     }
 }
 
-void drift_fog(AuthoredFogSettings& settings, f64 seconds) noexcept {
-    const auto carry = [seconds](fog::FogNoise& noise, f32 speed) {
-        noise.drift = fog::fog_noise_drift(kWorldWind * speed, seconds, noise.scale);
+void drift_fog(AuthoredFogSettings& settings, f64 seconds, const WorldWind& wind) noexcept {
+    const auto carry = [seconds, &wind](fog::FogNoise& noise, f32 speed) {
+        noise.drift = wind.usual() ? fog::fog_noise_drift(kWorldWind * speed, seconds, noise.scale)
+                                   : wind.carried(speed, static_cast<f64>(fog::kFogNoisePeriod) *
+                                                             static_cast<f64>(noise.scale));
     };
     carry(settings.height.noise, settings.noise_speed);
     for (AuthoredFogVolume& authored : settings.volumes) {
@@ -310,10 +310,10 @@ u32 choose_fog_volumes(const AuthoredFogSettings& settings, Vec3 eye, Vec3 forwa
     return static_cast<u32>(seen.size()) - out.volume_count;
 }
 
-Status AuthoredFog::update(const ser::World& world, f64 seconds, rhi::Format color,
-                           rendering::TemporalFramework& temporal) noexcept {
+Status AuthoredFog::update(const ser::World& world, f64 seconds, const WorldWind& wind,
+                           rhi::Format color, rendering::TemporalFramework& temporal) noexcept {
     settings_ = read_fog(world);
-    drift_fog(settings_, seconds);
+    drift_fog(settings_, seconds, wind);
     left_out_ = 0;
     active_ = settings_.present() && fog::FogPass::supported(*device_);
     if (!active_) {

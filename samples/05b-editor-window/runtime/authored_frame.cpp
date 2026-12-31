@@ -68,6 +68,9 @@ constexpr u32 kPlantMaterials = 16;
 constexpr u32 kFirstPlantMaterial = kSkinnedMaterialSlot - kPlantMaterials;
 /// What an object is drawn with when its own material cannot be, before those.
 constexpr u32 kErrorMaterialSlot = kFirstPlantMaterial - 1;
+/// How far, in metres a second, the field that materials read their wind from may be behind a wind
+/// that is still changing.
+constexpr f32 kWindFieldStep = 0.5F;
 constexpr const char* kTexturesFull = "the frame has no room for another texture";
 /// The scene's instances, then the painted plants.
 constexpr u32 kRows = kCapacity + PaintedPlants::kCapacity;
@@ -803,8 +806,8 @@ struct AuthoredFrame::CloudPreview {
 
     Status prepare(const CloudActorSettings& settings, rendering::RenderGraph& graph,
                    const rendering::assembly::FrameAssembly& assembly,
-                   const first_light::Camera& camera, f32 time, f32 fov, Vec3 to_sun,
-                   f32 sky_scale) noexcept {
+                   const first_light::Camera& camera, f32 time, const WorldWind& wind, f32 fov,
+                   Vec3 to_sun, f32 sky_scale) noexcept {
         if (Status status = create(assembly.description().color_format); !status) {
             return status;
         }
@@ -823,6 +826,9 @@ struct AuthoredFrame::CloudPreview {
         sky::CloudField field;
         field.map = &map;
         field.layers = recipe.layers;
+        for (sky::CloudLayer& layer : field.layers.layers) {
+            layer.wind = wind.aloft(layer.wind);
+        }
         field.seed = settings.seed;
         sky::CloudDensityFrame frame;
         frame.field = empty ? nullptr : &field;
@@ -1396,8 +1402,18 @@ Expected<u32, Error> AuthoredFrame::graph_material_slot(const ser::World& world,
     return slot;
 }
 
+bool AuthoredFrame::wind_field_fits() const noexcept {
+    if (!wind_->covers(field_camera_)) {
+        return false;
+    }
+    const Vec3 steady = world_wind_.steady();
+    const f32 off = length(Vec2{steady.x, steady.z} - wind_->prevailing());
+    // A new wind on its way is taken up in steps: making the field stops the frame.
+    return world_wind_.usual() || off == 0.0F || (off < kWindFieldStep && world_wind_.easing());
+}
+
 Status AuthoredFrame::ensure_wind_field() noexcept {
-    if (wind_ != nullptr && wind_->covers(field_camera_)) {
+    if (wind_ != nullptr && wind_field_fits()) {
         return ok();
     }
     if (device_->descriptor_model() != rhi::DescriptorModel::Bindless) {
@@ -1405,7 +1421,10 @@ Status AuthoredFrame::ensure_wind_field() noexcept {
                     "authored scene wind graphs require bindless environment fields");
     }
     auto preview = std::make_unique<WindFieldPreview>(*allocator_);
-    if (Status prepared = preview->initialize(field_camera_); !prepared) {
+    const Vec3 steady = world_wind_.steady();
+    const Vec2 prevailing =
+        world_wind_.usual() ? WindFieldPreview::kPreviewWind : Vec2{steady.x, steady.z};
+    if (Status prepared = preview->initialize(field_camera_, prevailing); !prepared) {
         return prepared;
     }
     const auto words = preview->image().words.span();
@@ -2827,6 +2846,8 @@ FoliageView AuthoredFrame::foliage_view(const first_light::Camera& camera,
     out.fov_y_radians = field_of_view(camera);
     out.height = height_;
     out.seconds = seconds;
+    out.wind = world_wind_.now();
+    out.previous_wind = world_wind_.before();
     const Mat4 projection = perspective_reversed_z(
         out.fov_y_radians, static_cast<f32>(width_) / static_cast<f32>(height_),
         camera.near_plane > 0.0F ? camera.near_plane : 0.1F, 10000.0F);
@@ -3135,11 +3156,17 @@ Status AuthoredFrame::update_ocean(const ser::World& world, Vec3 eye) noexcept {
         }
         ocean_ = std::move(preview);
     }
-    const auto& actor = **settings;
+    auto& actor = **settings;
+    if (world_wind_.settings().authored) {
+        blow_over(world_wind_.settings(), actor.params);
+    }
     ocean_->actor = actor;
     sign_shading(actor.params.sea_level);
-    sign_shading(actor.params.wind_speed_mps);
-    sign_shading(actor.params.wind_direction_degrees);
+    // The world's wind is no edit of the sea: it comes up by itself.
+    if (!world_wind_.settings().authored) {
+        sign_shading(actor.params.wind_speed_mps);
+        sign_shading(actor.params.wind_direction_degrees);
+    }
     sign_shading(actor.params.choppiness);
     sign_shading(actor.params.fetch_km);
     sign_shading(actor.params.swell_height_metres);
@@ -3181,7 +3208,10 @@ Status AuthoredFrame::render(const ser::World& world, const first_light::Camera&
                    static_cast<f32>(camera.position[2])};
     field_camera_ =
         cy::world::WorldVec3d{camera.position[0], camera.position[1], camera.position[2]};
-    if (wind_ != nullptr && !wind_->covers(field_camera_)) {
+    const f32 seconds = time_seconds.value_or(
+        std::chrono::duration<f32>(std::chrono::steady_clock::now() - time_origin_).count());
+    world_wind_.step(read_wind(world), static_cast<f64>(seconds));
+    if (wind_ != nullptr && !wind_field_fits()) {
         if (Status refreshed = ensure_wind_field(); !refreshed) {
             return refreshed;
         }
@@ -3194,8 +3224,6 @@ Status AuthoredFrame::render(const ser::World& world, const first_light::Camera&
         !status) {
         return status;
     }
-    const f32 seconds = time_seconds.value_or(
-        std::chrono::duration<f32>(std::chrono::steady_clock::now() - time_origin_).count());
     const FoliageView looks = foliage_view(camera, seconds);
     const Mat4 terrain_stands = terrain_place_ ? terrain_place_->matrix : Mat4::identity();
     if (Status status = place_plants(looks, terrain_stands); !status) {
@@ -3238,7 +3266,7 @@ Status AuthoredFrame::render(const ser::World& world, const first_light::Camera&
         sign_shading(exposure_.settings().sky_stops);
         sign_shading(studio_fill());
     }
-    if (Status made = fog_.update(world, static_cast<f64>(seconds),
+    if (Status made = fog_.update(world, static_cast<f64>(seconds), world_wind_,
                                   assembly_.description().color_format, assembly_.temporal());
         !made) {
         return made;
@@ -3709,8 +3737,8 @@ Status AuthoredFrame::capture(u32 slot, const ser::World& world, const first_lig
         const f32 seconds = time_seconds.value_or(
             std::chrono::duration<f32>(std::chrono::steady_clock::now() - time_origin_).count());
         if (Status prepared =
-                cloud_preview_->prepare(*clouds, graph_, assembly_, camera, seconds, fov, to_sun,
-                                        exposure_.settings().sky_scale());
+                cloud_preview_->prepare(*clouds, graph_, assembly_, camera, seconds, world_wind_,
+                                        fov, to_sun, exposure_.settings().sky_scale());
             !prepared) {
             cloud_preview_.reset();
             return prepared;

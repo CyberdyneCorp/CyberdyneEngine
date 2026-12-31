@@ -150,7 +150,8 @@ The flags, the matched captures and their history are in
 Create an Ocean in the Hierarchy or open `samples/05b-editor-window/runtime/tests/ocean.cyworld`.
 The viewport (`runtime/ocean_preview.cpp`) builds the moving surface from the enabled actor;
 changing clarity, scattering, sea level or wind updates it and resets temporal history, and
-disabling or removing the Ocean skips the stage. The preview uses authored wind, instantaneous
+disabling or removing the Ocean skips the stage. In a world with a `Wind` object the sea has that
+wind in place of its own, and a new one comes up over four seconds. The preview uses authored wind, instantaneous
 breaking and the same detailed shore material, including the smoothed bed. Game weather,
 persistent foam, wet sand, cloud shadows and aerial volumes are sample-only.
 
