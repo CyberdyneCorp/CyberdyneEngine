@@ -373,7 +373,19 @@ CY_TEST_CASE("the sky's irradiance is reused while the atmosphere, the eye and t
         CY_CHECK_FALSE(walked.sky_rebuilt);
     }
 
-    // The camera climbs: the eye the sky is integrated from moves, and so does the irradiance.
+    // REGRESSION. The camera zooms out by 20 m: a rebuild of all of it was ten milliseconds of the
+    // frame. The table is built over frames now, and the irradiance comes in the one that takes it.
+    view.cull.camera_position.y += 20.0F;
+    for (u32 step = 1; step <= cy::rendering::sky::kSkyFollowFrames; ++step) {
+        const bool last = step == cy::rendering::sky::kSkyFollowFrames;
+        RenderGraph zooming(allocator());
+        AssemblyReport zoomed;
+        CY_REQUIRE(assembly.assemble(index, view, FrameSinks{}, zooming, zoomed).has_value());
+        CY_CHECK_EQ(zoomed.sky_rebuilt, last);
+        CY_CHECK_EQ(zoomed.sky_irradiance_reused, !last);
+    }
+
+    // The camera is cut to far above: all of it at once.
     view.cull.camera_position.y += 200.0F;
     RenderGraph third(allocator());
     AssemblyReport c;

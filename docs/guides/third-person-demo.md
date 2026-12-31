@@ -314,7 +314,8 @@ machine. The run's frames of 30 ms and more were four things:
 
 * **The sky, integrated again as the eye climbed.** The irradiance and the view table were rebuilt on
   one thread, 9 ms, each time the camera rose half a metre, on the same frames of every run. They now
-  hold until the eye has moved four metres (`sky::same_sky_place`), and are built on the workers.
+  hold until the eye has moved four metres (`sky::same_sky_place`), and are built on the workers,
+  eight frames to a table when only the eye has moved (`SkyViewTable::follow`).
 * **The device's clock after a still.** While a PNG is written the device idles, and the next few
   frames take it four to six times as long. All 31 such frames in twelve runs were within 12 frames of
   a still. Playing writes none, and `--no-stills` times a run without them.

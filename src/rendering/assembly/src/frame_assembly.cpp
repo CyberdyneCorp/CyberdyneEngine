@@ -1017,7 +1017,7 @@ Status FrameAssembly::update_sky(const AssemblyView& view, AssemblyReport& out) 
     const Vec3 eye = sky::ground_position(view.atmosphere, view.cull.camera_position.y);
 
     const Expected<bool, Error> rebuilt =
-        sky_.update(view.atmosphere, eye, view.sun_direction, jobs_);
+        sky_.follow(view.atmosphere, eye, view.sun_direction, jobs_);
     if (!rebuilt) {
         return make_unexpected(rebuilt.error());
     }
@@ -1028,8 +1028,9 @@ Status FrameAssembly::update_sky(const AssemblyView& view, AssemblyReport& out) 
     // allowed the few metres the sky's table is (`sky::same_sky_place`), measured from where the
     // irradiance was integrated so that a slow climb cannot drift: compared exactly, a camera
     // following a walker over a hill paid for the integral every half metre.
+    // While the table follows the eye over frames the irradiance waits for it.
     if (sky_irradiance_cached_ && !*rebuilt &&
-        sky::same_sky_place(view.atmosphere, sky_irradiance_eye_, eye) &&
+        (sky_.following() || sky::same_sky_place(view.atmosphere, sky_irradiance_eye_, eye)) &&
         view.sun_direction == sky_irradiance_sun_ &&
         same_atmosphere(view.atmosphere, sky_irradiance_atmosphere_)) {
         out.sky_irradiance_reused = true;

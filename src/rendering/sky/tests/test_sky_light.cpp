@@ -30,6 +30,7 @@ using cy::rendering::sky::CelestialModel;
 using cy::rendering::sky::earth_atmosphere;
 using cy::rendering::sky::fit_sky_gradient;
 using cy::rendering::sky::ground_position;
+using cy::rendering::sky::kSkyFollowFrames;
 using cy::rendering::sky::kSkyMovementFraction;
 using cy::rendering::sky::project_sky_irradiance;
 using cy::rendering::sky::same_sky_place;
@@ -250,6 +251,44 @@ CY_TEST_CASE("sky light: an eye within the reused distance sees the sky it would
                 0.006F);
         }
     }
+}
+
+CY_TEST_CASE("sky light: a table that follows a climb takes frames over it, and is a fresh one's") {
+    const Atmosphere earth = earth_atmosphere();
+    const Vec3 sun = normalize(Vec3{0.6F, 0.4F, 0.0F});
+    const Vec3 low = ground_position(earth, 10.0F);
+    const Vec3 high = ground_position(earth, 30.0F);
+    const Vec3 across = normalize(Vec3{1.0F, 0.05F, 0.3F});
+    SkyViewTable table;
+    // The first is whole at once, and so is one for another sun or a cut to far off.
+    CY_CHECK(table.follow(earth, low, sun).value());
+    const cy::u64 whole = table.stats().directions_integrated;
+    const Vec3 before = table.sample(across);
+    u32 frames = 1;
+    while (!table.follow(earth, high, sun).value()) {
+        ++frames;
+        CY_REQUIRE(frames <= kSkyFollowFrames);
+        CY_CHECK(table.following());
+        CY_CHECK(table.sample(across) == before);
+        // No frame does more than its part of the work.
+        CY_CHECK_LE(table.stats().directions_integrated, whole + (whole * frames / 8U));
+    }
+    CY_CHECK_EQ(frames, kSkyFollowFrames);
+    CY_CHECK_FALSE(table.following());
+    CY_CHECK_FALSE(table.follow(earth, high, sun).value());
+    SkyViewTable fresh;
+    CY_REQUIRE(fresh.update(earth, high, sun));
+    for (const f32 elevation : {-0.3F, 0.02F, 0.4F, 1.3F}) {
+        const Vec3 direction{std::cos(elevation), std::sin(elevation), 0.0F};
+        CY_CHECK(table.sample(direction) == fresh.sample(direction));
+    }
+    CY_CHECK(table.follow(earth, ground_position(earth, 300.0F), sun).value());
+    CY_CHECK(table.follow(earth, ground_position(earth, 300.0F), Vec3{0.0F, 1.0F, 0.0F}).value());
+    // One that is given up half way leaves nothing behind.
+    CY_CHECK_FALSE(
+        table.follow(earth, ground_position(earth, 320.0F), Vec3{0.0F, 1.0F, 0.0F}).value());
+    CY_CHECK(table.follow(earth, ground_position(earth, 320.0F), sun).value());
+    CY_CHECK_FALSE(table.following());
 }
 
 CY_TEST_CASE("sky light: the table agrees with the model it was built from, and has no seam") {
