@@ -128,8 +128,9 @@ CY_TEST_CASE("a lake drawn at half its size is the whole one's, from over it and
             settle(studio, lake, eye, kSettled, over ? "lake-whole" : "under-whole");
         const Picture half =
             settle(studio, upscaled(lake), eye, kSettled, over ? "lake-half" : "under-half");
-        std::printf("%s a lake: %.3f levels from the whole picture, which is %.3f from the dry one\n",
-                    over ? "over" : "in", apart(half, whole), apart(whole, dry));
+        std::printf(
+            "%s a lake: %.3f levels from the whole picture, which is %.3f from the dry one\n",
+            over ? "over" : "in", apart(half, whole), apart(whole, dry));
         CY_CHECK_GT(apart(whole, dry), 5.0);
         CY_CHECK_LT(apart(half, whole), 1.0);
     }
