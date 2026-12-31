@@ -18,3 +18,9 @@ smoke.editor_ocean
 
 The first runs of "only its middle is tested against a lake" and of "the waters have no shadows" were green. A lake crossed at a slant was
 added for the first; the second now counts the water's pixels alone, for the shadow on the ground beside it had been counted.
+
+cy-editor-services, scene_river
+    one brush for all widths                            red   a bed is as wide as its water where the river is narrow and where ...
+    a bed too deep is cut short and not refused         red   a bed that would be cut short is refused with its depth
+    a narrower brush cuts what a wider one has cut      red   a bed is as deep as the river along all of it ... (and the one above)
+    a dab reaches over what is shallower beside it      red   a bed is as wide as its water where the river is narrow and where ...

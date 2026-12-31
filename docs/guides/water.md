@@ -50,8 +50,9 @@ work in the viewport:
   one there, and use **Remove point** for the chosen one. Each of these is one step to undo.
 - The panel has the chosen point's **water level, width, depth and flow speed**.
 - **Lay on ground** puts every point just above the terrain under it, and **Fill to depth** as far above it as it is deep.
-- **Carve bed** cuts the bed out of the terrain under the river, as deep as each point's depth and a little wider than its water, with the
-  terrain's own brush, and twice cuts twice. It is one step to undo. It is not done for you, for the ground may already have the bed.
+- **Carve bed** cuts the bed out of the terrain under the river, as deep as each point's depth and a little wider than its water there,
+  with the terrain's own brush, and twice cuts twice. It is one step to undo. A bed of more than 32 m is refused: over MCP, `deeper` below
+  1 cuts a part of it. It is not done for you, for the ground may already have the bed.
 
 Create > River makes a first one, and so does **New river**. Over MCP it is `scene.create-river`, whose `points` are
 `x y z width depth speed` with `;` between them, and `terrain.river.carve`:

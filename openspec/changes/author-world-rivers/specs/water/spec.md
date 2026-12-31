@@ -35,9 +35,20 @@ end in the ocean where the sea is above its bed.
 ### Requirement: Rivers are drawn on the ground
 
 The editor SHALL let a river's points be dragged along the terrain, inserted, extended and removed in the viewport, each as one step to
-undo, and SHALL cut its bed out of the terrain on request. The same SHALL be reachable by commands.
+undo, and SHALL cut its bed out of the terrain on request, at each place as deep as the river there and a little wider than its water, or
+SHALL refuse and say why. The same SHALL be reachable by commands.
 
 #### Scenario: Dragging a point
 
 - **WHEN** a point is dragged over a slope and let go
 - **THEN** it SHALL keep its height above the ground, and one undo SHALL put it back
+
+#### Scenario: Carving a river that widens
+
+- **WHEN** the bed of a river that is 4 metres wide at its head and 40 at its mouth is carved
+- **THEN** it SHALL reach the water's edge and SHALL NOT reach a whole width from its middle, at either
+
+#### Scenario: Carving deeper than can be
+
+- **WHEN** a bed of more than 32 metres is asked for
+- **THEN** it SHALL be refused with its depth, and the terrain SHALL be as it was

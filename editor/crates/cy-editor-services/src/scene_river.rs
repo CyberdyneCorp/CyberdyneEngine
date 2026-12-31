@@ -30,8 +30,14 @@ const FIRST_LINE: &str = "0 0.6 0 6 1 1.2; 0 0.4 20 6 1 1.2; 0 0.2 40 6 1 1.2";
 /// As far as one stroke of the lower brush at its strongest goes down, in metres:
 /// `terrain::kBrushReliefMetres`.
 const STROKE_METRES: f32 = 4.0;
-/// The strokes that a bed is cut with at most.
-const MOST_STROKES: usize = 8;
+/// The deepest bed there is, in metres: eight such strokes, one over the other.
+const DEEPEST_BED: f32 = 32.0;
+/// A bed that widens has a brush for each time that it is so much wider, and no more than so many.
+const WIDER_BRUSH: f32 = 1.5;
+const MOST_BRUSHES: f32 = 8.0;
+/// The share of a brush that its falloff takes, and the dabs that a radius has.
+const FALLOFF: f32 = 0.75;
+const DABS: f32 = 3.0;
 /// A bed is so much wider than its water, for the banks to stand above it.
 const BANKS: f32 = 1.3;
 
@@ -150,7 +156,8 @@ fn carve_river() -> Command {
         "Carve River Bed",
         "Terrain",
         "Lowers the ground under a river by its depth, as strokes of the lower brush in one undo \
-         step. A river laid on the ground lies in its bed after it. Carving twice cuts twice.",
+         step, each place a little wider than its water. A river laid on the ground lies in its bed \
+         after it. Carving twice cuts twice. A bed of more than 32 metres is refused.",
         EffectClass::ReversibleMutation,
     )
     .with(required_text(
@@ -220,66 +227,196 @@ fn bed(document: &Document, terrain: NodeId, line: &RiverLine, deeper: f32) -> R
     let into = level_inverse(&world(document, binding, terrain))
         .ok_or_else(|| refuse("the terrain is scaled flat"))?;
     let mut under = Vec::new();
-    let mut width = 0.0;
     for on in line.curve() {
         let [x, z] = into(on.at).map(|metres| metres / extent);
-        if !(0.0..=1.0).contains(&x) || !(0.0..=1.0).contains(&z) {
-            continue;
+        if (0.0..=1.0).contains(&x) && (0.0..=1.0).contains(&z) {
+            under.push(Place {
+                x,
+                z,
+                depth: on.depth * deeper,
+                radius: (on.width * 0.5 * BANKS).max(0.1) / extent,
+            });
         }
-        under.push((x, z, on.depth * deeper));
-        width += on.width;
     }
     if under.is_empty() {
         return Err(refuse("the river does not cross the terrain"));
     }
-    #[expect(clippy::cast_precision_loss, reason = "at most a few thousand places")]
-    let radius = (width / under.len() as f32 * 0.5 * BANKS).max(0.1);
-    let deepest = under
-        .iter()
-        .fold(0.0_f32, |most, (_, _, depth)| most.max(*depth));
+    let deepest = under.iter().fold(0.0_f32, |most, on| most.max(on.depth));
+    if deepest > DEEPEST_BED {
+        return Err(refuse(&format!(
+            "it would be {deepest} metres deep, and {DEEPEST_BED} are the most in one go: take a \
+             smaller `deeper`, and carve again"
+        )));
+    }
+    let widths = brushes(&under, deepest)?;
     let mut strokes = Vec::new();
     let mut left = deepest;
-    while left > 0.0 && strokes.len() < MOST_STROKES {
+    while left > 0.0 {
         let cut = left.min(STROKE_METRES);
-        let samples = dabs(&under, radius / extent)
-            .map(|(x, z, depth)| Sample::new(x, z, depth / deepest))
-            .collect::<Result<Vec<_>>>()?;
-        strokes.push(Stroke {
+        strokes.extend(widths.iter().map(|(radius, samples)| Stroke {
             brush: Brush {
-                radius,
+                radius: radius * extent,
                 strength: cut / STROKE_METRES,
-                falloff: 0.75,
+                falloff: FALLOFF,
                 spacing: Brush::default().spacing,
             },
-            samples,
-        });
+            samples: samples.clone(),
+        }));
         left -= cut;
     }
     Ok(strokes)
 }
 
-/// The places between those of the curve too, a third of the brush apart: a bed has no steps.
-fn dabs(under: &[(f32, f32, f32)], radius: f32) -> impl Iterator<Item = (f32, f32, f32)> {
-    let mut dabs = vec![under[0]];
+/// A place in the middle of a bed, in the terrain's own zero to one.
+#[derive(Clone, Copy)]
+struct Place {
+    x: f32,
+    z: f32,
+    /// In metres.
+    depth: f32,
+    /// How far the bed reaches to each side.
+    radius: f32,
+}
+
+impl Place {
+    fn from(&self, other: &Self) -> f32 {
+        (self.x - other.x).hypot(self.z - other.z)
+    }
+}
+
+/// The brushes that cut a bed together, each its radius and what it presses where, of `deepest`.
+///
+/// A stroke has one radius, so a bed that widens is cut with several, and a place between two of
+/// them with both. The widest comes first, and each narrower one takes what those before it have
+/// left of the depth: along the middle all of them together go down by the depth and no further.
+fn brushes(under: &[Place], deepest: f32) -> Result<Vec<(f32, Vec<Sample>)>> {
+    let narrowest = under
+        .iter()
+        .fold(f32::MAX, |least, on| least.min(on.radius));
+    let widest = under.iter().fold(0.0_f32, |most, on| most.max(on.radius));
+    let count = ((widest / narrowest).ln() / WIDER_BRUSH.ln())
+        .ceil()
+        .clamp(0.0, MOST_BRUSHES - 1.0);
+    let ratio = if count > 0.0 {
+        (widest / narrowest).powf(count.recip())
+    } else {
+        1.0
+    };
+    let places = close(under, narrowest / DABS);
+    let mut cut = vec![0.0_f32; places.len()];
+    let mut brushes = Vec::new();
+    #[expect(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        reason = "clamped to a few"
+    )]
+    for level in (0..=count as u8).rev() {
+        let level = f32::from(level);
+        let radius = narrowest * ratio.powf(level);
+        // How many of the brushes a place is wide enough for, and what those up to this one cut.
+        let wanted = |on: &Place| {
+            let steps = if count > 0.0 {
+                (on.radius / narrowest).ln() / ratio.ln()
+            } else {
+                0.0
+            };
+            on.depth / deepest * (steps - level + 1.0).clamp(0.0, 1.0)
+        };
+        let left: Vec<f32> = places
+            .iter()
+            .zip(&cut)
+            .map(|(on, cut)| (wanted(on) - cut).clamp(0.0, 1.0))
+            .collect();
+        let samples = stroke(&places, &left, radius, &mut cut)?;
+        if !samples.is_empty() {
+            brushes.push((radius, samples));
+        }
+    }
+    Ok(brushes)
+}
+
+/// One brush of `radius` along the river, that cuts `left` where it can. What it cuts comes on top of
+/// `cut`.
+fn stroke(places: &[Place], left: &[f32], radius: f32, cut: &mut [f32]) -> Result<Vec<Sample>> {
+    let mut stroke = vec![0.0_f32; places.len()];
+    let mut samples = Vec::new();
+    for dab in spaced(places, radius / DABS) {
+        // No more than leaves every place that it reaches as high as it is to be.
+        let mut pressure = 1.0_f32;
+        within(places, dab, radius, |index, share| {
+            pressure = pressure.min(left[index] / share);
+        });
+        if pressure > 0.0 {
+            samples.push(Sample::new(places[dab].x, places[dab].z, pressure)?);
+            within(places, dab, radius, |index, share| {
+                stroke[index] = stroke[index].max(share * pressure);
+            });
+        }
+    }
+    for (all, one) in cut.iter_mut().zip(stroke) {
+        *all += one;
+    }
+    Ok(samples)
+}
+
+/// Tell `each` the places up and down the river from `dab` that it reaches, and how much of its
+/// pressure is there. Not where a bend comes back to it.
+fn within(places: &[Place], dab: usize, radius: f32, mut each: impl FnMut(usize, f32)) {
+    let mut reach = |index: usize| {
+        let share = falloff(places[dab].from(&places[index]) / radius);
+        if share > 0.0 {
+            each(index, share);
+        }
+        share > 0.0
+    };
+    let _ = (dab..places.len()).all(&mut reach);
+    let _ = (0..dab).rev().all(&mut reach);
+}
+
+/// `terrain::brush_falloff` with this stroke's, `away` in radii.
+fn falloff(away: f32) -> f32 {
+    let t = ((1.0 - away) / FALLOFF).clamp(0.0, 1.0);
+    t * t * (3.0 - 2.0 * t)
+}
+
+/// The places between those of the curve too, `spacing` apart: a bed has no steps.
+fn close(under: &[Place], spacing: f32) -> Vec<Place> {
+    let mut places = vec![under[0]];
     for pair in under.windows(2) {
         let (from, to) = (pair[0], pair[1]);
-        let apart = (to.0 - from.0).hypot(to.1 - from.1);
         #[expect(
             clippy::cast_possible_truncation,
             clippy::cast_sign_loss,
             reason = "clamped to a few"
         )]
-        let steps = (apart / (radius / 3.0)).ceil().clamp(1.0, 64.0) as u16;
+        let steps = (from.from(&to) / spacing).ceil().clamp(1.0, 64.0) as u16;
         for step in 1..=steps {
             let share = f32::from(step) / f32::from(steps);
-            dabs.push((
-                from.0 + (to.0 - from.0) * share,
-                from.1 + (to.1 - from.1) * share,
-                from.2 + (to.2 - from.2) * share,
-            ));
+            let between = |from: f32, to: f32| from + (to - from) * share;
+            places.push(Place {
+                x: between(from.x, to.x),
+                z: between(from.z, to.z),
+                depth: between(from.depth, to.depth),
+                radius: between(from.radius, to.radius),
+            });
         }
     }
-    dabs.into_iter()
+    places
+}
+
+/// Which of `places` a stroke has, no farther apart than `spacing` where they allow it. The last of
+/// them is one.
+fn spaced(places: &[Place], spacing: f32) -> Vec<usize> {
+    let mut kept = vec![0];
+    let mut last = 0;
+    for index in 1..places.len() {
+        let ends = index + 1 == places.len();
+        if ends || places[last].from(&places[index + 1]) > spacing {
+            kept.push(index);
+            last = index;
+        }
+    }
+    kept
 }
 
 #[cfg(test)]
@@ -358,39 +495,62 @@ mod tests {
         assert_eq!(document(&session).content().node_count(), 0);
     }
 
-    #[test]
-    fn a_bed_is_as_deep_as_the_river_along_all_of_it_and_is_one_undo_step() {
+    /// A terrain of `extent` metres with the river `line`, and what carves its bed.
+    fn uncarved(extent: f32, line: &str) -> ((Editor, Registry), [(&'static str, Value); 2]) {
         let mut session = session();
-        let made = run(
-            &mut session,
-            "terrain.create",
-            &[("extent", Value::Float(100.0))],
-        )
-        .unwrap();
-        let terrain = made.values["terrain"].clone();
-        run(&mut session, "scene.create-river", &[(POINTS, text(LINE))]).unwrap();
+        let size = [("extent", Value::Float(extent))];
+        let made = run(&mut session, "terrain.create", &size).unwrap();
+        run(&mut session, "scene.create-river", &[(POINTS, text(line))]).unwrap();
         let node = session.0.selection.get().nodes().next().unwrap();
-        let before = document(&session).content().node_count();
         let carve = [
-            ("terrain", terrain.clone()),
+            ("terrain", made.values["terrain"].clone()),
             ("river", text(&node.to_string())),
         ];
+        (session, carve)
+    }
+
+    /// The strokes in the document's terrain.
+    fn strokes(session: &(Editor, Registry)) -> Vec<Stroke> {
+        let root = session.0.edited_terrain().unwrap();
+        let stack = TerrainStack::read(document(session), root).unwrap();
+        let lowers = stack.modifiers.iter().inspect(|modifier| {
+            assert_eq!(modifier.kind, "lower");
+        });
+        lowers
+            .map(|modifier| Stroke::decode(&modifier.stroke).unwrap())
+            .collect()
+    }
+
+    /// How far `strokes` lower the ground of a terrain of `extent` metres at a place.
+    fn lowered(strokes: &[Stroke], extent: f32, x: f32, z: f32) -> f32 {
+        let one = |stroke: &Stroke| {
+            let dabs = stroke.samples.iter().map(|dab| {
+                let away = (dab.x * extent - x).hypot(dab.y * extent - z);
+                falloff(away / stroke.brush.radius) * dab.pressure
+            });
+            STROKE_METRES * stroke.brush.strength * dabs.fold(0.0, f32::max)
+        };
+        strokes.iter().map(one).sum()
+    }
+
+    #[test]
+    fn a_bed_is_as_deep_as_the_river_along_all_of_it_and_is_one_undo_step() {
+        let (mut session, carve) = uncarved(100.0, LINE);
+        let before = document(&session).content().node_count();
         run(&mut session, "terrain.river.carve", &carve).unwrap();
 
-        let root = session.0.edited_terrain().unwrap();
-        let stack = TerrainStack::read(document(&session), root).unwrap();
         // Six metres are more than one stroke goes down.
-        assert_eq!(stack.modifiers.len(), 2);
-        let mut cut = [0.0_f32; 2];
-        for modifier in &stack.modifiers {
-            assert_eq!(modifier.kind, "lower");
-            let stroke = Stroke::decode(&modifier.stroke).unwrap();
-            let (first, last) = (stroke.samples[0], *stroke.samples.last().unwrap());
-            assert!((first.x - 0.1).abs() < 1e-5 && (first.y - 0.2).abs() < 1e-5);
-            assert!((last.x - 0.6).abs() < 1e-5);
-            for (metres, end) in cut.iter_mut().zip([first, last]) {
-                *metres += STROKE_METRES * stroke.brush.strength * end.pressure;
-            }
+        let strokes = strokes(&session);
+        for on in RiverLine::parse(LINE).unwrap().curve() {
+            let cut = lowered(&strokes, 100.0, on.at[0], on.at[2]);
+            // The shallower water that the last dab reaches back to is no deeper for it.
+            assert!(
+                (on.depth - cut).abs() < 0.15,
+                "{cut} m under {} m of water",
+                on.depth
+            );
+        }
+        for stroke in &strokes {
             for pair in stroke.samples.windows(2) {
                 let apart = (pair[1].x - pair[0].x).hypot(pair[1].y - pair[0].y) * 100.0;
                 assert!(
@@ -399,12 +559,50 @@ mod tests {
                 );
             }
         }
-        assert!(
-            (cut[0] - 1.0).abs() < 1e-4 && (cut[1] - 6.0).abs() < 1e-4,
-            "{cut:?}"
-        );
         run(&mut session, "edit.undo", &[]).unwrap();
         assert_eq!(document(&session).content().node_count(), before);
+    }
+
+    #[test]
+    fn a_bed_is_as_wide_as_its_water_where_the_river_is_narrow_and_where_it_is_wide() {
+        const WIDENS: &str = "20 9 100 4 2 1; 80 8 100 4 2 1; 200 7 100 40 2 1; 280 6 100 40 2 1";
+        let (mut session, carve) = uncarved(300.0, WIDENS);
+        run(&mut session, "terrain.river.carve", &carve).unwrap();
+        let strokes = strokes(&session);
+        for on in RiverLine::parse(WIDENS).unwrap().curve() {
+            let cut = |aside: f32| lowered(&strokes, 300.0, on.at[0], on.at[2] + aside);
+            assert!((1.95..2.05).contains(&cut(0.0)), "{} m deep", cut(0.0));
+            // There is some bed at the water's edge, and a width from its middle there is none.
+            let edge = cut(on.width * 0.5);
+            assert!(edge > 0.1, "{edge} m at the edge of {} m", on.width);
+            assert!(edge < 1.2, "{edge} m at the edge of {} m", on.width);
+            assert!(
+                cut(on.width) < 0.05,
+                "{} m beside {} m of river",
+                cut(on.width),
+                on.width
+            );
+        }
+    }
+
+    #[test]
+    fn a_bed_that_would_be_cut_short_is_refused_with_its_depth() {
+        let (mut session, carve) = uncarved(100.0, "10 5 20 4 9 1; 60 4 20 4 9 1");
+        let before = document(&session).content().node_count();
+        let carved = |times: f32| {
+            [
+                carve[0].clone(),
+                carve[1].clone(),
+                ("deeper", Value::Float(times)),
+            ]
+        };
+        let refused = run(&mut session, "terrain.river.carve", &carved(4.0)).unwrap_err();
+        assert!(refused.to_string().contains("36 metres"), "{refused}");
+        assert_eq!(document(&session).content().node_count(), before);
+
+        run(&mut session, "terrain.river.carve", &carved(3.5)).unwrap();
+        let cut = lowered(&strokes(&session), 100.0, 30.0, 20.0);
+        assert!((cut - 31.5).abs() < 0.01, "{cut} m");
     }
 
     #[test]

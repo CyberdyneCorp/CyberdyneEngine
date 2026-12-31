@@ -33,3 +33,8 @@ ripples a pixel holds. A river in a gorge shone in the shade: the waters read th
 
 The terrain has a lower brush with strength, radius and a journal. The command lays strokes of it along the line, so the bed is part of the
 terrain's own edits, is undone with them, and needed no new modifier.
+
+A stroke has one radius. A river that widens is cut with a brush for each half again of its width, eight at most, from the widest down, and
+each narrower one takes what the wider ones have left, so that where two overlap the bed is as deep as asked and not twice that. One mean
+radius cut a head of 4 m as wide as 28 m and left the banks of a 40 m mouth standing in its water. A stroke goes four metres down; beds of
+more than eight on each other are refused with their depth, where they had been cut short without a word.
