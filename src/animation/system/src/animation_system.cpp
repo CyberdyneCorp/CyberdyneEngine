@@ -769,12 +769,27 @@ Status AnimationSystem::commit(Slot& slot) noexcept {
     return poses_.commit(slot.pose);
 }
 
+bool AnimationSystem::wants_poses(u32 rig, u32 first, u32 count) const noexcept {
+    const Batch& batch = batches_[rig];
+    for (u32 index = first; index < first + count; ++index) {
+        const Slot& slot = slots_[batch.owners[index]];
+        if (slot.due && !slot.deferred && evaluates_pose(batch.instances.instance(index).tier())) {
+            return true;
+        }
+    }
+    return false;
+}
+
 Status AnimationSystem::evaluate(jobs::JobSystem* jobs) noexcept {
     slices_.clear();
     for (u32 rig = 0; rig < batches_.size(); ++rig) {
         const u32 size = batches_[rig].instances.size();
         for (u32 first = 0; first < size; first += config_.slice) {
             const u32 count = (size - first) < config_.slice ? (size - first) : config_.slice;
+            // The workers are not woken for characters whose poses are all put off.
+            if (!wants_poses(rig, first, count)) {
+                continue;
+            }
             if (Status pushed = slices_.push_back(Slice{rig, first, count}); !pushed) {
                 return pushed;
             }
@@ -887,7 +902,9 @@ Status AnimationSystem::foresee_one(const Foreseen& wanted, Span<Transform> scra
 
 Status AnimationSystem::foresee(Span<const Foreseen> wanted, jobs::JobSystem* jobs) noexcept {
     stats_.foreseen_total += wanted.size();
-    constexpr usize kTogether = 8;
+    // Some 60 microseconds of work: a frame waits for the last worker, and one that is woken for
+    // less is waited for longer than that on a busy machine.
+    constexpr usize kTogether = 32;
     return spread(jobs, (wanted.size() + kTogether - 1U) / kTogether,
                   [this, wanted](u64 item, Span<Transform> scratch) noexcept {
                       const usize first = static_cast<usize>(item) * kTogether;

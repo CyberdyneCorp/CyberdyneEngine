@@ -5,5 +5,6 @@ units   before            after
 240     0.50 ms a frame   0.17 ms
 600     1.1 ms a frame    0.31 ms
 
-Poses worked out in a frame: 84 for 240 units and 178 for 600, on the job workers. The device's time does not change:
+Poses worked out in a frame: 10 for 40 units, 70 for 240 and 167 for 600, on the job workers, in pieces of 32 poses. No worker is
+woken for poses that are put off. The device's time does not change:
 every character is still skinned in every frame.

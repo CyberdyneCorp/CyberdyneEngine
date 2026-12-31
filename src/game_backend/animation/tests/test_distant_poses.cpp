@@ -205,6 +205,8 @@ CY_TEST_CASE("a distant crowd moves in every tick, near where it should be, for 
             static_cast<double>(seen.longest_true));
         CY_CHECK_EQ(worked, u64{64} * kCrowd / every);
         CY_CHECK_EQ(pair.drawn.system->stats().evaluated_total, exact_before);
+        // Nor is a worker woken for the poses that are put off.
+        CY_CHECK_EQ(pair.drawn.system->stats().slices, 0U);
         // Half a pixel.
         CY_CHECK_LT(seen.off * pixels / kTall, 0.5F);
         CY_CHECK_LT(seen.longest, seen.longest_true * 1.25F);

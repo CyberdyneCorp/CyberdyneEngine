@@ -163,7 +163,7 @@ struct AnimationSystemStats {
     /// Over the system's life: poses evaluated by `evaluate` and `settle`, and by `foresee`.
     u64 evaluated_total = 0;
     u64 foreseen_total = 0;
-    /// The slices the last evaluation was split into.
+    /// The slices the last evaluation was split into, without those that had nothing to do.
     u32 slices = 0;
     /// One bit per job participant that evaluated a slice, over the system's life. Bit 63 is the
     /// calling thread when it is not a worker.
@@ -391,6 +391,8 @@ private:
     void schedule_evaluation(f32 seconds) noexcept;
     [[nodiscard]] Status step(u32 ticks, f32 tick_seconds) noexcept;
     [[nodiscard]] Status publish_reference(Slot& slot) noexcept;
+    /// Whether any of a slice's instances is to be posed now.
+    [[nodiscard]] bool wants_poses(u32 rig, u32 first, u32 count) const noexcept;
     [[nodiscard]] Status evaluate_slice(const Slice& slice, Span<Transform> scratch) noexcept;
     void refuse(const char* reason) noexcept;
     /// Evaluate `instance` as it is into `matrices`, with a slice's scratch.

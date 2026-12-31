@@ -31,3 +31,5 @@ a character taken to be a hundred metres tall
 In smoke.playable_world, "drawing the pictures changes nothing in the play, and they are drawn from fewer poses":
 
 a packaged game that does not say from where the picture is seen
+(The slices of an evaluation with nothing to do are held to none by "a distant crowd moves in every tick, near where it should be, for
+less work" in integration.game_backend_animation.)
