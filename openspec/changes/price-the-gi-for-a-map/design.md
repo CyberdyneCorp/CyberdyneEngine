@@ -2,20 +2,19 @@
 
 ## Where the time went
 
-Device time at 1920x1080 through ray queries, at 1.48 GHz (the card holds that clock on this desk; at its full 2.8 GHz every
-number is a little over half):
+Device time at 1920x1080 through ray queries, with the card at 2.8 GHz:
 
-| | abbey | RTS map, still |
+| | abbey | RTS map, marching |
 |---|---|---|
-| all of the GI | 9.36 ms | 4.07 ms |
-| the probes' trace | 6.26 | 1.7 |
-| every other stage | 3.10 | 2.4 |
+| all of the GI | 5.64 ms | 3.41 ms |
+| the probes' trace | 3.46 | 1.36 |
+| every other stage | 2.18 | 2.05 |
 
-Of the trace, half was the lookup of cards, and 0.5 ms was not trace at all: the pass that numbers the adaptive probes had
+Of the trace, half was the lookup of cards, and a part was not trace at all: the pass that numbers the adaptive probes had
 no stamp of its own. How far a ray may go matters little (20 m in place of 109 m saves 0.1 ms), and so do fewer rays.
 
 On the host the update was 2.0 to 2.4 ms while units marched, most of it a rebuild; following the drawn set in place
-(`keep-hidden-things-out-of-the-light`) made that 0.45 ms.
+(`keep-hidden-things-out-of-the-light`) made that 0.35 ms.
 
 ## Shells
 
@@ -34,7 +33,9 @@ hit is listed in the hit's cell, so an entry of the other cell can neither answe
 ## Lanes
 
 A probe is a workgroup, a lane a ray. The stand-in from the radiance cache was gathered by lane 0 while the others waited; each lane now
-takes its part, and the parts are added in the order lane 0 added them in. Lanes share 8 floats each where they shared more, and
+answers one cell of it, and lane 0 adds the answers in the order in which it visited the cells itself. A first version let each lane sum its
+part: the same sum in another order, and the last bit that differed moved 43 texels of the third-person sample's reference picture, by way of a
+ray that grazes an edge. Lanes share 8 floats each where they shared more, and
 the trace of 32 rays is compiled for 32 lanes, not 64 of which half are idle: shared memory is what limits how many probes a
 card has in flight.
 

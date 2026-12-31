@@ -441,7 +441,7 @@ crosses to the share of their square the shadow map lights, host and device alik
 
 ## The probes' trace on a map
 
-In an authored world the same trace was 6.26 ms of 9.36 in the abbey, and again it was the lookup:
+In an authored world the same trace was 3.46 ms of 5.64 in the abbey, and again it was the lookup:
 small meshes stand close there, and the one cell a hit reads listed 325 cards on average and 962 at
 the worst (the RTS map: 212 and 809). Five changes, and the pictures of both worlds are the same to
 the byte:
@@ -450,25 +450,31 @@ the byte:
   (`CardNeighbourGrid::shells`). `giFindCard` ends at the first shell that cannot hold a better card
   than it has. The entry's fourth word is the handle in 21 bits (`kMaxCards`), the shell in 8 above
   them, and a high bit pair that keeps the word an ordinary float.
-- **The stand-in is gathered by every lane**, a share each, where lane 0 gathered it alone.
+- **The stand-in is gathered by every lane**, a cell each, where lane 0 gathered it alone. Lane 0
+  still adds the answers, in the order it visited the cells: any other order is another last bit,
+  and that was enough to move 43 texels of `smoke.third_person_render`'s reference picture.
 - **A lane shares two float4s**, and the trace of at most 32 rays is compiled for 32 lanes
   (gi_screen_probes_narrow.slang and its ray query twin): shared memory limits how many probes the
   card has in flight.
 - **The adaptive slots are numbered in three passes.** One workgroup read every cell of the grid,
-  0.5 ms that had no stamp of its own and was counted as the trace. The place stage is now the three.
+  a cost that had no stamp of its own and was counted as the trace. The place stage is now the three.
 - **The guidance texture is written only where it is read**, by the cascade and by the half grid's
   upsample.
 
 Device milliseconds at 1920x1080 through ray queries, the median of 300 still frames (of 700 for the
-marching ones), with the card at 1.48 GHz, about half its full clock:
+marching ones), with the card at 2.8 GHz:
 
 | | cards | gather | unpack | reproject | place | trace | integrate | accumulate | publish | all |
 |---|---|---|---|---|---|---|---|---|---|---|
-| abbey, before | 0.52 | 0.26 | 0.31 | 0.43 | in trace | 6.26 | 0.85 | 0.62 | | 9.36 |
-| abbey | 0.35 | 0.11 | 0.25 | 0.43 | 0.05 | 2.73 | 0.85 | 0.62 | | 5.36 |
-| RTS map, 240 soldiers marching, before | 0.24 | 0.12 | 0.37 | 0.53 | in trace | 2.45 | 0.89 | 0.68 | | 5.33 |
-| RTS map, 240 soldiers marching | 0.22 | 0.07 | 0.25 | 0.53 | 0.04 | 1.20 | 0.89 | 0.68 | | 3.92 |
-| the same, `half_resolution` | 0.22 | 0.07 | 0.18 | 0.13 | 0.04 | 1.20 | 0.24 | 0.21 | 0.34 | 2.67 |
+| abbey, before | 0.32 | 0.16 | 0.31 | 0.31 | in trace | 3.46 | 0.50 | 0.54 | | 5.64 |
+| abbey | 0.21 | 0.07 | 0.21 | 0.31 | 0.03 | 1.47 | 0.51 | 0.54 | | 3.37 |
+| the same, `half_resolution` | 0.21 | 0.07 | 0.16 | 0.08 | 0.03 | 1.47 | 0.14 | 0.16 | 0.22 | 2.54 |
+| RTS map, 240 soldiers marching, before | 0.14 | 0.08 | 0.32 | 0.37 | in trace | 1.36 | 0.51 | 0.59 | | 3.41 |
+| RTS map, 240 soldiers marching | 0.13 | 0.05 | 0.22 | 0.37 | 0.03 | 0.64 | 0.52 | 0.59 | | 2.57 |
+| the same, `half_resolution` | 0.13 | 0.05 | 0.16 | 0.09 | 0.03 | 0.64 | 0.14 | 0.17 | 0.25 | 1.69 |
+
+A card that is held at half its clock takes 1.5 times as long. In the GI test room at 1080p the
+probes' whole GI is 1.95 ms through ray queries and 2.23 ms through the software tier.
 
 `GiRuntimeSettings::half_resolution` is the grid `TracingResolution`'s first step takes, asked for
 by the world: `apply_levers` never goes finer than it.

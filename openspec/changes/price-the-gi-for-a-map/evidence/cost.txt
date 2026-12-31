@@ -1,25 +1,28 @@
 cy_sample_authored-world, profile build, RTX 5060, Vulkan, 1920x1080, ray queries. RTS: samples/12-rts with GI switched on in a copy of the
 map, played without a window from play/storm-the-keep.input, 240 soldiers marching, the last 700 of 1200 frames. Abbey: samples/17-authored-world,
 still, 300 frames. Medians and (p99), milliseconds. "Before" is this branch without the change; the hidden things already kept out. The runs were taken
-in turn, two rounds, on a desk where other builds ran (load 9 to 15 on 24 threads). The card held 1477 to 1492 MHz of its 3090 all day.
+in turn, three rounds for the RTS and two for the abbey, on a quiet desk (load 1.3 to 8 on 24 threads), the card at 2370 to 2820 MHz. The RTS map draws
+its own volumetric fog, clouds and shadows; it has no bloom.
 
-RTS                   whole frame       device            GI, device   GI, host (follow + update)
-no GI                 9.3 to 12.5 (14.7)  5.47 to 5.63    -            -
-GI, before            15.8 to 17.1 (18.9 to 22.4)  11.04 to 11.06  5.33  0.47 to 0.54
-GI                    14.6 to 15.4 (20.0 to 20.3)  9.62 to 9.64    3.91  0.46 to 0.50
-GI, half_resolution   13.0 to 13.5 (19.1 to 20.5)  8.37            2.67  0.43 to 0.47
+RTS                   whole frame                   device           GI, device  GI, host (follow + update)
+no GI                 6.23 to 6.92 (7.9 to 8.5)     3.13 to 3.14     -           -
+GI, before            10.90 to 11.00 (13.9 to 14.3) 6.69 to 6.70     3.41        0.36 to 0.37
+GI                    9.88 to 10.23 (11.6 to 13.6)  5.85 to 5.87     2.57        0.33 to 0.38
+GI, half_resolution   9.06 to 9.09 (11.2 to 12.9)   4.96 to 4.98     1.69        0.33 to 0.34
 
-At 1.48 GHz the GI therefore adds 4.2 ms to the device's frame, 2.9 ms at half resolution, and about 5 and 4 ms to the whole one.
-Before this change the same march was taken at the card's full clock (2.8 GHz): no GI 6.36 whole, 3.11 device; GI 10.99 (18.8) whole, 6.69 device.
-There the GI added 4.6 ms, and 7.7 ms before the hidden things were kept out. This change has not been timed at that clock.
+Round by round the GI adds 3.3, 3.4 and 3.7 ms to the whole frame, and 2.2, 2.6 and 2.8 at half resolution. Before this branch it added 7.7.
+One earlier round, with other builds running (load 12), had a p99 of 16.3.
 
-Abbey                 GI, device
-before                9.36
-now                   5.36
-half_resolution       4.19
+The card is sometimes held at 1.48 GHz on this desk. There, with other builds running (load 9 to 15): no GI 9.3 to 12.5 (14.8), GI 14.6 to 15.4 (20.3),
+half resolution 13.0 to 13.5 (20.5) for the whole frame, and 3.91 and 2.67 for the GI on the device. At that clock it does not fit in 16.7 ms.
 
-Pictures, before against now: the abbey and the RTS map, still, no byte differs. Eleven frames of the march: ten the same to the byte, one with pixels
-one level off. Full against half resolution: RTS 0.012 of 255 levels on average and 16 at most, still; 0.003 to 0.045 and 5 to 31, marching;
-abbey 0.027 and 108, one pixel in 6000 more than 8.
+Abbey                 whole frame                   device           GI, device
+no GI                 7.77 to 7.79 (14.8 to 15.0)   3.76             -
+before                18.4 to 18.8 (27.5 to 31.9)   9.68             5.64
+now                   14.7 to 15.0 (21.1 to 25.5)   7.40             3.37
+half_resolution       13.3 to 13.4 (18.9 to 20.5)   6.57             2.54
+
+Pictures, before against now: the abbey and the RTS map, still, and eleven frames of the march: no byte differs. Full against half resolution: RTS 0.012 of 255
+levels on average and 16 at most, still; 0.003 to 0.045 and 5 to 31, marching; abbey 0.027 and 108, one pixel in 6000 more than 8.
 Against the path tracer (smoke.gi_gpu_probe_quality, 220 points at 1920x1080): 0.072 through the software tier and 0.064 through ray queries, and a still
 view moves 0.0016 and 0.0011 a frame; it was 0.071, 0.064, 0.0016 and 0.0011.

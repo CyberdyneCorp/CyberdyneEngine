@@ -8,7 +8,7 @@ a list is in the order of cells, not of shells
   the same two: 1319 of 2000 lookups, and not the same
 the shader ends a lookup as if every hit were in the middle of its cell
   render.gi_gpu_resolve, "the device screen probes are the host's ...": coefficients off by 0.16 on average, limit 0.001
-every second cell of the stand-in is left out
+a lane skips every second cell of the stand-in
   the same: 0.022
 an adaptive probe is numbered within its own group of cells
   render.gi_gpu_resolve, "when a frame's adaptive capacity is spent ...": 2883 probes differ; "on rippled normals ...": 41
@@ -20,3 +20,5 @@ the world's reader does not read it
   integration.editor_window_illumination, the settings case: false
 a game's settings start from the defaults
   integration.game_backend_illumination, "the GI settings round-trip ...": the world's choice is lost
+each lane adds up its own cells of the stand-in, and lane 0 the parts
+  smoke.third_person_render, the golden image: 43 texels differ, the largest by 12
