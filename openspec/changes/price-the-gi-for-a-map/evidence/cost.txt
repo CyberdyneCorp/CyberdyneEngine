@@ -10,7 +10,9 @@ GI, before            10.90 to 11.00 (13.9 to 14.3) 6.69 to 6.70     3.41       
 GI                    9.88 to 10.23 (11.6 to 13.6)  5.85 to 5.87     2.57        0.33 to 0.38
 GI, half_resolution   9.06 to 9.09 (11.2 to 12.9)   4.96 to 4.98     1.69        0.33 to 0.34
 
-Round by round the GI adds 3.3, 3.4 and 3.7 ms to the whole frame, and 2.2, 2.6 and 2.8 at half resolution. Before this branch it added 7.7.
+Round by round the GI adds 3.3, 3.4 and 3.7 ms to the whole frame, and 2.2, 2.6 and 2.8 at half resolution. Before this branch it added 7.1 to 7.5:
+three more rounds in turn, no GI 6.34 to 6.35 (7.6 to 8.0), GI at this branch's base 13.42 to 13.82 (16.4 to 17.5), device 7.68 to 7.69, GI on the
+device 4.40 and on the host 1.87. The GI as it is now took 9.80 to 10.99 (13.3 to 15.2) in those rounds.
 One earlier round, with other builds running (load 12), had a p99 of 16.3.
 
 The card is sometimes held at 1.48 GHz on this desk. There, with other builds running (load 9 to 15): no GI 9.3 to 12.5 (14.8), GI 14.6 to 15.4 (20.3),

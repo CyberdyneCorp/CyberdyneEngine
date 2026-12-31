@@ -620,7 +620,7 @@ without a window (`cy_sample_authored-world --play --headless --cost 700`), medi
 | `samples/12-rts`, 240 soldiers marching | 3.41 ms | 2.57 ms | 1.69 ms | 0.36 ms |
 | the abbey of `samples/17-authored-world`, still | 5.64 ms | 3.37 ms | 2.54 ms | 0.6 to 1.1 ms |
 
-The whole frame of the marching RTS goes from 6.4 to 9.9 ms with it, 99 of 100 frames within 12 to 14.
+The whole frame of the marching RTS goes from 6.4 to 9.9 ms with it, 99 of 100 frames within 12 to 15.
 The pictures are the ones before, to the byte; `src/rendering/gi_gpu/README.md`, "The probes' trace on
 a map", says what changed. `half_resolution` ("Resolution" in the Lighting
 panel) does move pixels: 0.01 of 255 levels on average on the open map and 16 at the most; in the
