@@ -8,7 +8,9 @@
 // first in the file is meant.
 //
 // SO MANY AT A TIME. Past `kMostPlacedDecals` one goes for each that comes: the least important,
-// and of those the oldest.
+// and of those the oldest. As many again are kept that the shown side has not seen, and one of the
+// two kinds never takes the place of the other: a mark that goes from a picture would say that
+// somebody made one out of sight.
 //
 // PRESENTATION. Nothing simulated reads them, they are in no saved state, and a world that starts
 // over or goes on from a saved game has none.
@@ -29,16 +31,20 @@ inline constexpr u32 kMostPlacedDecals = 256;
 
 class PlayDecals {
 public:
-    explicit PlayDecals(Allocator& allocator) noexcept
-        : budget_(allocator), adapter_(allocator, budget_) {}
+    /// `fog` outlives this.
+    PlayDecals(Allocator& allocator, const PlayFog& fog) noexcept
+        : fog_(&fog), budget_(allocator), adapter_(allocator, budget_) {}
 
     [[nodiscard]] Status start(abi::Host& host,
                                const scene::serialization::World& authored) noexcept;
     /// Before the frame's behaviours: the step it follows, which is what a mark's age counts in.
     void begin_frame(u64 tick) noexcept;
-    /// The marks that the shown team has seen: one made where it does not see is there for it once
-    /// it does, and stays, as the ground it is on does.
-    void gather(const scene::serialization::World& authored, const PlayFog& fog, PlayPicture& out);
+    /// After the fog of a step, and after a frame's behaviours: who sees each mark now. One made
+    /// where a team does not see is there for it once it does, and stays, as the ground it is on
+    /// does. Every team's, whichever is shown, so that a picture may go over from one to another.
+    void update() noexcept;
+    /// The marks that the shown team has seen.
+    void gather(const scene::serialization::World& authored, PlayPicture& out) const;
 
 private:
     /// Which teams have seen a mark, a bit each.
@@ -47,11 +53,18 @@ private:
         u32 teams = 0;
     };
 
+    [[nodiscard]] u32 teams_of(usize index) const noexcept;
+    static bool unseen(Vec3 place, const void* user) noexcept;
+
+    const PlayFog* fog_;
     rendering::DecalBudget budget_;
     DecalsAdapter adapter_;
-    /// In the budget's order, as of the last picture, and room for the next one's.
+    /// In the budget's order, as of the last step, and room for the next one's.
     std::vector<Seen> seen_;
     std::vector<Seen> next_;
+    /// Which come into the picture in a step, and which go from it: no teams.
+    std::vector<Seen> turned_;
+    f64 now_ = 0.0;
 };
 
 }  // namespace cy::game_backend

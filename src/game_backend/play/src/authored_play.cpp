@@ -191,7 +191,7 @@ struct AuthoredPlay::Running {
           fog(allocator, session),
           camera(allocator),
           marks(allocator),
-          decals(allocator),
+          decals(allocator, fog),
           bars(allocator),
           spawn(allocator, session, populate, kept.user),
           state(allocator, whole(kept)) {}
@@ -664,6 +664,7 @@ Status AuthoredPlay::tick(f32 dt) noexcept {
     if (Status seen = running_->fog.update(session.clock().tick()); !seen) {
         return seen;
     }
+    running_->decals.update();
     if (Status kept = running_->state.step_over(); !kept) {
         return kept;
     }
@@ -710,6 +711,8 @@ Status AuthoredPlay::frame(const PlayFrame& frame) noexcept {
         (frame.paused ? CY_TIME_PAUSED : 0U) | (frame.closing ? CY_TIME_CLOSING : 0U);
     running_->decals.begin_frame(running_->play->clock().tick());
     runtime_->frame_update(frame.seconds);
+    // What it marked, by the sight there is as it does.
+    running_->decals.update();
 
     running_->targets.clear();
     for (const Script& script : scripts_) {
@@ -805,7 +808,7 @@ void AuthoredPlay::gather_picture(PlayPicture& out) {
         return;
     }
     running_->fog.gather(*running_->authored, out);
-    running_->decals.gather(*running_->authored, running_->fog, out);
+    running_->decals.gather(*running_->authored, out);
     if (const CombatAdapter* combat = running_->navigation.combat(); combat != nullptr) {
         gather_shots(*combat, *running_->play, *running_->authored, running_->fog, out.flown);
     }

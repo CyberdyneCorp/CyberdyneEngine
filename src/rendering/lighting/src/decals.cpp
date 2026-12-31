@@ -119,10 +119,17 @@ void DecalBudget::set_age_half_life(f32 seconds) noexcept {
     age_half_life_ = seconds > 0.0F ? seconds : 1.0F;
 }
 
-usize DecalBudget::weakest(f64 now_seconds) const noexcept {
+usize DecalBudget::count(bool withheld) const noexcept {
+    return static_cast<usize>(std::ranges::count(decals_, withheld, &DecalInstance::withheld));
+}
+
+usize DecalBudget::weakest(bool withheld, f64 now_seconds) const noexcept {
     usize chosen = 0;
     f32 lowest = 3.4e38F;
     for (usize index = 0; index < decals_.size(); ++index) {
+        if (decals_[index].withheld != withheld) {
+            continue;
+        }
         const f32 score = decal_retention_score(decals_[index], now_seconds, age_half_life_);
         // Strictly less, so the LOWEST id wins a tie — the tie-break that makes eviction
         // reproducible across two runs of one session.
@@ -156,14 +163,14 @@ Expected<u64, Error> DecalBudget::spawn(const DecalInstance& decal, f64 now_seco
     placed.id = next_id_++;
     placed.spawn_time_seconds = now_seconds;
 
-    if (decals_.size() < capacity_) {
+    if (count(placed.withheld) < capacity_) {
         if (auto stored = decals_.push_back(placed); !stored) {
             return fail(stored.error().code, stored.error().message);
         }
         return placed.id;
     }
 
-    const usize victim = weakest(now_seconds);
+    const usize victim = weakest(placed.withheld, now_seconds);
     const f32 victim_score = decal_retention_score(decals_[victim], now_seconds, age_half_life_);
     const f32 incoming = decal_retention_score(placed, now_seconds, age_half_life_);
     if (incoming <= victim_score) {
@@ -183,6 +190,21 @@ Expected<u64, Error> DecalBudget::spawn(const DecalInstance& decal, f64 now_seco
     }
     decals_[victim] = placed;
     return placed.id;
+}
+
+Status DecalBudget::withhold(u64 id, bool withheld, f64 now_seconds) noexcept {
+    const auto found = std::ranges::find(decals_, id, &DecalInstance::id);
+    if (found == decals_.end() || found->withheld == withheld) {
+        return ok();
+    }
+    found->withheld = withheld;
+    if (count(withheld) <= capacity_) {
+        return ok();
+    }
+    const usize victim = weakest(withheld, now_seconds);
+    const Status recorded = record(decals_[victim], now_seconds, DecalEvictionCause::BudgetReached);
+    decals_.erase(victim);
+    return recorded;
 }
 
 bool DecalBudget::remove(u64 id) noexcept {

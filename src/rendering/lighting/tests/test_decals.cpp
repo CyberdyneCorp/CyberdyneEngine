@@ -162,6 +162,43 @@ CY_TEST_CASE("decals: a splatter arriving into a wall of persistent damage is th
     CY_CHECK_EQ(budget.size(), 2U);
 }
 
+CY_TEST_CASE("decals: those withheld and those shown never push each other out") {
+    DecalBudget budget;
+    budget.set_capacity(2);
+    const auto spawn = [&budget](f32 importance, bool withheld, f64 now) {
+        DecalInstance decal = impact(importance);
+        decal.withheld = withheld;
+        const auto placed = budget.spawn(decal, now);
+        CY_REQUIRE(placed);
+        return placed.value();
+    };
+    const auto holds = [&budget](u64 id) {
+        return std::ranges::count(budget.decals(), id, &DecalInstance::id) == 1;
+    };
+    const u64 shown = spawn(0.1F, false, 0.0);
+    const u64 weak = spawn(0.5F, true, 1.0);
+    const u64 strong = spawn(0.9F, true, 1.0);
+    const u64 newer = spawn(0.8F, true, 2.0);
+    CY_CHECK(holds(shown));
+    CY_CHECK_FALSE(holds(weak));
+    CY_REQUIRE(holds(strong) && holds(newer));
+
+    // Seen, one after the other: the shown ones are as many as they may be, and then one goes.
+    CY_REQUIRE(budget.withhold(strong, false, 3.0));
+    CY_CHECK(holds(shown));
+    CY_REQUIRE(budget.withhold(newer, false, 3.0));
+    CY_CHECK_FALSE(holds(shown));
+    CY_REQUIRE(holds(strong) && holds(newer));
+    for (const DecalInstance& decal : budget.decals()) {
+        CY_CHECK_FALSE(decal.withheld);
+        // As old as it is.
+        CY_CHECK_EQ(decal.spawn_time_seconds, decal.id == strong ? 1.0 : 2.0);
+    }
+    CY_CHECK_EQ(budget.evictions().size(), 2U);
+    CY_REQUIRE(budget.withhold(shown, true, 3.0));
+    CY_CHECK_EQ(budget.size(), 2U);
+}
+
 CY_TEST_CASE("decals: the arbiter sets the capacity, and there is no frame time to be found") {
     // The budget is "governed by the renderer budget arbiter". The enforcement is the interface:
     // `set_capacity` is the only way in, and a decal system that wanted to react to frame time

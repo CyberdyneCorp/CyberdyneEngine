@@ -36,6 +36,12 @@ public:
 
     /// Whom the shown team does not see, with all below them, and the fog itself.
     void gather(const scene::serialization::World& authored, PlayPicture& out);
+    /// The team whose sight the picture is, or `kNoTeam` while it is of everything.
+    [[nodiscard]] gameplay::TeamId shown() const noexcept {
+        return in_use() ? adapter_.shown() : gameplay::kNoTeam;
+    }
+    /// The teams that see `place` now, a bit each.
+    [[nodiscard]] u32 seen_by(Vec3 place) const noexcept;
     /// Whether the shown team sees nobody who is at `place`.
     [[nodiscard]] bool covers(Vec3 place) const noexcept;
     /// Whether it does not see `entity`.
