@@ -51,6 +51,18 @@ CY_TEST_CASE("--frame-log names the file the play host writes the log to") {
     CY_CHECK(cy::play::PlayArguments{}.options.frame_log == nullptr);
 }
 
+CY_TEST_CASE("--draw-unseen opens no window and draws all the same") {
+    std::string program = "game";
+    std::string flag = "--draw-unseen";
+    char* argv[] = {program.data(), flag.data()};
+    cy::play::PlayArguments arguments;
+    int index = 1;
+    CY_REQUIRE(cy::play::parse_play_flag(2, argv, index, arguments));
+    CY_CHECK(arguments.options.headless);
+    CY_CHECK(arguments.options.draw_unseen);
+    CY_CHECK(!cy::play::PlayArguments{}.options.draw_unseen);
+}
+
 CY_TEST_CASE("compiled pipelines are kept where --pipelines says, and by no scripted run") {
     std::string program = "game";
     std::string flag = "--pipelines";

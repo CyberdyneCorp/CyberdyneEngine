@@ -44,14 +44,32 @@ public:
         return animation_.problems();
     }
     /// The nodes of `world`, the one Play entered with, that have a pose. Until the next tick.
+    /// Every pose is that of the last tick.
     [[nodiscard]] Span<const AnimatedNode> posed(const scene::serialization::World& world);
+    /// Those of a picture that is seen from `viewer` and leaves out `hidden`, by identity in
+    /// ascending order (`AuthoredFrame::hidden_nodes`), who are not posed. Those that are small in
+    /// it are blended (`game_backend::DistantPoses`). Which way the picture looks is not asked: a
+    /// character behind the camera may throw its shadow into it.
+    [[nodiscard]] Span<const AnimatedNode> posed_for(const scene::serialization::World& world,
+                                                     const game_backend::PoseViewer& viewer,
+                                                     Span<const u64> hidden);
+    [[nodiscard]] const game_backend::AuthoredAnimation& animation() const noexcept {
+        return animation_;
+    }
 
 private:
+    /// `rows_` and `drawn_`: the nodes that are shown, without `hidden`.
+    void gather(const scene::serialization::World& world, Span<const u64> hidden);
+    [[nodiscard]] Span<const AnimatedNode> posed_rows(const scene::serialization::World& world);
+
     std::string project_;
     std::shared_ptr<jobs::JobSystem> workers_;
     game_backend::AuthoredAnimation animation_;
     gameplay::PlaySession* play_ = nullptr;
     std::vector<AnimatedNode> posed_;
+    /// The nodes of the picture, by row, and who they are.
+    std::vector<u32> rows_;
+    std::vector<ecs::Entity> drawn_;
 };
 
 }  // namespace cy::sample::editor_window

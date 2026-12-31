@@ -23,6 +23,14 @@
 // that passes none gets rows matched by slot alone, which is exact for a scene whose slots are not
 // recycled between two frames.
 //
+// AN INSTANCE THAT CHANGED ITS SLOT IS FOUND BY ITS IDENTITY. A caller that packs its rows anew
+// each frame moves every row behind one that comes or goes: when a soldier fell, all the soldiers
+// after him in the list lost their motion for that frame and were smeared along the camera's. An
+// identity is looked for only when its slot holds another, so a frame in which nothing came or went
+// compares as many words as before.
+//
+// ONE THAT IS SUDDENLY FAR AWAY WAS PUT THERE, and did not fly: `kFarthestInstanceStep`.
+//
 // ================================================================================================
 // THE ROWS ARE CAMERA-RELATIVE, SO LAST FRAME'S ARE REBASED
 // ================================================================================================
@@ -43,9 +51,15 @@
 #include <cy/core/math/vec.h>
 #include <cy/core/memory/allocator.h>
 #include <cy/core/memory/array.h>
+#include <cy/core/memory/hash_map.h>
 #include <cy/rendering/pipeline/frame_pipelines.h>
 
 namespace cy::rendering::pipeline {
+
+/// An instance with an identity that is farther than this from where it was a frame ago was put
+/// there: it has no motion, and leaves no streak across the picture. Metres; a thing at 60 frames a
+/// second passes it at 240 metres a second.
+inline constexpr f32 kFarthestInstanceStep = 4.0F;
 
 /// What one `InstanceHistory::advance` did, for a caller that wants to see the derivation work.
 struct InstanceHistoryReport {
@@ -55,8 +69,10 @@ struct InstanceHistoryReport {
     /// camera these are exactly the instances that moved; under a moving one the rebase rounds.
     u32 moved = 0;
     /// Rows with no usable history: a slot seen for the first time, or reused by a new identity,
-    /// or every row after a cut. Their previous row is their current one.
+    /// one put somewhere else, or every row after a cut. Their previous row is their current one.
     u32 new_rows = 0;
+    /// Rows whose instance had another slot last frame.
+    u32 found = 0;
 };
 
 /// Rows that can be written and not read.
@@ -106,8 +122,15 @@ public:
     [[nodiscard]] u32 kept() const noexcept { return static_cast<u32>(rows_.size()); }
 
 private:
+    /// The slot that `slot`'s instance had last frame, or `kNoSlot`.
+    [[nodiscard]] Expected<u32, Error> kept_slot(Span<const u64> ids, usize slot) noexcept;
+    [[nodiscard]] Status index_kept() noexcept;
+
     Array<InstanceTransform> rows_;
     Array<u64> ids_;
+    /// The slot of each kept identity, made in the frames that look for one.
+    HashMap<u64, u32> slots_;
+    bool indexed_ = false;
     InstanceHistoryReport report_{};
 };
 

@@ -78,6 +78,25 @@ inline constexpr u32 kSunAtlasHeight = kSunCascadeTile + kSunWorldTile;
 [[nodiscard]] ShadowCullView sun_cascade_casters(const SunShadowFit& fit, u32 index,
                                                  const Frustum& camera) noexcept;
 
+/// Who looks at the sun's maps.
+struct SunShadowReader {
+    Vec3 eye;
+    /// Of the picture: half its height over the tangent of half its field of view.
+    f32 pixels_per_radian = 0.0F;
+    /// `SunCascadeSettings::blend`, and whether the sun has a size (`sun_softness`).
+    f32 blend = 0.0F;
+    bool soft = false;
+    /// The lowest place that receives a shadow, metres.
+    f32 floor = 0.0F;
+};
+
+/// Take out of `casters`, the view of cascade `index` or of the world's map for
+/// `fit.cascade_count`, those whose shadow nobody sees there: a place reads one map by its distance
+/// from the eye, and what is near reads a finer one; and those whose shadow is smaller than one of
+/// the map's texels or one of the picture's pixels.
+void leave_out_unseen(ShadowCullView& casters, const SunShadowFit& fit, u32 index,
+                      const SunShadowReader& reader) noexcept;
+
 /// Have the frame's shaders read the maps `fit` describes, from the texture bound at
 /// `texture_slot`, for directional light `light`. `atlas_grown` is `SunShadowAtlas::grown`,
 /// `softness` is `sun_softness` of the light, which needs the texture's `ShadowBlocks` at
@@ -86,6 +105,7 @@ void write_sun_shadows(rhi::BindlessIndex texture_slot, u32 light, const SunShad
                        f32 blend, bool atlas_grown, FrameViewData& view, f32 softness = 0.0F,
                        rhi::BindlessIndex blocks_slot = kNoMaterialTexture) noexcept;
 
+/// One texture under both names: the maps are depth alone (`PipelineSetup::shadow_depth_only`).
 struct SunShadowTargets {
     ResourceId color = kInvalidResource;
     ResourceId depth = kInvalidResource;
@@ -114,13 +134,13 @@ public:
 
     /// The depths as a shader reads them.
     [[nodiscard]] rhi::TextureViewHandle view() const noexcept { return view_; }
-    /// This frame's names for the two targets of the shadow pass.
+    /// This frame's name for the target of the shadow pass.
     [[nodiscard]] SunShadowTargets import_into(RenderGraph& graph) const noexcept;
     /// `pass`, the frame's shadow pass, with its time on the device taken. Once a frame.
     [[nodiscard]] FramePassCallback timed(const FramePassCallback& pass) noexcept;
     /// That time in the newest frame known to have ended, milliseconds; 0 for none.
     [[nodiscard]] f64 device_ms() const noexcept;
-    /// Device memory of the two targets, bytes.
+    /// Device memory of the texture, bytes.
     [[nodiscard]] u64 bytes() const noexcept;
 
 private:
@@ -129,7 +149,6 @@ private:
     static void record(const PassContext& context, void* user) noexcept;
 
     rhi::Device* device_ = nullptr;
-    rhi::TextureHandle color_;
     rhi::TextureHandle depth_;
     rhi::TextureViewHandle view_;
     FrameTimestamps timer_;

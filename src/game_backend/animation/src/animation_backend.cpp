@@ -337,6 +337,9 @@ CyResult AnimationAdapter::joint_pose(CyEntity entity, const char* joint,
     if (animator_of(entity) == nullptr) {
         return missing();
     }
+    if (Status settled = system_->settle(from_abi(entity)); !settled) {
+        return abi::report(settled.error());
+    }
     Expected<Mat4, Error> model = system_->joint_model_matrix(from_abi(entity), known(joint));
     if (!model.has_value()) {
         return abi::report(model.error());
@@ -386,6 +389,9 @@ Status AnimationAdapter::end_tick() noexcept {
 }
 
 u64 AnimationAdapter::pose_digest(CyEntity entity) const noexcept {
+    if (!system_->settle(from_abi(entity))) {
+        return 0U;
+    }
     const Span<const Mat4> pose = system_->poses().current(system_->pose_of(from_abi(entity)));
     return pose.empty() ? 0U : hash_bytes(pose.data(), pose.size() * sizeof(Mat4), 0);
 }

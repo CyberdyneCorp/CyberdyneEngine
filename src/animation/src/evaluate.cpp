@@ -4,6 +4,7 @@
 
 #include "blend_space_runtime.h"
 
+#include <algorithm>
 #include <cmath>
 #include <utility>
 
@@ -153,6 +154,19 @@ const IkChain* AnimationRig::ik_chain(u16 index) const noexcept {
 }
 
 // --- AnimationInstance --------------------------------------------------------------------------
+
+Status AnimationInstance::take_state(const AnimationInstance& other) noexcept {
+    if (parameters_.size() != other.parameters_.size() ||
+        previous_.size() != other.previous_.size()) {
+        return fail(ErrorCode::InvalidArgument, "the two instances were prepared for two rigs");
+    }
+    std::ranges::copy(other.parameters_, parameters_.begin());
+    std::ranges::copy(other.previous_, previous_.begin());
+    machine_ = other.machine_;
+    play_rate_ = other.play_rate_;
+    tier_ = other.tier_;
+    return ok();
+}
 
 AnimationInstance::AnimationInstance(Allocator& allocator) noexcept
     : parameters_(allocator),

@@ -240,7 +240,7 @@ inline void count_errors(rhi::ValidationSeverity severity, const char* message,
 class Studio {
 public:
     explicit Studio(bool temporal = false, Extent extent = {},
-                    std::string project = CY_TEST_PROJECT)
+                    std::string project = CY_TEST_PROJECT, bool motion = false)
         : extent_(extent), project_(std::move(project)), schema_(allocator()) {
         CY_REQUIRE(reflect::register_scene_types(types_).has_value());
         CY_REQUIRE(ser::build_authoring_schema(types_, schema_).has_value());
@@ -264,8 +264,9 @@ public:
         device_ = *made;
         device_->set_validation_callback(&count_errors, &errors_);
         frame_ = std::make_unique<AuthoredFrame>(allocator(), *device_);
-        CY_REQUIRE(frame_->initialize(extent.width, extent.height, project_.c_str(), temporal)
-                       .has_value());
+        CY_REQUIRE(
+            frame_->initialize(extent.width, extent.height, project_.c_str(), temporal, motion)
+                .has_value());
     }
     ~Studio() {
         CY_CHECK_EQ(errors_, 0U);

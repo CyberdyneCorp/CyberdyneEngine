@@ -24,6 +24,7 @@
 #include <cy/test/test.h>
 #include <cy_reflect_generated_scene.h>
 
+#include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <sstream>
@@ -181,6 +182,94 @@ CY_TEST_CASE("Play says which node is posed, with the rig's mesh and a matrix fo
     CY_CHECK_NE(first, 0U);
     CY_REQUIRE(animation.tick(0.25F).has_value());
     CY_CHECK_NE(animation.backend()->pose_digest(playing.hero()), first);
+}
+
+namespace {
+
+[[nodiscard]] std::vector<Mat4> kept(Span<const Mat4> pose) {
+    return {pose.begin(), pose.end()};
+}
+
+[[nodiscard]] bool same(const std::vector<Mat4>& one, const std::vector<Mat4>& other) {
+    return one.size() == other.size() &&
+           std::memcmp(one.data(), other.data(), one.size() * sizeof(Mat4)) == 0;
+}
+
+/// Play with the hero attached.
+struct Animated {
+    explicit Animated(const std::filesystem::path& project)
+        : animation(allocator(), project.string().c_str()) {
+        CY_REQUIRE(animation.start(*playing.play).has_value());
+        CY_REQUIRE_EQ(attach(*animation.backend(), playing.hero(), "hero"), CY_RESULT_OK);
+    }
+    ~Animated() { animation.stop(); }
+    Animated(const Animated&) = delete;
+    Animated& operator=(const Animated&) = delete;
+
+    void tick() { CY_REQUIRE(animation.tick(1.0F / 60.0F).has_value()); }
+    [[nodiscard]] u64 worked_out() const { return animation.animation().poses_worked_out(); }
+
+    Playing playing;
+    sample::editor_window::PlayAnimation animation;
+};
+
+/// The only node's matrices.
+[[nodiscard]] std::vector<Mat4> only(Span<const sample::editor_window::AnimatedNode> posed) {
+    CY_REQUIRE_EQ(posed.size(), 1U);
+    return kept(posed[0].matrices);
+}
+
+}  // namespace
+
+// The whole way from a node in the world to what its picture is skinned from, beside a Play that
+// nobody looks at. The hero stands at the origin.
+CY_TEST_CASE("Play poses ahead who is small in the picture, exactly who is near, nobody hidden") {
+    const std::filesystem::path project = baked_project("play-animation-distant");
+    Animated seen(project);
+    Animated plain(project);
+    const auto tick = [&] {
+        seen.tick();
+        plain.tick();
+    };
+    const auto drawn = [&](const game_backend::PoseViewer& viewer) {
+        return only(seen.animation.posed_for(seen.playing.world, viewer, {}));
+    };
+    const auto exact = [&] { return only(plain.animation.posed(plain.playing.world)); };
+    const game_backend::PoseViewer near{Vec3{0.0F, 1.0F, 3.0F}, 1300.0F};
+    const game_backend::PoseViewer far{Vec3{0.0F, 1.0F, 80.0F}, 1300.0F};
+
+    tick();
+    CY_CHECK(same(drawn(near), exact()));
+    CY_CHECK_EQ(seen.animation.animation().distant(), 0U);
+
+    (void)drawn(far);
+    CY_CHECK_EQ(seen.animation.animation().distant(), 1U);
+    const u64 before = seen.worked_out();
+    std::vector<Mat4> last;
+    u32 mixed = 0;
+    for (u32 step = 0; step < 24; ++step) {
+        tick();
+        const std::vector<Mat4> now = drawn(far);
+        // It moves in every tick all the same.
+        CY_CHECK_FALSE(same(now, last));
+        mixed += same(now, exact()) ? 0U : 1U;
+        last = now;
+    }
+    CY_CHECK_LT(seen.worked_out() - before, 24U);
+    CY_CHECK_GT(mixed, 0U);
+    CY_CHECK_EQ(seen.animation.backend()->pose_digest(seen.playing.hero()),
+                plain.animation.backend()->pose_digest(plain.playing.hero()));
+
+    // Whom the fog of war hides is not posed, and is exact when it is seen again.
+    const u64 hero = seen.playing.world.nodes()[0].identity;
+    CY_CHECK(seen.animation.posed_for(seen.playing.world, near, {&hero, 1}).empty());
+    const u64 unseen = seen.worked_out();
+    for (u32 step = 0; step < 8; ++step) {
+        tick();
+        CY_CHECK(seen.animation.posed_for(seen.playing.world, near, {&hero, 1}).empty());
+    }
+    CY_CHECK_EQ(seen.worked_out(), unseen);
+    CY_CHECK(same(drawn(near), exact()));
 }
 
 CY_TEST_CASE("Play skips a rig that does not load, names it, and plays the rest") {

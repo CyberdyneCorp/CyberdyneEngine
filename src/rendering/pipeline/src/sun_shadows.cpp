@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MIT
 #include <cy/rendering/pipeline/sun_shadows.h>
 
+#include <cy/rendering/pipeline/shadow_blocks.h>
+
 #include <cy/core/math/scalar.h>
 
 namespace cy::rendering::pipeline {
@@ -33,6 +35,40 @@ ShadowCullView sun_cascade_casters(const SunShadowFit& fit, u32 index,
     view.shadow_frustum = Frustum::from_view_projection(
         sun_cascade_clip(fit.cascades[math::min(index, kMaxSunCascades - 1U)], fit.world_to_clip));
     return view;
+}
+
+namespace {
+
+/// The nearest to the eye that a place is which reads map `index`: `cySunShadowMaps`.
+[[nodiscard]] f32 read_beyond(const SunShadowFit& fit, u32 index, f32 blend) noexcept {
+    if (index == 0U) {
+        return 0.0F;
+    }
+    if (index == fit.cascade_count && fit.last_strength < 1.0F) {
+        // The whole of the last cascade is mixed with the world's map.
+        return index > 1U ? fit.cascades[index - 2U].reach : 0.0F;
+    }
+    return fit.cascades[index - 1U].reach * (1.0F - blend);
+}
+
+}  // namespace
+
+void leave_out_unseen(ShadowCullView& casters, const SunShadowFit& fit, u32 index,
+                      const SunShadowReader& reader) noexcept {
+    // The widest filter: the tent of four texels, or the soft edge's and the blocks it asks.
+    constexpr f32 kTent = 4.0F;
+    constexpr f32 kSoft = 23.0F + (2.0F * static_cast<f32>(kShadowBlock));
+    // A distance that the shader works out for itself is not the same to the last bit.
+    constexpr f32 kRounding = 0.999F;
+    const u32 map = math::min(index, fit.cascade_count);
+    const f32 texel =
+        map == fit.cascade_count ? fit.texel_world_size : fit.cascades[map].texel_world_size;
+    casters.eye = reader.eye;
+    casters.floor = reader.floor;
+    casters.read_beyond = read_beyond(fit, map, reader.blend) * kRounding;
+    casters.filter_width = texel * (reader.soft ? kSoft : kTent);
+    casters.least_size = texel;
+    casters.least_angle = reader.pixels_per_radian > 0.0F ? 1.0F / reader.pixels_per_radian : 0.0F;
 }
 
 void write_sun_shadows(rhi::BindlessIndex texture_slot, u32 light, const SunShadowFit& fit,
@@ -111,17 +147,9 @@ Status SunShadowAtlas::make_room(u32 cascades) noexcept {
 Status SunShadowAtlas::create_targets(bool grown) noexcept {
     rhi::TextureDescription texture;
     texture.name = "sun shadow maps";
-    texture.format = rhi::Format::R32Sfloat;
     texture.extent = extent_of(grown);
-    texture.usage = rhi::TextureUsage::ColorAttachment | rhi::TextureUsage::Sampled;
-    Expected<rhi::TextureHandle, Error> color = device_->create_texture(texture);
-    if (!color.has_value()) {
-        return make_unexpected(color.error());
-    }
-    color_ = *color;
-    texture.name = "sun shadow depth";
     texture.format = rhi::Format::D32Sfloat;
-    texture.usage = rhi::TextureUsage::DepthStencilAttachment;
+    texture.usage = rhi::TextureUsage::DepthStencilAttachment | rhi::TextureUsage::Sampled;
     Expected<rhi::TextureHandle, Error> depth = device_->create_texture(texture);
     if (!depth.has_value()) {
         return make_unexpected(depth.error());
@@ -129,7 +157,7 @@ Status SunShadowAtlas::create_targets(bool grown) noexcept {
     depth_ = *depth;
     rhi::TextureViewDescription sampled;
     sampled.name = "sun shadow maps sampled";
-    sampled.texture = color_;
+    sampled.texture = depth_;
     Expected<rhi::TextureViewHandle, Error> view = device_->create_texture_view(sampled);
     if (!view.has_value()) {
         return make_unexpected(view.error());
@@ -143,14 +171,10 @@ void SunShadowAtlas::destroy_targets() noexcept {
     if (!view_.is_null()) {
         device_->destroy_texture_view(view_);
     }
-    if (!color_.is_null()) {
-        device_->destroy_texture(color_);
-    }
     if (!depth_.is_null()) {
         device_->destroy_texture(depth_);
     }
     view_ = {};
-    color_ = {};
     depth_ = {};
     grown_ = false;
 }
@@ -163,13 +187,11 @@ SunShadowTargets SunShadowAtlas::import_into(RenderGraph& graph) const noexcept 
     const rhi::Extent3D extent = extent_of(grown_);
     TextureRequest request;
     request.name = "sun shadow maps";
-    request.format = rhi::Format::R32Sfloat;
+    request.format = rhi::Format::D32Sfloat;
     request.width = extent.width;
     request.height = extent.height;
-    targets.color = graph.import_texture(request, color_, rhi::ImageUse::Undefined);
-    request.name = "sun shadow depth";
-    request.format = rhi::Format::D32Sfloat;
     targets.depth = graph.import_texture(request, depth_, rhi::ImageUse::Undefined);
+    targets.color = targets.depth;
     return targets;
 }
 
@@ -210,7 +232,7 @@ u64 SunShadowAtlas::bytes() const noexcept {
         return 0;
     }
     const rhi::Extent3D extent = extent_of(grown_);
-    return u64{extent.width} * extent.height * 8U;
+    return u64{extent.width} * extent.height * sizeof(f32);
 }
 
 }  // namespace cy::rendering::pipeline

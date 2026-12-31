@@ -60,6 +60,7 @@ function(cy_pipeline_declare_tests)
             "${tests_dir}/test_pipeline.cpp"
             "${tests_dir}/test_lamp_shadows.cpp"
             "${tests_dir}/test_spot_shadows.cpp"
+            "${tests_dir}/test_coarse_casters.cpp"
             "${tests_dir}/test_sun_shadows.cpp"
             "${tests_dir}/test_texture_reload.cpp"
         DEPENDENCIES cy::rendering-pipeline cy::rendering-particles cy::rhi-null)

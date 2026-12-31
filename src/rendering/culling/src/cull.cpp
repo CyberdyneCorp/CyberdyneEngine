@@ -331,6 +331,52 @@ bool casts_into_view(const Aabb& caster, const Frustum& camera_frustum, Vec3 lig
     return camera_frustum.intersects(swept);
 }
 
+namespace {
+
+/// How far the shadow of `caster` goes, along the light, before nothing receives it.
+[[nodiscard]] f32 shadow_length(const Aabb& caster, const ShadowCullView& view) noexcept {
+    const f32 down = -view.light_direction.y;
+    if (down <= 1.0e-3F) {
+        return view.sweep_distance;
+    }
+    const f32 to_floor = math::max(caster.max.y - view.floor, 0.0F) / down;
+    return math::min(to_floor, view.sweep_distance);
+}
+
+[[nodiscard]] f32 farthest_of(const Aabb& box, Vec3 eye) noexcept {
+    return length(cwise_max(cwise_abs(box.min - eye), cwise_abs(box.max - eye)));
+}
+
+}  // namespace
+
+bool shadow_is_unread(const Aabb& caster, const ShadowCullView& view) noexcept {
+    if (view.read_beyond <= 0.0F) {
+        return false;
+    }
+    // A ball is convex: what is between two boxes inside it is inside it too.
+    const f32 reach = view.read_beyond - view.filter_width;
+    const Vec3 along = view.light_direction * shadow_length(caster, view);
+    return farthest_of(caster, view.eye) < reach &&
+           farthest_of(Aabb::from_min_max(caster.min + along, caster.max + along), view.eye) <
+               reach;
+}
+
+bool shadow_is_tiny(const Aabb& caster, const ShadowCullView& view) noexcept {
+    const f32 across = length(caster.max - caster.min);
+    if (across < view.least_size) {
+        return true;
+    }
+    if (view.least_angle <= 0.0F) {
+        return false;
+    }
+    // The nearest that any of the shadow comes to the eye.
+    const Vec3 middle = (caster.min + caster.max) * 0.5F;
+    const f32 along = math::clamp(dot(view.eye - middle, view.light_direction), 0.0F,
+                                  shadow_length(caster, view));
+    const f32 away = length(middle + (view.light_direction * along) - view.eye) - (across * 0.5F);
+    return across < view.least_angle * away;
+}
+
 Status cull_shadow_casters(const SpatialIndex& index, const ShadowCullView& view,
                            Array<VisibleInstance>& casters, ShadowCullStatistics& stats) noexcept {
     casters.clear();
@@ -362,6 +408,14 @@ Status cull_shadow_casters(const SpatialIndex& index, const ShadowCullView& view
             !casts_into_view(bounds, view.camera_frustum, view.light_direction,
                              view.sweep_distance)) {
             ++stats.rejected_by_sweep;
+            continue;
+        }
+        if (!always_visible && shadow_is_unread(bounds, view)) {
+            ++stats.rejected_unread;
+            continue;
+        }
+        if (!always_visible && shadow_is_tiny(bounds, view)) {
+            ++stats.rejected_by_size;
             continue;
         }
         VisibleInstance caster;

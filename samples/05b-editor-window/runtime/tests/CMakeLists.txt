@@ -331,6 +331,7 @@ function(cy_editor_window_runtime_declare_tests)
                 "${tests_dir}/test_editor_grade.cpp"
                 "${tests_dir}/test_editor_upscale.cpp"
                 "${tests_dir}/test_editor_lens.cpp"
+                "${tests_dir}/test_editor_motion.cpp"
                 "${tests_dir}/../actor_marks.cpp"
                 "${tests_dir}/../pick_wire.cpp"
                 "${tests_dir}/../authored_bloom.cpp"

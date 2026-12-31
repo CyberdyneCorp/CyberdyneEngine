@@ -362,7 +362,10 @@ struct AssemblyView {
     /// The view the frame's shadow target is drawn from, or null. WITHOUT IT THE SHADOW PASS DRAWS
     /// WHAT THE CAMERA SEES, so a caster outside the picture throws no shadow into it. With it the
     /// casters of `cull_shadow_casters` the camera did not see are drawn there too, and nowhere
-    /// else. `layer_mask` loses the weapon view's layers. The processor cull only. Appended.
+    /// else. `layer_mask` loses the weapon view's layers. With `read_beyond`, `least_size` or
+    /// `least_angle` set, what the camera sees is left out of that map too, by
+    /// `FrameAssembly::sun_world_casts`; the cascades' own views still take it. The processor cull
+    /// only. Appended.
     const ShadowCullView* shadow_casters = nullptr;
     /// The views of the shadow maps of the frame's spots and lamps (`pipeline/spot_shadows.h`,
     /// `pipeline/lamp_shadows.h`): which draws each one takes is `FrameAssembly::spot_casts`, and
@@ -650,6 +653,11 @@ public:
     [[nodiscard]] bool cascade_casts(u32 gpu_slot, u32 cascade) const noexcept {
         return casts_in(gpu_slot, cascade);
     }
+    /// Whether they are in the sun's map of the whole world. All are, in a frame that does not say
+    /// who reads that map.
+    [[nodiscard]] bool sun_world_casts(u32 gpu_slot) const noexcept {
+        return !sun_world_chosen_ || casts_in(gpu_slot, kSunWorldView);
+    }
     /// Say which shadow tile a light of the assembled frame was given, before it is uploaded.
     void set_light_shadow_slot(u32 light, u32 slot) noexcept {
         if (light < lights_.size()) {
@@ -778,8 +786,9 @@ private:
     [[nodiscard]] Status append_spot_casters(const SpatialIndex& index, const AssemblyView& view,
                                              const FrameSinks& sinks) noexcept;
     /// `shadow_views_` for the sun's cascades.
-    [[nodiscard]] Status mark_cascade_casters(const SpatialIndex& index,
-                                              const AssemblyView& view) noexcept;
+    [[nodiscard]] Status mark_cascade_casters(const SpatialIndex& index, const AssemblyView& view,
+                                              const FrameSinks& sinks,
+                                              AssemblyReport& out) noexcept;
     /// Mark `casters_` as drawn in shadow view `view_bit`.
     [[nodiscard]] Status mark_casters(u32 view_bit) noexcept;
     /// Whether a GPU scene slot was marked so.
@@ -818,12 +827,16 @@ private:
     /// The shadow view's casters, and which spatial slots the camera saw.
     Array<VisibleInstance> casters_;
     Array<u8> seen_;
-    /// The shadow views: the sun's cascades, and from here on the spots' and the lamps'.
-    static constexpr u32 kFirstSpotView = 4;
+    /// The shadow views: the sun's cascades, its map of the whole world, and from here on the
+    /// spots' and the lamps'.
+    static constexpr u32 kSunWorldView = 4;
+    static constexpr u32 kFirstSpotView = 5;
     /// For each GPU scene slot, the shadow views it casts in, a bit each, in as many words as this
     /// frame's views need. And where the draws only the spots need begin.
     Array<u32> shadow_views_;
     u32 shadow_view_words_ = 1;
+    /// Whether `shadow_casters` leaves casters out for who reads the map.
+    bool sun_world_chosen_ = false;
     u32 spot_begin_ = 0;
     Array<u32> previous_lod_levels_;
 

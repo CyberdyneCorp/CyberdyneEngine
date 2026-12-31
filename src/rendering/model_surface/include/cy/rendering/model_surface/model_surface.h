@@ -124,6 +124,12 @@ public:
     [[nodiscard]] bool select(pipeline::FramePipelineKind kind, u32 material, bool skinned,
                               pipeline::DrawPipelineSelection& out) const noexcept;
 
+    /// Whether a material has holes, which are where its texture says and so where its vertices
+    /// are.
+    [[nodiscard]] bool cuts(u32 material) const noexcept {
+        return material < traits_.size() && traits_[material].cutoff > 0.0F;
+    }
+
 private:
     static constexpr u32 kPasses = 3;
     static constexpr u32 kSides = 2;

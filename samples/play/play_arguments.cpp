@@ -40,6 +40,9 @@ namespace {
         options.draw = false;
     } else if (std::strcmp(flag, "--headless") == 0) {
         options.headless = true;
+    } else if (std::strcmp(flag, "--draw-unseen") == 0) {
+        options.headless = true;
+        options.draw_unseen = true;
     } else if (std::strcmp(flag, "--no-focus-pause") == 0) {
         options.pause_on_focus_loss = false;
     } else if (std::strcmp(flag, "--fixed-clock") == 0) {

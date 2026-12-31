@@ -90,6 +90,14 @@ public:
         }
         return *this;
     }
+    /// A ball of `MaterialProject::kBallTriangles` about its middle, `size` metres across each way.
+    Scene& ball(Vec3 middle, Vec3 size, Quat turn = Quat{0.0F, 0.0F, 0.0F, 1.0F}) {
+        constexpr f32 kAcross = 1.24F;
+        node("Ball", middle - turn * Vec3{0.0F, size.y * 0.5F, 0.0F}, size * (1.0F / kAcross),
+             turn);
+        text_ += "  component 2\n    field 4 \"ball.cyprim\"\n";
+        return *this;
+    }
     /// Its top at zero. A large world is the same ground a kilometre long.
     Scene& ground(f32 side) { return box(Vec3{0.0F, -0.5F, 0.0F}, Vec3{side, 1.0F, side}); }
     [[nodiscard]] const std::string& text() const { return text_; }
@@ -159,6 +167,8 @@ class MaterialProject {
 public:
     static constexpr const char* kTwoSided = "2f1c6a0e5b7d4c3a9e8f001122334455";
     static constexpr const char* kGraph = "paint.cygraph";
+    /// Of `ball.cyprim`, 1.24 metres across: as fine as a character of a game.
+    static constexpr u32 kBallTriangles = 2U * 96U * 47U;
 
     MaterialProject()
         : root_(std::filesystem::temp_directory_path() /
@@ -171,6 +181,8 @@ public:
         std::filesystem::copy_file(std::filesystem::path(CY_TEST_PROJECT) /
                                        "samples/17-authored-world/playable/materials/paint.cygraph",
                                    root_ / kGraph);
+        std::ofstream(root_ / "ball.cyprim") << "cyprim 1\nshape sphere\nname Ball\norigin base\n"
+                                                "radius 0.62\nsegments 96\nrings 48\n";
         import::StandardMaterial material;
         material.metallic = 0.0F;
         material.double_sided = true;
@@ -240,6 +252,8 @@ public:
 
     [[nodiscard]] bool usable() const noexcept { return frame_ != nullptr; }
     [[nodiscard]] const AuthoredFrame& frame() const noexcept { return *frame_; }
+    /// Every caster in every map, or only where somebody sees its shadow.
+    void cast_everything(bool all) { frame_->cast_everything(all); }
     /// A skinned mesh in every picture from now on, or none.
     void pose(const SkinnedPreview* mesh) {
         CY_REQUIRE(frame_->set_skinned_preview(mesh).has_value());
@@ -720,6 +734,120 @@ CY_TEST_CASE("the sun does not shade a surface by itself, whatever its slope and
     }
 }
 
+CY_TEST_CASE(
+    "a caster is drawn only into the maps its shadow is read from, and the picture is the same") {
+    Studio studio;
+    if (!studio.usable()) {
+        return;
+    }
+    const auto posts = [](f32 side) {
+        Scene built(Sun::Casting);
+        built.ground(kLarge);
+        for (i32 row = 0; row < 12; ++row) {
+            for (i32 column = -5; column <= 5; ++column) {
+                built.box(Vec3{static_cast<f32>(column) * 2.3F, side,
+                               4.0F - (static_cast<f32>(row * row) * 0.9F)},
+                          Vec3{side, side * 2.0F, side});
+            }
+        }
+        return built;
+    };
+    const auto drawn_with = [&](const Scene& scene, const Camera& camera, bool all, u32& draws) {
+        studio.cast_everything(all);
+        Picture picture = studio.draw(scene, camera, all ? "cast-all" : "cast-seen");
+        const auto& report = studio.frame().recorded();
+        draws = report.sun_shadow_draws + report.sun_cascade_draws;
+        return picture;
+    };
+    // Along the rows, down on them from high up, and from between them.
+    for (const Vec3 eye :
+         {Vec3{0.0F, 2.0F, 9.0F}, Vec3{0.0F, 35.0F, 20.0F}, Vec3{1.1F, 1.2F, -14.0F}}) {
+        const Camera camera = look(eye, Vec3{0.0F, 0.0F, -30.0F});
+        u32 all = 0;
+        u32 seen = 0;
+        const Picture whole = drawn_with(posts(0.8F), camera, true, all);
+        const Picture picture = drawn_with(posts(0.8F), camera, false, seen);
+        std::printf("%u caster draws where all maps take %u\n", seen, all);
+        CY_CHECK(picture == whole);
+        CY_CHECK_LT(seen, all * 4U / 5U);
+    }
+    // Pebbles that are smaller than a pixel from up here throw nothing, and nobody misses it.
+    const Camera high = look(Vec3{0.0F, 60.0F, 25.0F}, Vec3{0.0F, 0.0F, -15.0F});
+    u32 all = 0;
+    u32 seen = 0;
+    const Picture whole = drawn_with(posts(0.03F), high, true, all);
+    const Picture picture = drawn_with(posts(0.03F), high, false, seen);
+    f32 most = 0.0F;
+    for (usize at = 0; at < whole.size(); ++at) {
+        most = std::max(most, std::fabs(luma(whole[at]) - luma(picture[at])));
+    }
+    std::printf("pebbles: %u draws for %u, %.1f levels at most\n", seen, all,
+                static_cast<double>(most));
+    CY_CHECK_LT(seen, all / 10U);
+    CY_CHECK_LT(most, 12.0F);
+}
+
+CY_TEST_CASE("a mesh of many triangles throws the same shadow with a few of them far away") {
+    const MaterialProject project;
+    Studio studio(project.path());
+    if (!studio.usable()) {
+        return;
+    }
+    // Balls and shields, which are as thin as anything is, in rows from the camera to 150 metres.
+    const auto rows = [](Sun sun) {
+        Scene built(sun);
+        built.ground(kLarge);
+        const f32 half = 0.35F;
+        const Quat leaning{0.0F, 0.0F, std::sin(half), std::cos(half)};
+        for (i32 row = 0; row < 13; ++row) {
+            const f32 far = 4.0F - (static_cast<f32>(row * row));
+            for (i32 column = -4; column <= 4; ++column) {
+                const f32 across = static_cast<f32>(column) * 3.1F;
+                built.ball(Vec3{across, 1.0F, far}, Vec3{0.8F, 1.8F, 0.6F});
+                built.ball(Vec3{across + 1.4F, 0.8F, far}, Vec3{0.9F, 0.05F, 0.9F}, leaning);
+            }
+        }
+        return built;
+    };
+    // Among the first rows, whose maps are fine and take most triangles, and from high up.
+    struct View {
+        Vec3 eye;
+        u64 most_percent = 0;
+    };
+    for (const View& from :
+         {View{Vec3{0.0F, 3.0F, 9.0F}, 80U}, View{Vec3{0.0F, 30.0F, 20.0F}, 60U}}) {
+        const Camera camera = look(from.eye, Vec3{0.0F, 0.0F, -30.0F});
+        studio.cast_everything(true);
+        const Picture whole = studio.draw(rows(Sun::Casting), camera, "coarse-none");
+        studio.cast_everything(false);
+        const Picture picture = studio.draw(rows(Sun::Casting), camera, "coarse");
+        const auto& report = studio.frame().recorded();
+        const u64 few = report.shadow_triangles;
+        // What the same draws are with every triangle; a draw of the ground has twelve.
+        const u64 fine = u64{report.sun_shadow_draws + report.sun_cascade_draws} *
+                         MaterialProject::kBallTriangles;
+        u32 changed = 0;
+        f32 most = 0.0F;
+        f64 sum = 0.0;
+        for (usize at = 0; at < whole.size(); ++at) {
+            const f32 off = std::fabs(luma(whole[at]) - luma(picture[at]));
+            most = std::max(most, off);
+            changed += off > 4.0F ? 1U : 0U;
+            sum += static_cast<f64>(off);
+        }
+        const f64 mean = sum / static_cast<f64>(whole.size());
+        std::printf(
+            "%llu shadow triangles for %llu, %u pixels changed, %.4f levels on average, %.1f at "
+            "most\n",
+            static_cast<unsigned long long>(few), static_cast<unsigned long long>(fine), changed,
+            mean, static_cast<double>(most));
+        CY_CHECK_LT(few * 100U, fine * from.most_percent);
+        CY_CHECK_LT(changed, 22U);
+        CY_CHECK_LT(most, 7.0F);
+        CY_CHECK_LT(mean, 0.002);
+    }
+}
+
 CY_TEST_CASE("a small world has one map and no memory for more, until a large one is drawn") {
     Studio studio;
     if (!studio.usable()) {
@@ -729,9 +857,9 @@ CY_TEST_CASE("a small world has one map and no memory for more, until a large on
     const auto small = [](Sun sun) { return slat(sun, 4.0F); };
     const Picture first = studio.draw(small(Sun::Casting), camera);
     CY_CHECK_EQ(studio.frame().sun_shadows().cascade_count, 0U);
-    CY_CHECK_EQ(studio.frame().sun_shadow_bytes(), u64{2048} * 2048U * 8U);
+    CY_CHECK_EQ(studio.frame().sun_shadow_bytes(), u64{2048} * 2048U * 4U);
     CY_CHECK(studio.draw(slat(Sun::Casting, kLarge), camera) != first);
-    CY_CHECK_GT(studio.frame().sun_shadow_bytes(), u64{2048} * 2048U * 8U);
+    CY_CHECK_GT(studio.frame().sun_shadow_bytes(), u64{2048} * 2048U * 4U);
     // The world's map is elsewhere in its texture now, and the picture is the same.
     CY_CHECK(studio.draw(small(Sun::Casting), camera) == first);
 }

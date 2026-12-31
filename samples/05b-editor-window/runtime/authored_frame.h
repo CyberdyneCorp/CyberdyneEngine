@@ -263,6 +263,9 @@ public:
     /// Leave these nodes out of the next frames, by identity in ascending order. Not what is below
     /// them, which is named itself. None, as it begins.
     void set_hidden_nodes(Span<const u64> identities);
+    [[nodiscard]] Span<const u64> hidden_nodes() const noexcept {
+        return {hidden_.data(), hidden_.size()};
+    }
     /// Draw these too from the next frame on.
     void set_flown(Span<const FlownNode> flown);
     /// The decals of a playing game, from the next frame on until it says otherwise.
@@ -355,6 +358,9 @@ public:
     /// The sun's shadow maps of the last frame: how they were fitted, their device time in the
     /// newest frame known to have ended and the memory they take.
     [[nodiscard]] const rendering::SunShadowFit& sun_shadows() const noexcept { return sun_fit_; }
+    /// Draw every caster into every map of the sun, also where nobody sees its shadow: what the
+    /// picture is compared with.
+    void cast_everything(bool all) noexcept { cast_everything_ = all; }
     [[nodiscard]] f64 sun_shadow_device_ms() const noexcept {
         return sun_atlas_.device_ms() + sun_blocks_.device_ms();
     }
@@ -374,6 +380,8 @@ public:
     void prefer_upscaling(const effects::UpscaleChoice& choice) noexcept {
         effects_.prefer(choice);
     }
+    /// The picture's own rows.
+    [[nodiscard]] u32 height() const noexcept { return height_; }
     /// The size the last frame's scene was drawn at: the picture's, unless it was upscaled.
     [[nodiscard]] u32 scene_width() const noexcept { return assembly_.render_width(); }
     [[nodiscard]] u32 scene_height() const noexcept { return assembly_.render_height(); }
@@ -436,6 +444,14 @@ private:
     void rewrite_cooked_materials() noexcept;
     /// Whether `reference` names a mesh that was read again.
     [[nodiscard]] Expected<bool, Error> reload_mesh(const std::string& reference) noexcept;
+    /// A mesh's coarser triangles behind its own, for shadows that are small in their map.
+    [[nodiscard]] static Status append_coarse(Mesh& mesh, Array<u32>& indices) noexcept;
+    /// How large a texel of the shadow map being drawn is where `caster` stands, metres; 0 for the
+    /// passes that draw what is seen.
+    [[nodiscard]] f32 drawn_shadow_texel(const Instance& caster) const noexcept;
+    /// Those triangles instead of `count` from `first`, where the map does not show the difference.
+    void coarsen(const Instance& caster, u32 surface, u32 material, u32& first,
+                 u32& count) const noexcept;
     [[nodiscard]] Status upload_geometry() noexcept;
     /// Copy the tiles made since the generation on screen over a terrain mesh of the same size.
     [[nodiscard]] Status patch_terrain(Mesh& mesh, const terrain::RegionSnapshot& snapshot,
@@ -495,6 +511,7 @@ private:
                        const scene::serialization::World& world,
                        const scene::serialization::WorldNode& node, Instance& instance) noexcept;
     [[nodiscard]] bool character_geometry(const render::DrawItem& item, const Instance& placed,
+                                          u32 material,
                                           rendering::pipeline::DrawGeometry& out) const noexcept;
     /// The skinning passes, before every pass that draws what they write.
     [[nodiscard]] Status declare_skinning() noexcept;
@@ -551,6 +568,8 @@ private:
     static void sun_drawn(rendering::RenderGraph& graph, rendering::ResourceId maps,
                           void* user) noexcept;
     void fit_sun(const first_light::Camera& camera) noexcept;
+    /// Who reads the maps of that fit.
+    [[nodiscard]] rendering::pipeline::SunShadowReader sun_reader(Vec3 eye, f32 fov) const noexcept;
     /// Those maps, as the fog's march reads them.
     [[nodiscard]] rendering::fog::FogShadow fog_shadow() const noexcept;
     /// What the frame's effects need to know of it.
@@ -776,6 +795,11 @@ private:
     bool sun_shadows_ = false;
     /// `sun_softness` of it.
     f32 sun_softness_ = 0.0F;
+    /// The lowest place of the scene the maps are fitted to, metres.
+    f32 sun_floor_ = 0.0F;
+    bool cast_everything_ = false;
+    /// The views of the lamps' maps, while a frame is recorded.
+    Span<const rendering::ShadowCullView> lamp_views_;
     rhi::BindlessIndex shadow_slot_ = rhi::kInvalidBindlessIndex;
     rendering::pipeline::SpotShadowAtlas spot_atlas_;
     rendering::pipeline::SpotShadow spot_shadows_[rendering::pipeline::kMaxSpotShadows];

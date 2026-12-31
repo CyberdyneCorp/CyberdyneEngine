@@ -86,6 +86,7 @@
 #include <cy/servers/render/gizmo.h>
 #include <cy/servers/render/picking.h>
 #include <cy/servers/render/viewport_transport.h>
+#include <cy/terrain/detail.h>
 #include <cy_reflect_generated_scene.h>
 
 #include "../../plants/plant_trunks.h"
@@ -1821,9 +1822,16 @@ void report_unshadowed_spots(Host& host) {
         }
 #endif
 #if defined(CY_EDITOR_HAS_ANIMATION)
+        const game_backend::PoseViewer viewer{
+            Vec3{static_cast<f32>(host.camera.position[0]),
+                 static_cast<f32>(host.camera.position[1]),
+                 static_cast<f32>(host.camera.position[2])},
+            terrain::pixels_per_radian(host.authored_frame->height(), host.camera.fov_y_radians)};
         host.authored_frame->set_animated_nodes(
-            host.play_animation != nullptr ? host.play_animation->posed(host.view_world->world())
-                                           : Span<const AnimatedNode>());
+            host.play_animation != nullptr
+                ? host.play_animation->posed_for(host.view_world->world(), viewer,
+                                                 host.authored_frame->hidden_nodes())
+                : Span<const AnimatedNode>());
 #endif
         host.authored_frame->set_playing(host.play != nullptr &&
                                          host.play->state() != gameplay::PlayState::Editing);

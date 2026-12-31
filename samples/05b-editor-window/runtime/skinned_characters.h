@@ -5,7 +5,8 @@
 //
 // A frame is `begin`, one `add` for each, `finish`, then `declare` before the passes that draw
 // them. The device's buffers are made for the characters there are, and made again when more
-// arrive.
+// arrive. What a character's pose was a frame ago goes along then, so that none of the others loses
+// its motion because one came.
 
 #include <cy/core/math/shapes.h>
 #include <cy/import/mesh.h>
@@ -26,7 +27,10 @@ namespace cy::sample::editor_window {
 class SkinnedCharacters {
 public:
     SkinnedCharacters(Allocator& allocator, rhi::Device& device) noexcept
-        : allocator_(&allocator), device_(&device) {}
+        : allocator_(&allocator),
+          device_(&device),
+          matrices_(allocator),
+          previous_matrices_(allocator) {}
     ~SkinnedCharacters();
 
     SkinnedCharacters(const SkinnedCharacters&) = delete;
@@ -73,6 +77,7 @@ private:
         u32 first_matrix = 0;
         rendering::skinning::SkinnedInstance instance;
     };
+    static constexpr u32 kNoMatrix = 0xFFFFFFFFU;
 
     [[nodiscard]] Expected<Skin*, Error> skin_of(const std::string& reference,
                                                  const import::MeshData& mesh, u32 joints) noexcept;
@@ -82,6 +87,10 @@ private:
     [[nodiscard]] Status upload_skins() noexcept;
     /// A character of the last frame keeps its instance; one that is gone gives it back.
     [[nodiscard]] Status carry_over() noexcept;
+    /// The character `gone` of the last frame is in this one, from where the last was found.
+    [[nodiscard]] Character* kept(const Character& gone, usize& cursor) noexcept;
+    /// Put the last frame's pose of each character after this frame's, for a scene made again.
+    [[nodiscard]] Status recall_poses() noexcept;
     [[nodiscard]] Status place() noexcept;
     void forget_scene() noexcept;
 
@@ -92,6 +101,9 @@ private:
     std::vector<Character> characters_;
     std::vector<Character> previous_;
     Array<Mat4> matrices_;
+    Array<Mat4> previous_matrices_;
+    /// Where in `matrices_` the last pose of each character is, after `recall_poses`.
+    std::vector<u32> recalled_;
     std::unique_ptr<rendering::skinning::SkinnedScene> scene_;
     rendering::skinning::SkinnedSceneDescription room_;
     u64 frame_ = 0;

@@ -117,6 +117,41 @@ CY_TEST_CASE("a cut, a recycled slot and a new slot carry no invented motion") {
     }
 }
 
+CY_TEST_CASE("an instance that another moved in the list keeps its motion") {
+    InstanceHistory history(allocator());
+    (void)advance(history, {at(0.0F, 0.0F, -5.0F), at(1.0F, 0.0F, -5.0F), at(2.0F, 0.0F, -5.0F)},
+                  {10, 11, 12});
+    // The first is gone, and one that was never seen stands between the two that are left.
+    const std::vector<InstanceTransform> left = {at(1.5F, 0.0F, -5.0F), at(9.0F, 0.0F, -5.0F),
+                                                 at(2.0F, 0.0F, -5.0F)};
+    const Step step = advance(history, left, {11, 13, 12});
+    CY_CHECK(same(step.previous[0], at(1.0F, 0.0F, -5.0F)));
+    CY_CHECK(same(step.previous[1], left[1]));
+    CY_CHECK(same(step.previous[2], left[2]));
+    CY_CHECK_EQ(step.report.found, 1U);
+    CY_CHECK_EQ(step.report.new_rows, 1U);
+    CY_CHECK_EQ(step.report.moved, 1U);
+    // And it is looked for by where it is now.
+    const Step after = advance(history, {at(2.0F, 0.0F, -5.0F), at(1.7F, 0.0F, -5.0F)}, {12, 11});
+    CY_CHECK(same(after.previous[1], left[0]));
+    CY_CHECK_EQ(after.report.found, 2U);
+}
+
+CY_TEST_CASE("an instance that was put elsewhere did not fly there") {
+    InstanceHistory history(allocator());
+    (void)advance(history, {at(0.0F, 0.0F, -5.0F), at(1.0F, 0.0F, -5.0F)}, {10, 11});
+    const std::vector<InstanceTransform> now = {at(kFarthestInstanceStep + 0.1F, 0.0F, -5.0F),
+                                                at(1.0F + kFarthestInstanceStep, 0.0F, -5.0F)};
+    const Step step = advance(history, now, {10, 11});
+    CY_CHECK(same(step.previous[0], now[0]));
+    CY_CHECK(same(step.previous[1], at(1.0F, 0.0F, -5.0F)));
+    CY_CHECK_EQ(step.report.new_rows, 1U);
+    // A camera that jumped is not something that moved.
+    const std::vector<InstanceTransform> seen = {at(kFarthestInstanceStep - 19.9F, 0.0F, -5.0F)};
+    const Step still = advance(history, seen, {10}, Vec3{20.0F, 0.0F, 0.0F});
+    CY_CHECK_EQ(still.report.new_rows, 0U);
+}
+
 CY_TEST_CASE("a previous row is an earlier placement with the present tint") {
     InstanceHistory history(allocator());
     InstanceTransform row = at(3.0F, 1.0F, -5.0F);

@@ -93,12 +93,13 @@ void SkinnedCharacters::forget_scene() noexcept {
     for (const auto& skin : skins_) {
         skin->uploaded = false;
     }
-    previous_.clear();
 }
 
 void SkinnedCharacters::begin() noexcept {
     previous_ = std::exchange(characters_, {});
+    std::swap(matrices_, previous_matrices_);
     matrices_.clear();
+    recalled_.clear();
 }
 
 Status SkinnedCharacters::build(const import::MeshData& mesh, Skin& out) noexcept {
@@ -229,18 +230,49 @@ Status SkinnedCharacters::upload_skins() noexcept {
     return ok();
 }
 
+SkinnedCharacters::Character* SkinnedCharacters::kept(const Character& gone,
+                                                      usize& cursor) noexcept {
+    // They come in the same order as a rule, with one more or one less among them.
+    for (usize tried = 0; tried < characters_.size(); ++tried) {
+        Character& each = characters_[(cursor + tried) % characters_.size()];
+        if (each.identity == gone.identity) {
+            cursor += tried + 1U;
+            return each.skin == gone.skin ? &each : nullptr;
+        }
+    }
+    return nullptr;
+}
+
 Status SkinnedCharacters::carry_over() noexcept {
+    usize cursor = 0;
     for (const Character& gone : previous_) {
-        const auto kept = std::ranges::find_if(characters_, [&](const Character& each) {
-            return each.identity == gone.identity && each.skin == gone.skin;
-        });
-        if (kept != characters_.end()) {
-            kept->instance = gone.instance;
+        if (!gone.instance.valid()) {
+            continue;
+        }
+        if (Character* const each = kept(gone, cursor); each != nullptr) {
+            each->instance = gone.instance;
         } else if (Status removed = scene_->remove_instance(gone.instance); !removed) {
             return removed;
         }
     }
-    previous_.clear();
+    return ok();
+}
+
+Status SkinnedCharacters::recall_poses() noexcept {
+    recalled_.assign(characters_.size(), kNoMatrix);
+    usize cursor = 0;
+    for (const Character& gone : previous_) {
+        const Character* const each = kept(gone, cursor);
+        if (each == nullptr) {
+            continue;
+        }
+        recalled_[static_cast<usize>(each - characters_.data())] =
+            static_cast<u32>(matrices_.size());
+        const auto pose = previous_matrices_.span().subspan(gone.first_matrix, gone.skin->joints);
+        if (Status added = matrices_.append(pose); !added) {
+            return added;
+        }
+    }
     return ok();
 }
 
@@ -264,6 +296,15 @@ Status SkinnedCharacters::place() noexcept {
             return posed;
         }
     }
+    for (usize index = 0; index < recalled_.size(); ++index) {
+        if (recalled_[index] == kNoMatrix) {
+            continue;
+        }
+        if (Status posed = scene_->set_previous_pose(characters_[index].instance, recalled_[index]);
+            !posed) {
+            return posed;
+        }
+    }
     return scene_->upload_poses(matrices_.span(), 0, static_cast<u32>(matrices_.size()));
 }
 
@@ -271,6 +312,7 @@ Status SkinnedCharacters::finish() noexcept {
     if (characters_.empty()) {
         forget_scene();
         skins_.clear();
+        previous_.clear();
         return ok();
     }
     if (fits() && place()) {
@@ -278,6 +320,13 @@ Status SkinnedCharacters::finish() noexcept {
     }
     for (Character& character : characters_) {
         character.instance = {};
+    }
+    if (Status recalled = recall_poses(); !recalled) {
+        return recalled;
+    }
+    // Their windows go with the scene that held them.
+    for (Character& gone : previous_) {
+        gone.instance = {};
     }
     const Status made = make_scene();
     return made ? place() : made;

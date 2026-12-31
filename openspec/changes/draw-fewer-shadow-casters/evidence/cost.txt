@@ -1,0 +1,36 @@
+The ridge RTS map, profile build, 1920x1080, `--play --draw-unseen --fast-cores`, 1600 frames of standing, marching,
+panning, zooming and fighting. Milliseconds of the device, median / 99th percentile.
+
+Two runs of each, one after the other, with other builds on the processor (load 13 to 41); the card had its full clock and the two
+runs agree to 0.02 ms.
+
+units   sun's maps before   after         casters drawn   whole device before   after
+40      0.32 / 0.39         0.28 / 0.34   2711 -> 2316    2.76 / 3.17           2.72 / 3.08
+240     0.64 / 0.73         0.40 / 0.46   3563 -> 2699    3.40 / 3.82           3.16 / 3.53
+600     1.18 / 1.30         0.61 / 0.70   5266 -> 3431    4.51 / 4.97           3.99 / 4.62
+
+At 240 units, of the 0.24 ms, fewer casters and depth alone are 0.17 and fewer triangles 0.07.
+
+Device memory of the sun's maps: 126 MiB -> 63 MiB.
+
+smoke.editor_sun_shadows, coarser triangles against all of them, 640x360: 2801332 shadow triangles for 3979584 with no
+pixel changed, and 1698596 for 3501312 with 11 pixels changed, by 4.4 levels of 255 at most.
+Casters left out: the pictures are equal byte for byte with 250 draws for 412, 181 for 522 and 149 for 225.
+
+Again on the final code, two runs of each in turn, load 5 to 9. "Effects" is the same map with Bloom, Ambient Occlusion, Contact
+Shadows, Colour Grading, Upscaling at 0.67 and Motion Blur besides its fog and clouds.
+
+units            sun's maps before   after         whole device before   after
+40               0.32 / 0.39         0.28 / 0.35   2.77 / 3.21           2.73 / 3.11
+240              0.64 / 0.73         0.40 / 0.47   3.39 / 3.82           3.16 / 3.56
+600              1.18 / 1.34         0.61 / 0.70   4.55 / 5.21           4.02 / 4.79
+40, effects      0.33 / 0.40         0.28 / 0.35   4.95 / 5.91           4.90 / 5.82
+240, effects     0.65 / 0.73         0.41 / 0.47   5.59 / 6.59           5.36 / 6.52
+600, effects     1.17 / 1.30         0.61 / 0.69   6.75 / 7.75           6.18 / 7.12
+
+The whole frame at 240 units with the effects, five more runs of each in turn, load 5 to 9: median 12.2 before and 11.9 after; 99th
+percentile 14.1 to 19.3 before and 14.1 to 21.1 after. Without them, load 3 to 8: 8.7 and 8.3; 10.6 to 14.1 and 10.6 to 13.7. The
+frame waits for the processor, and its 99th percentile moves with what else runs.
+
+The whole frame at 600 units without the effects, six more runs of each in turn, load 2 to 11: median 15.7 before and 14.7 after; 99th
+percentile 18.3 to 21.2 before and 17.6 to 24.6 after, lower in four pairs and higher in the two at a load above 8.

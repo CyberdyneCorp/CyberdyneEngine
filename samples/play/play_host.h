@@ -140,6 +140,9 @@ struct PlayOptions {
     /// platform's input, the focus events, the pause, the interface — runs on a machine with no
     /// display and no GPU, as CI is. Implies no drawing.
     bool headless = false;
+    /// A headless run asks its game for every picture all the same, and shows it to nobody: what a
+    /// frame costs, on a machine whose screen is somebody else's.
+    bool draw_unseen = false;
     bool validation = false;
     /// The game's renderer submits its frame without waiting, and idles the device itself before
     /// the next one writes anything it reads: the game's next step runs beside the device. Off,

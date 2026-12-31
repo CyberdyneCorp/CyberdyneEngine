@@ -121,8 +121,9 @@ struct SkinnedOutput {
 struct SkinnedSceneStats {
     u32 meshes = 0;
     u32 instances = 0;
-    /// Dispatches the last `declare` recorded — one per instance it skinned — and the graph passes
-    /// it declared to do so (one, plus the read-back pair when it is on).
+    /// Dispatches the last `declare` recorded — one per instance it skinned, and one more for each
+    /// whose last frame it skinned too — and the graph passes it declared to do so (one, plus the
+    /// read-back pair when it is on).
     u32 dispatches = 0;
     u32 passes = 0;
     /// Matrices the last `upload_poses` wrote, and over the scene's life.
@@ -170,6 +171,12 @@ public:
     /// `PoseWorld::matrix_offset(handle)`, which moves at every publish. Required before the
     /// instance is skinned; an instance with no pose is left out of the dispatch.
     [[nodiscard]] Status set_pose(SkinnedInstance instance, u32 pose_offset) noexcept;
+
+    /// Where the bones `instance` had LAST FRAME begin in the pose buffer, for one whose other half
+    /// does not hold that frame: it sat the frame out, or the scene was made again. The next
+    /// `declare` skins that half too, so its motion vectors follow its pose at once, and forgets
+    /// this. Ignored for an instance that was skinned in the frame before.
+    [[nodiscard]] Status set_previous_pose(SkinnedInstance instance, u32 pose_offset) noexcept;
 
     /// Declare the pass that skins every instance with a pose, writing the half of each window
     /// `frame_index`'s parity selects. Nothing is declared when no instance has a pose, which is
@@ -226,7 +233,13 @@ private:
         bool skinned = false;
         /// The other half of the window holds the frame before the last `declare`'s.
         bool has_previous = false;
+        /// `set_previous_pose` was called since the last `declare`, and whether that skinned it.
+        bool previous_posed = false;
+        bool skins_previous = false;
+        u32 previous_pose_offset = 0;
         render::geometry::GpuSkinConstants constants{};
+        /// The same for the other half, where `skins_previous`.
+        render::geometry::GpuSkinConstants previous_constants{};
     };
 
     struct Buffers {
@@ -251,6 +264,9 @@ private:
     /// Bring the device frame's own copy of the poses up to date.
     [[nodiscard]] Status flush_poses(u32 slot) noexcept;
     [[nodiscard]] Status prepare_dispatches(u64 frame_index) noexcept;
+    /// The constant block that skins `slot` from `pose_offset` into half `half` of its window.
+    [[nodiscard]] Expected<render::geometry::GpuSkinConstants, Error> constants_for(
+        const Instance& slot, u32 pose_offset, u32 half) const noexcept;
     static void record_skin(const PassContext& context, void* user) noexcept;
     static void record_readback(const PassContext& context, void* user) noexcept;
 

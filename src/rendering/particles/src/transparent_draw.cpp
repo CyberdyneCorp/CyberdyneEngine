@@ -99,8 +99,11 @@ Status TransparentDraw::create_pipeline(const pipeline::FramePipelines& pipeline
     // pipeline composites an additive spark and an opaque puff. See particle.slang.
     color.source_color = rhi::BlendFactor::One;
     color.destination_color = rhi::BlendFactor::OneMinusSourceAlpha;
+    // What the records cover is ADDED to the picture's alpha, one or less under them: the temporal
+    // resolve takes that much less from a history these have no motion vectors into
+    // (`temporalResolve` in cy/fullscreen.slang). Nothing else reads it.
     color.source_alpha = rhi::BlendFactor::One;
-    color.destination_alpha = rhi::BlendFactor::OneMinusSourceAlpha;
+    color.destination_alpha = rhi::BlendFactor::One;
 
     rhi::GraphicsPipelineDescription graphics;
     graphics.name = description.name;
