@@ -90,7 +90,7 @@ the grain has no clock
 
 the cook forgets the table a look names
     integration.authored_world: red
-        the look of a world's colours is carried with its table, and refused when it is wrong
+        the look of a world's colours is refused when it is wrong
 
 the exposure is metered on the small picture
     smoke.editor_effects: red

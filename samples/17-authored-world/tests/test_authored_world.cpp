@@ -137,6 +137,52 @@ struct Parts {
     return detail;
 }
 
+constexpr const char* kColdTable =
+    "LUT_3D_SIZE 2\n0 0 0\n1 0 0\n0 1 0\n1 1 0\n0 0 1\n1 0 1\n0 1 1\n1 1 1\n";
+
+/// A project of its own with a look and a table, and the sample's world coloured by one of them.
+struct Look {
+    explicit Look(const char* name) : folder(name) {
+        files::copy(kProject, folder.at("project"), files::copy_options::recursive);
+        files::create_directories(folder.at("project/looks/tables"));
+    }
+
+    /// Cook the world with this file for its colours: nothing, or what the cook says is wrong.
+    [[nodiscard]] std::string cook(const std::string& name) const {
+        files::remove_all(folder.at("out"));
+        Parts changed;
+        std::string& world = changed.texts[0];
+        // The numbers of a file have no gaps.
+        const auto count = [&world](std::string_view of, usize end) {
+            usize found = 0;
+            for (usize at = world.find(of); at < end; at = world.find(of, at + 1)) {
+                ++found;
+            }
+            return std::to_string(found);
+        };
+        const usize nodes = world.find("\nnode ");
+        const std::string type = std::to_string(std::stoul(count("\ntype ", nodes)) + 1U);
+        const std::string field = std::to_string(std::stoul(count("\n  field ", nodes)) + 1U);
+        world += "node " + count("\nnode ", world.size()) +
+                 " - \"test\" \"Colours\"\n  component " + type + "\n    field " + field + " \"" +
+                 name + "\"\n";
+        world.insert(nodes + 1, "type " + type + " runtime \"ColourGrading\"\n  field " + field +
+                                    " text \"look\" \"\"\n");
+        changed.write(source);
+        CookRequest own = request(folder.at("out"), source);
+        own.project = folder.at("project");
+        CookReport report;
+        std::string detail;
+        const cy::Status cooked = cook_world(own, report, detail);
+        return cooked ? std::string() : detail;
+    }
+
+    Folder folder;
+    std::string file = folder.at("project/looks/night.cygrade");
+    std::string table = folder.at("project/looks/tables/cold.cube");
+    std::string source = folder.at("changed.cyground");
+};
+
 }  // namespace
 
 CY_TEST_CASE("the game holds the plants the editor's evaluation placed") {
@@ -430,60 +476,32 @@ CY_TEST_CASE("a reference that leaves the project copies nothing out of the outp
     CY_CHECK_FALSE(files::exists(folder.at("out/secret.png")));
 }
 
-CY_TEST_CASE(
-    "the look of a world's colours is carried with its table, and refused when it is wrong") {
-    const Folder folder("look");
-    files::copy(kProject, folder.at("project"), files::copy_options::recursive);
-    files::create_directories(folder.at("project/looks/tables"));
-    const std::string look = folder.at("project/looks/night.cygrade");
-    const std::string table = folder.at("project/looks/tables/cold.cube");
-    const std::string source = folder.at("changed.cyground");
-    const auto cook_with = [&](const std::string& name) {
-        files::remove_all(folder.at("out"));
-        Parts changed;
-        std::string& world = changed.texts[0];
-        // The numbers of a file have no gaps.
-        const auto count = [&world](std::string_view of, usize end) {
-            usize found = 0;
-            for (usize at = world.find(of); at < end; at = world.find(of, at + 1)) {
-                ++found;
-            }
-            return std::to_string(found);
-        };
-        const usize nodes = world.find("\nnode ");
-        const std::string type = std::to_string(std::stoul(count("\ntype ", nodes)) + 1U);
-        const std::string field = std::to_string(std::stoul(count("\n  field ", nodes)) + 1U);
-        world += "node " + count("\nnode ", world.size()) +
-                 " - \"test\" \"Colours\"\n  component " + type + "\n    field " + field + " \"" +
-                 name + "\"\n";
-        world.insert(nodes + 1, "type " + type + " runtime \"ColourGrading\"\n  field " + field +
-                                    " text \"look\" \"\"\n");
-        changed.write(source);
-        CookRequest own = request(folder.at("out"), source);
-        own.project = folder.at("project");
-        CookReport report;
-        std::string detail;
-        const cy::Status cooked = cook_world(own, report, detail);
-        return cooked ? std::string() : detail;
-    };
-    spill(look, "cygrade 1\ngain 0.8 0.9 1.1\ncube tables/cold.cube\n");
-    CY_CHECK_EQ(cook_with("looks/night.cygrade"), "'Colours', looks/night.cygrade");
-    spill(table, "LUT_3D_SIZE 2\n0 0 0\n1 0 0\n0 1 0\n1 1 0\n0 0 1\n1 0 1\n0 1 1\n1 1 1\n");
-    CY_CHECK_EQ(cook_with("looks/night.cygrade"), "");
-    CY_CHECK_EQ(slurp(folder.at("out/project/looks/night.cygrade")), slurp(look));
-    CY_CHECK_EQ(slurp(folder.at("out/project/looks/tables/cold.cube")), slurp(table));
-    CY_CHECK_EQ(cook_with("looks/tables/cold.cube"), "");
-    CY_CHECK_FALSE(files::exists(folder.at("out/project/looks/night.cygrade")));
-    CY_CHECK_EQ(cook_with("looks/day.cygrade"), "'Colours', looks/day.cygrade");
-    CY_CHECK_EQ(cook_with("../project/looks/night.cygrade"),
+CY_TEST_CASE("the look of a world's colours is carried with its table") {
+    const Look look("look");
+    spill(look.table, kColdTable);
+    spill(look.file, "cygrade 1\ngain 0.8 0.9 1.1\ncube tables/cold.cube\n");
+    CY_CHECK_EQ(look.cook("looks/night.cygrade"), "");
+    CY_CHECK_EQ(slurp(look.folder.at("out/project/looks/night.cygrade")), slurp(look.file));
+    CY_CHECK_EQ(slurp(look.folder.at("out/project/looks/tables/cold.cube")), slurp(look.table));
+    CY_CHECK_EQ(look.cook("looks/tables/cold.cube"), "");
+    CY_CHECK_FALSE(files::exists(look.folder.at("out/project/looks/night.cygrade")));
+}
+
+CY_TEST_CASE("the look of a world's colours is refused when it is wrong") {
+    const Look look("look-refused");
+    spill(look.file, "cygrade 1\ngain 0.8 0.9 1.1\ncube tables/cold.cube\n");
+    CY_CHECK_EQ(look.cook("looks/night.cygrade"), "'Colours', looks/night.cygrade");
+    spill(look.table, kColdTable);
+    CY_CHECK_EQ(look.cook("looks/day.cygrade"), "'Colours', looks/day.cygrade");
+    CY_CHECK_EQ(look.cook("../project/looks/night.cygrade"),
                 "'Colours', ../project/looks/night.cygrade");
     // A table that is there and is not the project's.
-    spill(folder.at("outside.cube"), slurp(table));
-    spill(look, "cygrade 1\ncube ../../outside.cube\n");
-    CY_CHECK_EQ(cook_with("looks/night.cygrade"), "'Colours', looks/night.cygrade");
-    CY_CHECK_FALSE(files::exists(folder.at("out/outside.cube")));
-    spill(look, "cygrade 1\nsaturaton 1.2\n");
-    CY_CHECK_EQ(cook_with("looks/night.cygrade"), "'Colours', looks/night.cygrade");
+    spill(look.folder.at("outside.cube"), kColdTable);
+    spill(look.file, "cygrade 1\ncube ../../outside.cube\n");
+    CY_CHECK_EQ(look.cook("looks/night.cygrade"), "'Colours', looks/night.cygrade");
+    CY_CHECK_FALSE(files::exists(look.folder.at("out/outside.cube")));
+    spill(look.file, "cygrade 1\nsaturaton 1.2\n");
+    CY_CHECK_EQ(look.cook("looks/night.cygrade"), "'Colours', looks/night.cygrade");
 }
 
 CY_TEST_CASE("the output is a directory of the cook's own") {
