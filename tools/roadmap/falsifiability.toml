@@ -1406,10 +1406,10 @@ detail = "red under mutation of 1 file(s), rebuilt against build/m11d5-fix (exit
 [[proof]]
 ledger = "m11d"
 criterion = "vertex-id-is-portable"
-digest = "5ca1ef30fb7d8a00"
+digest = "8b6080d46d252bb8"
 verdict = "proven against a built tree"
 mutation = "delete-lines 'features11.shaderDrawParameters = VK_TRUE;' in src/backends/rhi/vulkan/src/vulkan_instance.cpp (declared)"
-detail = "red under mutation of 1 file(s), rebuilt against build/m11d-records (exit 1: Errors while running CTest), and green again once restored"
+detail = "red under mutation of 1 file(s), rebuilt against build/dev (exit 1: Errors while running CTest), and green again once restored"
 
 [[proof]]
 ledger = "m11d"
