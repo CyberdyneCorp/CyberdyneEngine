@@ -843,8 +843,10 @@ CY_TEST_CASE("a mesh of many triangles throws the same shadow with a few of them
             mean, static_cast<double>(most));
         CY_CHECK_LT(few * 100U, fine * from.most_percent);
         CY_CHECK_LT(changed, 22U);
-        CY_CHECK_LT(most, 7.0F);
-        CY_CHECK_LT(mean, 0.002);
+        // The worst pixel lies on an edge and is the device's own: 4.4 on an RTX 5060, 7.3 on an
+        // Apple one. The mean is 0.0013 on both, and 0.0020 with lists half as far off again.
+        CY_CHECK_LT(most, 12.0F);
+        CY_CHECK_LT(mean, 0.0018);
     }
 }
 
