@@ -334,8 +334,8 @@ note   = "this criterion had no derivable mutation at all — its body is two gr
 # `shaderDrawParameters` and refuses a device without it, and the three ways this can still go wrong
 # are three suites:
 #
-#   smoke.shader_targets          every entry point under src/rendering compiles for every target
-#                                 this build emits — on every smoke run, not only on a ledger run
+#   smoke.shader_targets, _rest   every entry point under src/rendering compiles for every target
+#                                 this build emits, a half in each — on every smoke run, not only on a ledger run
 #   integration.render_pipeline   every procedural draw starts at vertex and instance zero, the one
 #                                 base on which SPIR-V's subtraction and Metal's `vertex_id` agree
 #   render.pipeline, render.vfx   the frames drawn through those stages, on the device, with
@@ -357,10 +357,10 @@ set -eo pipefail
 d="${CY_BUILD_DIR:-build/dev}"
 just build-engine --profile dev > /dev/null
 # ASKED FOR BY NAME BEFORE THEY RUN: `ctest -R` over a pattern that matches nothing exits zero.
-pattern='^(smoke.shader_targets|integration.render_pipeline|render.pipeline|render.vfx)$'
+pattern='^(smoke.shader_targets|smoke.shader_targets_rest|integration.render_pipeline|render.pipeline|render.vfx)$'
 registered=$(ctest --test-dir "$d" -N -R "$pattern" 2>/dev/null | grep -c 'Test *#' || true)
-echo "$registered of 4 suite(s) match $pattern"
-test "$registered" -ge 4 || { echo "a suite this criterion names is not registered — renamed, deleted, or this tree has no Vulkan renderer"; exit 1; }
+echo "$registered of 5 suite(s) match $pattern"
+test "$registered" -ge 5 || { echo "a suite this criterion names is not registered — renamed, deleted, or this tree has no Vulkan renderer"; exit 1; }
 # A DEVICE SUITE THAT FOUND NO DEVICE SKIPS AND EXITS ZERO, and `requires = "gpu"` only asks whether a
 # render node exists. So the verbose log is read for the two fixtures' own skip lines and for ctest's
 # own "Skipped" (render.pipeline returns its skip code), task 10.5: NOT EVALUATED is never a pass.
@@ -376,7 +376,7 @@ fi
 grep -E '^[0-9]+% tests passed|tests passed, ' "$log" | tail -1
 '''
 requires = "gpu"
-reason = "two of the four suites draw on a Vulkan device and count its validation errors, which is the only place a module that declares `DrawParameters` meets a device created without `shaderDrawParameters`; `smoke.shader_targets` and `integration.render_pipeline` carry the compile and the draw-base halves on every machine"
+reason = "two of the five suites draw on a Vulkan device and count its validation errors, which is the only place a module that declares `DrawParameters` meets a device created without `shaderDrawParameters`; `smoke.shader_targets` and `integration.render_pipeline` carry the compile and the draw-base halves on every machine"
 timeout_s = 3600
 ci_job = "milestone-m11d"
 

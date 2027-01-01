@@ -78,7 +78,8 @@ no target at all, because it named `cy/frame.slang`'s `cyFrame` macro and a macr
 `import`. All four take `SV_VertexID` (and `SV_InstanceID`) now; `cy/fullscreen.slang` records what
 that spelling costs on each target and why every draw of those stages starts at zero.
 
-`tests/` is `smoke.shader_targets`: the same measurement over `src/rendering/`, on every smoke run,
+`tests/` is `smoke.shader_targets` and `smoke.shader_targets_rest`, a half of `src/rendering/` each, and
+`smoke.shader_targets_samples`: the same measurement over the sources and the samples, on every smoke run,
 requiring no failure, no disagreement and no target refusal. It was red on the tree M11.d started
 from for both reasons above, so the next shader that reaches for a one-target semantic is found by
 the build that adds it rather than by the next ledger run.

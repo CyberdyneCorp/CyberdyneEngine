@@ -669,7 +669,7 @@ hand: two edited modules interleaved line by line are neither module.
 5. Commit the regenerated headers with the merge resolution.
 
 **Every shader compiles for all three targets.** `just build-shaders --strict src samples` reports
-`failures=0 disagreements=0 target_refusals=0`, and `smoke.shader_targets` holds `src/rendering/` to
+`failures=0 disagreements=0 target_refusals=0`, and `smoke.shader_targets` and `smoke.shader_targets_rest` hold `src/rendering/` to
 the same. A semantic one target does not have is a portability bug, not a Vulkan-only feature: the
 four vertex stages that used `SV_VulkanVertexID` were moved to `SV_VertexID` because DXC rejects
 the former for every vertex shader model.
