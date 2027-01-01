@@ -37,6 +37,7 @@ set(CY_SHADER_STDLIB_MODULES
     cy/strip.slang
     cy/sampling.slang
     cy/shadow.slang
+    cy/shadow_blocks.slang
     cy/spot_shadow_bias.slang
     cy/terrain_shade.slang
     cy/tonemap.slang

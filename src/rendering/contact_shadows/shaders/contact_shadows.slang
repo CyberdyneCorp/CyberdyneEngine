@@ -44,7 +44,8 @@ import cy.packing;
 /// push-constant size every backend guarantees.
 struct CyContactConstants
 {
-    /// Camera-relative to view space, the rotation's three rows.
+    /// Camera-relative to view space, the rotation's three rows. The first's w: 1 to leave out what
+    /// is seen from the side the light does not reach.
     float4 viewRow0;
     float4 viewRow1;
     float4 viewRow2;
@@ -58,7 +59,8 @@ struct CyContactConstants
     /// along the normal in pixel footprints.
     float4 control;
     /// xy: what to add to a pixel centre of the JITTERED depth to reach the unjittered screen
-    /// position the projection above reconstructs. zw: unused.
+    /// position the projection above reconstructs. z: strength. w: what the metres left to the
+    /// largest traced depth are multiplied by to fade the shadow, 0 for a hard end.
     float4 jitter;
 };
 
@@ -93,6 +95,52 @@ float cyContactNoise(uint2 pixel)
     return frac(52.9829189 * frac(dot(centre, float2(0.06711056, 0.00583715))));
 }
 
+/// A shadow as dark as it was asked for, fading towards the largest traced depth.
+float weakened(float visibility, float viewDistance)
+{
+    let wear = cyContactConstants.jitter.zw;
+    let left = (cyContactConstants.control.z - viewDistance) * wear.y;
+    let share = wear.x * (wear.y > 0.0 ? saturate(left) : 1.0);
+    return share >= 1.0 ? visibility : 1.0 - ((1.0 - visibility) * share);
+}
+
+/// Where `pixel` is in view space, the jitter undone.
+float3 viewPositionAt(uint2 pixel, float viewDistance)
+{
+    let projection = cyContactConstants.projection;
+    let uv = (float2(pixel) + 0.5 + cyContactConstants.jitter.xy) * cyContactConstants.extent.zw;
+    return float3((uv.x * 2.0 - 1.0) * viewDistance / projection.x,
+                  (1.0 - uv.y * 2.0) * viewDistance / projection.y, -viewDistance);
+}
+
+/// The step to the neighbour along `along` that is the nearer in depth: across an edge the other
+/// side is another surface.
+float3 surfaceStep(uint2 pixel, float3 position, int2 along)
+{
+    let last = int2(cyContactConstants.extent.xy) - 1;
+    let ahead = uint2(min(int2(pixel) + along, last));
+    let back = uint2(max(int2(pixel) - along, int2(0, 0)));
+    let forward =
+        viewPositionAt(ahead, viewDepthOf(cyContactSet.depth.Load(int3(int2(ahead), 0)))) -
+        position;
+    let backward =
+        position - viewPositionAt(back, viewDepthOf(cyContactSet.depth.Load(int3(int2(back), 0))));
+    let useForward = any(ahead != pixel) &&
+                     (all(back == pixel) || abs(forward.z) <= abs(backward.z));
+    return useForward ? forward : backward;
+}
+
+/// Whether the side of the surface that is seen turns away from the light, whatever its shading
+/// normal says: a leaf or a blade of grass that the light shines through.
+bool seenFromBehind(uint2 pixel, float3 position)
+{
+    let across = surfaceStep(pixel, position, int2(1, 0));
+    let down = surfaceStep(pixel, position, int2(0, 1));
+    let face = cross(down, across);
+    let towardsViewer = dot(face, position) > 0.0 ? -face : face;
+    return dot(towardsViewer, cyContactConstants.light.xyz) <= 0.0;
+}
+
 float traceVisibility(uint2 pixel)
 {
     let depth = cyContactSet.depth.Load(int3(int2(pixel), 0));
@@ -112,9 +160,11 @@ float traceVisibility(uint2 pixel)
     {
         return 1.0;
     }
-    let uv = (float2(pixel) + 0.5 + cyContactConstants.jitter.xy) * cyContactConstants.extent.zw;
-    let position = float3((uv.x * 2.0 - 1.0) * viewDistance / projection.x,
-                          (1.0 - uv.y * 2.0) * viewDistance / projection.y, -viewDistance);
+    let position = viewPositionAt(pixel, viewDistance);
+    if (cyContactConstants.viewRow0.w > 0.0 && seenFromBehind(pixel, position))
+    {
+        return 1.0;
+    }
     let footprint = 2.0 * viewDistance / (projection.y * cyContactConstants.extent.y);
     let start = position + normal * (cyContactConstants.control.w * footprint);
 
@@ -146,7 +196,7 @@ float traceVisibility(uint2 pixel)
         let behind = tapDepth - viewDepthOf(stored);
         if (behind > 0.0 && behind < cyContactConstants.control.y)
         {
-            return saturate((t - 0.5) * 2.0);
+            return weakened(saturate((t - 0.5) * 2.0), viewDistance);
         }
     }
     return 1.0;

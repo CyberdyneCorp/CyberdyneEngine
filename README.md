@@ -723,6 +723,7 @@ self-contained artefact a person can download and play ([shipping guide](docs/gu
 | [Visual scripting guide](docs/guides/visual-scripting.md) | Gameplay graphs: authoring, compiling, running in Play, the debugger and reload while Play runs |
 | [Temporal upscaling guide](docs/guides/temporal-upscaling.md) | Rendering below the output resolution, the modes, dynamic resolution, the vendor seam, the measurements |
 | [Volumetric fog guide](docs/guides/volumetric-fog.md) | Fog, mist and light shafts in a world: the editor's settings, lamps and shadows, bounced light, quality and cost, packaging |
+| [World effects guide](docs/guides/world-effects.md) | Effects of the picture a world made in the editor can switch on, their fields and cost |
 | [Many lights guide](docs/guides/many-lights.md) | Area lights, device light lists, the stochastic path, lights a game spawns for a moment |
 | [First-person weapon view guide](docs/guides/first-person-weapon-view.md) | The arms and weapon through their own lens, drawn into the world's frame; the first-person camera from C++ and Swift |
 | [Text guide](docs/guides/text.md) | Fonts, shaping and layout, atlases and distance fields, font import, text in the interface |

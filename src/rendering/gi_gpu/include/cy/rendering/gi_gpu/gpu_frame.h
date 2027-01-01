@@ -134,6 +134,13 @@ public:
                                 gi::IlluminationSystem& system,
                                 const GpuGiFrameDescription& desc) noexcept;
     void destroy() noexcept;
+    /// Light a frame of another extent: the resolve and the debug views are made again and start
+    /// without a history. The scene, the caches and the acceleration structures are the world's and
+    /// stay, so a render scale that changes costs none of them. Waits for the device.
+    [[nodiscard]] Status resize(u32 width, u32 height) noexcept;
+    [[nodiscard]] bool fits(u32 width, u32 height) const noexcept {
+        return desc_.width == width && desc_.height == height;
+    }
     /// The system was destroyed before this: forget it, so `destroy` releases the device half
     /// without touching it (its acceleration service's mirror pointer died with it).
     void forget_system() noexcept {
@@ -188,6 +195,8 @@ public:
 
 private:
     [[nodiscard]] Status create_hardware() noexcept;
+    /// What depends on the frame's extent.
+    [[nodiscard]] Status create_resolve() noexcept;
     static PassId declare_stage(RenderGraph& graph, const ScreenSpaceStageInputs& inputs,
                                 void* user) noexcept;
 

@@ -61,18 +61,31 @@ cy_add_module(
         authored_components.cpp
         authored_exposure.cpp
         authored_fog.cpp
+        authored_lakes.cpp
+        authored_rivers.cpp
+        authored_water.cpp
+        authored_wind.cpp
         war_fog.cpp
         authored_frame.cpp
+        authored_lamp_shadows.cpp
         skinned_characters.cpp
         graph_surface.cpp
         surface_programs.cpp
         ocean_preview.cpp
+        sea_change.cpp
+        water_bodies.cpp
+        water_passes.cpp
+        under_water.cpp
+        under_water_pass.cpp
+        water_body.cpp
         authored_gi_world.cpp
         gi_runtime.cpp
         graph_runtime.cpp
         layout_file.cpp
         main.cpp
+        actor_marks.cpp
         material_runtime.cpp
+        authored_glass.cpp
         model_materials.cpp
         scene_program.cpp
         nav_overlay.cpp
@@ -114,6 +127,7 @@ cy_add_module(
         cy::editor-backend
         cy::rendering-lightmaps
         cy::rendering-fog
+        cy_sample_authored_effects
         cy::rendering-grading
         cy::rendering-fog-of-war
         cy::rendering-gi-gpu

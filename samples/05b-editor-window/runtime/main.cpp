@@ -90,6 +90,7 @@
 
 #include "../../plants/plant_trunks.h"
 #include "../../play/pipeline_store.h"
+#include "actor_marks.h"
 #include "authored_frame.h"
 #include "layout_file.h"
 #include "material_runtime.h"
@@ -119,6 +120,7 @@
 #if defined(CY_EDITOR_WINDOW_HAS_INTERFACE)
 #    include "viewport_interface.h"
 #endif
+#include "water_bodies.h"
 #include "world_view.h"
 
 #include "renderer.h"
@@ -131,6 +133,7 @@
 #include <ctime>
 #include <deque>
 #include <filesystem>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -141,6 +144,7 @@ namespace {
 using namespace cy;
 using namespace cy::sample::editor_window;
 namespace first_light = cy::sample::first_light;
+namespace effects = cy::sample::effects;
 
 constexpr const char* kTag = "editor-window-runtime";
 
@@ -323,6 +327,7 @@ struct PickFrame {
     std::vector<LightMarker> lights;
     std::vector<CameraMarker> cameras;
     std::vector<editor::EmitterMarker> emitters;
+    std::vector<effects::AuthoredDecal> decals;
 };
 
 class HostedMaterialPreview final : public editor::MaterialAuthoringRuntime {
@@ -703,50 +708,39 @@ void answer_gizmo(Host& host, const runtime::EditorRequest& request) noexcept {
     }
 }
 
-[[nodiscard]] bool marker_pixel(const render::View& view, const first_light::Camera& camera,
-                                u32 width, u32 height, Vec3 position, Vec2& pixel) noexcept {
-    const Vec3 eye{static_cast<f32>(camera.position[0]), static_cast<f32>(camera.position[1]),
-                   static_cast<f32>(camera.position[2])};
-    return project_to_pixel(view, position - eye, pixel) && pixel.x >= 0.0F && pixel.y >= 0.0F &&
-           pixel.x < static_cast<f32>(width) && pixel.y < static_cast<f32>(height);
+[[nodiscard]] Vec3 eye_of(const first_light::Camera& camera) noexcept {
+    return Vec3{static_cast<f32>(camera.position[0]), static_cast<f32>(camera.position[1]),
+                static_cast<f32>(camera.position[2])};
 }
 
 [[nodiscard]] bool marker_pixel(const Host& host, Vec3 position, Vec2& pixel) noexcept {
-    return marker_pixel(host.view, host.camera, host.options.width, host.options.height, position,
-                        pixel);
+    const MarkedFrame frame{&host.view, eye_of(host.camera), host.options.width,
+                            host.options.height};
+    return mark_pixel(frame, position, pixel);
 }
 
 [[nodiscard]] u64 picked_actor_marker(const PickFrame& frame, const PickRequest& pick, u32 width,
-                                      u32 height) noexcept {
-    if (!frame.editor_view || pick.kind != PickKind::Click) {
-        return ~u64{0};
+                                      u32 height) {
+    if (!frame.editor_view) {
+        return kNoMark;
     }
-    const auto hit = [&](u64 identity, Vec3 position) {
-        for (u64 excluded : pick.excluded) {
-            if (excluded == identity) {
-                return false;
-            }
-        }
-        Vec2 pixel;
-        return marker_pixel(frame.view, frame.camera, width, height, position, pixel) &&
-               length(Vec2{pixel.x - pick.x, pixel.y - pick.y}) <= 13.0F;
-    };
+    std::vector<ActorMark> marks;
+    marks.reserve(frame.lights.size() + frame.cameras.size() + frame.emitters.size() +
+                  frame.decals.size());
     for (const LightMarker& light : frame.lights) {
-        if (hit(light.identity, light.position)) {
-            return light.identity;
-        }
+        marks.push_back({light.identity, light.position});
     }
     for (const CameraMarker& camera : frame.cameras) {
-        if (hit(camera.identity, camera.position)) {
-            return camera.identity;
-        }
+        marks.push_back({camera.identity, camera.position});
     }
     for (const editor::EmitterMarker& source : frame.emitters) {
-        if (hit(source.identity, source.position)) {
-            return source.identity;
-        }
+        marks.push_back({source.identity, source.position});
     }
-    return ~u64{0};
+    for (const effects::AuthoredDecal& decal : frame.decals) {
+        marks.push_back({decal.identity, decal.placed.center});
+    }
+    return picked_mark({&frame.view, eye_of(frame.camera), width, height}, pick,
+                       {marks.data(), marks.size()});
 }
 
 /// Answer one pick against the frame the editor was looking at. M8.a task 1.4.
@@ -788,7 +782,7 @@ void answer_pick(Host& host, const runtime::EditorRequest& request) noexcept {
         }
         const u64 marker_id =
             picked_actor_marker(*frame, pick, host.options.width, host.options.height);
-        if (marker_id != ~u64{0}) {
+        if (marker_id != kNoMark) {
             candidates.clear();
             render::PickCandidate marker;
             marker.stable_id = marker_id;
@@ -1581,11 +1575,6 @@ void draw_actor_direction(const Host& host, const Canvas& canvas, Vec3 position,
     }
 }
 
-[[nodiscard]] Vec3 eye_of(const first_light::Camera& camera) noexcept {
-    return Vec3{static_cast<f32>(camera.position[0]), static_cast<f32>(camera.position[1]),
-                static_cast<f32>(camera.position[2])};
-}
-
 /// The navmesh of every world whose overlay is on, under the markers and the gizmo. Editor frames
 /// only: a game camera's frame carries no editor overlay.
 void draw_navigation(Host& host, const Canvas& canvas) noexcept {
@@ -1640,23 +1629,69 @@ void draw_audio_sources(Host& host, const Canvas& canvas) noexcept {
     }
 }
 
-/// Each local fog volume's outline, in the grey of what it holds.
-void draw_fog_volumes(const Host& host, const Canvas& canvas) noexcept {
-    constexpr u32 kFogColour = 0xC8D2DC;
+/// Lines in the world, two ends to each.
+void draw_world_lines(const Host& host, const Canvas& canvas, const std::vector<Vec3>& ends,
+                      u32 colour) noexcept {
     const Vec3 eye = eye_of(host.camera);
-    std::vector<Vec3> ends;
-    for (const AuthoredFogVolume& fog : host.authored_frame->fog().settings().volumes) {
-        outline_fog_volume(fog.volume, ends);
-    }
     for (usize end = 0; end + 1 < ends.size(); end += 2) {
         Vec2 from;
         Vec2 to;
         // A line with an end behind the camera is left out rather than drawn wrapped.
         if (render::project_to_pixel(host.view, ends[end] - eye, from) &&
             render::project_to_pixel(host.view, ends[end + 1] - eye, to)) {
-            draw_thin_line(canvas, from.x, from.y, to.x, to.y, kFogColour);
+            draw_thin_line(canvas, from.x, from.y, to.x, to.y, colour);
         }
     }
+}
+
+/// Each local fog volume's outline, in the grey of what it holds.
+void draw_fog_volumes(const Host& host, const Canvas& canvas) noexcept {
+    constexpr u32 kFogColour = 0xC8D2DC;
+    std::vector<Vec3> ends;
+    for (const AuthoredFogVolume& fog : host.authored_frame->fog().settings().volumes) {
+        outline_fog_volume(fog.volume, ends);
+    }
+    draw_world_lines(host, canvas, ends, kFogColour);
+}
+
+/// Each decal's mark, and the box of the selected one: what a wall is painted with is seen on it.
+void draw_decals(const Host& host, const Canvas& canvas) noexcept {
+    constexpr u32 kDecalColour = 0xE8A23C;
+    std::vector<Vec3> ends;
+    for (const effects::AuthoredDecal& decal : host.authored_frame->effects().decals().authored()) {
+        Vec2 marker;
+        if (marker_pixel(host, decal.placed.center, marker)) {
+            draw_decal_marker(canvas, marker.x, marker.y);
+        }
+        if (decal.identity == host.anchored_identity) {
+            effects::outline_decal(decal, ends);
+        }
+    }
+    draw_world_lines(host, canvas, ends, kDecalColour);
+}
+
+/// Each lake's outline, which the ground hides the most of, and the line through a river's points.
+void draw_waters(const Host& host, const Canvas& canvas) noexcept {
+    const WaterBodies* waters = host.authored_frame->waters();
+    if (waters == nullptr) {
+        return;
+    }
+    std::vector<Vec3> ends;
+    for (const AuthoredLake& lake : waters->lakes()) {
+        std::vector<Vec3> corners;
+        lake_outline(lake, corners);
+        for (usize corner = 0; corner < corners.size(); ++corner) {
+            ends.push_back(corners[corner]);
+            ends.push_back(corners[(corner + 1) % corners.size()]);
+        }
+    }
+    for (const AuthoredRiver& river : waters->rivers()) {
+        for (usize point = 1; point < river.points.size(); ++point) {
+            ends.push_back(river.points[point - 1].at);
+            ends.push_back(river.points[point].at);
+        }
+    }
+    draw_world_lines(host, canvas, ends, 0x5AA0DC);
 }
 
 void draw_frame_overlays(Host& host, const Canvas& canvas) noexcept {
@@ -1671,6 +1706,8 @@ void draw_frame_overlays(Host& host, const Canvas& canvas) noexcept {
     }
     if (host.game_camera == ~u64{0} && host.authored_frame != nullptr) {
         draw_fog_volumes(host, canvas);
+        draw_decals(host, canvas);
+        draw_waters(host, canvas);
         for (const LightMarker& light : host.authored_frame->light_markers()) {
             Vec2 marker;
             if (marker_pixel(host, light.position, marker)) {
@@ -1754,14 +1791,13 @@ void report_material_problems(Host& host) {
     }
 }
 
-/// Name each spot light that goes without a shadow map, the first time it does.
+/// Name each light that goes without a shadow map, the first time it does.
 void report_unshadowed_spots(Host& host) {
     const Span<const UnshadowedSpot> spots = host.authored_frame->unshadowed_spots();
     for (; host.unshadowed_spots_named < spots.size(); ++host.unshadowed_spots_named) {
-        std::fprintf(
-            stderr, "%s: light: '%s' casts no shadow: a frame has shadow maps for %u spot lights\n",
-            kTag, spots[host.unshadowed_spots_named].object.c_str(),
-            rendering::pipeline::kMaxSpotShadows);
+        std::fprintf(stderr, "%s: light: '%s' casts no shadow: %s\n", kTag,
+                     spots[host.unshadowed_spots_named].object.c_str(),
+                     unshadowed_reason(spots[host.unshadowed_spots_named]));
     }
 }
 
@@ -1962,6 +1998,8 @@ void show_game(Host& host) noexcept {
     host.camera = host.editor_camera ? host.asked_camera : host.scene->camera_at(phase);
     if (host.authored_frame != nullptr) {
         host.authored_frame->look_through(host.game_camera);
+        const bool game = host.game_camera != ~u64{0};
+        host.authored_frame->see_as(game ? std::optional<u64>(host.game_camera) : std::nullopt);
     }
     if (host.game_camera != ~u64{0} && host.authored_frame != nullptr) {
         (void)AuthoredFrame::scene_camera(host.view_world->world(), host.game_camera, host.camera);
@@ -2060,6 +2098,8 @@ void show_game(Host& host) noexcept {
         const auto cameras = host.authored_frame->camera_markers();
         pick_frame.lights.assign(lights.begin(), lights.end());
         pick_frame.cameras.assign(cameras.begin(), cameras.end());
+        const auto decals = host.authored_frame->effects().decals().authored();
+        pick_frame.decals.assign(decals.begin(), decals.end());
         pick_frame.emitters = host.audio->markers(host.view_world->world());
     }
     host.pick_frames.push_back(std::move(pick_frame));

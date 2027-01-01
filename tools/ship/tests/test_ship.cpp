@@ -780,3 +780,39 @@ CY_TEST_CASE("settings: a value the game cannot take is a warning, never a refus
     CY_CHECK_FALSE(valid_setting(SettingKind::Size, "1920x"));
     CY_CHECK_FALSE(valid_setting(SettingKind::Count, "-3"));
 }
+
+CY_TEST_CASE("settings: a percentage is passed on, and `auto` leaves it to the game") {
+    constexpr Setting kScale[] = {{"render_scale", "auto", SettingKind::Percent, "--render-scale",
+                                   nullptr, "The scale.", 50}};
+    Scratch scratch("percent");
+    const fs::path file = scratch.path() / "settings.cfg";
+    const auto flags = [&](const char* text) {
+        Settings settings;
+        std::string error;
+        if (text != nullptr) {
+            write_file(file, text);
+        }
+        CY_REQUIRE(load_settings(file, kScale, 1, settings, error));
+        std::vector<std::string> out;
+        settings_arguments(kScale, 1, settings, out);
+        CY_CHECK_EQ(settings.warnings.empty(), !out.empty() || text == nullptr);
+        return out;
+    };
+    CY_CHECK(flags(nullptr).empty());
+    CY_CHECK(flags("render_scale = 67\n") == std::vector<std::string>{"--render-scale", "67"});
+    CY_CHECK(flags("render_scale = most\n").empty());
+    // One that is less than can be drawn is not passed on in silence.
+    Settings low;
+    std::vector<std::string> passed;
+    low.values.emplace_back("render_scale", "30");
+    settings_arguments(kScale, 1, low, passed);
+    CY_CHECK(passed == std::vector<std::string>{"--render-scale", "50"});
+    CY_REQUIRE_EQ(low.warnings.size(), 1U);
+    CY_CHECK_EQ(low.warnings[0], std::string("render_scale = 30 is less than 50, so it is 50"));
+    for (const char* good : {"0", "5", "50", "99", "100", "auto"}) {
+        CY_CHECK(valid_setting(SettingKind::Percent, good));
+    }
+    for (const char* bad : {"", "101", "-1", "050", "6.5", "on"}) {
+        CY_CHECK_FALSE(valid_setting(SettingKind::Percent, bad));
+    }
+}

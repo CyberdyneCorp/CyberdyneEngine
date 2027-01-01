@@ -159,6 +159,9 @@ public:
     /// Pin the sequence for a golden-image test or a capture.
     void pin_jitter(u32 index) noexcept;
     void unpin_jitter() noexcept;
+    /// Another sequence from the next frame on, from its first sample: the temporal stage became
+    /// one that needs more of them, or fewer.
+    void configure_jitter(const JitterConfig& config) noexcept;
 
     /// The jittered projection. The ONE place jitter is applied — a pass that jittered again would
     /// be applying it twice, which is exactly what the requirement's scenario forbids.

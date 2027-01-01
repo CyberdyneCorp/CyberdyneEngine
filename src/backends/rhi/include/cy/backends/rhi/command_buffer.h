@@ -103,6 +103,10 @@ public:
     // --- Binding ------------------------------------------------------------------------------
 
     virtual void bind_graphics_pipeline(GraphicsPipelineHandle pipeline) noexcept = 0;
+    /// Its program of `GraphicsPipelineDescription::alternative_specialization`, if it has one.
+    virtual void bind_graphics_pipeline_alternative(GraphicsPipelineHandle pipeline) noexcept {
+        bind_graphics_pipeline(pipeline);
+    }
     virtual void bind_compute_pipeline(ComputePipelineHandle pipeline) noexcept = 0;
 
     /// `first_set` plus the number of sets must not exceed kMaxDescriptorSets.

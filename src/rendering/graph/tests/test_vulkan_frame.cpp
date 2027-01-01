@@ -35,6 +35,7 @@
 #include <cstdio>
 
 #include "loss_frame.h"
+#include "shaders/two_programs_spirv.h"
 
 namespace {
 
@@ -339,6 +340,149 @@ CY_TEST_CASE("a frame through the graph moves real bytes and trips no validation
     clock.destroy();
     device.destroy_buffer(*upload);
     device.destroy_buffer(*readback);
+}
+
+namespace {
+
+struct TwoPrograms {
+    cy::rendering::GraphExecutor* executor = nullptr;
+    cy::rhi::GraphicsPipelineHandle pipeline;
+    ResourceId image = cy::rendering::kInvalidResource;
+    ResourceId readback = cy::rendering::kInvalidResource;
+};
+
+/// The left half with the pipeline's own program, the right half with its other.
+void record_two_programs(const cy::rendering::PassContext& context, void* user) noexcept {
+    auto* state = static_cast<TwoPrograms*>(user);
+    cy::rhi::RenderAttachment color;
+    color.view = state->executor->view(state->image);
+    color.load = cy::rhi::LoadOp::Clear;
+    color.store = cy::rhi::StoreOp::Store;
+    cy::rhi::RenderingInfo info;
+    info.render_area = cy::rhi::Rect2D{0, 0, kSide, kSide};
+    info.color_attachments = cy::Span<const cy::rhi::RenderAttachment>(&color, 1);
+    cy::rhi::CommandBuffer& commands = *context.commands;
+    commands.begin_rendering(info);
+    commands.set_viewport(cy::rhi::Viewport{0.0F, 0.0F, 16.0F, 16.0F, 0.0F, 1.0F});
+    commands.set_scissor(cy::rhi::Rect2D{0, 0, kSide / 2, kSide});
+    commands.bind_graphics_pipeline(state->pipeline);
+    commands.draw(3, 1, 0, 0);
+    commands.set_scissor(cy::rhi::Rect2D{kSide / 2, 0, kSide / 2, kSide});
+    commands.bind_graphics_pipeline_alternative(state->pipeline);
+    commands.draw(3, 1, 0, 0);
+    commands.end_rendering();
+}
+
+void record_two_programs_download(const cy::rendering::PassContext& context, void* user) noexcept {
+    auto* state = static_cast<TwoPrograms*>(user);
+    cy::rhi::BufferTextureCopy region;
+    region.layer_count = 1;
+    region.texture_extent = cy::rhi::Extent3D{kSide, kSide, 1};
+    context.commands->copy_texture_to_buffer(
+        state->executor->texture(state->image), state->executor->buffer(state->readback),
+        cy::Span<const cy::rhi::BufferTextureCopy>(&region, 1));
+}
+
+[[nodiscard]] cy::Expected<cy::rhi::ShaderModuleHandle, cy::Error> make_module(
+    cy::rhi::Device& device, const char* entry, cy::rhi::ShaderStage stage,
+    cy::Span<const cy::u32> words) {
+    cy::rhi::ShaderModuleDescription description;
+    description.name = entry;
+    description.entry_point = entry;
+    description.stage = stage;
+    description.spirv = words;
+    return device.create_shader_module(description);
+}
+
+}  // namespace
+
+CY_TEST_CASE("a pipeline with other constants for a second program draws with either") {
+    VulkanFixture fixture;
+    if (!fixture.have_vulkan()) {
+        CY_TEST_MESSAGE("no Vulkan device on this machine; skipping");
+        return;
+    }
+    cy::rhi::Device& device = fixture.device();
+    CY_REQUIRE(device.begin_frame().has_value());
+    const auto vertex =
+        make_module(device, "twoProgramsVertex", cy::rhi::ShaderStage::Vertex,
+                    cy::Span<const cy::u32>(cy::render_test::kTwoProgramsVertexSpirv));
+    const auto fragment =
+        make_module(device, "twoProgramsFragment", cy::rhi::ShaderStage::Fragment,
+                    cy::Span<const cy::u32>(cy::render_test::kTwoProgramsFragmentSpirv));
+    const auto layout = device.create_pipeline_layout(cy::rhi::PipelineLayoutDescription{});
+    CY_REQUIRE(vertex.has_value());
+    CY_REQUIRE(fragment.has_value());
+    CY_REQUIRE(layout.has_value());
+
+    cy::rhi::ColorAttachmentState color;
+    color.format = cy::rhi::Format::R32Uint;
+    const cy::rhi::SpecializationConstant own{3, 11};
+    const cy::rhi::SpecializationConstant other{3, 22};
+    cy::rhi::GraphicsPipelineDescription description;
+    description.name = "two programs";
+    description.layout = *layout;
+    description.vertex_shader = *vertex;
+    description.fragment_shader = *fragment;
+    description.specialization = {&own, 1};
+    description.alternative_specialization = {&other, 1};
+    description.color_attachments = {&color, 1};
+    description.rasterisation.cull_mode = cy::rhi::CullMode::None;
+    const auto pipeline = device.create_graphics_pipeline(description);
+    CY_REQUIRE(pipeline.has_value());
+
+    cy::rhi::BufferDescription bytes;
+    bytes.name = "two programs readback";
+    bytes.size = kTexels * sizeof(cy::u32);
+    bytes.usage = cy::rhi::BufferUsage::TransferDestination;
+    bytes.memory = cy::rhi::MemoryUse::Readback;
+    const auto readback = device.create_buffer(bytes);
+    CY_REQUIRE(readback.has_value());
+
+    cy::rendering::RenderGraph graph(fixture.allocator());
+    cy::rendering::GraphExecutor executor(fixture.allocator(), device);
+    cy::rendering::TextureRequest image;
+    image.name = "two programs";
+    image.format = cy::rhi::Format::R32Uint;
+    image.width = kSide;
+    image.height = kSide;
+    cy::rendering::BufferRequest out;
+    out.name = "two programs readback";
+    out.size = bytes.size;
+    out.extra_usage = cy::rhi::BufferUsage::TransferDestination;
+    TwoPrograms state{&executor, *pipeline, graph.create_texture(image),
+                      graph.import_buffer(out, *readback)};
+    graph.add_pass("draw", QueueKind::Graphics)
+        .write(state.image, Access::ColorAttachmentWrite)
+        .record(&record_two_programs, &state);
+    graph.add_pass("download", QueueKind::Graphics)
+        .read(state.image, Access::TransferRead)
+        .write(state.readback, Access::TransferWrite)
+        .record(&record_two_programs_download, &state);
+    graph.add_pass("host", QueueKind::Graphics)
+        .read(state.readback, Access::HostRead)
+        .side_effect();
+    CY_REQUIRE(graph.status().has_value());
+    CY_REQUIRE(executor.execute(graph, cy::rendering::CompileOptions{}, {}).has_value());
+    CY_REQUIRE(device.wait_idle().has_value());
+    CY_REQUIRE(device.end_frame().has_value());
+
+    const auto* shown = static_cast<const cy::u32*>(device.buffer_mapped_pointer(*readback));
+    CY_REQUIRE(shown != nullptr);
+    cy::u32 wrong = 0;
+    for (cy::u32 index = 0; index < kTexels; ++index) {
+        wrong += shown[index] != (index % kSide < kSide / 2 ? 11U : 22U) ? 1U : 0U;
+    }
+    CY_CHECK_EQ(wrong, 0U);
+
+    executor.release();
+    device.destroy_buffer(*readback);
+    device.destroy_graphics_pipeline(*pipeline);
+    device.destroy_pipeline_layout(*layout);
+    device.destroy_shader_module(*fragment);
+    device.destroy_shader_module(*vertex);
+    CY_REQUIRE(device.wait_idle().has_value());
+    CY_CHECK_EQ(device.statistics().validation_errors, 0U);
 }
 
 CY_TEST_CASE("transient aliasing reduces the device's own reported heap usage") {

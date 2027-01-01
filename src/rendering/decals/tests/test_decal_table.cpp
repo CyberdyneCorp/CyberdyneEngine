@@ -136,6 +136,19 @@ CY_TEST_CASE("a record carries its decal and its material, relative to the origi
     CY_CHECK_EQ(as_float(record[33]), 0.003F);
     CY_CHECK_EQ(as_float(record[34]), 0.2F);
     CY_CHECK_EQ(record[35], 107U);  // the material's seed plus the decal's id
+
+    // Whether its texture is a mask or a picture is in the slot's highest bit; no texture is
+    // neither.
+    const auto mask_word = [&](cy::u32 slot, bool image) {
+        materials[1].mask_texture = slot;
+        materials[1].mask_is_image = image;
+        CY_REQUIRE(cy::rendering::decals::pack_decal_table(input, words).has_value());
+        return words[kDecalHeaderWords + 32];
+    };
+    CY_CHECK_EQ(mask_word(7, false), 7U);
+    CY_CHECK_EQ(mask_word(7, true), 0x8000'0007U);
+    CY_CHECK_EQ(mask_word(cy::rendering::pipeline::kNoMaterialTexture, true),
+                cy::rendering::pipeline::kNoMaterialTexture);
 }
 
 CY_TEST_CASE("the lists in the table are the assignment's decal lists, and nothing else") {

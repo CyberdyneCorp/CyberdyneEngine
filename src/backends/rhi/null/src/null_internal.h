@@ -183,6 +183,7 @@ public:
     void set_viewport(const Viewport& viewport) noexcept override;
     void set_scissor(const Rect2D& scissor) noexcept override;
     void bind_graphics_pipeline(GraphicsPipelineHandle pipeline) noexcept override;
+    void bind_graphics_pipeline_alternative(GraphicsPipelineHandle pipeline) noexcept override;
     void bind_compute_pipeline(ComputePipelineHandle pipeline) noexcept override;
     void bind_descriptor_sets(PipelineLayoutHandle layout, u32 first_set,
                               Span<const DescriptorSetHandle> sets) noexcept override;
@@ -230,6 +231,7 @@ public:
     /// worker finished first, which is exactly what `rhi-and-render-graph` requires of parallel
     /// recording.
     void append(const RecordedCommand& command) noexcept;
+    void append_graphics_pipeline(GraphicsPipelineHandle pipeline, u32 program) noexcept;
     [[nodiscard]] Span<const RecordedCommand> log() const noexcept {
         return {log_.data(), log_.size()};
     }

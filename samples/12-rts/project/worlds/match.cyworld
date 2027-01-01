@@ -972,10 +972,10 @@ node 56 - "" "Navigation World 1"
     field 94 -1
     field 95 1
     field 96 0
-    field 97 -2603672722140809806
-    field 98 -1163111331848682688
+    field 97 -3170810247072488425
+    field 98 -476588512491329158
     field 99 36
-    field 100 "navigation/dbdde5743d6c35b2.cynavmesh"
+    field 100 "navigation/d3ff04e145136417.cynavmesh"
 node 57 - "" "Nav Mesh Surface"
   component 23
     field 101 1

@@ -30,7 +30,7 @@ depth, motion (render) ─► resample ─► depth, motion (output) ─► the 
 |---|---|---|
 | reconstruct | `shaders/upscale_reconstruct.slang` | the 3x3 render samples around the one nearest the pixel: a spatial kernel in render pixels, this frame's evidence in output pixels, the neighbourhood's moments in tonemapped YCoCg, the closest surface's depth and motion. The history is reprojected along that motion (Catmull-Rom), rejected where it saw another surface (disocclusion) or where this frame's samples fall outside what the history held at the same positions (a change of shading), rectified to the neighbourhood, and blended as `weight` samples with this frame's evidence |
 | sharpen | `shaders/upscale_sharpen.slang` | robust contrast-adaptive sharpening of the output. Not fed back: the history is the unsharpened reconstruction |
-| resample | `shaders/upscale_resample.slang` | the depth and motion of the sample nearest each output pixel, written at the output extent for depth of field, motion blur and the selection outlines. Declared only when one of them runs |
+| resample | `shaders/upscale_resample.slang` | the depth and motion of the nearest surface of the four samples around each output pixel, written at the output extent for depth of field, motion blur and the selection outlines. Declared only when one of them runs |
 | copy | `shaders/upscale_copy.slang` | the colour before translucency, the frame's `OpaqueColorCopy` stage, from which the reactive mask is derived. Declared only with `FrameFeatures::reactive_mask` |
 
 `include/cy/rendering/upscale/upscale.h` holds the modes, the extents, the jitter phase count, dynamic

@@ -48,6 +48,10 @@ public:
     /// `world` is read for as long as the view is. `directory` holds the files beside its package.
     [[nodiscard]] cy::Status start(const AuthoredWorld& world, const std::string& directory,
                                    cy::u32 width, cy::u32 height) noexcept;
+    /// What the player set of the scale and the sharpness, in place of the world's.
+    void prefer_upscaling(const cy::sample::effects::UpscaleChoice& choice) noexcept {
+        frame_.prefer_upscaling(choice);
+    }
     /// `presence` is what the world's play shows beyond its nodes, and `play` is where its bodies
     /// are.
     [[nodiscard]] cy::Status draw(const Eye& eye, cy::f32 seconds, WorldPresence& presence,
@@ -55,6 +59,8 @@ public:
 
     /// Whether `frame().pixels()` holds each picture drawn, as it does by default.
     void keep_pixels(bool kept) noexcept { frame_.keep_pixels(kept); }
+    /// See `AuthoredFrame::time_frames`.
+    void time_frames(bool timed) noexcept { frame_.time_frames(timed); }
 
     /// The next `draw` shows what `game` does beyond the world's nodes.
     void show(cy::game_backend::AuthoredPlay& game) { played_.show(game, frame_, true); }
@@ -72,7 +78,7 @@ public:
     }
 
 private:
-    /// Says which spot lights cast no shadow, each once.
+    /// Says which lights cast no shadow, each once.
     void name_unshadowed_spots() noexcept;
 
     cy::Allocator* allocator_;

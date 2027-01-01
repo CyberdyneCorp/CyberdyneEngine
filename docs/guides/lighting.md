@@ -1,4 +1,4 @@
-# Lighting authoring and lightmap baking
+# Lighting: lamps' shadows, authoring and lightmap baking
 
 A walkthrough for a contributor or an agent: how a world's static lighting is authored in the
 editor, how the editor turns it into the level's bake description, and how `cy_build lightmap`
@@ -16,6 +16,48 @@ through them.
 | [`tools/build/`](../../tools/build/README.md) | The `lightmap` producer and `cy_build lightmap`: the `cylightmap 1` description, the level key, the probe output |
 | [`editor/`](../../editor/README.md) ("Lighting & lightmaps") | The lighting editor, its commands and the description writer |
 | [`src/rendering/lightmaps/`](../../src/rendering/lightmaps/README.md) | The frame's use of a cooked lightmap and the density view |
+
+## Lamps that cast shadows
+
+![A square with thirty lanterns: without shadows, left, and with them, right](../design/images/lamp-shadows.png)
+
+Create > Point Light makes a lamp 10 cm across that casts. To have an older one cast, give it a size, in the Inspector
+("Light size") or with `scene.set-light-size entity=<id> size=0.1`; `casts_shadow` turns it off again. Spots cast with
+`casts_shadow` alone, eight at once, and point lamps thirty-two at once.
+
+What it costs, at 1920 x 1080 on an RTX 5060, in a room of columns and crates:
+
+| Shadowed lamps, all in the picture | 0 | 1 | 4 | 8 | 32 |
+|---|---|---|---|---|---|
+| Opaque pass, ms, soft edges included | 0.63 | 0.86 | 0.90 | 0.97 | 1.84 |
+| Memory, MB | 0 | 67 | 67 | 134 | 201 |
+
+A lamp in a room where nothing moves draws no map. A lamp that moves draws its six again each frame: 0.012 ms with a few
+objects round it. Finding out what moved and which maps to draw takes 0.03 ms of processor time for 2000 objects, and
+0.13 ms while eight of them move. So lamps that stand still are cheap; keep the range of a lamp that moves, or that stands
+in a wood, small.
+
+## Soft shadow edges
+
+![A low sun behind a post, a railing and a table: narrow edges everywhere, left, and edges that widen with their distance, right](../design/images/soft-shadows.png)
+
+A light with a size throws shadows that are sharp where they begin and softer the farther they fall. The size is the
+"Light size" of the Inspector, or `scene.set-light-size entity=<id> size=<n>`: metres across for a lamp and a spot, degrees
+across the sky for a sun. Create > Directional Light makes a sun of 0.5, the real one's; 1 to 3 is a hazy day.
+In a script `scene.create-light` takes the `size`, and without it the light has none.
+
+**A sun or a spot of an older world has no size and keeps its edges** until it is given one.
+
+| ms, 1920 x 1080, RTX 5060 | no size | with a size |
+|---|---|---|
+| The abbey of `samples/17-authored-world`, a sun of 0.5 degrees | 0.41 | 0.57 |
+| The RTS map, a sun of 0.5 degrees | 1.78 | 2.09 |
+| Edges all over the picture, a sun of 3 degrees | 0.29 | 0.87 |
+
+(The sun's maps and the opaque pass together.)
+
+How they are made and what they do not do:
+[Point light shadows](../../samples/05b-editor-window/README.md#point-light-shadows).
 
 ## 1. One pipeline
 

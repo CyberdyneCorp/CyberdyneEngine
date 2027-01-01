@@ -28,15 +28,20 @@ enum class SettingKind : u8 {
     Count,
     /// `<width>x<height>`, passed after `on_flag`.
     Size,
+    /// A whole number from 0 to 100, passed after `on_flag`, or `auto`, which adds nothing: the
+    /// game goes by its own.
+    Percent,
 };
 
 struct Setting {
-    const char* key;
-    const char* fallback;
-    SettingKind kind;
-    const char* on_flag;
-    const char* off_flag;
-    const char* help;
+    const char* key = nullptr;
+    const char* fallback = nullptr;
+    SettingKind kind = SettingKind::Switch;
+    const char* on_flag = nullptr;
+    const char* off_flag = nullptr;
+    const char* help = nullptr;
+    /// The smallest `Percent` that does anything of its own. Less is taken for it, with a warning.
+    u32 least = 0;
 };
 
 /// True when `value` is one this kind of setting can take.

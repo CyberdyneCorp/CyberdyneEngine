@@ -39,12 +39,12 @@ namespace {
     return config;
 }
 
-[[nodiscard]] weather::ClimateSample preview_climate() noexcept {
+[[nodiscard]] weather::ClimateSample preview_climate(Vec2 wind) noexcept {
     weather::ClimateSample climate;
     climate.mean_temperature_celsius = 14.0F;
     climate.temperature_range_celsius = 12.0F;
     climate.humidity = 0.65F;
-    climate.prevailing_wind = Vec2{10.0F, 0.0F};
+    climate.prevailing_wind = wind;
     climate.rainfall_potential_mm = 700.0F;
     climate.solar_exposure = 0.55F;
     climate.ocean_influence = 0.5F;
@@ -66,11 +66,11 @@ bool WindFieldPreview::covers(const world::WorldVec3d& camera) const noexcept {
            std::abs(camera.z - centre_.z) <= 256.0;
 }
 
-Status WindFieldPreview::initialize(const world::WorldVec3d& centre) noexcept {
+Status WindFieldPreview::initialize(const world::WorldVec3d& centre, Vec2 wind) noexcept {
     if (ready()) {
         return fail(ErrorCode::AlreadyExists, "editor wind field is already initialized");
     }
-    if (Status set = climate_.set_uniform(preview_climate()); !set) {
+    if (Status set = climate_.set_uniform(preview_climate(wind)); !set) {
         return set;
     }
     if (Status configured = weather_.configure(preview_config(centre), climate_); !configured) {
@@ -101,6 +101,7 @@ Status WindFieldPreview::initialize(const world::WorldVec3d& centre) noexcept {
     }
     image_.emplace(std::move(*image));
     centre_ = centre;
+    prevailing_ = wind;
     return ok();
 }
 

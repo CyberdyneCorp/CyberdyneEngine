@@ -26,7 +26,12 @@
 // over it by exactly that fraction — near-field bleeding, the blur extending past the silhouette
 // rather than being clipped to it.
 //
-//   far   rgb the far field's colour
+// WHAT IS BEHIND A NEAR TEXEL is not in the picture, and the near field covers a thing thinner than
+// its own blur only in part. The far target holds an estimate of it there: the mean of the texels
+// around it that are not near, and of the near field's own colour where there are none. With the
+// texel's own colour in its place, a lantern stood sharp in the middle of its blurred self.
+//
+//   far   rgb the far field's colour, or what is behind a near texel
 //   near  rgb the near field's colour premultiplied by its coverage, a the coverage
 //
 // ================================================================================================
@@ -44,8 +49,6 @@
 // then embed_spirv.py and embed_msl.py into ../src/dof_spirv.h and ../src/dof_msl.h, and
 // clang-format over both.
 
-#include "dof_common.slang"
-
 struct CyDofGatherSet
 {
     /// dof_setup.slang's layer: colour, and the signed radius in pixels of the target.
@@ -57,6 +60,9 @@ struct CyDofGatherSet
 };
 
 [[vk::binding(0, 0)]] ParameterBlock<CyDofGatherSet> cyDofGatherSet;
+
+// After the set, so that on Metal the push constants follow it, where the backend puts them.
+#include "dof_common.slang"
 
 float4 cyDofLayerAt(int2 texel)
 {
@@ -92,9 +98,14 @@ float3 cyDofGatherFar(int2 pixel, float4 centre)
     return weight > 0.0 ? colour / weight : centre.rgb;
 }
 
-/// The near field over the tiles' reach, premultiplied by its coverage.
-float4 cyDofGatherNear(int2 pixel)
+/// How many texels the near field's own colour counts for in what is behind it.
+static const float kCyDofUnseen = 4.0;
+
+/// The near field over the tiles' reach, premultiplied by its coverage. `behind` is the sum of the
+/// other texels there, with their number.
+float4 cyDofGatherNear(int2 pixel, out float4 behind)
 {
+    behind = float4(0.0);
     let reach = cyDofGatherSet.tiles.Load(int3(int2(uint2(pixel) / cyDof.tiles.x), 0)).x;
     if (reach <= cyDof.lens.w)
     {
@@ -112,6 +123,7 @@ float4 cyDofGatherNear(int2 pixel)
         let taken = cyDofLayerAt(pixel + offset);
         if (taken.a >= -cyDof.lens.w)
         {
+            behind += float4(taken.rgb, 1.0);
             continue;
         }
         let rho = -taken.a * 0.5;
@@ -137,6 +149,21 @@ void cyDofGather(uint3 thread : SV_DispatchThreadID)
         return;
     }
     let pixel = int2(thread.xy);
-    cyDofGatherSet.farField[thread.xy] = float4(cyDofGatherFar(pixel, cyDofLayerAt(pixel)), 1.0);
-    cyDofGatherSet.nearField[thread.xy] = cyDofGatherNear(pixel);
+    let centre = cyDofLayerAt(pixel);
+    float4 behind;
+    let near = cyDofGatherNear(pixel, behind);
+    float3 far;
+    if (centre.a < -cyDof.lens.w && near.a > 0.0)
+    {
+        // As much of the near field's own colour as a few texels weigh: where there is little or
+        // nothing else about, a near thing is before another one.
+        behind += float4(near.rgb / near.a, 1.0) * kCyDofUnseen;
+        far = behind.rgb / behind.a;
+    }
+    else
+    {
+        far = cyDofGatherFar(pixel, centre);
+    }
+    cyDofGatherSet.farField[thread.xy] = float4(far, 1.0);
+    cyDofGatherSet.nearField[thread.xy] = near;
 }

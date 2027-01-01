@@ -17,6 +17,7 @@
 #include <cy/rendering/model_surface/model_surface.h>
 #include <cy/rendering/pipeline/frame_recorder.h>
 #include <cy/rendering/pipeline/material_textures.h>
+#include <cy/rendering/pipeline/shadow_blocks.h>
 #include <cy/rendering/pipeline/spot_shadows.h>
 #include <cy/rendering/pipeline/sun_shadows.h>
 #include <cy/servers/render/gizmo.h>
@@ -29,9 +30,12 @@
 
 #include "animated_node.h"
 #include "authored_bloom.h"
+#include "authored_effects.h"
 #include "authored_exposure.h"
 #include "authored_fog.h"
 #include "authored_gi.h"
+#include "authored_lamp_shadows.h"
+#include "authored_wind.h"
 #include "frame_history.h"
 #include "frame_overlay.h"
 #include "ground_materials.h"
@@ -39,6 +43,7 @@
 #include "scene.h"
 #include "terrain_detail.h"
 #include "terrain_ground.h"
+#include "under_water.h"
 #include "world_view.h"
 
 #include <chrono>
@@ -68,6 +73,9 @@ class PaintedFoliage;
 namespace cy::sample::editor_window {
 
 class OceanPreview;
+class WaterBodies;
+class UnderWater;
+struct ReflectedSky;
 class PaintedPlants;
 struct FoliageDrawn;
 struct FoliageView;
@@ -84,12 +92,21 @@ struct MaterialProblem {
     friend bool operator==(const MaterialProblem&, const MaterialProblem&) = default;
 };
 
-/// A casting spot light that got no shadow map, because the picture held more of them than a frame
-/// has maps: it shines through what stands in its way.
+/// A casting spot or lamp that got no shadow map, because the picture held more of them than a
+/// frame has maps: it shines through what stands in its way.
 struct UnshadowedSpot {
     u64 identity = 0;
     std::string object;
+    /// A point light, and not a spot.
+    bool lamp = false;
 };
+/// Which lights a frame has maps for, for the words that say so.
+[[nodiscard]] constexpr const char* unshadowed_reason(const UnshadowedSpot& light) noexcept {
+    return light.lamp ? "a frame has shadow maps for 32 point lights"
+                      : "a frame has shadow maps for 8 spot lights";
+}
+static_assert(rendering::pipeline::kMaxLampShadows == 32 &&
+              rendering::pipeline::kMaxSpotShadows == 8);
 
 struct LightMarker {
     u64 identity = 0;
@@ -228,6 +245,10 @@ public:
     /// Name the camera the next frames look through. A new name is a camera cut: the frame after it
     /// takes nothing from the frames before.
     void look_through(u64 identity) noexcept { view_identity_ = identity; }
+    /// The `Camera` of the world that the next pictures are seen through, 0 for its first: they
+    /// have its depth of field and motion blur. None for a view that is not the world's own, as the
+    /// one it is edited in.
+    void see_as(std::optional<u64> camera) noexcept { effects_.look_through(camera); }
     /// The world is being played, so its objects come, go and change colour as a matter of course.
     /// While it is authored each of those drops the history, so that an edit is seen at once; in a
     /// game that would shake the whole picture each time a soldier is trained.
@@ -244,6 +265,8 @@ public:
     void set_hidden_nodes(Span<const u64> identities);
     /// Draw these too from the next frame on.
     void set_flown(Span<const FlownNode> flown);
+    /// The decals of a playing game, from the next frame on until it says otherwise.
+    void place_decals(Span<const effects::PlacedDecal> placed) { effects_.place_decals(placed); }
     /// The characters the last frame posed.
     [[nodiscard]] u32 characters() const noexcept;
     [[nodiscard]] Status render(const scene::serialization::World& world,
@@ -319,18 +342,43 @@ public:
     [[nodiscard]] f64 gi_device_ms() const noexcept;
     /// The last frame's opaque pass on the device, or zero without timestamps.
     [[nodiscard]] f64 opaque_device_ms() const noexcept;
+    /// Time every pass of the frames from here on, together. Off, no frame has a pass for it.
+    void time_frames(bool timed) noexcept;
+    /// What the device spent on the last frame, first pass to last, or zero where nothing timed it.
+    [[nodiscard]] f64 frame_device_ms() const noexcept;
+    /// And of its see-through pass, or zero in a world with nothing seen through.
+    [[nodiscard]] f64 glass_device_ms() const noexcept;
     /// Device time of the newest frame's spot shadow maps, milliseconds; 0 for none.
     [[nodiscard]] f64 spot_shadow_device_ms() const noexcept { return spot_atlas_.device_ms(); }
+    /// The shadow maps of the point lamps, and of the spots while there is one of those.
+    [[nodiscard]] const AuthoredLampShadows& lamp_shadows() const noexcept { return lamp_shadows_; }
     /// The sun's shadow maps of the last frame: how they were fitted, their device time in the
     /// newest frame known to have ended and the memory they take.
     [[nodiscard]] const rendering::SunShadowFit& sun_shadows() const noexcept { return sun_fit_; }
-    [[nodiscard]] f64 sun_shadow_device_ms() const noexcept { return sun_atlas_.device_ms(); }
-    [[nodiscard]] u64 sun_shadow_bytes() const noexcept { return sun_atlas_.bytes(); }
+    [[nodiscard]] f64 sun_shadow_device_ms() const noexcept {
+        return sun_atlas_.device_ms() + sun_blocks_.device_ms();
+    }
+    [[nodiscard]] u64 sun_shadow_bytes() const noexcept {
+        return sun_atlas_.bytes() + sun_blocks_.bytes();
+    }
     /// The last frame's fog: whether it had any, what the world says of it, and what it cost.
     [[nodiscard]] const AuthoredFog& fog() const noexcept { return fog_; }
+    /// The lakes the last frame's world had, or null.
+    [[nodiscard]] const WaterBodies* waters() const noexcept { return waters_.get(); }
+    /// The water that the last frame's camera was in, or nothing.
+    [[nodiscard]] const std::optional<InWater>& in_water() const noexcept { return in_water_; }
     [[nodiscard]] const AuthoredExposure& exposure() const noexcept { return exposure_; }
     /// The last frame's bloom: whether it had any, what the world says of it, and what it cost.
     [[nodiscard]] const AuthoredBloom& bloom() const noexcept { return bloom_; }
+    /// The scale and sharpness a player set, in place of the world's, from the next frame on.
+    void prefer_upscaling(const effects::UpscaleChoice& choice) noexcept {
+        effects_.prefer(choice);
+    }
+    /// The size the last frame's scene was drawn at: the picture's, unless it was upscaled.
+    [[nodiscard]] u32 scene_width() const noexcept { return assembly_.render_width(); }
+    [[nodiscard]] u32 scene_height() const noexcept { return assembly_.render_height(); }
+    /// The last frame's other effects (samples/effects): which of them it had.
+    [[nodiscard]] const effects::AuthoredEffects& effects() const noexcept { return effects_; }
     /// The flat ambient radiance the frame shades with where nothing replaces it: the sky's, and
     /// the Editor view's studio fill. What the GI's sky is set to, so the GI that replaces the
     /// ambient holds the same light for an open surface and the bounce and occlusion besides.
@@ -375,6 +423,14 @@ private:
     [[nodiscard]] Status write_cooked_map(u32 slot, usize map, const import::StandardMapLink& link,
                                           rendering::model::MapTraits& traits) noexcept;
     [[nodiscard]] Status place_models(u32 frame_slot) noexcept;
+    // See-through imported models: authored_glass.cpp.
+    /// Move what is seen through to the transparent layer, and add what of it casts a shadow.
+    void see_through_surfaces(std::vector<rendering::DrawSurface>& surfaces) const;
+    /// Whether all of an object is, by the materials of its sections.
+    [[nodiscard]] bool seen_through(const std::vector<u32>& materials) const noexcept;
+    void attach_glass(rendering::assembly::FrameSinks& sinks) noexcept;
+    static void record_glass(const rendering::PassContext& context, void* user) noexcept;
+    void surround_glass(bool editor_lighting) noexcept;
     void drop_texture(AssetId identity) noexcept;
     /// Every material keeps its slot, and finds its textures again.
     void rewrite_cooked_materials() noexcept;
@@ -408,6 +464,8 @@ private:
     [[nodiscard]] MaterialVariant* variant_of(u32 slot) noexcept;
     [[nodiscard]] const MaterialVariant* variant_of(u32 slot) const noexcept;
     [[nodiscard]] Status ensure_wind_field() noexcept;
+    /// Whether the field that materials read their wind from is this place's and this wind's.
+    [[nodiscard]] bool wind_field_fits() const noexcept;
     [[nodiscard]] Status bind_graph_variants(u32 frame_slot) noexcept;
     void release_graph_variant(MaterialVariant& variant) noexcept;
     [[nodiscard]] Status build_instances(const scene::serialization::World& world, Vec3 eye,
@@ -453,23 +511,52 @@ private:
     [[nodiscard]] Status capture(u32 slot, const scene::serialization::World& world,
                                  const first_light::Camera& camera, bool editor_lighting,
                                  std::optional<f32> time_seconds) noexcept;
+    [[nodiscard]] Status make_gi_frame(rendering::gi::IlluminationSystem& system) noexcept;
+    /// Make the device GI again when the scene is drawn at another extent than it was made for.
+    [[nodiscard]] Status fit_global_illumination() noexcept;
     void record_motion_capture(Readback& motion) noexcept;
     void record_pixel_capture(Readback& read) noexcept;
     [[nodiscard]] Status copy_pixels() noexcept;
     [[nodiscard]] Status copy_motion_readback(const Readback& motion) noexcept;
 #if defined(CY_EDITOR_WINDOW_HAS_VFX)
-    [[nodiscard]] Status prepare_vfx(u32 slot, const vfx::SimulationWorld* preview,
+    [[nodiscard]] Status prepare_vfx(const vfx::SimulationWorld* preview,
                                      const vfx::SimulationWorld* scene_vfx, Vec3 eye) noexcept;
+    /// Once the waves are known, for the water that the camera is in dims them.
+    [[nodiscard]] Status upload_vfx(u32 slot) noexcept;
 #endif
     [[nodiscard]] Status update_ocean(const scene::serialization::World& world, Vec3 eye) noexcept;
+    void read_waters(const scene::serialization::World& world, f64 seconds);
+    /// Which water the camera is in, if any: `in_water_`.
+    [[nodiscard]] Status enter_water(const scene::serialization::World& world,
+                                     const first_light::Camera& camera, f32 fov_y_radians) noexcept;
+    [[nodiscard]] Status attach_waters(const Frustum& frustum, Vec3 eye,
+                                       rendering::assembly::FrameSinks& sinks) noexcept;
+    /// The fog they are seen through and the sun's shadows on them.
+    void surround_waters(rendering::ResourceId fog, rendering::ResourceId shadow_map) noexcept;
+    [[nodiscard]] Status prepare_under_water(InWater& in,
+                                             const rendering::pipeline::FrameUpload& data,
+                                             const ReflectedSky& sky) noexcept;
+    [[nodiscard]] Status waters_recorded() const noexcept;
+    [[nodiscard]] Status prepare_waters(const rendering::pipeline::FrameUpload& data, Vec3 forward,
+                                        bool editor_lighting) noexcept;
     [[nodiscard]] Status bind_scene_textures() noexcept;
+    /// Put what soft shadows read beside their maps in slots that nothing else has this frame. How
+    /// many are bound with them.
+    [[nodiscard]] usize bind_shadow_blocks(Span<rendering::pipeline::MaterialTextureSlot> resident,
+                                           usize bound) noexcept;
     void apply_lighting(rendering::pipeline::FrameUpload& data, bool editor_lighting,
                         bool gi_attached) noexcept;
     /// Fit the sun's shadow maps to what `camera` sees of the frame's instances. Before their
     /// texture is bound.
+    static void sun_drawn(rendering::RenderGraph& graph, rendering::ResourceId maps,
+                          void* user) noexcept;
     void fit_sun(const first_light::Camera& camera) noexcept;
     /// Those maps, as the fog's march reads them.
     [[nodiscard]] rendering::fog::FogShadow fog_shadow() const noexcept;
+    /// What the frame's effects need to know of it.
+    void note_effects_without_file(const scene::serialization::World& world);
+    [[nodiscard]] effects::EffectView effect_view(const Mat4& projection,
+                                                  const Mat4& relative_view) const noexcept;
     /// The light the fog is in: the surfaces' own sun, and the light of the sky behind it.
     [[nodiscard]] rendering::fog::FogLight fog_light(u32 shadow_light,
                                                      bool editor_lighting) const noexcept;
@@ -489,6 +576,18 @@ private:
     /// Light the fog with the assembled frame's sky, sun and lamps. After the frame's upload.
     [[nodiscard]] Status light_fog(u32 shadow_light, bool editor_lighting) noexcept;
     [[nodiscard]] rendering::fog::FogLamps fog_lamps() const noexcept;
+    /// The same for the lamps' and the spots' maps in one atlas, and only those that something has
+    /// changed in.
+    [[nodiscard]] rendering::ResourceId attach_lamp_shadows(
+        const scene::serialization::World& world, rendering::assembly::AssemblyView& view,
+        f32 seconds) noexcept;
+    /// What throws a shadow from entry `slot` of `index_`, and all that its shadow depends on.
+    [[nodiscard]] rendering::pipeline::Caster caster_of(const rendering::SpatialEntry& entry,
+                                                        u32 slot) const noexcept;
+    /// Tell the lamps' maps of everything in `index_` that casts.
+    [[nodiscard]] Status watch_casters() noexcept;
+    void name_unshadowed(const scene::serialization::World& world, Span<const u32> lights,
+                         bool lamps) noexcept;
     /// This frame's fog stage, seen through `relative_view` from `eye`.
     [[nodiscard]] Status attach_fog(const Mat4& relative_view, f32 fov, Vec3 eye, u32 shadow_light,
                                     rendering::ResourceId lamp_shadows, bool editor_lighting,
@@ -503,6 +602,8 @@ private:
     /// Null when a cooked or graph material cannot be read as a colour.
     [[nodiscard]] std::optional<GroundLook> cooked_look(const std::string& reference) noexcept;
     [[nodiscard]] std::optional<GroundLook> graph_look(const std::string& reference) noexcept;
+    static void record_frame_begin(const rendering::PassContext& context, void* user) noexcept;
+    static void record_frame_end(const rendering::PassContext& context, void* user) noexcept;
     static void record_opaque(const rendering::PassContext& context, void* user) noexcept;
     void reflect_sections(usize row, Vec3 eye) noexcept;
     void release_geometry() noexcept;
@@ -564,6 +665,7 @@ private:
     rendering::particles::ParticleRenderer vfx_renderer_;
     Array<rendering::particles::ParticleInstance> vfx_records_;
     vfx::PublishReport vfx_published_;
+    bool vfx_drawn_ = false;
 #endif
     render::RenderServer texture_server_;
     rendering::pipeline::MaterialTextureTable texture_table_;
@@ -586,6 +688,9 @@ private:
     std::vector<u64> hidden_;
     std::vector<FlownNode> flown_;
     u64 terrain_generation_ = 0;
+    /// How many meshes were ever loaded, and how many times imported files were taken up.
+    u64 meshes_loaded_ = 0;
+    u64 imports_taken_ = 0;
     /// The terrain the layers shade: its row in the world and in `instances_`, and its corner.
     struct TerrainPlace {
         usize node = 0;
@@ -605,7 +710,10 @@ private:
     bool terrain_layered_ = false;
     std::vector<std::pair<std::string, std::optional<GroundLook>>> cooked_looks_;
     rendering::FrameTimestamps opaque_timer_;
+    rendering::FrameTimestamps frame_timer_;
     rendering::FramePassCallback opaque_pass_;
+    rendering::FrameTimestamps glass_timer_;
+    rendering::FramePassCallback glass_pass_;
     std::vector<Instance> instances_;
     std::vector<std::pair<u64, Mat4>> current_models_;
     std::vector<std::pair<u64, Mat4>> previous_models_;
@@ -629,8 +737,14 @@ private:
     /// The graphs read from disk since this build of the scene began.
     std::vector<std::string> graphs_read_;
     std::unique_ptr<WindFieldPreview> wind_;
+    WorldWind world_wind_;
     std::unique_ptr<OceanPreview> ocean_;
     bool ocean_enabled_ = false;
+    /// Null until the world has a lake.
+    std::unique_ptr<WaterBodies> waters_;
+    /// The water the camera is in. Null for as long as it was in none.
+    std::optional<InWater> in_water_;
+    std::unique_ptr<UnderWater> under_water_;
     std::optional<std::pair<std::string, GraphFile>> preview_graph_;
     world::WorldVec3d field_camera_;
     rhi::BufferHandle wind_buffer_;
@@ -651,17 +765,24 @@ private:
     u32 motion_row_length_ = 0;
     rhi::TextureHandle output_;
     rendering::pipeline::SunShadowAtlas sun_atlas_;
+    /// Beside it, for a sun that has a size.
+    rendering::pipeline::ShadowBlocks sun_blocks_;
+    rhi::Rect2D sun_tiles_[rendering::kMaxSunCascades + 1U];
     rendering::SunShadowFit sun_fit_;
     Mat4 sun_clips_[rendering::kMaxSunCascades];
     /// The light whose shadows those are, past the end of `lights_` for none, and whether there is
     /// anything to throw one.
     u32 sun_light_ = 0;
     bool sun_shadows_ = false;
+    /// `sun_softness` of it.
+    f32 sun_softness_ = 0.0F;
     rhi::BindlessIndex shadow_slot_ = rhi::kInvalidBindlessIndex;
     rendering::pipeline::SpotShadowAtlas spot_atlas_;
     rendering::pipeline::SpotShadow spot_shadows_[rendering::pipeline::kMaxSpotShadows];
     Mat4 spot_clips_[rendering::pipeline::kMaxSpotShadows];
     u32 spot_shadow_count_ = 0;
+    AuthoredLampShadows lamp_shadows_;
+    ExposureClock lamp_clock_;
     std::vector<UnshadowedSpot> unshadowed_spots_;
     /// The GI debug view drawn over the frame, and where its texture is bound: the slot below the
     /// shadow's.
@@ -685,14 +806,23 @@ private:
     AuthoredFog fog_;
     AuthoredExposure exposure_;
     AuthoredBloom bloom_;
+    effects::AuthoredEffects effects_;
     /// Whether the world has a light of its own, lit or not.
     bool world_lit_ = false;
     rhi::BindlessIndex fog_slot_ = rhi::kInvalidBindlessIndex;
     /// Where the spot shadow maps are bound: the slot below the fog's, and the first the frame
     /// keeps for itself.
     rhi::BindlessIndex spot_shadow_slot_ = rhi::kInvalidBindlessIndex;
+    /// The blocks of the sun's maps and of the lamps', in whichever slots the frame leaves free:
+    /// `bind_shadow_blocks`. None while no light has a size.
+    rhi::BindlessIndex sun_blocks_slot_ = rendering::pipeline::kNoMaterialTexture;
+    rhi::BindlessIndex lamp_blocks_slot_ = rendering::pipeline::kNoMaterialTexture;
+    bool blocks_left_out_ = false;
     /// The mean radiance of the sky this frame draws. Zero for one that draws none.
     Vec3 drawn_sky_;
+    /// And overhead and at the horizon.
+    Vec3 drawn_zenith_;
+    Vec3 drawn_horizon_;
     f64 last_frame_ms_ = 0.0;
     u32 material_offsets_[4]{};
     /// The standard material's four textures: their parameters, where in a material's block each

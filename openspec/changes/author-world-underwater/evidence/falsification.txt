@@ -1,0 +1,36 @@
+MUTATIONS. Each was put in on its own, the suite built and run, and the change taken out again. Linux, Vulkan, NVIDIA.
+
+unit.editor_water_settings
+    a triangle's own edge is not in it                  red   a triangle's surface is known where it is, and nowhere beside it
+    the surface leans the other way along z             red   a triangle's surface is known where it is, and nowhere beside it
+    a water is as deep as one likes                     red   an eye is in the water that it is under, no deeper than that is
+    the eye is in the lowest of two waters              red   of the waters over an eye it is in the highest
+    no margin about the edge of the glass               red   a picture is sunk in part for as long as any of it may be over ...
+    a steep wave beside the eye is taken for level      red   a wave beside the eye that does not cover the glass leaves ...
+    what is over the surface is seen through more       red   less comes through more water, and of what is over it no more ...
+    particles cover as much as in air                   red   particles in the water lose colour and cover less, and those by ...
+
+smoke.editor_ocean
+    an ocean that does not say so is seen from below    red   the authored editor viewport renders Ocean edits from the world
+    a picture half in is taken for wholly in            red   the authored editor viewport renders Ocean edits from the world
+    the waters from above are left out half in          red   the authored editor viewport renders Ocean edits from the world
+    the ocean from above is left out half in            red   the authored editor viewport renders Ocean edits from the world
+    a lake is taken before a higher ocean               red   the authored editor viewport renders Ocean edits from the world
+    the surface from below keeps a history              red   the authored editor viewport's running water is not blurred by ...
+
+The first runs of "a triangle's own edge", "the waters from above", "the ocean from above" and "a lake is taken before" were green. Points
+on each edge, a camera that dips into a lake and into the sea while it looks down on them, and two waters over one eye were added for them.
+
+unit.editor_water_settings
+    a river is all there where it has faded             red   an eye goes little by little from a river into the lake that ...
+    the waters are not mixed                            red   an eye goes little by little from a river into the lake that ...
+    the eye is in the sea by the sea's level            red   a particle is in the sea by the sea's level and the eye by its waves
+    a particle is in the sea by the slope at the eye    red   a particle is in the sea by the sea's level and the eye by its waves
+smoke.editor_ocean
+    a river is all there where it has faded             red   the authored editor viewport renders Ocean edits from the world
+    a river that has nearly faded into the sea is kept  red   the authored editor viewport renders Ocean edits from the world
+    the sea is not mixed with it                        red   the authored editor viewport renders Ocean edits from the world
+    particles are dimmed before the waves are known     red   the authored editor viewport renders Ocean edits from the world
+    particles are not dimmed                            red   the authored editor viewport renders Ocean edits from the world
+smoke.packaged_waters
+    the game draws half a second later than told        red   the game's picture with in-water is the viewport's

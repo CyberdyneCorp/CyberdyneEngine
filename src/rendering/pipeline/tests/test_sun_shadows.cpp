@@ -1,8 +1,14 @@
 // SPDX-License-Identifier: MIT
 // The sun's maps as tiles of one texture, and what the frame is told of them.
 // `integration.render_pipeline`.
+#include <cy/rendering/pipeline/shadow_blocks.h>
 #include <cy/rendering/pipeline/sun_shadows.h>
 #include <cy/test/test.h>
+
+#include "frame_msl.h"
+
+#include <cmath>
+#include <cstring>
 
 using namespace cy;
 using namespace cy::rendering;
@@ -81,4 +87,63 @@ CY_TEST_CASE("the frame is told of the sun's maps, and of one that fills its tex
     // One frame's cascades are not left for a frame that has none.
     write_sun_shadows(122, 0, fitted(2.0F), 0.15F, true, view);
     CY_CHECK_EQ(view.sun_cascade_control[0], kSunShadowTiled);
+}
+
+CY_TEST_CASE("a sun with a size has edges as wide as its finest map can filter, in every map") {
+    const SunShadowFit fit = fitted(300.0F);
+    FrameViewData view;
+    write_sun_shadows(122, 3, fit, 0.15F, true, view);
+    CY_CHECK_EQ(view.sun_cascade_blend[2], 0.0F);
+    CY_CHECK_EQ(view.sun_cascade_control[3], kNoMaterialTexture);
+    render::LightDescription sun;
+    sun.kind = render::LightKind::Directional;
+    CY_CHECK_EQ(sun_softness(sun), 0.0F);
+    sun.source_width = 2.0F;
+    CY_CHECK_NEAR(sun_softness(sun), 0.0174551F, 1e-6F);
+    sun.source_width = 500.0F;
+    const f32 most = sun_softness(sun);
+    sun.source_width = kWidestSun;
+    CY_CHECK_EQ(most, sun_softness(sun));
+
+    write_sun_shadows(122, 3, fit, 0.15F, true, view, most, 121);
+    CY_CHECK_EQ(view.sun_cascade_blend[2], most);
+    CY_CHECK_EQ(view.sun_cascade_control[3], 121U);
+    // The finest cascade's texel is the smallest, and the edge is in no map wider than the filter.
+    const f32 finest = 0.5F / (fit.cascades[0].scale * static_cast<f32>(kSunCascadeTile));
+    CY_CHECK_LE(view.sun_cascade_blend[3], finest * kWidestSoftShadow * 1.0001F);
+    CY_CHECK_GT(view.sun_cascade_blend[3], 0.0F);
+}
+
+CY_TEST_CASE("the maps of a sun with a size move by whole blocks of them") {
+    SunShadowScene scene;
+    scene.bounds = Aabb{Vec3{-150.0F, -1.0F, -150.0F}, Vec3{150.0F, 10.0F, 150.0F}};
+    scene.body = scene.bounds;
+    scene.farthest_seen = 200.0F;
+    const auto fit_at = [&](f32 along) {
+        CascadeCamera camera;
+        camera.position = Vec3{along, 5.0F, 0.3F * along};
+        camera.forward = normalize(Vec3{0.0F, -0.4F, -1.0F});
+        return fit_sun_shadows(sun_cascade_settings(true), camera, Vec3{-0.5F, -0.7F, 0.2F}, scene);
+    };
+    const SunShadowFit first = fit_at(0.0F);
+    CY_REQUIRE(first.cascade_count > 0U);
+    const Vec4 post{4.0F, 1.0F, -9.0F, 1.0F};
+    for (u32 step = 1; step < 40U; ++step) {
+        const SunShadowFit fit = fit_at(0.37F * static_cast<f32>(step));
+        const auto texel = [&](const SunShadowFit& from) {
+            const Vec4 world = from.world_to_clip * post;
+            const SunCascade& cascade = from.cascades[0];
+            return ((world.x * cascade.scale) + cascade.offset_x) * 0.5F *
+                   static_cast<f32>(kSunCascadeTile);
+        };
+        const f32 blocks = (texel(fit) - texel(first)) / static_cast<f32>(kShadowBlock);
+        CY_CHECK_NEAR(blocks, std::round(blocks), 0.01F);
+    }
+}
+
+CY_TEST_CASE("the blocks of a shadow map read it from where the RHI binds it, on Metal too") {
+    CY_CHECK(std::strstr(kFrameShadowBlocksMsl,
+                         "ShadowBlocksSet_default_0 constant* "
+                         "blocksSet_1 [[buffer(0)]]") != nullptr);
+    CY_CHECK(std::strstr(kFrameShadowBlocksMsl, "[[buffer(1)]]") == nullptr);
 }

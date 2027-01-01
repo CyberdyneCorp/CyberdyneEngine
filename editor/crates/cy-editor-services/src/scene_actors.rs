@@ -302,10 +302,21 @@ fn create_light() -> Command {
         "kind",
         ValueKind::Text,
         "The light type: directional, point, spot, rect, disc, sphere, or tube.",
+    ))
+    .with(ParameterSpec::optional(
+        "size",
+        ValueKind::Float,
+        "How wide a sun, a point or a spot light is, as `scene.set-light-size` takes it; 0 for \
+         none, which is what one has when this is omitted.",
+        Value::Float(0.0),
     ));
     Command::new(position_argument(metadata), |context, arguments| {
         let preset = light_preset(arguments.text("kind").unwrap_or_default())?;
         let label = preset.label;
+        let size = arguments
+            .get("size")
+            .and_then(Value::as_float)
+            .unwrap_or(0.0);
         let id = active(context)?;
         let actor = context.actor();
         let document = context
@@ -316,6 +327,9 @@ fn create_light() -> Command {
             document.set_name(node, label)?;
             place(document, node, at(arguments), [0.0, 0.0, 0.0, 1.0])?;
             add_fields(document, node, "LightSource", &light_fields(preset))?;
+            if size != 0.0 {
+                crate::scene_light_size::give(document, node, size)?;
+            }
             Ok(node)
         })?;
         let mut selection = Selection::new();
@@ -426,6 +440,7 @@ fn create_ocean() -> Command {
                         ("clarity", Value::Float(1.0)),
                         ("roughness_bias", Value::Float(0.0)),
                         ("caustic_strength", Value::Float(1.0)),
+                        ("underwater_view", Value::Bool(true)),
                     ],
                 )?;
                 Ok(node)
@@ -579,6 +594,12 @@ mod tests {
         assert_eq!(
             reopened.content().field(node, component.id, clarity.id),
             Some(&Value::Float(0.5))
+        );
+        // A world from before one could look under its ocean says nothing of it, and does not.
+        let under = component.field_named("underwater_view").unwrap();
+        assert_eq!(
+            reopened.content().field(node, component.id, under.id),
+            Some(&Value::Bool(true))
         );
         for _ in 0..2 {
             editor

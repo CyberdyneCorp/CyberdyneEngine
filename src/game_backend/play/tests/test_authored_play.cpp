@@ -742,6 +742,79 @@ CY_TEST_CASE("a world that starts over ten times is the same world each time") {
     }
 }
 
+namespace {
+
+/// A mark of the look `name` laid on the ground `metres` along, as a behaviour's `decal_spawn`
+/// does.
+CyResult leave_mark(Yard& yard_, const char* name, f32 metres, f32 importance = 0.5F) {
+    CyDecalDesc mark{};
+    mark.struct_size = sizeof(mark);
+    mark.pose.position[0] = metres;
+    mark.half_extent[0] = mark.half_extent[1] = mark.half_extent[2] = 0.5F;
+    mark.importance = importance;
+    const CyInterface& table = *cy_get_interface(CY_ABI_MAJOR, CY_ABI_MINOR);
+    if (const CyResult found = table.decal_find_material(&yard_.game->host(), name, &mark.material);
+        found != CY_RESULT_OK) {
+        return found;
+    }
+    CyDecal made = CY_DECAL_NULL;
+    return table.decal_spawn(&yard_.game->host(), &mark, &made);
+}
+std::vector<cy::game_backend::PlayPicture::Mark> marks_of(Yard& yard_) {
+    cy::game_backend::PlayPicture picture;
+    yard_.game->gather_picture(picture);
+    return picture.marks;
+}
+
+}  // namespace
+
+CY_TEST_CASE("a game leaves marks in the looks of the world's decals, and the oldest go first") {
+    constexpr std::string_view kLook = "  component 12\n    field 40 false\n";
+    const std::string text =
+        std::string(kTypes) + "type 12 runtime \"Decal\"\n  field 40 bool \"enabled\" \"\"\n" +
+        node(0, "Ground", "0 1 0", kTerrain) + node(1, "Player", "5 2.5 15", mover("3")) +
+        node(2, "Scorch", "0 0 0", kLook) + node(3, "Blood", "0 0 0", kLook) +
+        node(4, "Crate", "9 3 9", std::string(kCrate) + std::string(kStruck));
+    Yard plain(text);
+    Yard marked(text);
+    CY_REQUIRE(plain.start().has_value());
+    CY_REQUIRE(marked.start().has_value());
+    plain.run(1);
+    marked.run(1);
+    CY_CHECK(marks_of(marked).empty());
+    CY_CHECK_EQ(leave_mark(marked, "Crate", 0.0F), CY_RESULT_NOT_FOUND);
+    CY_CHECK_EQ(leave_mark(marked, "Mud", 0.0F), CY_RESULT_NOT_FOUND);
+    CY_REQUIRE_EQ(leave_mark(marked, "Blood", 0.0F, 1.0F), CY_RESULT_OK);
+    CY_REQUIRE_EQ(marks_of(marked).size(), 1U);
+    CY_CHECK_EQ(marks_of(marked)[0].node, marked.world.nodes()[3].identity);
+
+    // One a step, so that each is older than the next. The one that matters more stays.
+    constexpr u32 kMost = 256;
+    for (u32 at = 1; at <= kMost + 10; ++at) {
+        plain.run(1);
+        marked.run(1);
+        CY_REQUIRE_EQ(leave_mark(marked, "Scorch", static_cast<f32>(at)), CY_RESULT_OK);
+    }
+    const auto left = marks_of(marked);
+    CY_REQUIRE_EQ(left.size(), kMost);
+    u32 blood = 0;
+    for (const auto& mark : left) {
+        const bool scorch = mark.node == marked.world.nodes()[2].identity;
+        blood += scorch ? 0U : 1U;
+        CY_CHECK((!scorch || mark.placed.center.x > 11.0F));
+    }
+    CY_CHECK_EQ(blood, 1U);
+    // Nothing of the game knows of them.
+    CY_CHECK_EQ(marked.game->describe(), plain.game->describe());
+
+    marked.game->stop();
+    CY_REQUIRE(marked.session->stop().has_value());
+    CY_CHECK(marks_of(marked).empty());
+    CY_REQUIRE(marked.start().has_value());
+    marked.run(1);
+    CY_CHECK(marks_of(marked).empty());
+}
+
 CY_TEST_CASE("a host does what it says it does for a game, and ending wins") {
     for (const u32 what : {1U, 2U}) {
         for (const bool allowed : {true, false}) {

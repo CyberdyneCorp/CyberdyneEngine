@@ -26,6 +26,8 @@
 //
 // A world with neither draws the frame it always drew, byte for byte.
 
+#include "authored_wind.h"
+
 #include <cy/backends/rhi/device.h>
 #include <cy/core/base/expected.h>
 #include <cy/core/math/transform.h>
@@ -73,8 +75,8 @@ struct AuthoredFogSettings {
 
 [[nodiscard]] AuthoredFogSettings read_fog(const scene::serialization::World& world);
 
-/// Carry every bank to where the wind has it `seconds` into the frame's time.
-void drift_fog(AuthoredFogSettings& settings, f64 seconds) noexcept;
+/// Carry every bank to where `wind` has it `seconds` into the frame's time.
+void drift_fog(AuthoredFogSettings& settings, f64 seconds, const WorldWind& wind = {}) noexcept;
 
 /// `shape` where `stands` puts it. The scale is the volume's full size in metres and the
 /// translation is its middle, a cone's too: its base is half its height below. What is round is as
@@ -94,10 +96,11 @@ public:
     AuthoredFog(Allocator& allocator, rhi::Device& device) noexcept
         : allocator_(&allocator), device_(&device) {}
 
-    /// Read the world `seconds` into the frame's time, and make what its fog needs of the device.
-    /// Outside a frame. The fog's history is one of `temporal`'s, which outlives this.
+    /// Read the world `seconds` into the frame's time and `wind`, and make what its fog needs of
+    /// the device. Outside a frame. The fog's history is one of `temporal`'s, which outlives this.
     [[nodiscard]] Status update(const scene::serialization::World& world, f64 seconds,
-                                rhi::Format color, rendering::TemporalFramework& temporal) noexcept;
+                                const WorldWind& wind, rhi::Format color,
+                                rendering::TemporalFramework& temporal) noexcept;
     /// Whether the frame being made has fog.
     [[nodiscard]] bool active() const noexcept { return active_; }
     [[nodiscard]] const AuthoredFogSettings& settings() const noexcept { return settings_; }

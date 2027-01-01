@@ -281,7 +281,7 @@ compile holds the frame.
 
 **A material that cannot be drawn costs its own object.** The object is drawn in magenta, the rest of the
 world as authored, and the runtime's log names the object, the material and the reason. That is what a
-broken graph, a missing image, and a cut-out, see-through or light-transmitting graph get. A build
+broken graph, a missing image, and a cut-out, see-through or light-transmitting graph get. (An imported material can be all three.) A build
 without Slang (`CY_SHADER_SLANG=OFF`) draws a graph of one constant colour and reports every other.
 `smoke.editor_surface_materials` compares each kind of graph with the imported material that says the
 same; `CY_SURFACE_SHOTS=<directory>` keeps its pictures.
@@ -484,14 +484,13 @@ Create > Volumetric Fog and Create > Fog Volume, or `scene.create-fog` and `scen
 - **`FogVolume`**, any number: a box, sphere, cylinder or cone. The gizmo moves and turns it, and its scale is its size
   in metres. The viewport outlines each. A frame takes the sixteen nearest in view.
 - **Drifting mist.** `noise_strength` above zero, on either, gathers the fog into banks `noise_scale_metres` wide that the
-  wind carries at `noise_speed` times its own speed. It is the wind that moves the painted plants and grass,
-  `runtime/authored_wind.h`; a world cannot set it yet. The banks move by the time the frame is drawn at, as the grass
+  wind carries at `noise_speed` times its own speed. It is the world's [wind](#wind). The banks move by the time the frame is drawn at, as the grass
   does, so they stop with a paused packaged game and go on in the viewport while Play is paused. An older world's fog gets
   the three fields when Create > Volumetric Fog selects it.
 - **One picture.** The viewport, Play and a packaged game read the components from the world on every frame. A world
   without them is the frame it was.
 - **Point and spot lights glow in it.** The eight spots that matter most have shadows in the fog, as they have on
-  surfaces; other spots and all point lights shine through walls there. A lamp as bright as a real one shows only in a
+  surfaces, and so have the point lights that [cast shadows](#point-light-shadows); the others shine through walls there. A lamp as bright as a real one shows only in a
   world whose [exposure](#exposure) is set for it.
 - **It takes the light that surfaces throw back**, in a world whose "Global Illumination" node lights its surfaces: red
   before a red wall, dark in a room without a lamp. A wall keeps light in to about the spacing of the grid that it is
@@ -500,6 +499,54 @@ Create > Volumetric Fog and Create > Fog Volume, or `scene.create-fog` and `scen
 - **Not in the fog**: the authored ocean and particles.
 
 `smoke.editor_volumetric_fog` and `smoke.editor_fog_bounce` draw it, and with `CY_EDITOR_FOG_CAPTURE=<path>` keeps the pictures.
+
+## Lakes and pools
+
+Create > Lake and Create > Pool, or `scene.create-lake` over MCP. Any number of them, each at its own height, drawn with the ocean's
+water shading and rippled by the world's [wind](#wind). `runtime/authored_lakes.h` lists the fields, and the
+[water guide](../../docs/guides/water.md) says how to use them. A world without one draws the same bytes as before.
+
+`unit.editor_water_settings` and `smoke.editor_ocean` hold them.
+
+## Rivers
+
+The terrain panel's **Rivers** tool, Create > River, or `scene.create-river` over MCP. A river is a line of points with a level, a width, a
+depth and a speed each. `runtime/authored_rivers.cpp` makes its course of them with `cy::water`'s `RiverNetwork`: it never runs uphill,
+runs faster where it is narrow, shallow or steep, and joins the lakes and the ocean that it meets. `terrain.river.carve` cuts its bed.
+The [water guide](../../docs/guides/water.md#rivers) says how to use them. A world without one draws the same bytes as before.
+
+`unit.editor_water_settings` and `smoke.editor_ocean` hold them.
+
+## Under water
+
+A camera in a lake, a river or an ocean whose `underwater_view` is on sees the world from in it. `runtime/under_water.cpp` says which
+water that is and how much of the picture begins there, without a device, and `runtime/under_water_pass.cpp` draws it after the waters:
+the water over the whole picture, then the surface's mesh from below. Where the whole picture is under water the surface is not drawn from
+above. The [water guide](../../docs/guides/water.md#under-water) says what it has and has not. A camera in no water has none of its passes.
+
+`unit.editor_water_settings` and `smoke.editor_ocean` hold it.
+
+## Wind
+
+Create > Wind, or `scene.create-wind` over MCP. One to a world, and everything that a wind moves follows it.
+`runtime/authored_wind.h` lists the fields: `direction_degrees`, where it blows to (0 along +x, 90 along +z), `speed_mps`
+from 0 to 50, and `gustiness` from 0 to 1. A world without one has the light breeze it always had, 3 m/s, and draws the
+same bytes.
+
+- **Trees and grass** bend with it, gusts and all. At 0 they stand still.
+- **Mist** is carried as far as the wind has blown, and **clouds** turn with it, faster the harder it blows: twice as fast for
+  four times the wind.
+- **The ocean** takes its waves from it, in place of the `Ocean`'s own `wind_speed_mps` and `wind_direction_degrees`, which count
+  only in a world without a `Wind`. Gusts do not reach it, and a swell stays the `Ocean`'s.
+- **Material graphs with a wind input** read a field that blows as the `Wind` does. Without one it is the 10 m/s it was.
+- **Nothing jumps when it changes**, in the inspector or in a game. Plants and mist have the new wind in a few seconds; the sea that
+  was goes down while the new one comes up, in four. A picture of a moment, as a capture draws it, has it at once.
+- **A game changes it** by showing one `Wind` and hiding another, `SceneTree.setVisible` in Swift: the first that is shown is the
+  world's.
+- **Particles do not follow it.** An effect has no wind input here: what its graph calls the wind field is a name with no
+  data behind it.
+
+`unit.editor_wind_settings`, `smoke.editor_foliage` and `smoke.editor_ocean` hold it.
 
 ## Exposure
 
@@ -557,6 +604,35 @@ the picture it always drew, byte for byte.
 
 `smoke.editor_bloom` draws it. `CY_BLOOM_SHOTS=<directory>` keeps the pictures, and `CY_BLOOM_COST=1` prints what it costs.
 
+## World effects
+
+Ambient occlusion and contact shadows: Create menu, or `scene.create-ambient-occlusion` and `scene.create-contact-shadows` over MCP.
+The [guide](../../docs/guides/world-effects.md) says what they do and cost. The code is [`samples/effects`](../effects), one library
+for the viewport, Play and packaged games; `AuthoredEffects` is what the frame calls.
+
+- What the scene's shaders read of them takes a free slot of the frame's texture table, only while the world has them. A world whose
+  materials fill the table does not get the effect.
+- The number fields have ranges, as the bloom's.
+
+Decals: Create menu, or `scene.create-decal` over MCP with `image`, `at` and `size`. The object's transform is the box it paints.
+`asset.assign` puts an imported texture on one, as it does a material on a mesh.
+
+- The viewport marks each and outlines the selected one's box; a click on the mark selects it. A decal whose image cannot be read is
+  not drawn, and is named on the error output: `material: 'Stain' cannot be drawn with ...`.
+- In Play, a behaviour's `decal_spawn` finds its material by the name of a `Decal` of the world (`src/game_backend/play`).
+
+Colour grading: Create menu, or `scene.create-colour-grading`. Its `look` is a `.cygrade` or `.cube` file of the project, which the
+viewport reads again when it is saved. One that cannot be read is named like a decal's image.
+
+Upscaling: Create menu, or `scene.create-upscaling`. The scene is drawn at `scale` of each side and rebuilt; `runtime/authored_frame.h`
+has both extents (`scene_width` and `scene_height`). The global illumination and the sea are made for the smaller one.
+
+Depth of field and motion blur: `DepthOfField` and `MotionBlur` on the object of a `Camera`, from the Create menu's Camera Effect, or
+`scene.add-depth-of-field` and `scene.add-motion-blur` with an optional `entity`. `AuthoredFrame::see_as` says whose picture it is: the
+Game view's camera has them, the view the world is edited in has not.
+
+`smoke.editor_effects` draws them, and with `CY_EFFECT_SHOTS=<directory>` keeps the pictures.
+
 ## Spot light shadows
 
 A spot light with `casts_shadow` throws the shadow of what stands in its light: on the ground, the terrain, plants, grass,
@@ -568,11 +644,62 @@ game.
   for 8 spot lights`.
 - **A map covers the whole cone**, so a narrow cone or a near lamp gives the finer shadow: the edge is about three texels
   wide, 3 cm under a lamp 5 m up with a half angle of 0.5.
-- **Point lights cast none**, and nothing is kept from one frame to the next.
+- **Nothing is kept from one frame to the next**, except in a world that has shadowed point lights.
 - A world with no casting spot draws no map and is the picture it was. With one, a world's materials have 122 texture
   slots; one that needs more is refused with `spot shadow slot conflicts with a material`.
 
 `smoke.editor_spot_shadows` measures them, and with `CY_SPOT_SHADOW_SHOTS=<directory>` keeps the pictures.
+
+## Point light shadows
+
+A point light with `casts_shadow` and a size, `source_width` in metres, throws shadows all round it, from and on what a
+spot's are, and in the fog.
+
+- **A light added from the menus has a size**, 0.1 m, and casts; `scene.create-light` takes a `size`. One from before has none and shines through everything, as it did,
+  until it is given one: "Light size" in the Inspector, or `scene.set-light-size`. An older world is the picture it was.
+- **Thirty-two at once.** Each has six maps, 512 texels wide for the eight lamps that matter most and 256 for the others. With
+  more, those that matter most have them, a lamp keeps its own until another matters 1.3 times as much, and the change
+  fades over half a second. A lamp left without is named on the error output once.
+- **Maps are kept.** A map is drawn again only when its lamp, or something in it, has changed. Plants in the wind have
+  theirs drawn in turns, eight a frame. Terrain that is sculpted and files that are imported again count as changed. In a
+  world with such lamps the spots' maps are kept too.
+- **What is nearer the lamp than 10 cm casts nothing**: a lantern's own glass.
+- Within 5 cm of a corner between two walls a lamp may be up to 0.4 darker than it is: half a texel of its map.
+
+`smoke.editor_spot_shadows` measures them too (`test_editor_lamp_shadows.cpp`).
+
+## Soft shadow edges
+
+A light with a size, `source_width`, throws shadows that are sharp where they begin and softer the farther they fall
+(`pipeline/soft_shadows.h`): a sun's size is in degrees across the sky, a spot's and a point light's in metres.
+
+- **A sun or a spot without a size is drawn as it was.** The menus give a new sun 0.5 degrees, the real one's.
+- **There is no noise in them** and nothing for a temporal filter to settle; an edge stands still under a moving camera.
+- **How wide.** Up to 22 texels of the map each way: about half a metre in all for a sun, a sixteenth of a lamp's tile.
+- **How it is found.** `ShadowBlocks` keeps the texel nearest the light of every 16 by 16, a pass after the maps; the
+  filter asks it what is in the way, and reads the map only where something is.
+- **A world without a light that has a size draws with programs that are without all of this**, at the cost it had. Each
+  lighting pipeline has the two (`pipeline::kUnsizedLights`), so the first start with a new driver takes about a second longer.
+- `ShadowBlocks` takes texture slots that nothing else has in the frame. In a world that leaves none, lamps throw no shadow,
+  the sun's edges stay hard and the error output says so.
+- The fog's beams have the edges they had.
+
+`smoke.editor_spot_shadows` holds the edges against rays traced to every part of the light
+(`test_editor_soft_shadows.cpp`).
+
+## See-through models
+
+An imported material that is blended or transmits light is drawn after everything solid, the farthest object first
+(`runtime/authored_glass.cpp`; the pipelines are `src/rendering/model_surface`). What the importer carries is in
+[importing models](../../docs/guides/importing-models.md#windows-bottles-and-leaves).
+
+- **It is lit as the rest**: sun, lamps and their shadows, bounced light, fog, exposure and bloom, and it reflects the sky.
+- **It can be picked and has its outline.** The bounced light goes through it, unless it is more than half opaque.
+- **Nothing of it runs in a world without one.** `AuthoredFrame::glass_device_ms` is its pass's time.
+- Vulkan only. Elsewhere such a material is solid.
+
+`smoke.editor_spot_shadows` measures it (`test_editor_glass.cpp`), and `smoke.gltf_textures` compares the packaged game with
+the viewport.
 
 ## Global illumination views and volumes
 

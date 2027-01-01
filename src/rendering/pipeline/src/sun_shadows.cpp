@@ -36,7 +36,8 @@ ShadowCullView sun_cascade_casters(const SunShadowFit& fit, u32 index,
 }
 
 void write_sun_shadows(rhi::BindlessIndex texture_slot, u32 light, const SunShadowFit& fit,
-                       f32 blend, bool atlas_grown, FrameViewData& view) noexcept {
+                       f32 blend, bool atlas_grown, FrameViewData& view, f32 softness,
+                       rhi::BindlessIndex blocks_slot) noexcept {
     for (u32 row = 0; row < 4; ++row) {
         for (u32 column = 0; column < 4; ++column) {
             view.shadow_to_clip[(row * 4U) + column] = fit.relative_to_clip.at(row, column);
@@ -51,8 +52,16 @@ void write_sun_shadows(rhi::BindlessIndex texture_slot, u32 light, const SunShad
     view.sun_cascade_control[0] = kSunShadowTiled | count;
     view.sun_cascade_control[1] = packed_corner(sun_world_tile(atlas_grown));
     view.sun_cascade_control[2] = kSunCascadeTile;
+    view.sun_cascade_control[3] = blocks_slot;
     view.sun_cascade_blend[0] = blend;
     view.sun_cascade_blend[1] = fit.last_strength;
+    view.sun_cascade_blend[2] = softness;
+    // The world's map is as wide as half the depth it covers, and a cascade so much less.
+    view.sun_cascade_blend[3] = kWidestSunEdge / (4.0F * math::max(fit.radius, 1e-3F));
+    if (count != 0U) {
+        const f32 texel = 0.5F / (fit.cascades[0].scale * static_cast<f32>(kSunCascadeTile));
+        view.sun_cascade_blend[3] = math::min(view.sun_cascade_blend[3], kWidestSoftShadow * texel);
+    }
     for (u32 index = 0; index < count; ++index) {
         const SunCascade& cascade = fit.cascades[index];
         view.sun_cascade_corners[index] = packed_corner(sun_cascade_tile(index));
@@ -190,6 +199,10 @@ f64 SunShadowAtlas::device_ms() const noexcept {
     u64 stamps[2] = {};
     const bool read = timer_.read(Span<u64>(stamps)) && stamps[1] >= stamps[0];
     return read ? static_cast<f64>(stamps[1] - stamps[0]) / 1.0e6 : 0.0;
+}
+
+rhi::Extent3D SunShadowAtlas::extent() const noexcept {
+    return extent_of(grown_);
 }
 
 u64 SunShadowAtlas::bytes() const noexcept {

@@ -72,7 +72,7 @@ endif()
 cy_add_module(
     NAME cy_world_material_cook
     LAYER tools
-    SOURCES ground_cook.cpp material_cook.cpp presence_cook.cpp "${authored_viewport}/authored_components.cpp"
+    SOURCES ground_cook.cpp look_cook.cpp material_cook.cpp presence_cook.cpp "${authored_viewport}/authored_components.cpp"
             "${authored_viewport}/material_runtime.cpp"
             # material_runtime.cpp also holds the Mac preview, which these two are for.
             "${authored_viewport}/wind_field_preview.cpp" "${authored_viewport}/world_view.cpp"
@@ -80,8 +80,9 @@ cy_add_module(
             # The ground's images from their PNGs, compressed: what a game's own reader cannot do.
             "${authored_viewport}/ground_images.cpp" "${authored_viewport}/ground_images_source.cpp"
     PUBLIC_DEPENDENCIES cy_sample_authored_world
-    PRIVATE_DEPENDENCIES cy::editor-backend cy::graph-material cy::import cy::rendering-material
-                         cy::rendering-material-slang cy::sample-first-light cy::shader cy::weather)
+    PRIVATE_DEPENDENCIES cy::editor-backend cy::graph-material cy::import cy::rendering-grading
+                         cy::rendering-material cy::rendering-material-slang
+                         cy::sample-authored-effects cy::sample-first-light cy::shader cy::weather)
 target_include_directories(cy_world_material_cook PRIVATE "${authored_viewport}")
 target_compile_definitions(cy_world_material_cook PRIVATE
                            CY_SHADER_STAGE_PARENT="${CMAKE_SOURCE_DIR}/src/rendering")
@@ -223,6 +224,7 @@ if(CY_BUILD_TESTS)
                     "${CMAKE_CURRENT_SOURCE_DIR}/rig_bake.cpp"
                     "${CMAKE_CURRENT_SOURCE_DIR}/world_cook.cpp"
                     "${CMAKE_CURRENT_SOURCE_DIR}/world_navigation.cpp"
+                    "${authored_viewport}/authored_wind.cpp"
                     "${authored_viewport}/animation_assets.cpp"
                     "${authored_viewport}/nav_author.cpp"
                     "${authored_viewport}/nav_sources.cpp"
@@ -273,11 +275,23 @@ set(authored_frame_sources
     "${authored_viewport}/authored_bloom.cpp"
     "${authored_viewport}/authored_exposure.cpp"
     "${authored_viewport}/authored_fog.cpp"
+    "${authored_viewport}/authored_lakes.cpp"
+    "${authored_viewport}/authored_rivers.cpp"
+    "${authored_viewport}/authored_water.cpp"
+    "${authored_viewport}/authored_wind.cpp"
     "${authored_viewport}/authored_frame.cpp"
+    "${authored_viewport}/authored_lamp_shadows.cpp"
     "${authored_viewport}/authored_gi_world.cpp"
     "${authored_viewport}/ground_materials.cpp"
+    "${authored_viewport}/authored_glass.cpp"
     "${authored_viewport}/model_materials.cpp"
     "${authored_viewport}/ocean_preview.cpp"
+    "${authored_viewport}/sea_change.cpp"
+    "${authored_viewport}/water_bodies.cpp"
+    "${authored_viewport}/water_passes.cpp"
+    "${authored_viewport}/under_water.cpp"
+    "${authored_viewport}/under_water_pass.cpp"
+    "${authored_viewport}/water_body.cpp"
     "${authored_viewport}/painted_plants.cpp"
     "${authored_viewport}/selection_overlay.cpp"
     "${authored_viewport}/skinned_characters.cpp"
@@ -295,6 +309,7 @@ set(authored_frame_dependencies
     cy::graph-material
     cy::import-content
     cy::rendering-fog
+    cy_sample_authored_effects
     cy::rendering-gi-world
     cy::rendering-grading
     cy::rendering-fog-of-war
@@ -374,7 +389,7 @@ endif()
 
 # smoke.packaged_materials: the playable level's graph materials cooked, drawn by the game and by the
 # viewport, and refused. smoke.packaged_light: the same with GI, and of the abbey, which are the slowest
-# to draw. tools/ship/test_packaged_materials.py.
+# to draw. smoke.packaged_waters: the same with a wind and waters. tools/ship/test_packaged_materials.py.
 # smoke.gltf_textures: a glTF's textures imported, and drawn by both. tools/ship/test_gltf_textures.py.
 find_package(Python3 3.9 QUIET COMPONENTS Interpreter)
 if(TARGET cy_world_viewport_picture AND Python3_Interpreter_FOUND)
@@ -389,13 +404,15 @@ if(TARGET cy_world_viewport_picture AND Python3_Interpreter_FOUND)
         set_tests_properties(smoke.${authored_smoke} PROPERTIES
                              LABELS "smoke" TIMEOUT "${authored_smoke_timeout}")
     endforeach()
-    add_test(NAME smoke.packaged_light
-             COMMAND "${Python3_EXECUTABLE}"
-                     "${CMAKE_SOURCE_DIR}/tools/ship/test_packaged_materials.py"
-                     --build-dir "${CMAKE_BINARY_DIR}" --light
-             WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}")
-    set_tests_properties(smoke.packaged_light PROPERTIES
-                         LABELS "smoke" TIMEOUT "${authored_smoke_timeout}")
+    foreach(authored_part IN ITEMS light waters)
+        add_test(NAME smoke.packaged_${authored_part}
+                 COMMAND "${Python3_EXECUTABLE}"
+                         "${CMAKE_SOURCE_DIR}/tools/ship/test_packaged_materials.py"
+                         --build-dir "${CMAKE_BINARY_DIR}" --${authored_part}
+                 WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}")
+        set_tests_properties(smoke.packaged_${authored_part} PROPERTIES
+                             LABELS "smoke" TIMEOUT "${authored_smoke_timeout}")
+    endforeach()
 endif()
 
 # smoke.packaged_world: the sample painted by a staged editor, packaged, unpacked and run, and the

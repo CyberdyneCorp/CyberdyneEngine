@@ -2511,6 +2511,29 @@ type 2 runtime "MeshRenderer"
     return text;
 }
 
+/// The two, and a red decal painted to the north over both.
+std::string two_painted_characters(const std::string& mesh, bool on_characters) {
+    std::string text = two_characters(mesh, "");
+    const auto put = [&text](const std::string& before, const std::string& lines) {
+        text.insert(text.find(before), lines);
+    };
+    put("node 0", R"(type 3 runtime "Decal"
+  field 6 float "colour.g" ""
+  field 7 float "colour.b" ""
+  field 8 bool "on_characters" ""
+)");
+    return text + R"(node 2 - "test" "Decal"
+  component 1
+    field 1 0.70710678 0 0 0.70710678
+    field 2 0 1 0
+    field 3 6 6 6
+  component 3
+    field 6 0
+    field 7 0
+    field 8 )" +
+           (on_characters ? "true\n" : "false\n");
+}
+
 [[nodiscard]] Span<const u32> seen(const std::vector<u32>& pixels) {
     return {pixels.data(), pixels.size()};
 }
@@ -2675,6 +2698,18 @@ CY_TEST_CASE("authored native frame draws each animated node in its own pose") {
             draw(both, again);
             CY_CHECK_EQ(frame.characters(), 2U);
             CY_CHECK_EQ(differing_half(pixels, again, false), 0U);
+
+            // The one that is posed takes no decal, nor does the one at rest, which the next step
+            // of a game may pose.
+            for (const bool asked : {false, true}) {
+                ser::World decalled(allocator());
+                read_resolved(two_painted_characters(mesh, asked), schema, decalled);
+                frame.set_animated_nodes({&left, 1});
+                CY_REQUIRE(frame.render(decalled, view));
+                again.assign(frame.pixels().begin(), frame.pixels().end());
+                CY_CHECK_EQ(differing_half(pixels, again, false) > 500U, asked);
+                CY_CHECK_EQ(differing_half(pixels, again, true) > 500U, asked);
+            }
 
             // A mesh of another rig's is drawn as it was cooked.
             const AnimatedNode other{left.identity, "0123", left.matrices};

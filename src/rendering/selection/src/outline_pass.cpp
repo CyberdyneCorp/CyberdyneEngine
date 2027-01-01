@@ -422,6 +422,7 @@ PassId OutlinePass::declare(RenderGraph& graph, const ScreenSpaceStageInputs& in
     report_ = OutlineReport{};
     if (highlights_ != nullptr) {
         constants_ = make_outline_constants(*highlights_, settings_, desc_.width, desc_.height);
+        constants_.flags |= scene_texel_flags(desc_.width, inputs.render_width);
     } else {
         constants_ = OutlineConstants{};
     }
@@ -529,10 +530,11 @@ void OutlinePass::draw_marked(rhi::CommandBuffer& commands) noexcept {
         geometry.streams[pipeline::kPositionStream].is_null()) {
         return;
     }
-    // The opaque layer is what the prepass drew, so it is what "hidden" is measured against.
-    const auto& list = assembly->draws();
-    const Span<const render::DrawItem> opaque = assembly->layer(render::SortLayer::Opaque);
-    if (opaque.empty()) {
+    // The opaque layer is what the prepass drew, so it is what "hidden" is measured against. What
+    // is see-through is marked as it is drawn: over what is behind it, and not over what is before.
+    const Span<const render::DrawItem> layers[] = {assembly->layer(render::SortLayer::Opaque),
+                                                   assembly->layer(render::SortLayer::Transparent)};
+    if (layers[0].empty() && layers[1].empty()) {
         return;
     }
 
@@ -546,13 +548,25 @@ void OutlinePass::draw_marked(rhi::CommandBuffer& commands) noexcept {
         0, Span<const rhi::BufferHandle>(&geometry.streams[pipeline::kPositionStream], 1),
         Span<const u64>(&offset, 1));
 
-    const auto first = static_cast<u32>(opaque.data() - list.items.data());
-    rhi::BufferHandle bound_indices;
+    MarkedBinding bound;
+    for (const Span<const render::DrawItem>& layer : layers) {
+        draw_marked_layer(commands, layer, bound);
+    }
+}
+
+void OutlinePass::draw_marked_layer(rhi::CommandBuffer& commands,
+                                    Span<const render::DrawItem> layer,
+                                    MarkedBinding& bound) noexcept {
+    if (layer.empty()) {
+        return;
+    }
+    const pipeline::GeometrySource& geometry = recorder_->geometry();
+    const auto& list = recorder_->assembly()->draws();
+    const auto first = static_cast<u32>(layer.data() - list.items.data());
     // A SKINNED DRAW IS MASKED WHERE THE FRAME DREW IT: from the skinning pass's output, which
     // `bind_draw_positions` binds in place of the shared stream. The shared stream is bound again
     // before the next rigid draw.
-    bool positions_moved = false;
-    for (u32 offset_in_layer = 0; offset_in_layer < opaque.size(); ++offset_in_layer) {
+    for (u32 offset_in_layer = 0; offset_in_layer < layer.size(); ++offset_in_layer) {
         const u32 index = first + offset_in_layer;
         const u32 slot = highlights_->slot_of(list.items[index].stable_id);
         if (slot == 0) {
@@ -569,9 +583,9 @@ void OutlinePass::draw_marked(rhi::CommandBuffer& commands) noexcept {
             continue;
         }
         i32 vertex_offset = draw.vertex_offset;
-        if (draw.skinned() || positions_moved) {
+        if (draw.skinned() || bound.positions_moved) {
             vertex_offset = pipeline::bind_draw_positions(commands, geometry, draw);
-            positions_moved = draw.skinned();
+            bound.positions_moved = draw.skinned();
         }
         const u32 word = index | (slot << kSlotShift);
         commands.push_constants(mask_layout_, rhi::ShaderStage::Vertex | rhi::ShaderStage::Fragment,
@@ -580,9 +594,9 @@ void OutlinePass::draw_marked(rhi::CommandBuffer& commands) noexcept {
         if (draw.indices.is_null()) {
             commands.draw(draw.vertex_count, 1, 0, 0);
         } else {
-            if (!(draw.indices == bound_indices)) {
+            if (!(draw.indices == bound.indices)) {
                 commands.bind_index_buffer(draw.indices, 0, draw.wide_indices);
-                bound_indices = draw.indices;
+                bound.indices = draw.indices;
             }
             commands.draw_indexed(draw.index_count, 1, draw.first_index, vertex_offset, 0);
         }

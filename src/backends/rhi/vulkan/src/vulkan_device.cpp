@@ -1189,6 +1189,47 @@ void VulkanDevice::release_bindless_index(BindlessIndex index) noexcept {
     (void)bindless_free_.push_back(index);
 }
 
+namespace {
+
+/// What Vulkan reads a pipeline's specialization constants from. Not to be moved once `info` is
+/// out.
+class SpecializationTable {
+public:
+    explicit SpecializationTable(Allocator& allocator) noexcept
+        : entries_(allocator), values_(allocator) {}
+
+    [[nodiscard]] Status fill(Span<const SpecializationConstant> constants) noexcept {
+        entries_.clear();
+        values_.clear();
+        for (const SpecializationConstant& constant : constants) {
+            VkSpecializationMapEntry entry{};
+            entry.constantID = constant.id;
+            entry.offset = static_cast<u32>(values_.size() * sizeof(u32));
+            entry.size = sizeof(u32);
+            Status pushed = entries_.push_back(entry);
+            pushed = pushed ? values_.push_back(constant.value) : pushed;
+            if (!pushed) {
+                return pushed;
+            }
+        }
+        info_.mapEntryCount = static_cast<u32>(entries_.size());
+        info_.pMapEntries = entries_.data();
+        info_.dataSize = values_.size() * sizeof(u32);
+        info_.pData = values_.data();
+        return ok();
+    }
+    [[nodiscard]] const VkSpecializationInfo* info() const noexcept {
+        return info_.mapEntryCount != 0 ? &info_ : nullptr;
+    }
+
+private:
+    Array<VkSpecializationMapEntry> entries_;
+    Array<u32> values_;
+    VkSpecializationInfo info_{};
+};
+
+}  // namespace
+
 Expected<GraphicsPipelineHandle, Error> VulkanDevice::create_graphics_pipeline(
     const GraphicsPipelineDescription& desc) {
     ValidationMessage message;
@@ -1203,25 +1244,10 @@ Expected<GraphicsPipelineHandle, Error> VulkanDevice::create_graphics_pipeline(
     }
     const VulkanShaderModule* fragment = shaders_.resolve(desc.fragment_shader);
 
-    Array<VkSpecializationMapEntry> specialization_entries(*allocator_);
-    Array<u32> specialization_values(*allocator_);
-    for (const SpecializationConstant& constant : desc.specialization) {
-        VkSpecializationMapEntry entry{};
-        entry.constantID = constant.id;
-        entry.offset = static_cast<u32>(specialization_values.size() * sizeof(u32));
-        entry.size = sizeof(u32);
-        if (Status pushed = specialization_entries.push_back(entry); !pushed) {
-            return make_unexpected(pushed.error());
-        }
-        if (Status pushed = specialization_values.push_back(constant.value); !pushed) {
-            return make_unexpected(pushed.error());
-        }
+    SpecializationTable specialization(*allocator_);
+    if (Status filled = specialization.fill(desc.specialization); !filled) {
+        return make_unexpected(filled.error());
     }
-    VkSpecializationInfo specialization{};
-    specialization.mapEntryCount = static_cast<u32>(specialization_entries.size());
-    specialization.pMapEntries = specialization_entries.data();
-    specialization.dataSize = specialization_values.size() * sizeof(u32);
-    specialization.pData = specialization_values.data();
 
     Array<VkPipelineShaderStageCreateInfo> stages(*allocator_);
     {
@@ -1232,7 +1258,7 @@ Expected<GraphicsPipelineHandle, Error> VulkanDevice::create_graphics_pipeline(
         stage.stage = VK_SHADER_STAGE_VERTEX_BIT;
         stage.module = vertex->module;
         stage.pName = vertex->entry_point.text;
-        stage.pSpecializationInfo = specialization.mapEntryCount != 0 ? &specialization : nullptr;
+        stage.pSpecializationInfo = specialization.info();
         if (Status pushed = stages.push_back(stage); !pushed) {
             return make_unexpected(pushed.error());
         }
@@ -1244,7 +1270,7 @@ Expected<GraphicsPipelineHandle, Error> VulkanDevice::create_graphics_pipeline(
         stage.stage = VK_SHADER_STAGE_FRAGMENT_BIT;
         stage.module = fragment->module;
         stage.pName = fragment->entry_point.text;
-        stage.pSpecializationInfo = specialization.mapEntryCount != 0 ? &specialization : nullptr;
+        stage.pSpecializationInfo = specialization.info();
         if (Status pushed = stages.push_back(stage); !pushed) {
             return make_unexpected(pushed.error());
         }
@@ -1386,10 +1412,26 @@ Expected<GraphicsPipelineHandle, Error> VulkanDevice::create_graphics_pipeline(
         vkCreateGraphicsPipelines(device_, pipeline_cache_, 1, &info, nullptr, &pipeline.pipeline),
         "vkCreateGraphicsPipelines");
     ++stats_.pipeline_cache_misses;
+    if (!desc.alternative_specialization.empty()) {
+        SpecializationTable other(*allocator_);
+        const Status filled = other.fill(desc.alternative_specialization);
+        for (VkPipelineShaderStageCreateInfo& stage : stages) {
+            stage.pSpecializationInfo = other.info();
+        }
+        const VkResult made = filled ? vkCreateGraphicsPipelines(device_, pipeline_cache_, 1, &info,
+                                                                 nullptr, &pipeline.alternative)
+                                     : VK_ERROR_OUT_OF_HOST_MEMORY;
+        if (made != VK_SUCCESS) {
+            vkDestroyPipeline(device_, pipeline.pipeline, nullptr);
+            return fail(ErrorCode::OutOfMemory, "graphics pipeline: no alternative program");
+        }
+        ++stats_.pipeline_cache_misses;
+    }
 
     Expected<GraphicsPipelineHandle, Error> handle = graphics_pipelines_.create(pipeline);
     if (!handle) {
         vkDestroyPipeline(device_, pipeline.pipeline, nullptr);
+        vkDestroyPipeline(device_, pipeline.alternative, nullptr);
         return handle;
     }
     name_object(reinterpret_cast<u64>(pipeline.pipeline), VK_OBJECT_TYPE_PIPELINE, desc.name);
@@ -1402,6 +1444,9 @@ void VulkanDevice::destroy_graphics_pipeline(GraphicsPipelineHandle handle) noex
         return;
     }
     retire(Retirement::Kind::Pipeline, pipeline->pipeline, nullptr);
+    if (pipeline->alternative != VK_NULL_HANDLE) {
+        retire(Retirement::Kind::Pipeline, pipeline->alternative, nullptr);
+    }
     (void)graphics_pipelines_.destroy(handle);
 }
 

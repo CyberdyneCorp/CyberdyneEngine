@@ -211,6 +211,11 @@ struct ClusterAssignment {
     /// `indices[header.offset .. header.offset + header.count)`.
     Array<u32> indices;
     ClusterStatistics stats{};
+    /// Scratch: the elements whose sphere reaches the slice, the row of tiles in it, and the few
+    /// tiles of the row, being assigned.
+    Array<ClusterElement> in_slice;
+    Array<ClusterElement> in_row;
+    Array<ClusterElement> in_run;
 
     void clear() noexcept;
 };

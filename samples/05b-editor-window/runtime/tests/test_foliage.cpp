@@ -564,6 +564,84 @@ CY_TEST_CASE("a plant that comes into view does not move the others") {
     CY_CHECK_LT(farthest, 2.0F);
 }
 
+namespace {
+
+/// The sunlit terrain in a wind of `speed` along x.
+std::string windy(f32 speed) {
+    std::string text = document(0.4F);
+    text.insert(text.find("node 0"), R"(type 5 runtime "Wind"
+  field 20 float "direction_degrees" ""
+  field 21 float "speed_mps" ""
+)");
+    return text + "node 2 - \"test\" \"Wind\"\n  component 5\n    field 20 0\n    field 21 " +
+           std::to_string(speed) + "\n";
+}
+
+constexpr Vec3 kLow{64.0F, 1.7F, 74.0F};
+constexpr Vec3 kAhead{0.0F, -0.15F, -1.0F};
+
+/// How many of the picture's pixels a third of a second changes.
+u32 stirred(Viewport& view, const std::string& world) {
+    view.show_world(world);
+    const std::vector<u32> before = view.draw(kLow, kAhead, 20.0F);
+    return changed(before, view.draw(kLow, kAhead, 20.35F)).pixels;
+}
+
+/// The longest motion of what is drawn in a sixtieth of a second, in pixels.
+f32 swayed(Viewport& view, const std::string& world) {
+    view.show_world(world);
+    (void)view.draw(kLow, kAhead, 20.0F);
+    (void)view.draw(kLow, kAhead, 20.0F + (1.0F / 60.0F));
+    CY_CHECK_GT(view.frame().foliage_drawn().grass_patches, 0U);
+    return farthest_motion(view.frame());
+}
+
+}  // namespace
+
+CY_TEST_CASE("trees move as the world's wind blows, and not without any") {
+    Viewport view(kWidth, kHeight, false);
+    if (!view.usable()) {
+        return;
+    }
+    const terrain::RegionSnapshot ground = flat(0.0F);
+    view.show(ground, kExtent);
+    Painter painter;
+    painter.stroke(Fern, 64.0F, 64.0F, 7.0F);
+    painter.stroke(Fir, 64.0F, 40.0F, 10.0F);
+    painter.grow(ground);
+    painter.show(view);
+    const u32 usual = stirred(view, document(0.4F));
+    const u32 still = stirred(view, windy(0.0F));
+    const u32 strong = stirred(view, windy(14.0F));
+    std::printf("pixels stirred: %u in still air, %u as usual, %u in a strong wind\n", still, usual,
+                strong);
+    CY_CHECK_EQ(still, 0U);
+    CY_CHECK_GT(usual, 500U);
+    CY_CHECK_GT(strong, usual * 3U / 2U);
+}
+
+CY_TEST_CASE("grass moves as the world's wind blows, and not without any") {
+    Viewport view;
+    if (!view.usable()) {
+        return;
+    }
+    const terrain::RegionSnapshot ground = flat(0.0F);
+    view.show(ground, kExtent);
+    Painter painter;
+    painter.stroke(Grass, 64.0F, 64.0F, 7.0F);
+    painter.grow(ground);
+    painter.show(view);
+    const f32 usual = swayed(view, document(0.4F));
+    const f32 still = swayed(view, windy(0.0F));
+    const f32 strong = swayed(view, windy(14.0F));
+    std::printf("grass moves %.3f px in still air, %.3f as usual, %.3f in a strong wind\n",
+                static_cast<double>(still), static_cast<double>(usual),
+                static_cast<double>(strong));
+    CY_CHECK_LT(still, 0.01F);
+    CY_CHECK_GT(usual, 0.1F);
+    CY_CHECK_GT(strong, usual * 1.5F);
+}
+
 CY_TEST_CASE("what a densely painted terrain costs") {
     if (std::getenv("CY_FOLIAGE_COST") == nullptr) {
         return;

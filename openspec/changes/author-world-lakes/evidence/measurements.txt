@@ -1,0 +1,12 @@
+Linux, Vulkan, NVIDIA RTX 5060, development build.
+
+BYTES. The 11 pictures of the ocean that smoke.editor_ocean keeps, from a build of the commit before the wind's change and from this one:
+every file the same. water.slang's SPIR-V is byte for byte what it was.
+
+COST. A valley of 512 m with an ocean, clouds, 259 trees and grass, 1920x1080, one frame from its start to the picture back on the
+processor, median of 80, three runs each, the lake off and on:
+
+    from its shore, water over 60% of the picture      9.27  9.31  9.18      10.50  10.26  10.41 ms     +1.1 ms
+    from above, water over 55% of the picture          8.71  8.63  8.88       9.88   9.98  10.08 ms     +1.2 ms
+
+With the volumetric fog as well the same views take 10.7 and 10.9 ms.

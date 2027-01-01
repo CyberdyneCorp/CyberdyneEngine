@@ -53,6 +53,8 @@ struct SpotShadow {
     /// From camera-relative space, and from the world, to the map's clip space.
     Mat4 relative_to_clip = Mat4::identity();
     Mat4 world_to_clip = Mat4::identity();
+    /// How wide the lamp itself is, metres: what makes its shadow's edge soft (`soft_shadows.h`).
+    f32 size = 0.0F;
 };
 
 /// Tile `index`'s corner, texels.
@@ -76,9 +78,12 @@ struct SpotShadow {
                                        const Frustum& view, Span<const SpotShadow> chosen,
                                        Array<u32>& out) noexcept;
 
-/// Have the forward pass read the maps `chosen` got, from the atlas bound at `texture_slot`.
+/// Have the forward pass read the maps `chosen` got, from the atlas bound at `texture_slot`. A lamp
+/// with a size needs the atlas's `ShadowBlocks` at `blocks_slot`; without them it is taken for one
+/// that has none.
 void write_spot_shadows(rhi::BindlessIndex texture_slot, Span<const SpotShadow> chosen,
-                        FrameViewData& view) noexcept;
+                        FrameViewData& view,
+                        rhi::BindlessIndex blocks_slot = kNoMaterialTexture) noexcept;
 
 /// What a map takes: everything in the cone, whether or not the camera sees it.
 [[nodiscard]] ShadowCullView spot_shadow_casters(const SpotShadow& shadow) noexcept;

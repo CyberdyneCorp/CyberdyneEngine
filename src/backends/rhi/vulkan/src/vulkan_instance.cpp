@@ -801,9 +801,12 @@ Status VulkanDevice::create_frames(const DeviceDescription& desc) noexcept {
         //
         // The acceleration-structure type is LAST and counted only where the extension is enabled:
         // naming it in a pool on a device without `VK_KHR_acceleration_structure` is invalid usage.
+        //
+        // The buffers and the sets are for a frame that draws every map of its lamps at once: a
+        // view set of one uniform and six storage buffers for each of two hundred faces.
         const VkDescriptorPoolSize sizes[] = {
-            {VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, 512},
-            {VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 512},
+            {VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, 1024},
+            {VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 2048},
             {VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 512},
             {VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, 256},
             {VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, 512},
@@ -813,7 +816,7 @@ Status VulkanDevice::create_frames(const DeviceDescription& desc) noexcept {
         const u32 size_count = sizeof(sizes) / sizeof(sizes[0]);
         VkDescriptorPoolCreateInfo descriptors{};
         descriptors.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO;
-        descriptors.maxSets = 512;
+        descriptors.maxSets = 1024;
         descriptors.poolSizeCount =
             ray_tracing_.enabled_on_the_device ? size_count : size_count - 1;
         descriptors.pPoolSizes = sizes;

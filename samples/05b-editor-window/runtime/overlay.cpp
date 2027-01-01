@@ -311,6 +311,18 @@ void draw_camera_marker(const Canvas& canvas, f32 x, f32 y) noexcept {
     line(canvas, x + 6.0F, y + 3.0F, x + 11.0F, y + 6.0F, 1.2F, colour);
 }
 
+void draw_decal_marker(const Canvas& canvas, f32 x, f32 y) noexcept {
+    if (canvas.pixels == nullptr) {
+        return;
+    }
+    // Orange, and a picture's shape: a frame with a hill in it.
+    constexpr u32 colour = 0x00E8'A23CU;
+    square(canvas, x, y, 6.0F, colour);
+    square(canvas, x, y, 4.0F, kScreen);
+    line(canvas, x - 4.0F, y + 3.0F, x, y - 2.0F, 1.2F, colour);
+    line(canvas, x, y - 2.0F, x + 4.0F, y + 3.0F, 1.2F, colour);
+}
+
 void draw_thin_line(const Canvas& canvas, f32 from_x, f32 from_y, f32 to_x, f32 to_y,
                     u32 colour) noexcept {
     line(canvas, from_x, from_y, to_x, to_y, 0.6F, colour);

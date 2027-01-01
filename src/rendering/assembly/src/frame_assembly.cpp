@@ -318,6 +318,20 @@ Status FrameAssembly::set_render_extent(u32 width, u32 height) noexcept {
     return ok();
 }
 
+Status FrameAssembly::set_temporal_producer(bool produced, const JitterConfig& jitter) noexcept {
+    if (!initialized_) {
+        return fail(ErrorCode::InvalidArgument, "set the temporal producer after initialize()");
+    }
+    if (!description_.post.temporal_antialiasing) {
+        return fail(ErrorCode::InvalidArgument,
+                    "a temporal producer can stand in for temporal anti-aliasing alone");
+    }
+    description_.produced_temporal_stage = produced;
+    temporal_.configure_jitter(jitter);
+    temporal_.signal_cut(TemporalInvalidation::Explicit);
+    return produced ? ok() : set_render_extent(description_.width, description_.height);
+}
+
 Status FrameAssembly::attach_virtual_texture(const vt::VirtualTextureDesc& desc,
                                              const vt::FeedbackSettings& settings) noexcept {
     if (device_ == nullptr) {
@@ -579,7 +593,9 @@ Status FrameAssembly::append_unseen_casters(const SpatialIndex& index, const Ass
     out.casters = {};
     out.unseen_caster_draws = 0;
     spot_begin_ = static_cast<u32>(draws_.items.size());
-    spot_views_.clear();
+    shadow_views_.clear();
+    shadow_view_words_ =
+        (kFirstSpotView + static_cast<u32>(view.spot_shadow_casters.size()) + 31U) / 32U;
     if (view.shadow_casters == nullptr && view.spot_shadow_casters.empty()) {
         return ok();
     }
@@ -645,20 +661,20 @@ Expected<u32, Error> FrameAssembly::append_caster_draws(const FrameSinks& sinks)
 
 Status FrameAssembly::mark_casters(u32 view_bit) noexcept {
     for (const VisibleInstance& caster : casters_) {
-        if (caster.gpu_slot >= spot_views_.size()) {
-            if (Status sized = spot_views_.resize(static_cast<usize>(caster.gpu_slot) + 1U);
-                !sized) {
+        const usize first = usize{caster.gpu_slot} * shadow_view_words_;
+        if (first >= shadow_views_.size()) {
+            if (Status sized = shadow_views_.resize(first + shadow_view_words_); !sized) {
                 return sized;
             }
         }
-        spot_views_[caster.gpu_slot] |= 1U << view_bit;
+        shadow_views_[first + (view_bit / 32U)] |= 1U << (view_bit % 32U);
     }
     return ok();
 }
 
 Status FrameAssembly::mark_cascade_casters(const SpatialIndex& index,
                                            const AssemblyView& view) noexcept {
-    constexpr usize kMost = 32U - kFirstCascadeView;
+    constexpr usize kMost = kFirstSpotView;
     const usize count =
         view.sun_cascade_casters.size() < kMost ? view.sun_cascade_casters.size() : kMost;
     for (usize at = 0; at < count; ++at) {
@@ -668,7 +684,7 @@ Status FrameAssembly::mark_cascade_casters(const SpatialIndex& index,
         if (Status culled = cull_shadow_casters(index, shadow, casters_, statistics); !culled) {
             return culled;
         }
-        if (Status marked = mark_casters(kFirstCascadeView + static_cast<u32>(at)); !marked) {
+        if (Status marked = mark_casters(static_cast<u32>(at)); !marked) {
             return marked;
         }
     }
@@ -677,17 +693,14 @@ Status FrameAssembly::mark_cascade_casters(const SpatialIndex& index,
 
 Status FrameAssembly::append_spot_casters(const SpatialIndex& index, const AssemblyView& view,
                                           const FrameSinks& sinks) noexcept {
-    const usize count = view.spot_shadow_casters.size() < kFirstCascadeView
-                            ? view.spot_shadow_casters.size()
-                            : kFirstCascadeView;
-    for (usize at = 0; at < count; ++at) {
+    for (usize at = 0; at < view.spot_shadow_casters.size(); ++at) {
         ShadowCullView shadow = view.spot_shadow_casters[at];
         shadow.layer_mask &= ~view.viewmodel.layers;
         ShadowCullStatistics statistics;
         if (Status culled = cull_shadow_casters(index, shadow, casters_, statistics); !culled) {
             return culled;
         }
-        if (Status marked = mark_casters(static_cast<u32>(at)); !marked) {
+        if (Status marked = mark_casters(kFirstSpotView + static_cast<u32>(at)); !marked) {
             return marked;
         }
         if (Expected<u32, Error> added = append_caster_draws(sinks); !added.has_value()) {
@@ -1106,6 +1119,7 @@ Status FrameAssembly::declare_frame(const AssemblyView& view, const FrameFeature
     description.ambient_occlusion_stage = sinks.ambient_occlusion;
     description.contact_shadows_target = view.contact_shadows;
     description.contact_shadows_stage = sinks.contact_shadows;
+    description.shadow_drawn = sinks.shadow_drawn;
     description.selection_outlines_stage = sinks.selection_outlines;
     description.depth_of_field_stage = sinks.depth_of_field;
     description.fog_of_war_stage = sinks.fog_of_war;
@@ -1135,7 +1149,8 @@ Status FrameAssembly::declare_frame(const AssemblyView& view, const FrameFeature
         many_lights_producer_ = sinks.many_lights;
     }
     description.cluster_queue = description_.cluster_queue;
-    const bool temporal_images = features.temporal && temporal_images_ready_;
+    const bool temporal_images =
+        features.temporal && temporal_images_ready_ && !description_.produced_temporal_stage;
     temporal_declared_ =
         temporal_images &&
         sinks.passes[static_cast<usize>(FramePassKind::Temporal)].record != nullptr;

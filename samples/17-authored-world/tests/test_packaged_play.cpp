@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: MIT
 // The cooked level played with no device, its behaviours in C (module/guard.c): the guard is given
 // each event of its animation once, and the embers rise at their node by their object's parameters
-// until it changes them. What is drawn of both is smoke.playable_world's.
+// until it changes them, and the wind is another once it has ended the first. What is drawn of both
+// is smoke.playable_world's.
 
 #include <cy/game_backend/gameplay_input.h>
 #include <cy/test/test.h>
@@ -12,6 +13,7 @@
 #include <string>
 #include <vector>
 
+#include "authored_wind.h"
 #include "level_copy.h"
 #include "rig_bake.h"
 #include "world_play.h"
@@ -38,13 +40,22 @@ constexpr u32 kAllAlive = 70;
 /// s is crossed by the 16th and 0.76 s by the 46th.
 class Played {
 public:
-    explicit Played(const char* name, bool nested = false) : level_(name, {}), input_(allocator()) {
-        if (nested) {
+    enum class Has { AsAuthored, NestedEmbers, TwoWinds };
+    explicit Played(const char* name, Has has = Has::AsAuthored)
+        : level_(name, {}), input_(allocator()) {
+        if (has == Has::NestedEmbers) {
             // The embers where they were, below the Camera, which is turned a quarter about +Y.
             level_.rewrite("\"Camera\"\n  component 3\n    field 3 0 0 0 1\n",
                            "\"Camera\"\n  component 3\n    field 3 0 0.70710678 0 0.70710678\n");
             level_.rewrite("node 32 - \"\" \"Embers\"\n", "node 32 24 \"\" \"Embers\"\n");
             level_.rewrite("    field 4 20.1 0.3 24.4\n", "    field 4 21.6 -2.7 -3.9\n");
+        }
+        if (has == Has::TwoWinds) {
+            level_.add("Wind",
+                       "  field @1 float \"speed_mps\" \"\"\n"
+                       "  field @2 float \"direction_degrees\" \"\"\n",
+                       {{"Breeze", "    field @1 3\n    field @2 0\n"},
+                        {"Gale", "    field @1 18\n    field @2 90\n"}});
         }
         for (const std::string other : {"Walker", "GateButton", "Beacon", "Lair"}) {
             // A node with no class runs nothing. The Beacon's and the Lair's lose their names with
@@ -96,6 +107,11 @@ public:
         return {};
     }
     [[nodiscard]] cy::i64 events() { return guard("events").payload.as_i64; }
+
+    /// The wind that the frame would take from the world.
+    [[nodiscard]] cy::sample::editor_window::AuthoredWindSettings wind() const {
+        return cy::sample::editor_window::read_wind(world_->world);
+    }
 
     /// Where the frame would draw each mote.
     [[nodiscard]] std::vector<Vec3> motes() {
@@ -172,7 +188,7 @@ CY_TEST_CASE("a packaged effect plays at its object, by the object's parameters"
 }
 
 CY_TEST_CASE("a packaged effect below another object plays where it stands") {
-    Played played("play-nested-effect", true);
+    Played played("play-nested-effect", Played::Has::NestedEmbers);
     check_embers_rise_at_the_fire(played);
 }
 
@@ -188,4 +204,20 @@ CY_TEST_CASE("a behaviour of a packaged game changes the parameters of an effect
     CY_CHECK_EQ(played.guard("density").payload.as_f32, static_cast<cy::f32>(kStoked));
     played.tick(10);
     CY_CHECK_EQ(played.motes().size(), ((kAuthored * 20) + (kStoked * 10)) / kTicksPerStep);
+}
+
+CY_TEST_CASE("a behaviour of a packaged game changes the wind") {
+    Played played("play-wind", Played::Has::TwoWinds);
+    played.tick(45);
+    played.frame();
+    CY_CHECK(played.wind().authored);
+    CY_CHECK_EQ(played.wind().speed_mps, 3.0F);
+    // The guard ends it at its second event, of the 46th tick.
+    played.tick(2);
+    played.frame();
+    played.tick();
+    played.frame();
+    CY_CHECK(played.wind().authored);
+    CY_CHECK_EQ(played.wind().speed_mps, 18.0F);
+    CY_CHECK_NEAR(played.wind().velocity.z, 18.0F, 1.0e-3F);
 }

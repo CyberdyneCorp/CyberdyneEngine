@@ -36,6 +36,8 @@ Status TerrainDetail::build(const terrain::RegionSnapshot& snapshot,
                             import::MeshData& mesh) noexcept {
     selections_.clear();
     Status done = mesh_.build(lattice_of(snapshot));
+    revisions_.resize(mesh_.nodes().size());
+    std::ranges::generate(revisions_, [this] { return ++revision_; });
     done = done ? mesh.positions.append(snapshot.positions.span()) : done;
     done = done ? mesh.positions.append(mesh_.positions()) : done;
     done = done ? mesh.normals.append(snapshot.normals.span()) : done;
@@ -56,6 +58,7 @@ Status TerrainDetail::update(const terrain::RegionSnapshot& snapshot, Span<const
         std::memcpy(mesh.positions.data() + to, positions.data() + from, kBytes);
         std::memcpy(mesh.normals.data() + to, normals.data() + from, kBytes);
         written.push_back(static_cast<u32>(to));
+        revisions_[node] = ++revision_;
     };
     for (const u32 tile : tiles) {
         copy(tile, snapshot.positions.span(), snapshot.normals.span(),
@@ -100,6 +103,7 @@ Status TerrainDetail::select(usize placement, const Mat4& matrix, Vec3 eye, f32 
             node.open ? (terrain::kEdgePatterns * terrain::kPatternIndices) + node.first_index
                       : pick.coarser_edges * terrain::kPatternIndices;
         patch.index_count = node.open ? node.index_count : terrain::kPatternIndices;
+        patch.revision = revisions_[pick.node];
         out.push_back(patch);
     }
     return ok();

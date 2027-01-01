@@ -18,6 +18,12 @@ constexpr u32 kMeshShift = kMaterialShift - kSortMeshBits;
 static_assert(kMeshShift == kSortDepthBits,
               "the depth field occupies the low bits and nothing else");
 
+/// The transparent layer's own layout: the depth above the state, and no mesh.
+constexpr u32 kFarFirstShift = kLayerShift - kSortFarFirstBits;
+constexpr u32 kFarFirstPipelineShift = kSortMaterialBits;
+static_assert(kFarFirstShift == kFarFirstPipelineShift + kSortPipelineBits,
+              "the transparent layer's depth, pipeline and material fill the key");
+
 constexpr u64 kDepthMask = (1ULL << kSortDepthBits) - 1ULL;
 
 [[nodiscard]] constexpr u64 field(u64 value, u32 bits, u32 shift) noexcept {
@@ -52,13 +58,31 @@ u32 quantise_depth(f32 view_depth) noexcept {
     return bits >> (32U - kSortDepthBits);
 }
 
+namespace {
+
+/// The same, as fine as the transparent layer keeps it, and the furthest first.
+[[nodiscard]] u64 far_first(f32 view_depth) noexcept {
+    // The sign is clear, so the pattern has 31 bits.
+    const u32 bits = view_depth > 0.0F ? std::bit_cast<u32>(view_depth) : 0U;
+    return ((1ULL << kSortFarFirstBits) - 1ULL) - (bits >> (31U - kSortFarFirstBits));
+}
+
+[[nodiscard]] bool is_far_first(u64 key) noexcept {
+    return sort_key_layer(key) == SortLayer::Transparent;
+}
+
+}  // namespace
+
 u64 make_sort_key(const DrawKeyInputs& inputs) noexcept {
-    const u32 depth = quantise_depth(inputs.view_depth);
-    // Transparent draws are composited, so they must arrive back to front: the same quantisation,
-    // inverted. Decided from the layer rather than passed in — see the header.
-    const bool back_to_front = (inputs.layer == SortLayer::Transparent);
-    const u64 depth_field =
-        back_to_front ? (kDepthMask - static_cast<u64>(depth)) : static_cast<u64>(depth);
+    // Transparent draws are composited, so they must arrive back to front whatever they are drawn
+    // with. Decided from the layer rather than passed in — see the header.
+    if (inputs.layer == SortLayer::Transparent) {
+        return field(static_cast<u64>(inputs.layer), kSortLayerBits, kLayerShift) |
+               field(far_first(inputs.view_depth), kSortFarFirstBits, kFarFirstShift) |
+               field(inputs.pipeline, kSortPipelineBits, kFarFirstPipelineShift) |
+               field(inputs.material, kSortMaterialBits, 0);
+    }
+    const u64 depth_field = quantise_depth(inputs.view_depth);
 
     return field(static_cast<u64>(inputs.layer), kSortLayerBits, kLayerShift) |
            field(inputs.pipeline, kSortPipelineBits, kPipelineShift) |
@@ -72,14 +96,19 @@ SortLayer sort_key_layer(u64 key) noexcept {
 }
 
 u32 sort_key_pipeline(u64 key) noexcept {
-    return static_cast<u32>((key >> kPipelineShift) & ((1ULL << kSortPipelineBits) - 1ULL));
+    const u32 shift = is_far_first(key) ? kFarFirstPipelineShift : kPipelineShift;
+    return static_cast<u32>((key >> shift) & ((1ULL << kSortPipelineBits) - 1ULL));
 }
 
 u32 sort_key_material(u64 key) noexcept {
-    return static_cast<u32>((key >> kMaterialShift) & ((1ULL << kSortMaterialBits) - 1ULL));
+    const u32 shift = is_far_first(key) ? 0U : kMaterialShift;
+    return static_cast<u32>((key >> shift) & ((1ULL << kSortMaterialBits) - 1ULL));
 }
 
 u32 sort_key_mesh(u64 key) noexcept {
+    if (is_far_first(key)) {
+        return 0;
+    }
     return static_cast<u32>((key >> kMeshShift) & ((1ULL << kSortMeshBits) - 1ULL));
 }
 

@@ -115,6 +115,11 @@ inline constexpr u32 kMaterialTextureSlots = 128;
 /// How many spot shadow maps one frame draws (`spot_shadows.h`). `cy/frame.slang`'s
 /// `kCyMaxSpotShadows`.
 inline constexpr u32 kMaxSpotShadows = 8;
+/// The most point lamps with shadow maps (`lamp_shadows.h`). `kCyMaxLampShadows`.
+inline constexpr u32 kMaxLampShadows = 32;
+inline constexpr u32 kLampShadowFaces = 6;
+/// The most views of its own one frame draws into the maps of its spots and lamps.
+inline constexpr u32 kMaxLocalShadowViews = kMaxSpotShadows + (kMaxLampShadows * kLampShadowFaces);
 /// `sun_cascade_control[0]`'s flag, `cy/frame.slang`'s `kCySunShadowTiled`.
 inline constexpr u32 kSunShadowTiled = 0x80000000U;
 
@@ -146,6 +151,11 @@ struct EnvironmentFieldSlot {
 /// `rhi::kInvalidBindlessIndex`, because the value it stands in for IS a bindless index — and zero
 /// cannot do the job, since zero is a perfectly good slot of the table.
 inline constexpr u32 kNoMaterialTexture = rhi::kInvalidBindlessIndex;
+
+/// `cy/frame.slang`'s `kCySizedLights`: what every program that lights a surface is made a second
+/// time with, for `CommandBuffer::bind_graphics_pipeline_alternative` in a frame whose lights have
+/// no size (`FrameBindings::sized_lights`).
+inline constexpr rhi::SpecializationConstant kUnsizedLights{40, 0};
 
 /// Bindings within the view set. The same numbers `cy/frame.slang` declares, and the reason they
 /// are named here is that the two files are the only places they appear.
@@ -398,8 +408,9 @@ struct alignas(16) FrameViewData {
     u32 viewmodel_control[4] = {0, 0, 0, 0};
     /// The spot shadow maps. x: the set 0 texture slot of `SpotShadowAtlas`, or
     /// `kNoMaterialTexture` — the default, and the frame every caller that predates the field
-    /// draws. y: how many tiles were drawn. zw: reserved. `write_spot_shadows` fills this and the
-    /// field after it.
+    /// draws. y: how many tiles were drawn. z: the slot of the `ShadowBlocks` of that atlas
+    /// or of the point lamps', for lights that have a size. `write_spot_shadows` fills this and
+    /// the field after it.
     ///
     /// APPENDED, for the reason `material_textures` gives.
     u32 spot_shadow_control[4] = {kNoMaterialTexture, 0, 0, 0};
@@ -416,11 +427,26 @@ struct alignas(16) FrameViewData {
     /// Each cascade's corner, as above.
     u32 sun_cascade_corners[kMaxSunCascades] = {};
     /// x: the last part of a cascade's reach over which the next takes over. y: how much of the
-    /// last cascade is used. zw: reserved.
+    /// last cascade is used. z: `sun_softness`, zero for an edge of one width everywhere. w:
+    /// `kWidestSunEdge` as a depth.
     f32 sun_cascade_blend[4] = {};
     /// From the clip space of `shadow_to_clip` to each cascade's: scale, offset x, offset y. w: the
     /// distance from the eye it reaches.
     f32 sun_cascades[kMaxSunCascades][4] = {};
+    /// The shadow maps of the point lamps. x: the set 0 texture slot of their atlas
+    /// (`LampShadowAtlas`), or `kNoMaterialTexture` — the default, in which every point lamp shines
+    /// through what stands in its way. y: how many of the records below to read. zw: reserved.
+    /// `write_lamp_shadows` fills this and the field after it.
+    ///
+    /// APPENDED, for the reason `material_textures` gives.
+    u32 lamp_shadow_control[4] = {kNoMaterialTexture, 0, 0, 0};
+    /// For each: x, the corner of its six faces, x in the low half; y, a face's side in texels,
+    /// zero for none; z, the lamp's diameter in metres and w, how much of the shadow is used, both
+    /// as `f32` bits.
+    u32 lamp_shadows[kMaxLampShadows][4] = {};
+    /// Each spot tile's lamp's diameter in metres. Zero has the edge a spot's shadow always had.
+    /// `write_spot_shadows` fills it. APPENDED, for the reason `material_textures` gives.
+    f32 spot_shadow_sizes[kMaxSpotShadows] = {};
 };
 
 /// `directional_lights[3]`'s flag, `cy/frame.slang`'s `kCyDirectionalListed`.
@@ -459,7 +485,10 @@ inline constexpr u32 kNoPreviousInstances = 0xFFFFFFFFU;
 inline constexpr u32 kSoftShadowPcss = 1U;
 inline constexpr u32 kSoftShadowContact = 2U;
 
-static_assert(sizeof(FrameViewData) == 1472, "CyFrameData's std140 block is 1472 bytes");
+static_assert(sizeof(FrameViewData) == 2032, "CyFrameData's std140 block is 2032 bytes");
+static_assert(offsetof(FrameViewData, spot_shadow_sizes) == 2000);
+static_assert(offsetof(FrameViewData, lamp_shadow_control) == 1472);
+static_assert(offsetof(FrameViewData, lamp_shadows) == 1488);
 static_assert(offsetof(FrameViewData, sun_cascade_control) == 1360);
 static_assert(offsetof(FrameViewData, sun_cascade_corners) == 1376);
 static_assert(offsetof(FrameViewData, sun_cascade_blend) == 1392);
@@ -555,6 +584,16 @@ struct PipelineSetup {
     f32 material_anisotropy = 1.0F;
 };
 
+/// What a see-through surface's colour does to what is behind it.
+enum class SeeThroughEffect : u8 {
+    /// Hides as much of it as the alpha says, and is added: light that is already times the alpha.
+    Cover,
+    /// Is added. The alpha is not read.
+    Add,
+    /// Multiplies it, each channel by itself: the tint of a glass.
+    Tint
+};
+
 /// Which pipeline a pass binds.
 enum class FramePipelineKind : u8 {
     Depth = 0,
@@ -634,6 +673,13 @@ public:
     [[nodiscard]] Expected<rhi::GraphicsPipelineHandle, Error> create_surface_variant(
         FramePipelineKind kind, rhi::ShaderModuleHandle vertex, rhi::PipelineLayoutHandle layout,
         rhi::ShaderModuleHandle fragment, rhi::CullMode cull, bool skinned = false) const noexcept;
+    /// The same for a surface drawn see-through, in the transparent pass, by a fragment stage that
+    /// writes one colour: `effect` is what that colour does to the picture behind. The vertex stage
+    /// and `skinned` are the opaque pass's.
+    [[nodiscard]] Expected<rhi::GraphicsPipelineHandle, Error> create_see_through_variant(
+        rhi::ShaderModuleHandle vertex, rhi::PipelineLayoutHandle layout,
+        rhi::ShaderModuleHandle fragment, SeeThroughEffect effect, rhi::CullMode cull,
+        bool skinned = false) const noexcept;
     /// The standard rigid vertex stage of the opaque and transparent passes: what a variant that
     /// replaces only the fragment hands `create_vertex_variant`. The depth prepass's positions are
     /// this stage's, which the opaque pass's EQUAL test relies on.
@@ -649,6 +695,10 @@ public:
     /// levels. One sampler for both would either tile the scene colour or read a wrapped surface
     /// at level 0 and alias.
     [[nodiscard]] rhi::SamplerHandle material_sampler() const noexcept { return material_sampler_; }
+    /// What `material_sampler` was made from, for a caller that wants one like it.
+    [[nodiscard]] const rhi::SamplerDescription& material_sampler_description() const noexcept {
+        return material_sampler_description_;
+    }
 
     /// How many pipeline states were created. The number that separates "the layer is wired up"
     /// from "the layer exists": temporal resolve is retained even when a frame leaves it unused.
@@ -669,7 +719,8 @@ private:
         rhi::Device& device, const PipelineSetup& setup, FramePipelineKind kind,
         rhi::ShaderModuleHandle vertex, rhi::PipelineLayoutHandle layout, bool graph_vertex,
         rhi::ShaderModuleHandle fragment = {}, bool skinned = false,
-        rhi::CullMode cull = rhi::CullMode::Back) const noexcept;
+        rhi::CullMode cull = rhi::CullMode::Back,
+        const SeeThroughEffect* effect = nullptr) const noexcept;
     [[nodiscard]] Expected<rhi::GraphicsPipelineHandle, Error> make_shadow_pipeline(
         rhi::Device& device, rhi::ShaderModuleHandle vertex, rhi::PipelineLayoutHandle layout,
         bool graph_vertex, rhi::ShaderModuleHandle fragment = {},
@@ -701,6 +752,7 @@ private:
     rhi::PipelineLayoutHandle layout_;
     rhi::SamplerHandle sampler_;
     rhi::SamplerHandle material_sampler_;
+    rhi::SamplerDescription material_sampler_description_;
     rhi::GraphicsPipelineHandle pipelines_[kFramePipelineKindCount];
     /// Indexed by `FramePipelineKind`; only depth, opaque and transparent are ever filled.
     rhi::GraphicsPipelineHandle skinned_[kFramePipelineKindCount];

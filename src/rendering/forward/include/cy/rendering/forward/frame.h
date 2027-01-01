@@ -340,6 +340,13 @@ struct FrameStageDeclaration {
     StageExecutedFn executed = nullptr;
 };
 
+/// Told, once, that the directional shadow pass is declared: for a pass of the caller's own that
+/// reads what it draws, `FrameDescription::shadow_color`, before the passes that shade with it.
+struct ShadowDrawnDeclaration {
+    void (*declare)(RenderGraph& graph, ResourceId shadow_color, void* user) noexcept = nullptr;
+    void* user = nullptr;
+};
+
 /// The resources one frame declares. `kInvalidResource` for anything the feature set left out —
 /// which is how "their targets unallocated" is observable rather than asserted.
 struct FrameResources {
@@ -459,6 +466,7 @@ struct FrameDescription {
     /// producer, `build()` refuses rather than declaring a pass nothing records.
     ResourceId contact_shadows_target = kInvalidResource;
     FrameStageDeclaration contact_shadows_stage;
+    ShadowDrawnDeclaration shadow_drawn;
     /// The producer that declares the selection outline stage: its `target` is the colour the
     /// post chain ended in — the output, when post-processing tonemapped into it — which its last
     /// pass reads and writes. Like the contact shadows, there is no single-pass fallback.

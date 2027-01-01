@@ -1,0 +1,12 @@
+cyworld 1
+type 1 runtime "Wind"
+  field 1 bool "enabled" "The authored enabled value."
+  field 2 float "direction_degrees" "The authored direction_degrees value."
+  field 3 float "speed_mps" "The authored speed_mps value."
+  field 4 float "gustiness" "The authored gustiness value."
+node 0 - "" "Wind"
+  component 1
+    field 1 true
+    field 2 90
+    field 3 12
+    field 4 0.5

@@ -416,6 +416,33 @@ CY_TEST_CASE("fbx: the standard material carries the source's own parameters") {
     CY_CHECK(material.alpha_mode == 0);
 }
 
+CY_TEST_CASE("fbx: an opacity below one is seen through, and one of nothing stays solid") {
+    // 3ds Max's Physical Material: the format's own lambert and phong have no opacity.
+    const auto oak = [](std::string_view opacity) {
+        std::string source = quad_document("Panel", 1, 100.0, false);
+        source.replace(source.find("\"phong\""), 7, "\"unknown\"");
+        const usize at = source.find("\t\t\tP: \"DiffuseColor\"");
+        CY_REQUIRE(at != std::string::npos);
+        source.insert(at,
+                      "\t\t\tP: \"3dsMax|ClassIDa\", \"int\", \"Integer\", \"\",1030429932\n"
+                      "\t\t\tP: \"3dsMax|ClassIDb\", \"int\", \"Integer\", \"\",-559038463\n"
+                      "\t\t\tP: \"3dsMax|Parameters|cutout\", \"Number\", \"\", \"A\"," +
+                          std::string(opacity) + "\n");
+        const ImportResult result = import_document(source, nullptr);
+        const SubAsset* produced = find(result, "material/Oak");
+        CY_REQUIRE(produced != nullptr);
+        StandardMaterial material;
+        CY_REQUIRE(read_cooked_material(produced->payload.span(), material).has_value());
+        return material;
+    };
+    const StandardMaterial pane = oak("0.25");
+    CY_CHECK(pane.see_through);
+    CY_CHECK(pane.base_colour[3] == 0.25f);
+    const StandardMaterial wall = oak("0");
+    CY_CHECK_FALSE(wall.see_through);
+    CY_CHECK(wall.base_colour[3] == 1.0f);
+}
+
 CY_TEST_CASE("fbx: image UVs use the renderer's top-origin coordinates") {
     std::string source = quad_document("Panel", 1, 100.0, false);
     const std::string original = "a: 0,0,1,0,1,1,0,0,1,1,0,1";

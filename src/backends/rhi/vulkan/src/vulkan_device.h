@@ -108,6 +108,8 @@ struct VulkanDescriptorSet {
 
 struct VulkanPipeline {
     VkPipeline pipeline = VK_NULL_HANDLE;
+    /// `GraphicsPipelineDescription::alternative_specialization`'s, when it has one.
+    VkPipeline alternative = VK_NULL_HANDLE;
     VkPipelineBindPoint bind_point = VK_PIPELINE_BIND_POINT_GRAPHICS;
     u64 state_hash = 0;
     u32 journal = 0;  // the pipeline's number in the device's journal
@@ -176,6 +178,7 @@ public:
     void set_viewport(const Viewport& viewport) noexcept override;
     void set_scissor(const Rect2D& scissor) noexcept override;
     void bind_graphics_pipeline(GraphicsPipelineHandle pipeline) noexcept override;
+    void bind_graphics_pipeline_alternative(GraphicsPipelineHandle pipeline) noexcept override;
     void bind_compute_pipeline(ComputePipelineHandle pipeline) noexcept override;
     void bind_descriptor_sets(PipelineLayoutHandle layout, u32 first_set,
                               Span<const DescriptorSetHandle> sets) noexcept override;

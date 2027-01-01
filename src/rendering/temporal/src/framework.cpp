@@ -210,6 +210,11 @@ void TemporalFramework::pin_jitter(u32 index) noexcept {
     jitter_.pin(index);
 }
 
+void TemporalFramework::configure_jitter(const JitterConfig& config) noexcept {
+    config_.jitter = config;
+    jitter_.configure(config);
+}
+
 void TemporalFramework::unpin_jitter() noexcept {
     jitter_.unpin();
 }

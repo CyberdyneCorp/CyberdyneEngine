@@ -36,6 +36,8 @@ MODULES = (
     ("cyModelDepthFragment", "fragment"),
     ("cyModelShadowFragment", "fragment"),
     ("cyModelForwardFragment", "fragment"),
+    ("cyModelSeeThroughFragment", "fragment"),
+    ("cyModelTintFragment", "fragment"),
 )
 
 PREAMBLE = """// SPDX-License-Identifier: MIT

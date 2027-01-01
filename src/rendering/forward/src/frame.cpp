@@ -457,6 +457,15 @@ PassId declare_transparent(RenderGraph& graph, FrameState& state) noexcept {
     if (valid(resources.reflections)) {
         builder.read(resources.reflections, Access::FragmentSampledRead);
     }
+    // A see-through surface is lit and fogged as an opaque one is.
+    if (valid(resources.screen_space_gi)) {
+        builder.read(resources.screen_space_gi, Access::FragmentSampledRead);
+    }
+    if (valid(resources.volumetric_fog)) {
+        builder.read(resources.volumetric_fog, graph.resource(resources.volumetric_fog).is_texture
+                                                   ? Access::FragmentSampledRead
+                                                   : Access::FragmentStorageRead);
+    }
     attach(builder, *state.description, FramePassKind::Transparent);
     return builder.id();
 }
@@ -680,7 +689,12 @@ void ForwardFrame::declare_prepare_and_depth(RenderGraph& graph, BuildState& sta
     // 1. Prepare.
     stage(FramePassKind::Prepare, "prepare", declare_prepare(graph, state));
 
-    stage(FramePassKind::Shadow, "directional shadow", declare_shadow(graph, state));
+    const PassId shadow = declare_shadow(graph, state);
+    stage(FramePassKind::Shadow, "directional shadow", shadow);
+    const ShadowDrawnDeclaration& drawn = state.description->shadow_drawn;
+    if (shadow != kInvalidPass && drawn.declare != nullptr) {
+        drawn.declare(graph, state.description->shadow_color, drawn.user);
+    }
 
     // 2. Depth prepass, and its MSAA resolve — "plus MSAA depth resolve if required", so that the
     // screen-space passes below work at single-sample resolution.

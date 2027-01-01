@@ -584,7 +584,7 @@ constexpr TypeInfo type_1_ = TypeInfo{
     .module = "rendering-scene",
 };
 
-// cy::rendering::Camera — TypeId 10, declared at src/rendering/scene/include/cy/rendering/scene/components.h:244.
+// cy::rendering::Camera — TypeId 10, declared at src/rendering/scene/include/cy/rendering/scene/components.h:245.
 using Type2 = ::cy::rendering::Camera;
 
 static_assert(std::is_standard_layout_v<Type2>,

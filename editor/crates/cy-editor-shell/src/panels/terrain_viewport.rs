@@ -25,7 +25,7 @@ use cy_editor_viewport::state::ViewState;
 use cy_editor_visual::colour::Semantic;
 
 use super::terrain::{self, StrokeTool};
-use super::{Panels, lighting_gi, navigation_baking, terrain_road};
+use super::{Panels, lighting_gi, navigation_baking, terrain_river, terrain_road};
 use crate::theme;
 
 /// What the viewport remembers of the brush between frames.
@@ -64,6 +64,9 @@ pub(super) fn label(panels: &Panels<'_>) -> String {
     if terrain_road::chosen(panels.inputs) {
         return "Terrain: Road".into();
     }
+    if terrain_river::chosen(panels.inputs) {
+        return "Terrain: River".into();
+    }
     if let StrokeTool::Foliage { tool, .. } = StrokeTool::chosen(panels.inputs) {
         return format!("Foliage: {}", tool.label(Plants::installed()));
     }
@@ -77,6 +80,9 @@ pub(super) fn label(panels: &Panels<'_>) -> String {
 pub(super) fn take(panels: &mut Panels<'_>, outcome: Outcome) -> Option<Outcome> {
     if terrain_road::chosen(panels.inputs) || terrain_road::is_dragging(panels.inputs) {
         return terrain_road::take(panels, outcome);
+    }
+    if terrain_river::chosen(panels.inputs) || terrain_river::is_dragging(panels.inputs) {
+        return terrain_river::take(panels, outcome);
     }
     match outcome {
         Outcome::BrushBegan { x, y } => begin(panels, x, y),
@@ -173,6 +179,7 @@ fn advance(panels: &mut Panels<'_>, x: f32, y: f32) {
 /// Record the stroke in progress, if there is one.
 pub(super) fn finish(panels: &mut Panels<'_>) {
     terrain_road::finish(panels);
+    terrain_river::finish(panels);
     let Some(stroke) = panels.inputs.terrain_brush.stroke.take() else {
         return;
     };
@@ -200,6 +207,7 @@ fn abandon(panels: &mut Panels<'_>) {
 /// is drawn, because the engine answers between pointer moves.
 pub(super) fn keep(panels: &mut Panels<'_>, ctx: &egui::Context) {
     terrain_road::keep(panels, ctx);
+    terrain_river::keep(panels, ctx);
     let Some(stroke) = panels.inputs.terrain_brush.stroke.as_ref() else {
         return;
     };
@@ -319,6 +327,10 @@ pub(super) fn draw(
 ) {
     if terrain_road::chosen(panels.inputs) {
         terrain_road::draw(panels, ui, rect, response);
+        return;
+    }
+    if terrain_river::chosen(panels.inputs) {
+        terrain_river::draw(panels, ui, rect, response);
         return;
     }
     let stroking = panels.inputs.terrain_brush.stroke.is_some();

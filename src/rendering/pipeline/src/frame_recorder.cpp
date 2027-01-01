@@ -86,7 +86,7 @@ void set_full_viewport(rhi::CommandBuffer& commands, u32 width, u32 height) noex
 /// control, and a Vulkan validation error and a crash in `samples/12-beauty --motion-blur`).
 void bind_frame_sets(rhi::CommandBuffer& commands, const FramePipelines& pipelines,
                      const FrameBindings& bindings, FramePipelineKind kind) noexcept {
-    commands.bind_graphics_pipeline(pipelines.pipeline(kind));
+    bindings.bind_lit(commands, pipelines.pipeline(kind));
     commands.bind_descriptor_sets(pipelines.layout(), 0, bindings.sets());
 }
 
@@ -152,7 +152,8 @@ struct DrawBindingState {
         return true;
     }
     if (candidate.pipeline.is_null() || candidate.layout.is_null() ||
-        candidate.vertex_streams > kForwardPassStreamCount || candidate.skinned) {
+        candidate.vertex_streams > kForwardPassStreamCount || candidate.skinned ||
+        candidate.again_count > DrawPipelineSelection::kMaxRepeats) {
         return false;
     }
     selected = candidate;
@@ -162,7 +163,7 @@ struct DrawBindingState {
 void bind_draw_pipeline(FrameRecorder& recorder, rhi::CommandBuffer& commands,
                         const DrawPipelineSelection& selected, DrawBindingState& bound) noexcept {
     if (!(selected.pipeline == bound.pipeline)) {
-        commands.bind_graphics_pipeline(selected.pipeline);
+        recorder.bindings()->bind_lit(commands, selected.pipeline);
         bound.pipeline = selected.pipeline;
     }
     if (!(selected.layout == bound.layout)) {
@@ -175,6 +176,14 @@ void bind_draw_pipeline(FrameRecorder& recorder, rhi::CommandBuffer& commands,
             selected.layout, 3, Span<const rhi::DescriptorSetHandle>(&selected.material_set, 1));
         bound.material_set = selected.material_set;
     }
+}
+
+/// `selected` with the pipeline of its repeat `which`.
+[[nodiscard]] DrawPipelineSelection repeat_of(const DrawPipelineSelection& selected,
+                                              u8 which) noexcept {
+    DrawPipelineSelection repeat = selected;
+    repeat.pipeline = selected.again[which];
+    return repeat;
 }
 
 /// The vertex buffers one geometry pass binds, in binding order.
@@ -280,7 +289,8 @@ void bind_skinned_streams(rhi::CommandBuffer& commands, const GeometrySource& ge
     DrawPipelineSelection candidate;
     if (recorder.draw_pipeline() != nullptr &&
         recorder.draw_pipeline()(kind, item, instance, recorder.draw_pipeline_user(), candidate) &&
-        candidate.skinned && !candidate.pipeline.is_null() && !candidate.layout.is_null()) {
+        candidate.skinned && !candidate.pipeline.is_null() && !candidate.layout.is_null() &&
+        candidate.again_count <= DrawPipelineSelection::kMaxRepeats) {
         return candidate;
     }
     return {standard, recorder.pipelines()->layout(), {}};
@@ -311,6 +321,10 @@ void bind_skinned_streams(rhi::CommandBuffer& commands, const GeometrySource& ge
         bound_indices = draw.indices;
     }
     commands.draw_indexed(draw.index_count, 1, draw.first_index, 0, 0);
+    for (u8 repeat = 0; repeat < selected.again_count; ++repeat) {
+        bind_draw_pipeline(recorder, commands, repeat_of(selected, repeat), bound);
+        commands.draw_indexed(draw.index_count, 1, draw.first_index, 0, 0);
+    }
     return true;
 }
 
@@ -426,7 +440,7 @@ void draw_items(FrameRecorder& recorder, const PassContext& context, FramePipeli
     }
     rhi::CommandBuffer& commands = *context.commands;
     const rhi::GraphicsPipelineHandle pass_pipeline = recorder.pipelines()->pipeline(pipeline);
-    commands.bind_graphics_pipeline(pass_pipeline);
+    recorder.bindings()->bind_lit(commands, pass_pipeline);
     DrawBindingState bound{pass_pipeline, recorder.pipelines()->layout(), {}};
 
     // THREE STREAMS FOR THE DEPTH PASS, NOT ONE — position, the packed normal, and the previous
@@ -526,6 +540,10 @@ void draw_items(FrameRecorder& recorder, const PassContext& context, FramePipeli
                             ? instanced_run(recorder, range, offset, draw)
                             : 1U;
         record_rigid_call(recorder, commands, selected.layout, index, run, draw, bound_indices);
+        for (u8 repeat = 0; repeat < selected.again_count; ++repeat) {
+            bind_draw_pipeline(recorder, commands, repeat_of(selected, repeat), bound);
+            record_rigid_call(recorder, commands, selected.layout, index, run, draw, bound_indices);
+        }
         counter += run;
         offset += run - 1U;
     }

@@ -1,0 +1,25 @@
+Each change below was made, the shaders regenerated where it touches one, the suites built and run, and the source put
+back. All pass without it.
+
+room for 16 lights in a frame, as before this change
+  smoke.editor_spot_shadows: "thirty-two lamps have maps, and one more is named and lights without a shadow"
+what changed not looked at
+  integration.render_pipeline: "a map that nothing has changed in is not drawn again", "a map that is out of the picture
+  when something changes in it is drawn when it is in"
+  smoke.editor_spot_shadows: "a lamp's maps are kept, and what moves has only its own drawn again"
+the maps to draw not sorted by where they are, so that the same eight had every turn
+  integration.render_pipeline: "what moves by itself has its maps drawn in turns, and every one gets its turn"
+a lamp that matters more put another's shadow out while there were free cells, as the first version did
+  integration.render_pipeline: "a lamp that is added puts out no other while there is room, however bright it is"
+two lamps that matter alike change maps without a margin
+  integration.render_pipeline: "a lamp has a larger map when the camera is by it, and none trades back and forth" (11 changes
+  in a second, of 1 allowed)
+the edit that a terrain tile is of not looked at, as in the first version
+  smoke.editor_spot_shadows: "a hill of the terrain throws a lamp's shadow, and so does one that is sculpted"
+imported files that were taken up again not looked at, as in the first version
+  smoke.editor_spot_shadows: "a mesh and a material that are imported again throw their new shadow"
+the fog's face towards +x read mirrored, its tiles from the wrong row, its maps from a wrong place in the block
+  render.volumetric_fog: "(l) froxels a box hides from a point lamp are dark, on whichever side of it"
+every comparison made at the depth of the place itself
+  smoke.editor_spot_shadows: "a lamp in a bare room lights all of it, along the seams between its faces too" (0.5 of the
+  light along the corners)

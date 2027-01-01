@@ -12,6 +12,7 @@
 #include <fstream>
 #include <map>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "world_cook.h"
@@ -90,6 +91,43 @@ public:
 
     /// Change the world's text in the export.
     void rewrite(const std::string& from, const std::string& to) const {
+        change([&](std::string& world) { replace(world, from, to); });
+    }
+    /// Add to it a component's type and nodes that have one, each `{node, fields}`, whose lines
+    /// say `@1` for the type's first field and so on.
+    void add(const std::string& type, const std::string& fields,
+             const std::vector<std::pair<std::string, std::string>>& nodes) const {
+        change([&](std::string& world) {
+            const auto next = [&world](const std::string& what) {
+                u32 most = 0;
+                for (usize at = world.find("\n" + what); at != std::string::npos;
+                     at = world.find("\n" + what, at + 1)) {
+                    const auto number = std::stoul(world.substr(at + 1 + what.size(), 9));
+                    most = std::max(most, static_cast<u32>(number) + 1);
+                }
+                return most;
+            };
+            const u32 kind = next("type ");
+            const u32 first = next("  field ");
+            const auto numbered = [first](std::string text) {
+                for (u32 lane = 1; text.find('@') != std::string::npos; ++lane) {
+                    replace(text, "@" + std::to_string(lane), std::to_string(first + lane - 1));
+                }
+                return text;
+            };
+            u32 node = next("node ");
+            std::string told;
+            for (const auto& [name, values] : nodes) {
+                told += "node " + std::to_string(node++) + R"( - "" ")" + name +
+                        "\"\n  component " + std::to_string(kind) + "\n" + numbered(values);
+            }
+            world.insert(world.find("\nnode ") + 1, "type " + std::to_string(kind) + " runtime \"" +
+                                                        type + "\"\n" + numbered(fields));
+            world += told;
+        });
+    }
+    template <class Change>
+    void change(const Change& make) const {
         const files::path path = root_ / "level/export/yard.cyground";
         const std::string bytes = slurp(path);
         cy::serialize::RecordReader reader(
@@ -98,7 +136,7 @@ public:
         cy::serialize::RecordWriter writer(changed);
         writer.put_u32(reader.take_u32()).put_u32(reader.take_u32());
         std::string world(reader.take_text());
-        replace(world, from, to);
+        make(world);
         writer.put_text(world);
         for (int part = 1; part < 5; ++part) {
             writer.put_text(reader.take_text());

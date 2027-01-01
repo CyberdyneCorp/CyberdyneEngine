@@ -20,6 +20,7 @@
 
 #include "play_battle.h"
 #include "play_camera.h"
+#include "play_decals.h"
 #include "play_fog.h"
 #include "play_ground.h"
 #include "play_marks.h"
@@ -190,6 +191,7 @@ struct AuthoredPlay::Running {
           fog(allocator, session),
           camera(allocator),
           marks(allocator),
+          decals(allocator),
           bars(allocator),
           spawn(allocator, session, populate, kept.user),
           state(allocator, whole(kept)) {}
@@ -221,6 +223,7 @@ struct AuthoredPlay::Running {
     PlayCamera camera;
     PlayPresence presence;
     PlayMarks marks;
+    PlayDecals decals;
     BattleBars bars;
     PlaySpawn spawn;
     PlayState state;
@@ -340,6 +343,9 @@ Status AuthoredPlay::start_services(const AuthoredPlayStart& what) noexcept {
         return ready;
     }
     if (Status ready = running_->marks.start(*session.world()); !ready) {
+        return ready;
+    }
+    if (Status ready = running_->decals.start(host_, *running_->authored); !ready) {
         return ready;
     }
     host_.bind_world(&running_->binding);
@@ -702,6 +708,7 @@ Status AuthoredPlay::frame(const PlayFrame& frame) noexcept {
     host_.game.clock.interpolation = frame.interpolation;
     host_.game.clock.flags =
         (frame.paused ? CY_TIME_PAUSED : 0U) | (frame.closing ? CY_TIME_CLOSING : 0U);
+    running_->decals.begin_frame(running_->play->clock().tick());
     runtime_->frame_update(frame.seconds);
 
     running_->targets.clear();
@@ -788,13 +795,17 @@ Status AuthoredPlay::gather_marks(rendering::selection::HighlightSet& out) noexc
 }
 
 void AuthoredPlay::gather_picture(PlayPicture& out) {
-    out = PlayPicture{.hidden = std::move(out.hidden), .flown = std::move(out.flown)};
+    out = PlayPicture{.hidden = std::move(out.hidden),
+                      .flown = std::move(out.flown),
+                      .marks = std::move(out.marks)};
     out.hidden.clear();
     out.flown.clear();
+    out.marks.clear();
     if (!running_) {
         return;
     }
     running_->fog.gather(*running_->authored, out);
+    running_->decals.gather(*running_->authored, out);
     if (const CombatAdapter* combat = running_->navigation.combat(); combat != nullptr) {
         gather_shots(*combat, *running_->play, *running_->authored, running_->fog, out.flown);
     }

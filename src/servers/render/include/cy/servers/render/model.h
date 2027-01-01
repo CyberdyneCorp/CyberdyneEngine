@@ -339,8 +339,10 @@ struct LightDescription {
     /// emitter's flux in lumens, the frame shades it as the GI shades its cards. Appended, so a
     /// brace-initialised light keeps its meaning.
     bool cosine_falloff = false;
-    /// AN AREA LIGHT'S SIZE, in metres — what `LightKind`'s area enumerators say each is. Zero for
-    /// the punctual kinds, which ignore both. Appended, as `cosine_falloff` is.
+    /// AN AREA LIGHT'S SIZE, in metres — what `LightKind`'s area enumerators say each is. A
+    /// punctual light is shaded as a point whatever its size; `source_width` is how wide it is all
+    /// the same, which its shadow's edge is made from: metres for a point and a spot, degrees
+    /// across the sky for a directional light. Zero has none. Appended, as `cosine_falloff` is.
     f32 source_width = 0.0F;
     f32 source_height = 0.0F;
     /// A rect or a disc that emits from both faces. Ignored by every other kind: a sphere and a

@@ -6,6 +6,7 @@
 #include <cy/rendering/forward/cluster.h>
 #include <cy/servers/render/types.h>
 
+#include <algorithm>
 #include <cmath>
 
 namespace {
@@ -238,6 +239,69 @@ CY_TEST_CASE("each element type gets its own header, so a fragment does not walk
     CY_CHECK_EQ(decals.count, 1U);
     CY_CHECK_EQ(assignment.indices[lights.offset], 7U);
     CY_CHECK_EQ(assignment.indices[decals.offset], 9U);
+}
+
+CY_TEST_CASE("every cluster has the elements that touch it, by trying each on each") {
+    ClusterGridConfig config;
+    config.tile_size = 16;
+    config.slice_count = 4;
+    config.max_elements_per_cluster = 64;
+    const cy::Expected<ClusterGrid, cy::Error> grid =
+        cy::rendering::make_cluster_grid(config, 80, 48, 1.0F, 100.0F);
+    CY_REQUIRE(grid.has_value());
+    constexpr cy::f32 kTanHalf = 0.55F;
+    constexpr cy::f32 kAspect = 80.0F / 48.0F;
+
+    cy::u32 state = 1;
+    const auto between = [&state](cy::f32 low, cy::f32 high) {
+        state = (state * 1664525U) + 1013904223U;
+        return low + ((high - low) * static_cast<cy::f32>(state >> 16U) / 65535.0F);
+    };
+    // Balls and slabs, in front, beside, and behind the camera.
+    ClusterElement elements[48];
+    for (cy::u32 index = 0; index < 48; ++index) {
+        ClusterElement& element = elements[index];
+        element.payload_index = index;
+        element.view_position =
+            cy::Vec3{between(-60.0F, 60.0F), between(-40.0F, 40.0F), between(-110.0F, 10.0F)};
+        element.radius = between(0.1F, 12.0F);
+        element.oriented_box = index % 2 == 1;
+        element.box_axes[0] = cy::Vec3{element.radius * 0.8F, 0.0F, element.radius * 0.5F};
+        element.box_axes[1] = cy::Vec3{0.0F, element.radius * 0.1F, 0.0F};
+        element.box_axes[2] = cy::Vec3{element.radius * -0.1F, 0.0F, element.radius * 0.2F};
+    }
+    ClusterAssignment assignment(allocator());
+    CY_REQUIRE(cy::rendering::assign_clusters(*grid, cy::Span<const ClusterElement>(elements, 48),
+                                              cy::render::kAllLayers, kTanHalf, kAspect, assignment)
+                   .has_value());
+    CY_CHECK_EQ(assignment.stats.overflow, 0U);
+    cy::u32 wrong = 0;
+    cy::u32 found = 0;
+    for (cy::u32 cluster = 0; cluster < grid->cluster_count(); ++cluster) {
+        const cy::u32 row = cluster / grid->dimensions[0];
+        const cy::Aabb bounds = cy::rendering::cluster_bounds(
+            *grid, cluster % grid->dimensions[0], row % grid->dimensions[1],
+            row / grid->dimensions[1], kTanHalf, kAspect);
+        const auto lights = header_of(assignment, cluster, ClusterElementType::Light);
+        cy::u32 at = 0;
+        for (const ClusterElement& element : elements) {
+            const cy::Vec3 at_element = element.view_position;
+            const cy::Vec3 nearest{std::clamp(at_element.x, bounds.min.x, bounds.max.x),
+                                   std::clamp(at_element.y, bounds.min.y, bounds.max.y),
+                                   std::clamp(at_element.z, bounds.min.z, bounds.max.z)};
+            const bool touches =
+                cy::length_squared(nearest - at_element) <= element.radius * element.radius &&
+                (!element.oriented_box || cy::rendering::oriented_box_touches(
+                                              element.view_position, element.box_axes, bounds));
+            const bool listed = at < lights.count &&
+                                assignment.indices[lights.offset + at] == element.payload_index;
+            wrong += touches != listed ? 1U : 0U;
+            at += listed ? 1U : 0U;
+        }
+        found += at;
+    }
+    CY_CHECK_EQ(wrong, 0U);
+    CY_CHECK_GT(found, 50U);
 }
 
 CY_TEST_CASE("overflow keeps the nearest, counts the drops, and is identical between two runs") {

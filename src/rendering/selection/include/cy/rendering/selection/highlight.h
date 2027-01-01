@@ -140,12 +140,19 @@ struct alignas(16) OutlineConstants {
     f32 occluded_alpha = 0.0F;
     f32 occluded_fill = 0.0F;
     f32 depth_tolerance = 0.0F;
-    /// `kOutlineShowOccluded`.
+    /// `kOutlineShowOccluded`, and `scene_texel_flags`.
     u32 flags = 0;
 };
 static_assert(sizeof(OutlineConstants) == 32);
 
 inline constexpr u32 kOutlineShowOccluded = 1U;
+/// For a scene drawn smaller than the picture: its depth at a pixel is that of a place up to one of
+/// its texels away, so a marked surface is hidden only where all of the scene within a texel is
+/// nearer. Nothing for a scene of the picture's own extent.
+[[nodiscard]] constexpr u32 scene_texel_flags(u32 picture_width, u32 scene_width) noexcept {
+    const bool smaller = scene_width != 0U && scene_width < picture_width;
+    return smaller ? ((picture_width + scene_width - 1U) / scene_width) << 8U : 0U;
+}
 
 /// The marks one view draws, and the palette of styles they share.
 ///

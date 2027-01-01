@@ -178,40 +178,40 @@ float2 cyMotionBlurLonger_0(float2 longest_0, float2 candidate_0)
 }
 
 
-#line 29 "src/rendering/motion_blur/shaders/motion_blur_tile_max.slang"
-[[kernel]] void cyMotionBlurTileMax(uint3 thread_0 [[thread_position_in_grid]], CyMotionBlurConstants_0 constant* cyMotionBlur_1 [[buffer(0)]], CyMotionBlurTileSet_default_0 constant* cyMotionBlurTileSet_1 [[buffer(1)]])
+#line 30 "src/rendering/motion_blur/shaders/motion_blur_tile_max.slang"
+[[kernel]] void cyMotionBlurTileMax(uint3 thread_0 [[thread_position_in_grid]], CyMotionBlurConstants_0 constant* cyMotionBlur_1 [[buffer(1)]], CyMotionBlurTileSet_default_0 constant* cyMotionBlurTileSet_1 [[buffer(0)]])
 {
 
-#line 29
+#line 30
     thread KernelContext_0 kernelContext_2;
 
-#line 29
+#line 30
     (&kernelContext_2)->cyMotionBlur_0 = cyMotionBlur_1;
 
-#line 29
+#line 30
     (&kernelContext_2)->cyMotionBlurTileSet_0 = cyMotionBlurTileSet_1;
 
-#line 29
+#line 30
     bool _S13;
 
     if((thread_0.x) >= (cyMotionBlur_1->control_0.z))
     {
 
-#line 31
+#line 32
         _S13 = true;
 
-#line 31
+#line 32
     }
     else
     {
 
-#line 31
+#line 32
         _S13 = (thread_0.y) >= (cyMotionBlur_1->control_0.w);
 
-#line 31
+#line 32
     }
 
-#line 31
+#line 32
     if(_S13)
     {
         return;
@@ -220,79 +220,79 @@ float2 cyMotionBlurLonger_0(float2 longest_0, float2 candidate_0)
 
     uint2 _S14 = thread_0.xy;
 
-#line 37
+#line 38
     uint2 _S15 = uint2(cyMotionBlur_1->control_0.y) ;
 
-#line 37
+#line 38
     uint2 _S16 = _S14 * _S15;
     uint2 _S17 = min(_S16 + _S15, uint2((&kernelContext_2)->cyMotionBlur_0->extent_0.xy));
 
     uint _S18 = _S16.y;
 
-#line 40
+#line 41
     float2 longest_1 = float2(0.0, 0.0);
 
-#line 40
+#line 41
     uint y_0 = _S18;
 
-#line 40
+#line 41
     for(;;)
     {
 
-#line 40
+#line 41
         if(y_0 < (_S17.y))
         {
         }
         else
         {
 
-#line 40
+#line 41
             break;
         }
 
-#line 40
+#line 41
         uint x_0 = _S16.x;
 
         for(;;)
         {
 
-#line 42
+#line 43
             if(x_0 < (_S17.x))
             {
             }
             else
             {
 
-#line 42
+#line 43
                 break;
             }
             uint2 _S19 = uint2(x_0, y_0);
             int3 _S20 = int3(int2(_S19), int(0));
 
-#line 45
+#line 46
             float2 _S21 = cyMotionBlurVector_0(_S19, (((&kernelContext_2)->cyMotionBlurTileSet_0->velocity_0).read(vec<uint,2>(((_S20)).xy), uint(((_S20)).z)).xy), (((&kernelContext_2)->cyMotionBlurTileSet_0->depth_1).read(vec<uint,2>(((_S20)).xy), uint(((_S20)).z))), &kernelContext_2);
 
             float2 _S22 = cyMotionBlurLonger_0(longest_1, _S21);
 
-#line 42
+#line 43
             uint x_1 = x_0 + 1U;
 
-#line 42
+#line 43
             longest_1 = _S22;
 
-#line 42
+#line 43
             x_0 = x_1;
 
-#line 42
+#line 43
         }
 
-#line 40
+#line 41
         y_0 = y_0 + 1U;
 
-#line 40
+#line 41
     }
 
-#line 50
+#line 51
     (&kernelContext_2)->cyMotionBlurTileSet_0->tiles_0.write(float4(longest_1, 0.0, 0.0),uint2(int2(_S14)));
     return;
 }
@@ -365,185 +365,185 @@ struct KernelContext_0
 };
 
 
-#line 23 "src/rendering/motion_blur/shaders/motion_blur_neighbour_max.slang"
-[[kernel]] void cyMotionBlurNeighbourMax(uint3 thread_0 [[thread_position_in_grid]], CyMotionBlurConstants_0 constant* cyMotionBlur_1 [[buffer(0)]], CyMotionBlurNeighbourSet_default_0 constant* cyMotionBlurNeighbourSet_1 [[buffer(1)]])
+#line 24 "src/rendering/motion_blur/shaders/motion_blur_neighbour_max.slang"
+[[kernel]] void cyMotionBlurNeighbourMax(uint3 thread_0 [[thread_position_in_grid]], CyMotionBlurConstants_0 constant* cyMotionBlur_1 [[buffer(1)]], CyMotionBlurNeighbourSet_default_0 constant* cyMotionBlurNeighbourSet_1 [[buffer(0)]])
 {
 
-#line 23
+#line 24
     thread KernelContext_0 kernelContext_0;
 
-#line 23
+#line 24
     (&kernelContext_0)->cyMotionBlur_0 = cyMotionBlur_1;
 
-#line 23
+#line 24
     (&kernelContext_0)->cyMotionBlurNeighbourSet_0 = cyMotionBlurNeighbourSet_1;
 
     int _S2 = int(cyMotionBlur_1->control_0.z);
     int _S3 = int(cyMotionBlur_1->control_0.w);
     int2 _S4 = int2(thread_0.xy);
 
-#line 27
+#line 28
     bool _S5;
     if((_S4.x) >= _S2)
     {
 
-#line 28
+#line 29
         _S5 = true;
 
-#line 28
+#line 29
     }
     else
     {
 
-#line 28
+#line 29
         _S5 = (_S4.y) >= _S3;
 
-#line 28
+#line 29
     }
 
-#line 28
+#line 29
     if(_S5)
     {
         return;
     }
 
-#line 30
+#line 31
     float2 longest_1 = float2(0.0, 0.0);
 
-#line 30
+#line 31
     int dy_0 = int(-1);
 
 
     for(;;)
     {
 
-#line 33
+#line 34
         if(dy_0 <= int(1))
         {
         }
         else
         {
 
-#line 33
+#line 34
             break;
         }
 
-#line 33
+#line 34
         float2 longest_2 = longest_1;
 
-#line 33
+#line 34
         int dx_0 = int(-1);
 
         for(;;)
         {
 
-#line 35
+#line 36
             if(dx_0 <= int(1))
             {
             }
             else
             {
 
-#line 35
+#line 36
                 break;
             }
             int2 _S6 = _S4 + int2(dx_0, dy_0);
             int _S7 = _S6.x;
 
-#line 38
+#line 39
             if(_S7 < int(0))
             {
 
-#line 38
+#line 39
                 _S5 = true;
 
-#line 38
+#line 39
             }
             else
             {
 
-#line 38
+#line 39
                 _S5 = (_S6.y) < int(0);
 
-#line 38
+#line 39
             }
 
-#line 38
+#line 39
             bool _S8;
 
-#line 38
+#line 39
             if(_S5)
             {
 
-#line 38
+#line 39
                 _S8 = true;
 
-#line 38
+#line 39
             }
             else
             {
 
-#line 38
+#line 39
                 _S8 = _S7 >= _S2;
 
-#line 38
+#line 39
             }
 
-#line 38
+#line 39
             bool _S9;
 
-#line 38
+#line 39
             if(_S8)
             {
 
-#line 38
+#line 39
                 _S9 = true;
 
-#line 38
+#line 39
             }
             else
             {
 
-#line 38
+#line 39
                 _S9 = (_S6.y) >= _S3;
 
-#line 38
+#line 39
             }
 
-#line 38
+#line 39
             if(_S9)
             {
                 dx_0 = dx_0 + int(1);
 
-#line 35
+#line 36
                 continue;
             }
 
-#line 42
+#line 43
             int3 _S10 = int3(_S6, int(0));
 
-#line 42
+#line 43
             longest_2 = cyMotionBlurLonger_0(longest_2, (((&kernelContext_0)->cyMotionBlurNeighbourSet_0->tiles_0).read(vec<uint,2>(((_S10)).xy), uint(((_S10)).z))).xy);
 
-#line 35
+#line 36
             dx_0 = dx_0 + int(1);
 
-#line 35
+#line 36
         }
 
-#line 33
+#line 34
         int dy_1 = dy_0 + int(1);
 
-#line 33
+#line 34
         longest_1 = longest_2;
 
-#line 33
+#line 34
         dy_0 = dy_1;
 
-#line 33
+#line 34
     }
 
-#line 46
+#line 47
     (&kernelContext_0)->cyMotionBlurNeighbourSet_0->neighbours_0.write(float4(longest_1, 0.0, 0.0),uint2(_S4));
     return;
 }
@@ -696,12 +696,12 @@ float2 cyMotionBlurVector_0(uint2 pixel_1, float2 velocity_1, float depth_3, Ker
 }
 
 
-#line 71 "src/rendering/motion_blur/shaders/motion_blur_gather.slang"
+#line 72 "src/rendering/motion_blur/shaders/motion_blur_gather.slang"
 float cyMotionBlurRadiusAt_0(uint2 pixel_2, KernelContext_0 thread* kernelContext_2)
 {
     int3 _S12 = int3(int2(pixel_2), int(0));
 
-#line 73
+#line 74
     float2 _S13 = cyMotionBlurVector_0(pixel_2, ((kernelContext_2->cyMotionBlurGatherSet_0->velocity_0).read(vec<uint,2>(((_S12)).xy), uint(((_S12)).z)).xy), ((kernelContext_2->cyMotionBlurGatherSet_0->depth_1).read(vec<uint,2>(((_S12)).xy), uint(((_S12)).z))), kernelContext_2);
 
     return max(length(_S13), 0.5);
@@ -737,7 +737,7 @@ float cyMotionBlurViewDepth_0(float depth_4, KernelContext_0 thread* kernelConte
 }
 
 
-#line 46 "src/rendering/motion_blur/shaders/motion_blur_gather.slang"
+#line 47 "src/rendering/motion_blur/shaders/motion_blur_gather.slang"
 float cyMotionBlurNoise_0(uint2 pixel_3)
 {
     float2 _S16 = float2(pixel_3) + float2(0.5) ;
@@ -745,14 +745,14 @@ float cyMotionBlurNoise_0(uint2 pixel_3)
 }
 
 
-#line 66
+#line 67
 float cyMotionBlurSoftDepthCompare_0(float a_0, float b_0, KernelContext_0 thread* kernelContext_4)
 {
     return saturate(1.0 - (b_0 - a_0) / kernelContext_4->cyMotionBlur_0->scales_0.w);
 }
 
 
-#line 52
+#line 53
 float cyMotionBlurCone_0(float distance_0, float radius_0)
 {
     return saturate(1.0 - distance_0 / radius_0);
@@ -767,33 +767,33 @@ float cyMotionBlurCylinder_0(float distance_1, float radius_1)
 }
 
 
-#line 78
+#line 79
 float4 cyMotionBlurReconstruct_0(uint2 pixel_4, KernelContext_0 thread* kernelContext_5)
 {
     int3 _S19 = int3(int2(pixel_4), int(0));
 
-#line 80
+#line 81
     float4 _S20 = ((kernelContext_5->cyMotionBlurGatherSet_0->color_0).read(vec<uint,2>(((_S19)).xy), uint(((_S19)).z)));
 
-#line 80
+#line 81
     texture2d<float, access::sample> _S21 = kernelContext_5->cyMotionBlurGatherSet_0->neighbours_0;
 
     uint2 _S22 = pixel_4 / uint2(kernelContext_5->cyMotionBlur_0->control_0.y) ;
 
-#line 82
+#line 83
     int3 _S23 = int3(int2(_S22), int(0));
 
-#line 82
+#line 83
     float2 _S24 = ((_S21).read(vec<uint,2>(((_S23)).xy), uint(((_S23)).z))).xy;
     if((dot(_S24, _S24)) < 0.25)
     {
         return _S20;
     }
 
-#line 85
+#line 86
     float _S25 = cyMotionBlurRadiusAt_0(pixel_4, kernelContext_5);
 
-#line 85
+#line 86
     float _S26 = cyMotionBlurViewDepth_0(((kernelContext_5->cyMotionBlurGatherSet_0->depth_1).read(vec<uint,2>(((_S19)).xy), uint(((_S19)).z))), kernelContext_5);
 
 
@@ -806,36 +806,36 @@ float4 cyMotionBlurReconstruct_0(uint2 pixel_4, KernelContext_0 thread* kernelCo
     uint _S30 = kernelContext_5->cyMotionBlur_0->control_0.x;
     uint _S31 = (_S30 - 1U) / 2U;
 
-#line 95
+#line 96
     uint index_0 = 0U;
 
-#line 95
+#line 96
     float weight_1 = weight_0;
 
-#line 95
+#line 96
     float3 sum_0 = _S28;
     for(;;)
     {
 
-#line 96
+#line 97
         if(index_0 < _S30)
         {
         }
         else
         {
 
-#line 96
+#line 97
             break;
         }
         if(index_0 == _S31)
         {
             index_0 = index_0 + 1U;
 
-#line 96
+#line 97
             continue;
         }
 
-#line 104
+#line 105
         float2 _S32 = float2(pixel_4);
         uint2 _S33 = uint2(clamp(floor(_S32 + float2(0.5)  + _S24 * float2((-1.0 + 2.0 * (float(index_0) + _S29 + 1.0) / (float(_S30) + 1.0))) ), float2(0.0, 0.0), _S27));
 
@@ -843,91 +843,91 @@ float4 cyMotionBlurReconstruct_0(uint2 pixel_4, KernelContext_0 thread* kernelCo
         float _S34 = length(float2(_S33) - _S32);
         int3 _S35 = int3(int2(_S33), int(0));
 
-#line 109
+#line 110
         float _S36 = cyMotionBlurViewDepth_0(((kernelContext_5->cyMotionBlurGatherSet_0->depth_1).read(vec<uint,2>(((_S35)).xy), uint(((_S35)).z))), kernelContext_5);
 
-#line 109
+#line 110
         float _S37 = cyMotionBlurRadiusAt_0(_S33, kernelContext_5);
 
-#line 109
+#line 110
         float _S38 = cyMotionBlurSoftDepthCompare_0(_S26, _S36, kernelContext_5);
 
-#line 109
+#line 110
         float _S39 = cyMotionBlurSoftDepthCompare_0(_S36, _S26, kernelContext_5);
 
 )cy_msl"
-    R"cy_msl(#line 114
+    R"cy_msl(#line 115
         float _S40 = _S38 * cyMotionBlurCone_0(_S34, _S37) + _S39 * cyMotionBlurCone_0(_S34, _S25) + cyMotionBlurCylinder_0(_S34, _S37) * cyMotionBlurCylinder_0(_S34, _S25) * 2.0;
 
 
 
         float3 sum_1 = sum_0 + ((kernelContext_5->cyMotionBlurGatherSet_0->color_0).read(vec<uint,2>(((_S35)).xy), uint(((_S35)).z))).xyz * float3(_S40) ;
 
-#line 118
+#line 119
         weight_1 = weight_1 + _S40;
 
-#line 118
+#line 119
         sum_0 = sum_1;
 
-#line 96
+#line 97
         index_0 = index_0 + 1U;
 
-#line 96
+#line 97
     }
 
-#line 120
+#line 121
     return float4(sum_0 / float3(weight_1) , _S20.w);
 }
 
 
 
-[[kernel]] void cyMotionBlurGather(uint3 thread_0 [[thread_position_in_grid]], CyMotionBlurConstants_0 constant* cyMotionBlur_1 [[buffer(0)]], CyMotionBlurGatherSet_default_0 constant* cyMotionBlurGatherSet_1 [[buffer(1)]])
+[[kernel]] void cyMotionBlurGather(uint3 thread_0 [[thread_position_in_grid]], CyMotionBlurConstants_0 constant* cyMotionBlur_1 [[buffer(1)]], CyMotionBlurGatherSet_default_0 constant* cyMotionBlurGatherSet_1 [[buffer(0)]])
 {
 
-#line 125
+#line 126
     thread KernelContext_0 kernelContext_6;
 
-#line 125
+#line 126
     (&kernelContext_6)->cyMotionBlur_0 = cyMotionBlur_1;
 
-#line 125
+#line 126
     (&kernelContext_6)->cyMotionBlurGatherSet_0 = cyMotionBlurGatherSet_1;
 
     uint2 _S41 = uint2(cyMotionBlur_1->extent_0.xy);
 
-#line 127
+#line 128
     bool _S42;
     if((thread_0.x) >= (_S41.x))
     {
 
-#line 128
+#line 129
         _S42 = true;
 
-#line 128
+#line 129
     }
     else
     {
 
-#line 128
+#line 129
         _S42 = (thread_0.y) >= (_S41.y);
 
-#line 128
+#line 129
     }
 
-#line 128
+#line 129
     if(_S42)
     {
         return;
     }
     uint2 _S43 = thread_0.xy;
 
-#line 132
+#line 133
     uint2 _S44 = uint2(int2(_S43));
 
-#line 132
+#line 133
     float4 _S45 = cyMotionBlurReconstruct_0(_S43, &kernelContext_6);
 
-#line 132
+#line 133
     (&kernelContext_6)->cyMotionBlurGatherSet_0->output_0.write(_S45,_S44);
     return;
 }
@@ -971,41 +971,41 @@ struct KernelContext_0
 };
 
 
-#line 27 "src/rendering/motion_blur/shaders/motion_blur_copy.slang"
-[[kernel]] void cyMotionBlurCopy(uint3 thread_0 [[thread_position_in_grid]], CyMotionBlurConstants_0 constant* cyMotionBlur_1 [[buffer(0)]], CyMotionBlurCopySet_default_0 constant* cyMotionBlurCopySet_1 [[buffer(1)]])
+#line 28 "src/rendering/motion_blur/shaders/motion_blur_copy.slang"
+[[kernel]] void cyMotionBlurCopy(uint3 thread_0 [[thread_position_in_grid]], CyMotionBlurConstants_0 constant* cyMotionBlur_1 [[buffer(1)]], CyMotionBlurCopySet_default_0 constant* cyMotionBlurCopySet_1 [[buffer(0)]])
 {
 
-#line 27
+#line 28
     thread KernelContext_0 kernelContext_0;
 
-#line 27
+#line 28
     (&kernelContext_0)->cyMotionBlur_0 = cyMotionBlur_1;
 
-#line 27
+#line 28
     (&kernelContext_0)->cyMotionBlurCopySet_0 = cyMotionBlurCopySet_1;
 
     uint2 _S1 = uint2(cyMotionBlur_1->extent_0.xy);
 
-#line 29
+#line 30
     bool _S2;
     if((thread_0.x) >= (_S1.x))
     {
 
-#line 30
+#line 31
         _S2 = true;
 
-#line 30
+#line 31
     }
     else
     {
 
-#line 30
+#line 31
         _S2 = (thread_0.y) >= (_S1.y);
 
-#line 30
+#line 31
     }
 
-#line 30
+#line 31
     if(_S2)
     {
         return;
@@ -1013,7 +1013,7 @@ struct KernelContext_0
     int2 _S3 = int2(thread_0.xy);
     int3 _S4 = int3(_S3, int(0));
 
-#line 34
+#line 35
     (&kernelContext_0)->cyMotionBlurCopySet_0->copy_0.write((((&kernelContext_0)->cyMotionBlurCopySet_0->color_0).read(vec<uint,2>(((_S4)).xy), uint(((_S4)).z))),uint2(_S3));
 
     return;

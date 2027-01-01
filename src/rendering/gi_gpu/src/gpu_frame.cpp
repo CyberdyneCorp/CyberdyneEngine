@@ -23,6 +23,8 @@ namespace {
     const gi::ClipmapSettings& field = system.settings().field;
     const u32 bricks = std::max(field.resolution / 4U, 1U);
     scene.max_levels = std::max(scene.max_levels, field.levels);
+    // As many as a frame of the authored world draws.
+    scene.max_lights = std::max(scene.max_lights, 256U);
     scene.max_window_bricks = std::max(scene.max_window_bricks, bricks);
     scene.max_brick_slots =
         std::max(scene.max_brick_slots, field.levels * bricks * bricks * bricks);
@@ -75,25 +77,57 @@ Status GpuGiFrame::create(Allocator& allocator, rhi::Device& device, gi::Illumin
         made = caches_.create(device, scene_, cache_, system);
     }
     if (made) {
-        GpuScreenResolveDescription resolve;
-        resolve.width = desc.width;
-        resolve.height = desc.height;
-        resolve.readback = desc.readback;
-        made = resolve_.create(allocator, device, cache_, resolve);
-    }
-    if (made && desc.debug_views) {
-        GpuGiDebugViewDescription views;
-        views.readback = desc.readback;
-        made = views_.create(allocator, device, resolve_, views);
+        made = create_resolve();
     }
     if (!made) {
         destroy();
+    }
+    return made;
+}
+
+Status GpuGiFrame::create_resolve() noexcept {
+    GpuScreenResolveDescription resolve;
+    resolve.width = desc_.width;
+    resolve.height = desc_.height;
+    resolve.readback = desc_.readback;
+    if (Status made = resolve_.create(*allocator_, *device_, cache_, resolve); !made) {
         return made;
     }
-    resolve_.set_denoiser(system.denoiser());
-    resolve_.set_field(system.field());
-    resolve_.set_sky(system.sky_term());
+    if (desc_.debug_views) {
+        GpuGiDebugViewDescription views;
+        views.readback = desc_.readback;
+        if (Status made = views_.create(*allocator_, *device_, resolve_, views); !made) {
+            return made;
+        }
+    }
+    resolve_.set_denoiser(system_->denoiser());
+    resolve_.set_field(system_->field());
+    resolve_.set_sky(system_->sky_term());
     resolve_.set_timing(true);
+    return ok();
+}
+
+Status GpuGiFrame::resize(u32 width, u32 height) noexcept {
+    if (device_ == nullptr || system_ == nullptr) {
+        return fail(ErrorCode::InvalidArgument, "the device GI frame is not created");
+    }
+    if (width == 0 || height == 0) {
+        return fail(ErrorCode::InvalidArgument, "GpuGiFrame::resize: a frame has pixels");
+    }
+    if (fits(width, height)) {
+        return ok();
+    }
+    (void)device_->wait_idle();
+    const gi::ScreenResolveSettings settings = resolve_.settings();
+    views_.destroy();
+    resolve_.destroy();
+    desc_.width = width;
+    desc_.height = height;
+    if (Status made = create_resolve(); !made) {
+        destroy();
+        return made;
+    }
+    resolve_.set_settings(settings);
     return ok();
 }
 

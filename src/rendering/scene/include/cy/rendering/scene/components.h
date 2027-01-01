@@ -214,8 +214,9 @@ struct CY_REFLECT_TYPE(Category("Rendering"), Tooltip("A light attached to this 
     render::LayerMask layer_mask = render::kAllLayers;
     CY_REFLECT_FIELD(Category("Lighting"), Persistence(Authoring)) bool casts_shadow = true;
     CY_REFLECT_FIELD(Category("Lighting"), Persistence(Authoring)) bool enabled = true;
-    /// An area light's size, in metres (`render::LightDescription::source_width`): a rect's width,
-    /// a disc's or a sphere's diameter, a tube's length. Appended, so an authored light that never
+    /// A light's size, in metres (`render::LightDescription::source_width`): a rect's width, a
+    /// disc's, a sphere's, a point's or a spot's diameter, a tube's length. A sun's is in degrees
+    /// across the sky. Appended, so an authored light that never
     /// set it reads as the zero every punctual light carries.
     CY_REFLECT_FIELD(Category("Lighting"), Persistence(Authoring), Unit(Metres))
     f32 source_width = 0.0F;

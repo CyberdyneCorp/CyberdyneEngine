@@ -44,7 +44,7 @@ pass.set_view({projection, width, height});   // the matrix the depth was writte
 sinks.depth_of_field = pass.stage();
 ```
 
-## Six things worth knowing before changing anything here
+## Seven things worth knowing before changing anything here
 
 **The radius is the lens's, not a tuning.** `circle_of_confusion` is a diameter on the sensor as a
 fraction of its height, and the image is the sensor: the radius in pixels is half of it times the
@@ -59,6 +59,11 @@ so it never reaches the background either. The near field is gathered over the d
 and not normalised: each tap is weighted by the share of its texel's disc it stands for, so the sum
 is the pixel's coverage by near-field discs, and the composite lays the foreground's blur over the
 focused pixel by exactly that — the blur extends past the silhouette, as the scenario asks.
+
+**Behind a near texel is an estimate.** The near field covers a thing thinner than its own blur only in
+part, and what is behind it is not in the picture. The far target holds, under a near texel, the mean
+of the texels around it that are not near, and the near field's own colour where there are none. With the texel's own colour there, a lantern stood sharp in
+the middle of its blurred self.
 
 **The downsample keeps the nearest surface.** Each half-resolution texel takes its 2x2 block's most
 negative radius and the colour of the texels within a pixel of it. A near silhouette is not thinned

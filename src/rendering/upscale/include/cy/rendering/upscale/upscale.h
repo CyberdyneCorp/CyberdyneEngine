@@ -307,9 +307,10 @@ struct UpscaleTexel {
 [[nodiscard]] Status sharpen_reference(Span<const Vec4> history, const SharpenConstants& constants,
                                        Span<Vec4> out) noexcept;
 
-/// `cyUpscaleResample` at one output pixel: the depth and motion of the render texel whose sample
-/// is nearest its centre — what the stages after the upscaler (depth of field, motion blur, the
-/// selection outlines) read at the output resolution. `velocity` may be empty.
+/// `cyUpscaleResample` at one output pixel: the depth and motion of the nearest surface of the four
+/// render texels whose samples stand around its centre — what the stages after the upscaler (depth
+/// of field, motion blur, the selection outlines) read at the output resolution. `velocity` may be
+/// empty.
 struct ResampledTexel {
     f32 depth = 0.0F;
     Vec2 velocity{0.0F, 0.0F};

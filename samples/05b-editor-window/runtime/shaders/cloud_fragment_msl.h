@@ -1199,12 +1199,12 @@ struct pixelInput_0
     float3 _S142 = float3(cloudView_1->up_0.w) ;
 
 #line 57
-    float3 _S143 = cyMarchCloudBrickWithBudget_0(_S140, mix(_S141, float3(dot(_S141, float3(0.2125999927520752, 0.71520000696182251, 0.07220000028610229))) , _S142), cloudView_1->toSun_0.xyz, float3(1.25, 1.13999998569488525, 1.0), mix(float3(0.20000000298023224, 0.23999999463558197, 0.31999999284744263), float3(0.23000000417232513, 0.23000000417232513, 0.23000000417232513), _S142), uint(cloudView_1->forward_0.w), cloudView_1->viewport_0.xy, cyCloudRayOffset_0(clip_0.xy), uint(cloudView_1->right_0.w), &kernelContext_5);
+    float3 _S143 = cyMarchCloudBrickWithBudget_0(_S140, mix(_S141, float3(dot(_S141, float3(0.2125999927520752, 0.71520000696182251, 0.07220000028610229))) , _S142), cloudView_1->toSun_0.xyz, float3(1.25, 1.13999998569488525, 1.0), mix(float3(0.20000000298023224, 0.23999999463558197, 0.31999999284744263), float3(0.23000000417232513, 0.23000000417232513, 0.23000000417232513), _S142), uint(cloudView_1->forward_0.w), cloudView_1->viewport_0.xy, fract(cyCloudRayOffset_0(clip_0.xy) + fract(cloudView_1->forward_0.w)), uint(cloudView_1->right_0.w), &kernelContext_5);
 
 #line 57
     pixelOutput_0 _S144 = { float4(clamp(_S143, float3(0.0) , float3(0.99000000953674316) ) * float3(cloudView_1->toSun_0.w) , 1.0) };
 
-#line 66
+#line 68
     return _S144;
 }
 

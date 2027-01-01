@@ -49,6 +49,7 @@
 #include <cy/servers/render/server.h>
 #include <cy/test/test.h>
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -329,6 +330,42 @@ CY_TEST_CASE("the identical frame WITHOUT the callbacks is blank, and that diffe
     // And the pictures are different. Remove the callbacks and this number is zero.
     CY_CHECK_GT(differing, 2000U);
     CY_CHECK_GT(shaded, blank_shaded);
+    CY_CHECK_EQ(fixture.validation_errors(), 0U);
+}
+
+/// A size for a spot's map that is not there, which nothing reads.
+Status claim_a_size(FrameUpload& upload, void* user) noexcept {
+    upload.view.spot_shadow_sizes[7] = *static_cast<const bool*>(user) ? 0.1F : 0.0F;
+    return ok();
+}
+
+CY_TEST_CASE("the program for lights without a size draws the picture of the one for all lights") {
+    DeviceFixture fixture;
+    if (!fixture.has_gpu()) {
+        fixture.report_skip();
+        return;
+    }
+    // Each the first frame of a scene of its own: a second one is smoothed with the first.
+    Array<u32> with(allocator());
+    for (bool claimed : {true, false}) {
+        FrameScene scene(allocator());
+        CY_REQUIRE(scene.build(fixture.device()).has_value());
+        scene.set_read_back(true);
+        FrameSceneHooks hooks;
+        hooks.user = &claimed;
+        hooks.before_upload = &claim_a_size;
+        scene.set_hooks(hooks);
+        rendering::assembly::AssemblyReport report;
+        CY_REQUIRE(scene.render(RecordMode::Callbacks, report).has_value());
+        CY_CHECK_EQ(scene.bindings().sized_lights(), claimed);
+        if (!claimed) {
+            CY_CHECK_EQ(scene.differing_texels(with.span()), 0U);
+            continue;
+        }
+        CY_REQUIRE(with.resize(scene.pixels().size()).has_value());
+        std::ranges::copy(scene.pixels(), with.begin());
+        CY_CHECK_GT(shaded_texels(with.span()), 2000U);
+    }
     CY_CHECK_EQ(fixture.validation_errors(), 0U);
 }
 

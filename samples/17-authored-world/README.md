@@ -141,10 +141,12 @@ it with the same code.
 - `smoke.packaged_material_cook`: the level's graphs compiled, stored and loaded, and every refusal.
 - `integration.packaged_presence`: the level's rig and effect carried and loaded, and every refusal.
 - `integration.packaged_play`: the cooked level played with a behaviour in C: each animation event given once,
-  as many motes as the effect's object asks for, and a parameter the behaviour changes.
+  as many motes as the effect's object asks for, a parameter the behaviour changes, and the wind
+  once it has ended the first of two.
 - `smoke.packaged_materials` (`tools/ship/test_packaged_materials.py`): the level cooked twice, the game
   searched for a compiler, broken shaders refused at launch, and the game's picture compared with the
-  viewport's. `smoke.packaged_light` compares the level's with GI, and the abbey's.
+  viewport's. `smoke.packaged_light` compares the level's with GI, and the abbey's;
+  `smoke.packaged_waters` compares it with a wind, an ocean, a lake and a river, over the water and in it.
 - `integration.authored_play`: the runtime over a real solver, with a module in C.
 - `integration.authored_trunks`: a character goes round a painted tree and through a bush, an erased tree is gone, and an agent crosses a grove on a baked mesh without touching a tree.
 - `smoke.gltf_textures` and `smoke.gltf_editor` (`tools/ship/`): a textured glTF in the wood, imported from the

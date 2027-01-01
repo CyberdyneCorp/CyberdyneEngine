@@ -9,6 +9,8 @@
   3. THE SAME   the game's picture is, to the bit, that of the viewport's frame.
   4. EXPECTED   and every cell of every swatch is what the wall made without a map there shows.
   5. TAKEN UP   an image changed and imported again keeps its identity, and the game shows it.
+  6. A DECAL    of an imported image is packaged with it, and is on the wall in both, inside its box.
+  7. THROUGH    a wall is seen through a blended pane and through glass, and the same in both.
 
 `ctest -R smoke.gltf_textures` runs it. `--shots <directory>` keeps the pictures.
 """
@@ -44,6 +46,8 @@ EYE, LOOK, SECONDS = f"0,{HEIGHT},{DISTANCE}", "0,0,-1", "0.4"
 #: How far a cell's mean may be from the expected wall's, in levels of 255. BC7 is worth one or two.
 NEAR = 3.0
 SLOTS = 16
+#: The width of the decal, in metres.
+DECAL = 1.0
 
 
 def import_models(build: package.Build, project: Path, *models: str) -> dict[str, dict]:
@@ -74,8 +78,8 @@ def act_imported(build: package.Build, project: Path, report: Report) -> dict[st
     return sources
 
 
-def world_with(models: list[dict], out: Path) -> Path:
-    """The wood's export with `models` in it. The header's third word is how long the world's text is."""
+def world_with(models: list[dict], out: Path, decal: str | None = None) -> Path:
+    """The wood's export with `models` in it, and the image `decal` on them. The header's third word is how long the world's text is."""
     whole = EXPORT.read_bytes()
     size = struct.unpack_from("<I", whole, 8)[0]
     text = whole[12:12 + size].decode()
@@ -101,16 +105,23 @@ def world_with(models: list[dict], out: Path) -> Path:
                   f'  component {kind}\n    field {field} "{instance["mesh"]}"\n  component {kind + 1}\n')
         nodes += "".join(f'    field {field + 1 + slot} "{identity}"\n'
                          for slot, identity in enumerate(instance["materials"]))
+    if decal is not None:
+        # Turned to be painted to the north, onto the wall.
+        types += (f'type {kind + 2} runtime "Decal"\n  field {field + SLOTS + 1} text "image" ""\n')
+        nodes += (f'\nnode {node + len(models)} - "test" "Decal"\n  component {where}\n'
+                  f"    field {placed[0]} 0.70710678 0 0 0.70710678\n    field {placed[1]} 0 {HEIGHT} 0\n"
+                  f"    field {placed[2]} {DECAL} 1 {DECAL}\n"
+                  f'  component {kind + 2}\n    field {field + SLOTS + 1} "{decal}"\n')
     told = (types + nodes).encode()
     out.write_bytes(whole[:8] + struct.pack("<I", len(told)) + told + whole[12 + size:])
     return out
 
 
 def cook(build: package.Build, project: Path, models: list[dict], scratch: Path, name: str,
-         said: list[str] | None = None) -> Path:
+         said: list[str] | None = None, decal: str | None = None) -> Path:
     """Where the world with `models` was packaged. What the cook printed is added to `said`."""
     cooked = scratch / name
-    world = package.AuthoredWorld(project, world_with(models, scratch / f"{name}.cyground"))
+    world = package.AuthoredWorld(project, world_with(models, scratch / f"{name}.cyground", decal))
     printed = package.cook_world(build, world, cooked, package.host_target())
     if said is not None:
         said.append(printed)
@@ -217,6 +228,50 @@ def act_taken_up(build: package.Build, project: Path, before: dict, ours, scratc
     report.did("a changed image is cooked again under its identity, and drawn")
 
 
+def act_decal(build: package.Build, project: Path, source: dict, ours, scratch: Path, report: Report) -> None:
+    import math
+    from PIL import ImageChops
+    image = "models/textures/colour.png"
+    import_models(build, project, image)
+    identity = re.search(r'^id = "(\w+)"', (project / f"{image}.meta").read_text(), re.M).group(1)
+    cooked = cook(build, project, [source], scratch, "decal", decal=identity)
+    expect(any(path.name.startswith(identity) for path in cooked.rglob("*")), "the decal's image is not packaged")
+    drawn = game_picture(build, cooked, scratch / "decal.png")
+    act_same(build, project, cooked, drawn, scratch / "decal-viewport.png", report)
+    half = SIZE[1] / 2 / (math.tan(FOV / 2) * DISTANCE) * DECAL / 2
+    box = ImageChops.difference(ours, drawn).getbbox()
+    expect(box is not None, "the decal is not on the wall")
+    wanted = (SIZE[0] / 2 - half, SIZE[1] / 2 - half, SIZE[0] / 2 + half, SIZE[1] / 2 + half)
+    expect(all(abs(one - other) <= 3 for one, other in zip(box, wanted)), f"the decal is at {box}, not {wanted}")
+    report.did("a decal of an imported image is packaged and drawn inside its box")
+
+
+def act_through(build: package.Build, project: Path, scratch: Path, report: Report) -> None:
+    pictures = {}
+    for name in ("panes", "behind"):
+        wall.panes(name == "panes").write_binary(project / "models" / f"{name}.glb")
+        source = import_models(build, project, f"models/{name}.glb")[f"models/{name}.glb"]
+        expect(source["warnings"] == source["errors"] == 0, f"{name}: {source}")
+        cooked = cook(build, project, [source], scratch, name)
+        pictures[name] = game_picture(build, cooked, scratch / f"{name}.png")
+        act_same(build, project, cooked, pictures[name], scratch / f"{name}-viewport.png", report)
+
+    def seen(name: str, swatch: int, row: int = 1, column: int = 1) -> list[float]:
+        return cell_colour(pictures[name], swatch, row, column)
+
+    red, wanted = seen("panes", wall.BLENDED), seen("behind", wall.BLENDED)
+    expect(red[1] < wanted[1] - 4 * NEAR and red[0] - red[1] > wanted[0] - wanted[1] + 4 * NEAR,
+           f"the blended pane is {told(red)} before a wall of {told(wanted)}")
+    # The image's left lets nothing through in its first row, and its right all.
+    hole = off_by(seen("panes", wall.BY_TEXTURE, 0, 3), seen("behind", wall.BY_TEXTURE, 0, 3))
+    leaf = off_by(seen("panes", wall.BY_TEXTURE, 0, 0), seen("behind", wall.BY_TEXTURE, 0, 0))
+    expect(hole <= NEAR < 4 * NEAR < leaf, f"the texture's alpha: {hole:.1f} levels where it is 0, {leaf:.1f} at 1")
+    green, wanted = seen("panes", wall.GLASS), seen("behind", wall.GLASS)
+    expect(max(green[0] / wanted[0], green[2] / wanted[2]) < 0.6 and abs(green[1] - wanted[1]) < 4 * NEAR,
+           f"the green glass is {told(green)} before a wall of {told(wanted)}")
+    report.did("a wall is seen through a blended pane and green glass", f"{told(wanted)} is {told(green)}")
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -264,7 +319,9 @@ def act_drawn(build: package.Build, project: Path, sources: dict[str, dict], coo
     plain = [source for name, source in sorted(sources.items()) if "expected" in name]
     theirs = game_picture(build, cook(build, project, plain, scratch, "expected"), scratch / "expected.png")
     act_expected(ours, theirs, report)
+    act_decal(build, project, sources["models/wall.gltf"], ours, scratch, report)
     act_taken_up(build, project, sources["models/wall.gltf"], ours, scratch, report)
+    act_through(build, project, scratch, report)
 
 
 if __name__ == "__main__":

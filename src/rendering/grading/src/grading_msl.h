@@ -58,14 +58,14 @@ struct FullscreenVertex_0
 
 )cy_msl";
 
-/// cyGradedResolve.metal, 5302 bytes.
+/// cyGradedResolve.metal, 8126 bytes.
 inline constexpr char kGradedResolveMsl[] =
     R"cy_msl(#include <metal_stdlib>
 #include <metal_math>
 #include <metal_texture>
 using namespace metal;
 
-#line 58 "src/rendering/grading/shaders/graded_resolve.slang"
+#line 66 "src/rendering/grading/shaders/graded_resolve.slang"
 constant int fc_kGradedTonemapOperator_0 [[function_constant(0)]];
 constant int kGradedTonemapOperator_0 = is_function_constant_defined(fc_kGradedTonemapOperator_0) ? fc_kGradedTonemapOperator_0 : int(1);
 
@@ -97,7 +97,7 @@ float3 tonemapAcesApproximate_0(float3 linear_2)
 }
 
 
-#line 42 "src/rendering/grading/shaders/graded_resolve.slang"
+#line 50 "src/rendering/grading/shaders/graded_resolve.slang"
 struct CyGradedResolveSet_default_0
 {
     texture2d<float, access::sample> sceneColor_0;
@@ -107,11 +107,13 @@ struct CyGradedResolveSet_default_0
 };
 
 
-#line 33
+#line 36
 struct CyGradedResolvePush_0
 {
     float4 exposure_0;
     float4 lut_1;
+    float4 vignette_0;
+    float4 grain_0;
 };
 
 
@@ -123,20 +125,20 @@ struct KernelContext_0
 };
 
 
-#line 71 "src/rendering/grading/shaders/graded_resolve.slang"
+#line 79 "src/rendering/grading/shaders/graded_resolve.slang"
 float3 cyGradedLookup_0(float3 displayLinear_0, float edge_0, KernelContext_0 thread* kernelContext_0)
 {
 
-#line 71
+#line 79
     float3 _S2 = float3(4096.0) ;
 
-#line 71
+#line 79
     float3 _S3 = float3(1.0) ;
 
-#line 71
+#line 79
     float3 _S4 = float3(12.00035190582275391) ;
 
-#line 76
+#line 84
     return (exp2(saturate(((kernelContext_0->cyGradedSet_0->lut_0).sample((kernelContext_0->cyGradedSet_0->linearClamp_0), (log2(_S3 + saturate(displayLinear_0) * _S2) / _S4 * float3(((edge_0 - 1.0) / edge_0))  + float3((0.5 / edge_0)) ), level((0.0)))).xyz) * _S4) - _S3) / _S2;
 }
 
@@ -150,27 +152,89 @@ float3 linearToSrgb_0(float3 linear_3)
 }
 
 
-#line 35 "src/rendering/shaders/cy/tonemap.slang"
-float ditherThreshold_0(float2 pixel_0)
+#line 88 "src/rendering/grading/shaders/graded_resolve.slang"
+float3 cyVignette_0(float3 encoded_0, float2 uv_0, KernelContext_0 thread* kernelContext_1)
 {
-    return fract(52.98291778564453125 * fract(dot(floor(pixel_0), float2(0.06711056083440781, 0.00583714991807938))));
+
+    return encoded_0 * float3((1.0 - kernelContext_1->cyGradedPush_0->vignette_0.x * smoothstep(kernelContext_1->cyGradedPush_0->vignette_0.y, 1.0, length((uv_0 * float2(2.0)  - float2(1.0) ) * kernelContext_1->cyGradedPush_0->vignette_0.zw)))) ;
+}
+
+
+uint cyGrainHash_0(uint3 at_0)
+{
+    uint3 _S5 = at_0 * uint3(1664525U)  + uint3(1013904223U) ;
+
+#line 97
+    thread uint3 v_0 = _S5;
+    v_0.x = v_0.x + _S5.y * _S5.z;
+    v_0.y = v_0.y + v_0.z * v_0.x;
+    v_0.z = v_0.z + v_0.x * v_0.y;
+    uint3 _S6 = v_0 ^ (v_0 >> (uint3(16U) ));
+
+#line 101
+    v_0 = _S6;
+    v_0.x = v_0.x + _S6.y * _S6.z;
+    return v_0.x;
+}
+
+
+float cyGrainOf_0(int2 cell_0, KernelContext_0 thread* kernelContext_2)
+{
+    uint _S7 = cyGrainHash_0(uint3(uint2(cell_0), uint(kernelContext_2->cyGradedPush_0->grain_0.z)));
+    return (float(_S7 & 65535U) + float(_S7 >> 16U)) / 65535.0 - 1.0;
+}
+
+
+float3 cyGrain_0(float3 encoded_1, float2 pixel_0, KernelContext_0 thread* kernelContext_3)
+{
+    float2 _S8 = pixel_0 / float2(kernelContext_3->cyGradedPush_0->grain_0.y)  - float2(0.5) ;
+    int2 _S9 = int2(floor(_S8)) + int2(int(1)) ;
+    float2 _S10 = fract(_S8);
+
+#line 118
+    float _S11 = cyGrainOf_0(_S9, kernelContext_3);
+
+#line 118
+    float _S12 = cyGrainOf_0(_S9 + int2(int(1), int(0)), kernelContext_3);
+    float _S13 = _S10.x;
+
+#line 119
+    float _S14 = mix(_S11, _S12, _S13);
+
+#line 119
+    float _S15 = cyGrainOf_0(_S9 + int2(int(0), int(1)), kernelContext_3);
+
+#line 119
+    float _S16 = cyGrainOf_0(_S9 + int2(int(1), int(1)), kernelContext_3);
+
+    float _S17 = dot(encoded_1, float3(0.2125999927520752, 0.71520000696182251, 0.07220000028610229));
+
+    return encoded_1 + float3((mix(_S14, mix(_S15, _S16, _S13), _S10.y) * kernelContext_3->cyGradedPush_0->grain_0.x * (4.0 * _S17 * (1.0 - _S17)))) ;
 }
 
 
 #line 9 "src/rendering/shaders/cy/color.slang"
-float3 srgbToLinear_0(float3 encoded_0)
+float3 srgbToLinear_0(float3 encoded_2)
 {
 
 
-    return select(pow((encoded_0 + float3(0.05499999970197678) ) / float3(1.0549999475479126) , float3(2.40000009536743164) ), encoded_0 / float3(12.92000007629394531) , encoded_0 <= (float3(0.04044999927282333) ));
+    return select(pow((encoded_2 + float3(0.05499999970197678) ) / float3(1.0549999475479126) , float3(2.40000009536743164) ), encoded_2 / float3(12.92000007629394531) , encoded_2 <= (float3(0.04044999927282333) ));
 }
 
 
-#line 43 "src/rendering/shaders/cy/tonemap.slang"
-float3 ditherForSrgb8_0(float3 colour_0, float2 pixel_1, float amount_0)
+#line 35 "src/rendering/shaders/cy/tonemap.slang"
+float ditherThreshold_0(float2 pixel_1)
+{
+    return fract(52.98291778564453125 * fract(dot(floor(pixel_1), float2(0.06711056083440781, 0.00583714991807938))));
+}
+
+
+
+
+float3 ditherForSrgb8_0(float3 colour_0, float2 pixel_2, float amount_0)
 {
 
-    return srgbToLinear_0(saturate(linearToSrgb_0(saturate(colour_0)) + float3(((ditherThreshold_0(pixel_1) - 0.5) * (amount_0 / 255.0))) ));
+    return srgbToLinear_0(saturate(linearToSrgb_0(saturate(colour_0)) + float3(((ditherThreshold_0(pixel_2) - 0.5) * (amount_0 / 255.0))) ));
 }
 
 
@@ -184,60 +248,60 @@ struct pixelOutput_0
 #line 46
 struct pixelInput_0
 {
-    float2 uv_0 [[user(TEXCOORD)]];
+    float2 uv_1 [[user(TEXCOORD)]];
 };
 
 
-#line 80 "src/rendering/grading/shaders/graded_resolve.slang"
-[[fragment]] pixelOutput_0 cyGradedResolve(pixelInput_0 _S5 [[stage_in]], float4 position_0 [[position]], CyGradedResolveSet_default_0 constant* cyGradedSet_1 [[buffer(0)]], CyGradedResolvePush_0 constant* cyGradedPush_1 [[buffer(1)]])
+#line 127 "src/rendering/grading/shaders/graded_resolve.slang"
+[[fragment]] pixelOutput_0 cyGradedResolve(pixelInput_0 _S18 [[stage_in]], float4 position_0 [[position]], CyGradedResolveSet_default_0 constant* cyGradedSet_1 [[buffer(0)]], CyGradedResolvePush_0 constant* cyGradedPush_1 [[buffer(1)]])
 {
 
-#line 80
-    thread KernelContext_0 kernelContext_1;
+#line 127
+    thread KernelContext_0 kernelContext_4;
 
-#line 80
-    (&kernelContext_1)->cyGradedSet_0 = cyGradedSet_1;
+#line 127
+    (&kernelContext_4)->cyGradedSet_0 = cyGradedSet_1;
 
-#line 80
-    (&kernelContext_1)->cyGradedPush_0 = cyGradedPush_1;
+#line 127
+    (&kernelContext_4)->cyGradedPush_0 = cyGradedPush_1;
 
-    float3 _S6 = ((cyGradedSet_1->sceneColor_0).sample((cyGradedSet_1->linearClamp_0), (_S5.uv_0))).xyz;
-    float _S7 = cyGradedPush_1->exposure_0.x;
+    float3 _S19 = ((cyGradedSet_1->sceneColor_0).sample((cyGradedSet_1->linearClamp_0), (_S18.uv_1))).xyz;
+    float _S20 = cyGradedPush_1->exposure_0.x;
 
-#line 83
+#line 130
     float stops_0;
     if((cyGradedPush_1->exposure_0.y) > 0.5)
     {
 
-#line 84
-        stops_0 = - (&kernelContext_1)->cyGradedSet_0->exposureState_0[int(0)].x - cyGradedPush_1->exposure_0.z;
+#line 131
+        stops_0 = - (&kernelContext_4)->cyGradedSet_0->exposureState_0[int(0)].x - cyGradedPush_1->exposure_0.z;
 
-#line 84
+#line 131
     }
     else
     {
 
-#line 84
-        stops_0 = _S7;
+#line 131
+        stops_0 = _S20;
 
-#line 84
+#line 131
     }
 
 
 
-    float3 _S8 = applyExposure_0(_S6, stops_0);
+    float3 _S21 = applyExposure_0(_S19, stops_0);
 
-#line 88
+#line 135
     float3 mapped_0;
 
 
     if(kGradedTonemapOperator_0 == int(1))
     {
 
-#line 91
-        mapped_0 = tonemapReinhard_0(_S8, 4.0);
+#line 138
+        mapped_0 = tonemapReinhard_0(_S21, 4.0);
 
-#line 91
+#line 138
     }
     else
     {
@@ -245,53 +309,112 @@ struct pixelInput_0
         if(kGradedTonemapOperator_0 == int(2))
         {
 
-#line 95
-            mapped_0 = tonemapAcesApproximate_0(_S8);
+#line 142
+            mapped_0 = tonemapAcesApproximate_0(_S21);
 
-#line 95
+#line 142
         }
         else
         {
 
-#line 95
-            mapped_0 = _S8;
+#line 142
+            mapped_0 = _S21;
 
-#line 95
+#line 142
         }
 
-#line 91
+#line 138
     }
 
-#line 99
-    if(((&kernelContext_1)->cyGradedPush_0->lut_1.x) > 0.5)
+#line 146
+    if(((&kernelContext_4)->cyGradedPush_0->lut_1.x) > 0.5)
     {
 
-#line 99
-        float3 _S9 = cyGradedLookup_0(mapped_0, (&kernelContext_1)->cyGradedPush_0->lut_1.y, &kernelContext_1);
+#line 146
+        float3 _S22 = cyGradedLookup_0(mapped_0, (&kernelContext_4)->cyGradedPush_0->lut_1.y, &kernelContext_4);
 
-#line 99
-        mapped_0 = _S9;
+#line 146
+        mapped_0 = _S22;
 
-#line 99
+#line 146
     }
 
+#line 146
+    bool _S23;
 
 
+
+    if(((&kernelContext_4)->cyGradedPush_0->vignette_0.x) > 0.0)
+    {
+
+#line 150
+        _S23 = true;
+
+#line 150
+    }
+    else
+    {
+
+#line 150
+        _S23 = ((&kernelContext_4)->cyGradedPush_0->grain_0.x) > 0.0;
+
+#line 150
+    }
+
+)cy_msl"
+    R"cy_msl(#line 150
+    if(_S23)
+    {
+
+#line 150
+        float3 _S24 = cyVignette_0(linearToSrgb_0(saturate(mapped_0)), _S18.uv_1, &kernelContext_4);
+
+#line 150
+        float3 encoded_3;
+
+
+        if(((&kernelContext_4)->cyGradedPush_0->grain_0.x) > 0.0)
+        {
+
+#line 153
+            float3 _S25 = cyGrain_0(_S24, position_0.xy, &kernelContext_4);
+
+#line 153
+            encoded_3 = _S25;
+
+#line 153
+        }
+        else
+        {
+
+#line 153
+            encoded_3 = _S24;
+
+#line 153
+        }
+
+#line 153
+        mapped_0 = srgbToLinear_0(saturate(encoded_3));
+
+#line 150
+    }
+
+#line 159
     if((cyGradedPush_1->exposure_0.w) > 0.0)
     {
 
-#line 103
+#line 159
         mapped_0 = ditherForSrgb8_0(mapped_0, position_0.xy, cyGradedPush_1->exposure_0.w);
 
-#line 103
+#line 159
     }
 
-#line 103
-    pixelOutput_0 _S10 = { float4(mapped_0, 1.0) };
+#line 159
+    pixelOutput_0 _S26 = { float4(mapped_0, 1.0) };
 
 
 
-    return _S10;
+    return _S26;
 }
 
 )cy_msl";

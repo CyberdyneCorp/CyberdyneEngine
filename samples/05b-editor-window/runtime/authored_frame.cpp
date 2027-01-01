@@ -34,6 +34,8 @@
 #include <cy/terrain/region.h>
 
 #include "ocean_preview.h"
+#include "under_water_pass.h"
+#include "water_bodies.h"
 
 #include <algorithm>
 #include <array>
@@ -68,10 +70,14 @@ constexpr u32 kPlantMaterials = 16;
 constexpr u32 kFirstPlantMaterial = kSkinnedMaterialSlot - kPlantMaterials;
 /// What an object is drawn with when its own material cannot be, before those.
 constexpr u32 kErrorMaterialSlot = kFirstPlantMaterial - 1;
+/// How far, in metres a second, the field that materials read their wind from may be behind a wind
+/// that is still changing.
+constexpr f32 kWindFieldStep = 0.5F;
 constexpr const char* kTexturesFull = "the frame has no room for another texture";
 /// The scene's instances, then the painted plants.
 constexpr u32 kRows = kCapacity + PaintedPlants::kCapacity;
 constexpr u32 kDraws = kCapacity * 16U;
+constexpr u32 kLights = 256;
 constexpr const char* kPosedGraph =
     "an animated character takes an imported material or a graph of one colour";
 
@@ -100,6 +106,13 @@ struct alignas(16) SceneFieldBinding {
 };
 static_assert(sizeof(SceneFieldBinding) == 32);
 static_assert(offsetof(SceneFieldBinding, camera_to_image) == 16);
+
+/// Milliseconds from a pair's first stamp to its second, or zero without both.
+[[nodiscard]] f64 between_stamps(const rendering::FrameTimestamps& timer) noexcept {
+    u64 stamps[2] = {};
+    const bool timed = timer.read(Span<u64>(stamps)) && stamps[1] >= stamps[0];
+    return timed ? static_cast<f64>(stamps[1] - stamps[0]) / 1.0e6 : 0.0;
+}
 
 }  // namespace
 
@@ -309,6 +322,9 @@ struct AuthoredFrame::Mesh {
     usize index_room = 0;
     /// The vertices of a terrain's full-detail tiles, which come before the coarser ones'.
     usize terrain_vertices = 0;
+    /// Which of all the meshes that were loaded it is: one imported again is another, in the row
+    /// and with the reference of the one before.
+    u64 revision = 0;
 };
 
 struct AuthoredFrame::Instance {
@@ -386,9 +402,11 @@ AuthoredFrame::AuthoredFrame(Allocator& allocator, rhi::Device& device) noexcept
       pixels_(allocator),
       motion_texels_(allocator),
       terrain_detail_(allocator),
+      lamp_shadows_(allocator),
       fog_(allocator, device),
       exposure_(allocator, device),
-      bloom_(device) {
+      bloom_(device),
+      effects_(allocator, device) {
 }
 
 const ser::WorldValue* AuthoredFrame::ObjectParameters::override_of(
@@ -751,6 +769,22 @@ struct AuthoredFrame::CloudPreview {
         return (above + drawn(kHorizon)) * (0.5F * kSkyRadiance * sky_scale);
     }
 
+    /// The same sky overhead and at the horizon, for glass to reflect: the clouds as a veil that is
+    /// thinner towards the horizon, where they are not drawn one behind the other.
+    static void gradient(const CloudActorSettings& settings, f32 sky_scale, Vec3& zenith,
+                         Vec3& horizon) noexcept {
+        const f32 diffuse = diffuse_blend(settings);
+        const f32 cover = math::clamp(settings.coverage, 0.0F, 1.0F);
+        const auto seen = [&](Vec3 clear, f32 veil) {
+            const f32 grey = dot(clear, Vec3{0.2126F, 0.7152F, 0.0722F});
+            return lerp(lerp(clear, Vec3{grey, grey, grey}, diffuse), Vec3{0.23F, 0.25F, 0.29F},
+                        veil) *
+                   (kSkyRadiance * sky_scale);
+        };
+        zenith = seen(Vec3{0.09F, 0.26F, 0.61F}, cover);
+        horizon = seen(Vec3{0.58F, 0.69F, 0.80F}, cover * 0.5F);
+    }
+
     /// The radiance of the shader's one: a clear noon's sky, at the exposure it was painted for.
     static constexpr f32 kSkyRadiance = 65536.0F;
 
@@ -759,6 +793,9 @@ struct AuthoredFrame::CloudPreview {
         return sky::cloud_cover_recipe(settings.cover).diffuse_sky *
                std::clamp((settings.coverage - 0.55F) / 0.35F, 0.0F, 1.0F);
     }
+
+    /// `AuthoredUpscale::noise_turn` of the frame.
+    f32 noise_turn = 0.0F;
 
     /// The fragment's camera basis, sun, step budget, styles and projection.
     void write_push(const CloudActorSettings& settings, const sky::CloudRenderProfile& preset,
@@ -773,7 +810,8 @@ struct AuthoredFrame::CloudPreview {
         const f32 tangent = std::tan(fov * 0.5F);
         const f32 aspect =
             static_cast<f32>(assembly.render_width()) / static_cast<f32>(assembly.render_height());
-        push = Push{{forward.x, forward.y, forward.z, static_cast<f32>(preset.max_view_steps)},
+        const f32 steps = static_cast<f32>(preset.max_view_steps) + noise_turn;
+        push = Push{{forward.x, forward.y, forward.z, steps},
                     {right.x, right.y, right.z, static_cast<f32>(settings.self_shadow)},
                     {up.x, up.y, up.z, diffuse},
                     {to_sun.x, to_sun.y, to_sun.z, kSkyRadiance * sky_scale},
@@ -782,8 +820,8 @@ struct AuthoredFrame::CloudPreview {
 
     Status prepare(const CloudActorSettings& settings, rendering::RenderGraph& graph,
                    const rendering::assembly::FrameAssembly& assembly,
-                   const first_light::Camera& camera, f32 time, f32 fov, Vec3 to_sun,
-                   f32 sky_scale) noexcept {
+                   const first_light::Camera& camera, f32 time, const WorldWind& wind, f32 fov,
+                   Vec3 to_sun, f32 sky_scale) noexcept {
         if (Status status = create(assembly.description().color_format); !status) {
             return status;
         }
@@ -802,6 +840,9 @@ struct AuthoredFrame::CloudPreview {
         sky::CloudField field;
         field.map = &map;
         field.layers = recipe.layers;
+        for (sky::CloudLayer& layer : field.layers.layers) {
+            layer.wind = wind.aloft(layer.wind);
+        }
         field.seed = settings.seed;
         sky::CloudDensityFrame frame;
         frame.field = empty ? nullptr : &field;
@@ -895,10 +936,14 @@ AuthoredFrame::~AuthoredFrame() {
     }
     sun_atlas_.destroy();
     spot_atlas_.destroy();
+    sun_blocks_.destroy();
+    lamp_shadows_.destroy();
     terrain_ground_.reset();
     plants_.reset();
     model_surface_.destroy();
     opaque_timer_.destroy();
+    frame_timer_.destroy();
+    glass_timer_.destroy();
     texture_table_.shutdown();
     texture_server_.shutdown();
     release_geometry();
@@ -960,6 +1005,8 @@ Status AuthoredFrame::initialize(u32 width, u32 height, const char* project, boo
     description.max_instances = kRows;
     description.gpu_culling = false;
     description.post.temporal_antialiasing = temporal;
+    // Read only by an upscaled frame.
+    description.reactive_mask = temporal;
     // THE PREPASS NORMALS IN EVERY FRAME, so the device GI can be switched on and off from one
     // frame to the next over one set of depth pipelines; they change no colour.
     description.normal_prepass = true;
@@ -998,7 +1045,7 @@ Status AuthoredFrame::initialize(u32 width, u32 height, const char* project, boo
         return make_unexpected(grid.error());
     }
     const BindingCapacity capacity =
-        BindingCapacity::for_grid(*grid, kDraws, kRows, kMaterialCapacity, 16);
+        BindingCapacity::for_grid(*grid, kDraws, kRows, kMaterialCapacity, kLights);
     if (Status status = bindings_.initialize(*device_, pipelines_, capacity); !status) {
         return status;
     }
@@ -1101,6 +1148,32 @@ Status AuthoredFrame::initialize(u32 width, u32 height, const char* project, boo
     return ok();
 }
 
+usize AuthoredFrame::bind_shadow_blocks(Span<MaterialTextureSlot> resident, usize bound) noexcept {
+    const auto bind = [&](rhi::TextureViewHandle view) {
+        for (u32 slot = kMaterialTextureSlots; slot-- > 0U;) {
+            if (std::ranges::none_of(
+                    resident.subspan(0, bound),
+                    [slot](const MaterialTextureSlot& taken) { return taken.slot == slot; })) {
+                resident[bound++] = MaterialTextureSlot{slot, view};
+                return rhi::BindlessIndex{slot};
+            }
+        }
+        return rhi::BindlessIndex{kNoMaterialTexture};
+    };
+    lamp_blocks_slot_ =
+        lamp_shadows_.active() ? bind(lamp_shadows_.blocks_view()) : kNoMaterialTexture;
+    // The sun has its shadow without it, only not a soft one.
+    sun_blocks_slot_ = sun_softness_ > 0.0F ? bind(sun_blocks_.view()) : kNoMaterialTexture;
+    const bool without = (lamp_shadows_.active() && lamp_blocks_slot_ == kNoMaterialTexture) ||
+                         (sun_softness_ > 0.0F && sun_blocks_slot_ == kNoMaterialTexture);
+    if (without && !blocks_left_out_) {
+        std::fprintf(stderr,
+                     "authored frame: the materials' textures leave no room for soft shadows\n");
+    }
+    blocks_left_out_ = without;
+    return bound;
+}
+
 Status AuthoredFrame::bind_scene_textures() noexcept {
     MaterialTextureSlot resident[kMaterialTextureSlots];
     const usize count =
@@ -1155,8 +1228,11 @@ Status AuthoredFrame::bind_scene_textures() noexcept {
         resident[bound++] = MaterialTextureSlot{fog_slot_, fog_.view()};
     }
     if (spot_maps) {
-        resident[bound++] = MaterialTextureSlot{spot_shadow_slot_, spot_atlas_.view()};
+        resident[bound++] = MaterialTextureSlot{
+            spot_shadow_slot_, lamp_shadows_.active() ? lamp_shadows_.view() : spot_atlas_.view()};
     }
+    bound = effects_.bind(Span<MaterialTextureSlot>(resident, kMaterialTextureSlots), bound);
+    bound = bind_shadow_blocks({resident, kMaterialTextureSlots}, bound);
     assembly_.set_volumetric_fog(fog_.active());
     assembly_.set_global_illumination(gi_attached);
     return bindings_.set_material_textures(Span<const MaterialTextureSlot>(resident, bound));
@@ -1344,8 +1420,18 @@ Expected<u32, Error> AuthoredFrame::graph_material_slot(const ser::World& world,
     return slot;
 }
 
+bool AuthoredFrame::wind_field_fits() const noexcept {
+    if (!wind_->covers(field_camera_)) {
+        return false;
+    }
+    const Vec3 wanted = world_wind_.for_materials();
+    const f32 off = length(Vec2{wanted.x, wanted.z} - wind_->prevailing());
+    // A new wind on its way is taken up in steps: making the field stops the frame.
+    return off == 0.0F || (off < kWindFieldStep && world_wind_.easing());
+}
+
 Status AuthoredFrame::ensure_wind_field() noexcept {
-    if (wind_ != nullptr && wind_->covers(field_camera_)) {
+    if (wind_ != nullptr && wind_field_fits()) {
         return ok();
     }
     if (device_->descriptor_model() != rhi::DescriptorModel::Bindless) {
@@ -1353,7 +1439,9 @@ Status AuthoredFrame::ensure_wind_field() noexcept {
                     "authored scene wind graphs require bindless environment fields");
     }
     auto preview = std::make_unique<WindFieldPreview>(*allocator_);
-    if (Status prepared = preview->initialize(field_camera_); !prepared) {
+    static_assert(Vec2{kMaterialWind.x, kMaterialWind.z} == WindFieldPreview::kPreviewWind);
+    const Vec3 wanted = world_wind_.for_materials();
+    if (Status prepared = preview->initialize(field_camera_, Vec2{wanted.x, wanted.z}); !prepared) {
         return prepared;
     }
     const auto words = preview->image().words.span();
@@ -1610,7 +1698,7 @@ Expected<rhi::BindlessIndex, Error> AuthoredFrame::texture_slot(AssetId identity
         return make_unexpected(status.error());
     }
     if (texture_table_.slot_of(*handle) >= spot_shadow_slot_) {
-        // The slots from the spot maps' on are the frame's own.
+        // The slots from the spots' maps on are the frame's own.
         (void)texture_table_.release(texture_server_, *handle);
         texture_server_.destroy_texture(*handle);
         textures_full_ = true;
@@ -1658,6 +1746,7 @@ Status AuthoredFrame::load_mesh(const std::string& reference) noexcept {
         return status;
     }
     mesh->bounds = mesh->data.bounds();
+    mesh->revision = ++meshes_loaded_;
     meshes_.push_back(std::move(mesh));
     cooked_files_.note(project_, reference);
     return ok();
@@ -2178,6 +2267,33 @@ bool AuthoredFrame::global_illumination_supported() const noexcept {
            rendering::gi_gpu::GpuGiFrame::supported(*device_);
 }
 
+Status AuthoredFrame::make_gi_frame(rendering::gi::IlluminationSystem& system) noexcept {
+    auto made = std::make_unique<rendering::gi_gpu::GpuGiFrame>();
+    rendering::gi_gpu::GpuGiFrameDescription description;
+    description.width = assembly_.render_width();
+    description.height = assembly_.render_height();
+    if (Status created = made->create(*allocator_, *device_, system, description); !created) {
+        gi_system_ = nullptr;
+        return created;
+    }
+    gi_frame_ = std::move(made);
+    history_.cut();
+    return ok();
+}
+
+Status AuthoredFrame::fit_global_illumination() noexcept {
+    if (gi_frame_ == nullptr || gi_system_ == nullptr ||
+        gi_frame_->fits(assembly_.render_width(), assembly_.render_height())) {
+        return ok();
+    }
+    if (Status made = gi_frame_->resize(assembly_.render_width(), assembly_.render_height());
+        !made) {
+        return made;
+    }
+    history_.cut();
+    return set_device_gi_view(gi_device_mode_);
+}
+
 Status AuthoredFrame::set_global_illumination(const AuthoredGi* gi) noexcept {
     if (gi == nullptr || gi->system == nullptr) {
         if (gi_frame_ != nullptr) {
@@ -2205,17 +2321,9 @@ Status AuthoredFrame::set_global_illumination(const AuthoredGi* gi) noexcept {
         gi_frame_.reset();
     }
     if (gi_frame_ == nullptr) {
-        auto made = std::make_unique<rendering::gi_gpu::GpuGiFrame>();
-        rendering::gi_gpu::GpuGiFrameDescription description;
-        description.width = width_;
-        description.height = height_;
-        if (Status created = made->create(*allocator_, *device_, *gi->system, description);
-            !created) {
-            gi_system_ = nullptr;
-            return created;
+        if (Status made = make_gi_frame(*gi->system); !made) {
+            return made;
         }
-        gi_frame_ = std::move(made);
-        history_.cut();
     }
     gi_system_ = gi->system;
     gi_generation_ = gi->generation;
@@ -2645,6 +2753,10 @@ Status AuthoredFrame::append_instance(const ser::World& world, const ser::WorldN
     if (instance.character) {
         entry.flags |= kSpatialSkinned;
     }
+    // Neither at rest, which is how the editor shows it, nor what it wears.
+    if (animated == nullptr && (*found)->data.skin.empty()) {
+        entry.layer_mask |= effects::kDecalReceiver;
+    }
     if (!instance.casts_shadow) {
         entry.flags &= ~kSpatialCastsShadow;
     }
@@ -2708,6 +2820,7 @@ Status AuthoredFrame::place_terrain(Vec3 eye, f32 pixels_per_radian) noexcept {
             entry.stable_id = placed.identity;
             entry.gpu_slot = static_cast<u32>(row);
             entry.radius = radius_of(entry.bounds);
+            entry.layer_mask |= effects::kDecalReceiver;
             entry.flags &= ~((placed.casts_shadow ? 0U : u32{kSpatialCastsShadow}) |
                              (placed.receives_shadow ? 0U : u32{kSpatialReceivesShadow}));
             Expected<u32, Error> slot = index_.insert(entry);
@@ -2774,6 +2887,8 @@ FoliageView AuthoredFrame::foliage_view(const first_light::Camera& camera,
     out.fov_y_radians = field_of_view(camera);
     out.height = height_;
     out.seconds = seconds;
+    out.wind = world_wind_.now();
+    out.previous_wind = world_wind_.before();
     const Mat4 projection = perspective_reversed_z(
         out.fov_y_radians, static_cast<f32>(width_) / static_cast<f32>(height_),
         camera.near_plane > 0.0F ? camera.near_plane : 0.1F, 10000.0F);
@@ -2844,6 +2959,9 @@ Span<const DrawSurface> AuthoredFrame::surfaces(const VisibleInstance& instance,
         surface.surface = patch != nullptr ? static_cast<u32>(patch - frame.terrain_patches_.data())
                                            : static_cast<u32>(section);
         surface.blend = render::BlendMode::Opaque;
+    }
+    if (frame.model_surface_.sees_through()) {
+        frame.see_through_surfaces(surfaces);
     }
     return {surfaces.data(), surfaces.size()};
 }
@@ -2966,10 +3084,31 @@ void AuthoredFrame::record_opaque(const PassContext& context, void* user) noexce
     frame.opaque_timer_.complete();
 }
 
+void AuthoredFrame::record_frame_begin(const PassContext& context, void* user) noexcept {
+    const auto& timer = static_cast<AuthoredFrame*>(user)->frame_timer_;
+    timer.reset(*context.commands);
+    timer.stamp(*context.commands, 0);
+}
+
+void AuthoredFrame::record_frame_end(const PassContext& context, void* user) noexcept {
+    auto& timer = static_cast<AuthoredFrame*>(user)->frame_timer_;
+    timer.stamp(*context.commands, 1);
+    timer.complete();
+}
+
+void AuthoredFrame::time_frames(bool timed) noexcept {
+    frame_timer_.destroy();
+    if (timed) {
+        frame_timer_.create(*device_, "editor frame timestamps", 2, 0);
+    }
+}
+
+f64 AuthoredFrame::frame_device_ms() const noexcept {
+    return between_stamps(frame_timer_);
+}
+
 f64 AuthoredFrame::opaque_device_ms() const noexcept {
-    u64 stamps[2] = {};
-    const bool timed = opaque_timer_.read(Span<u64>(stamps)) && stamps[1] >= stamps[0];
-    return timed ? static_cast<f64>(stamps[1] - stamps[0]) / 1.0e6 : 0.0;
+    return between_stamps(opaque_timer_);
 }
 
 void AuthoredFrame::readback(const PassContext& context, void* user) noexcept {
@@ -3072,18 +3211,25 @@ Status AuthoredFrame::update_ocean(const ser::World& world, Vec3 eye) noexcept {
     if (!ocean_enabled_) {
         return ok();
     }
-    if (!ocean_) {
+    if (!ocean_ || !ocean_->fits(assembly_.render_width(), assembly_.render_height())) {
         auto preview = std::make_unique<OceanPreview>(*allocator_, *device_);
         if (auto status = preview->initialize(assembly_.description()); !status) {
             return status;
         }
         ocean_ = std::move(preview);
     }
-    const auto& actor = **settings;
+    auto& actor = **settings;
+    if (world_wind_.settings().authored) {
+        blow_over(world_wind_.settings(), actor.params);
+    }
     ocean_->actor = actor;
+    ocean_->own_wind = !world_wind_.settings().authored;
     sign_shading(actor.params.sea_level);
-    sign_shading(actor.params.wind_speed_mps);
-    sign_shading(actor.params.wind_direction_degrees);
+    // The world's wind is no edit of the sea: it comes up by itself.
+    if (!world_wind_.settings().authored) {
+        sign_shading(actor.params.wind_speed_mps);
+        sign_shading(actor.params.wind_direction_degrees);
+    }
     sign_shading(actor.params.choppiness);
     sign_shading(actor.params.fetch_km);
     sign_shading(actor.params.swell_height_metres);
@@ -3121,11 +3267,32 @@ Status AuthoredFrame::render(const ser::World& world, const first_light::Camera&
     if (Status made = bloom_.prepare(pipelines_, width_, height_); !made) {
         return made;
     }
+    const effects::DecalImages images{
+        [](void* self, const AssetId& image) noexcept {
+            const auto slot = static_cast<AuthoredFrame*>(self)->texture_slot(image);
+            return slot ? *slot : rendering::pipeline::kNoMaterialTexture;
+        },
+        this};
+    if (Status made = effects_.update(world, assembly_, pipelines_.material_sampler_description(),
+                                      images, project_);
+        !made) {
+        return made;
+    }
+    bindings_.set_material_sampler(effects_.upscale().material_sampler());
+    if (Status fitted = fit_global_illumination(); !fitted) {
+        return fitted;
+    }
+    if (Status made = exposure_.grade(effects_.grade(), kOutputFormat); !made) {
+        return made;
+    }
     const Vec3 eye{static_cast<f32>(camera.position[0]), static_cast<f32>(camera.position[1]),
                    static_cast<f32>(camera.position[2])};
     field_camera_ =
         cy::world::WorldVec3d{camera.position[0], camera.position[1], camera.position[2]};
-    if (wind_ != nullptr && !wind_->covers(field_camera_)) {
+    const f32 seconds = time_seconds.value_or(
+        std::chrono::duration<f32>(std::chrono::steady_clock::now() - time_origin_).count());
+    world_wind_.step(read_wind(world), static_cast<f64>(seconds));
+    if (wind_ != nullptr && !wind_field_fits()) {
         if (Status refreshed = ensure_wind_field(); !refreshed) {
             return refreshed;
         }
@@ -3133,13 +3300,12 @@ Status AuthoredFrame::render(const ser::World& world, const first_light::Camera&
     if (Status status = build_instances(world, eye, editor_lighting); !status) {
         return status;
     }
+    note_effects_without_file(world);
     if (Status status =
             place_terrain(eye, terrain::pixels_per_radian(height_, field_of_view(camera)));
         !status) {
         return status;
     }
-    const f32 seconds = time_seconds.value_or(
-        std::chrono::duration<f32>(std::chrono::steady_clock::now() - time_origin_).count());
     const FoliageView looks = foliage_view(camera, seconds);
     const Mat4 terrain_stands = terrain_place_ ? terrain_place_->matrix : Mat4::identity();
     if (Status status = place_plants(looks, terrain_stands); !status) {
@@ -3148,6 +3314,10 @@ Status AuthoredFrame::render(const ser::World& world, const first_light::Camera&
     update_terrain_ground(world);
     if (auto status = update_ocean(world, eye); !status) {
         return status;
+    }
+    read_waters(world, static_cast<f64>(seconds));
+    if (Status entered = enter_water(world, camera, field_of_view(camera)); !entered) {
+        return entered;
     }
     for (const render::LightDescription& light : lights_) {
         sign_shading(light.kind);
@@ -3182,7 +3352,7 @@ Status AuthoredFrame::render(const ser::World& world, const first_light::Camera&
         sign_shading(exposure_.settings().sky_stops);
         sign_shading(studio_fill());
     }
-    if (Status made = fog_.update(world, static_cast<f64>(seconds),
+    if (Status made = fog_.update(world, static_cast<f64>(seconds), world_wind_,
                                   assembly_.description().color_format, assembly_.temporal());
         !made) {
         return made;
@@ -3195,6 +3365,9 @@ Status AuthoredFrame::render(const ser::World& world, const first_light::Camera&
         fog_.settings().append_to(said);
         sign_object(said.data(), said.size() * sizeof(f32));
     }
+    if (const Span<const f32> said = effects_.said(); !said.empty()) {
+        sign_object(said.data(), said.size() * sizeof(f32));
+    }
     if (!wind_buffer_.is_null()) {
         const EnvironmentFieldSlot field{0, wind_buffer_};
         if (Status bound = bindings_.set_environment_fields({&field, 1}); !bound) {
@@ -3204,6 +3377,12 @@ Status AuthoredFrame::render(const ser::World& world, const first_light::Camera&
     fit_sun(camera);
     if (Status room = sun_atlas_.make_room(sun_fit_.cascade_count); !room) {
         return room;
+    }
+    if (sun_softness_ > 0.0F) {
+        const rhi::Extent3D maps = sun_atlas_.extent();
+        if (Status room = sun_blocks_.make_room(*device_, maps.width, maps.height); !room) {
+            return room;
+        }
     }
     if (auto status = bind_scene_textures(); !status) {
         return status;
@@ -3239,7 +3418,7 @@ Status AuthoredFrame::render(const ser::World& world, const first_light::Camera&
         return prepared;
     }
 #if defined(CY_EDITOR_WINDOW_HAS_VFX)
-    if (Status prepared = prepare_vfx(*begun, preview, scene_vfx, eye); !prepared) {
+    if (Status prepared = prepare_vfx(preview, scene_vfx, eye); !prepared) {
         (void)device_->end_frame();
         return prepared;
     }
@@ -3252,6 +3431,7 @@ Status AuthoredFrame::render(const ser::World& world, const first_light::Camera&
     Status ended = device_->end_frame();
     last_frame_ms_ =
         std::chrono::duration<f64, std::milli>(std::chrono::steady_clock::now() - started).count();
+    lamp_shadows_.ended(result.has_value() && ended.has_value());
     if (!result) {
         return result;
     }
@@ -3265,9 +3445,10 @@ Status AuthoredFrame::render(const ser::World& world, const first_light::Camera&
 }
 
 #if defined(CY_EDITOR_WINDOW_HAS_VFX)
-Status AuthoredFrame::prepare_vfx(u32 slot, const vfx::SimulationWorld* preview,
+Status AuthoredFrame::prepare_vfx(const vfx::SimulationWorld* preview,
                                   const vfx::SimulationWorld* scene_vfx, Vec3 eye) noexcept {
     vfx_renderer_.reset_report();
+    vfx_drawn_ = false;
     if (preview == nullptr && scene_vfx == nullptr) {
         return ok();
     }
@@ -3296,10 +3477,18 @@ Status AuthoredFrame::prepare_vfx(u32 slot, const vfx::SimulationWorld* preview,
         vfx_published_.emitters += preview_report.emitters;
         vfx_published_.dropped += preview_report.dropped;
     }
-    if (Status uploaded = vfx_renderer_.upload(slot, vfx_records_.span()); !uploaded) {
-        return uploaded;
-    }
+    vfx_drawn_ = true;
     return recorder_.add_extension(vfx_renderer_.extension());
+}
+
+Status AuthoredFrame::upload_vfx(u32 slot) noexcept {
+    if (!vfx_drawn_) {
+        return ok();
+    }
+    if (in_water_) {
+        sink_particles(*in_water_, vfx_records_.span());
+    }
+    return vfx_renderer_.upload(slot, vfx_records_.span());
 }
 #endif
 
@@ -3327,7 +3516,8 @@ Status AuthoredFrame::publish(const first_light::Camera& camera,
             return status;
         }
         render::DrawKeyInputs key;
-        key.layer = render::SortLayer::Opaque;
+        key.layer = seen_through(visible.materials) ? render::SortLayer::Transparent
+                                                    : render::SortLayer::Opaque;
         key.view_depth = length(centre);
         render::DrawItem item;
         item.key = render::make_sort_key(key);
@@ -3477,6 +3667,12 @@ Status AuthoredFrame::declare_skinning() noexcept {
 Status AuthoredFrame::capture(u32 slot, const ser::World& world, const first_light::Camera& camera,
                               bool editor_lighting, std::optional<f32> time_seconds) noexcept {
     graph_.reset();
+    if (frame_timer_.created()) {
+        frame_timer_.advance();
+        graph_.add_pass("frame timer begin", rhi::QueueKind::Graphics)
+            .side_effect()
+            .record(&AuthoredFrame::record_frame_begin, this);
+    }
     const Vec3 eye{static_cast<f32>(camera.position[0]), static_cast<f32>(camera.position[1]),
                    static_cast<f32>(camera.position[2])};
     const Vec3 forward = camera.forward;
@@ -3497,8 +3693,11 @@ Status AuthoredFrame::capture(u32 slot, const ser::World& world, const first_lig
     view.lights = lights_.span();
     view.sun_direction = Vec3{0.28F, 0.82F, 0.50F};
     view.atmosphere.stellar_illuminance *= exposure_.settings().sky_scale();
-    view.cut_surfaces = history_.settle({view_identity_, eye, forward});
+    const bool cut_surfaces = history_.settle({view_identity_, eye, forward});
     view.cut = history_.cuts_world();
+    // A frame drawn small is all it has without a history, and the upscaler finds for itself what
+    // of its own is another surface or lit another way.
+    view.cut_surfaces = effects_.upscale().active() ? view.cut : cut_surfaces;
     TextureRequest output;
     output.name = "editor authored output";
     output.format = kOutputFormat;
@@ -3518,6 +3717,11 @@ Status AuthoredFrame::capture(u32 slot, const ser::World& world, const first_lig
     bloom_.attach(assembly_, recorder_, graph_, view, exposure_.stops_in_force(), shows_light);
     // The glow has motion vectors to follow however fast the camera turns.
     bloom_.follow(!history_.cuts_world());
+    if (Status attached =
+            effects_.attach(assembly_, graph_, view, effect_view(projection, relative_view));
+        !attached) {
+        return attached;
+    }
     recorder_.set_black_background(exposure_.settings().authored);
     recorder_.set_shadow_targets(view.shadow_color, view.shadow_depth, kSunWorldTile);
     recorder_.set_sun_atlas(sun_atlas_.grown(), sun_fit_.cascade_count);
@@ -3534,6 +3738,9 @@ Status AuthoredFrame::capture(u32 slot, const ser::World& world, const first_lig
     if (ocean_enabled_) {
         ocean_->attach(sinks);
     }
+    if (Status status = attach_waters(view.cull.frustum, eye, sinks); !status) {
+        return status;
+    }
     sinks.surfaces = &AuthoredFrame::surfaces;
     sinks.surfaces_user = this;
     for (const FramePassKind kind : {FramePassKind::DepthPrepass, FramePassKind::Shadow,
@@ -3549,9 +3756,12 @@ Status AuthoredFrame::capture(u32 slot, const ser::World& world, const first_lig
     const Span<const FrameResourceRead> grass_reads = plants_->reads();
     sinks.passes[static_cast<usize>(FramePassKind::DepthPrepass)].reads = grass_reads;
     ShadowCullView spot_casters[kMaxSpotShadows];
-    const ResourceId lamp_shadows = attach_spot_shadows(world, view, spot_casters);
+    const ResourceId lamp_shadows =
+        lamp_shadows_.active()
+            ? attach_lamp_shadows(world, view, time_seconds.value_or(previous_frame_time_))
+            : attach_spot_shadows(world, view, spot_casters);
     // The shadow maps, the GI's view and the grass's two buffers.
-    FrameResourceRead opaque_reads[5];
+    FrameResourceRead opaque_reads[7];
     usize opaque_read_count = 0;
     for (const FrameResourceRead& read : grass_reads) {
         opaque_reads[opaque_read_count++] = read;
@@ -3559,10 +3769,19 @@ Status AuthoredFrame::capture(u32 slot, const ser::World& world, const first_lig
     if (shadow_light < lights_.size()) {
         opaque_reads[opaque_read_count++] =
             FrameResourceRead{view.shadow_color, rhi::Access::FragmentSampledRead};
+        if (sun_softness_ > 0.0F) {
+            opaque_reads[opaque_read_count++] = FrameResourceRead{sun_blocks_.import_into(graph_),
+                                                                  rhi::Access::FragmentSampledRead};
+            sinks.shadow_drawn = {&AuthoredFrame::sun_drawn, this};
+        }
     }
-    if (spot_shadow_count_ != 0U) {
+    if (lamp_shadows != kInvalidResource) {
         opaque_reads[opaque_read_count++] =
             FrameResourceRead{lamp_shadows, rhi::Access::FragmentSampledRead};
+        if (lamp_shadows_.active()) {
+            opaque_reads[opaque_read_count++] =
+                FrameResourceRead{lamp_shadows_.blocks(), rhi::Access::FragmentSampledRead};
+        }
     }
     const bool gi_attached = assembly_.description().global_illumination;
     if (gi_attached) {
@@ -3632,9 +3851,10 @@ Status AuthoredFrame::capture(u32 slot, const ser::World& world, const first_lig
         }
         const f32 seconds = time_seconds.value_or(
             std::chrono::duration<f32>(std::chrono::steady_clock::now() - time_origin_).count());
+        cloud_preview_->noise_turn = effects_.upscale().noise_turn();
         if (Status prepared =
-                cloud_preview_->prepare(*clouds, graph_, assembly_, camera, seconds, fov, to_sun,
-                                        exposure_.settings().sky_scale());
+                cloud_preview_->prepare(*clouds, graph_, assembly_, camera, seconds, world_wind_,
+                                        fov, to_sun, exposure_.settings().sky_scale());
             !prepared) {
             cloud_preview_.reset();
             return prepared;
@@ -3643,6 +3863,8 @@ Status AuthoredFrame::capture(u32 slot, const ser::World& world, const first_lig
         sky_pass = FramePassCallback{&CloudPreview::record, cloud_preview_.get(), {}};
         sky_pass.reads = Span<const FrameResourceRead>(&cloud_preview_->read, 1);
         drawn_sky_ = CloudPreview::mean_radiance(*clouds, exposure_.settings().sky_scale());
+        CloudPreview::gradient(*clouds, exposure_.settings().sky_scale(), drawn_zenith_,
+                               drawn_horizon_);
     }
     // After whatever draws the sky, which the fog stands in front of.
     if (fog_.active()) {
@@ -3652,6 +3874,7 @@ Status AuthoredFrame::capture(u32 slot, const ser::World& world, const first_lig
             return attached;
         }
     }
+    surround_waters(fog_.active() ? view.volumetric_fog : kInvalidResource, view.shadow_color);
     // A hill or a wall outside the picture still throws its shadow into it.
     ShadowCullView casters;
     ShadowCullView cascade_casters[kMaxSunCascades];
@@ -3666,6 +3889,8 @@ Status AuthoredFrame::capture(u32 slot, const ser::World& world, const first_lig
     exposure_.attach(graph_, shows_light,
                      sinks.passes[static_cast<usize>(FramePassKind::PostProcess)]);
     bloom_.time(sinks.passes[static_cast<usize>(FramePassKind::Bloom)]);
+    effects_.declare(sinks, exposure_.stops_in_force());
+    attach_glass(sinks);
     AssemblyReport report;
     if (Status status = assembly_.assemble(index_, view, sinks, graph_, report); !status) {
         return status;
@@ -3694,12 +3919,24 @@ Status AuthoredFrame::capture(u32 slot, const ser::World& world, const first_lig
                                   transforms_.span(), globals, material_offsets_);
     data.instance_ids = row_identities_.span();
     apply_lighting(data, editor_lighting, gi_attached);
+    if (Status settled = effects_.settle(data.view); !settled) {
+        return settled;
+    }
+    surround_glass(editor_lighting);
     if (ocean_enabled_) {
         if (auto status = ocean_->prepare(data, assembly_.sky(), lights_.span(), field_camera_);
             !status) {
             return status;
         }
     }
+    if (Status status = prepare_waters(data, forward, editor_lighting); !status) {
+        return status;
+    }
+#if defined(CY_EDITOR_WINDOW_HAS_VFX)
+    if (Status status = upload_vfx(slot); !status) {
+        return status;
+    }
+#endif
     if (Status status = bindings_.upload(slot, data); !status) {
         return status;
     }
@@ -3717,6 +3954,7 @@ void AuthoredFrame::fit_sun(const first_light::Camera& camera) noexcept {
     sun_light_ = static_cast<u32>(casting - lights_.begin());
     sun_shadows_ = sun_light_ < lights_.size() && !instances_.empty();
     sun_fit_ = {};
+    sun_softness_ = sun_shadows_ ? sun_softness(lights_[sun_light_]) : 0.0F;
     if (!sun_shadows_) {
         return;
     }
@@ -3744,11 +3982,60 @@ void AuthoredFrame::fit_sun(const first_light::Camera& camera) noexcept {
     // spend a rung on the air between them.
     scene.bounds = merge(scene.body, plants_->bounds());
     const Quat turned = lights_[sun_light_].transform.rotation;
-    sun_fit_ =
-        fit_sun_shadows(sun_cascade_settings(), seen, turned * Vec3{0.0F, 0.0F, -1.0F}, scene);
+    sun_fit_ = fit_sun_shadows(sun_cascade_settings(sun_softness_ > 0.0F), seen,
+                               turned * Vec3{0.0F, 0.0F, -1.0F}, scene);
     for (u32 index = 0; index < sun_fit_.cascade_count; ++index) {
         sun_clips_[index] = sun_cascade_clip(sun_fit_.cascades[index], sun_fit_.relative_to_clip);
     }
+}
+
+void AuthoredFrame::note_effects_without_file(const ser::World& world) {
+    const Span<const ser::WorldNode> nodes = world.nodes().span();
+    const effects::AuthoredGrade& grade = effects_.grade();
+    if (const auto node =
+            std::ranges::find(nodes, grade.settings().identity, &ser::WorldNode::identity);
+        grade.problem() != nullptr && node != nodes.end()) {
+        material_problems_.push_back(MaterialProblem{node->identity,
+                                                     std::string(world.text(node->name)),
+                                                     grade.settings().look, grade.problem()});
+    }
+    for (const u64 identity : effects_.decals().without_image()) {
+        const auto node = std::ranges::find(nodes, identity, &ser::WorldNode::identity);
+        if (node != nodes.end()) {
+            material_problems_.push_back(
+                MaterialProblem{identity, std::string(world.text(node->name)),
+                                field_reference(world, *node, "Decal", "image"),
+                                "the image of the decal is not an imported texture, or cannot be "
+                                "read, or the texture table is full: import and assign it again"});
+        }
+    }
+}
+
+effects::EffectView AuthoredFrame::effect_view(const Mat4& projection,
+                                               const Mat4& relative_view) const noexcept {
+    effects::EffectView seen;
+    seen.projection = projection;
+    seen.eye = Vec3{static_cast<f32>(field_camera_.x), static_cast<f32>(field_camera_.y),
+                    static_cast<f32>(field_camera_.z)};
+    seen.relative_to_view = relative_view;
+    seen.sun_shadows = sun_shadows_;
+    if (sun_shadows_) {
+        seen.to_sun = lights_[sun_light_].transform.rotation * Vec3{0.0F, 0.0F, 1.0F};
+    }
+    if (gi_lights_surfaces()) {
+        seen.gi_cell = gi_system_->field().voxel_size();
+    }
+    return seen;
+}
+
+void AuthoredFrame::sun_drawn(rendering::RenderGraph& graph, ResourceId maps, void* user) noexcept {
+    auto& self = *static_cast<AuthoredFrame*>(user);
+    u32 count = 0;
+    self.sun_tiles_[count++] = sun_world_tile(self.sun_atlas_.grown());
+    for (u32 index = 0; index < self.sun_fit_.cascade_count; ++index) {
+        self.sun_tiles_[count++] = sun_cascade_tile(index);
+    }
+    self.sun_blocks_.declare(graph, maps, {self.sun_tiles_, count});
 }
 
 fog::FogShadow AuthoredFrame::fog_shadow() const noexcept {
@@ -3803,6 +4090,10 @@ fog::FogLight AuthoredFrame::fog_light(u32 shadow_light, bool editor_lighting) c
 }
 
 bool AuthoredFrame::reads_spot_atlas() noexcept {
+    lamp_shadows_.follow(*device_, lights_.span());
+    if (lamp_shadows_.active()) {
+        return true;
+    }
     const bool casts = std::ranges::any_of(lights_, [](const render::LightDescription& light) {
         return light.kind == render::LightKind::Spot && light.casts_shadow;
     });
@@ -3838,7 +4129,12 @@ void AuthoredFrame::note_unshadowed_spots(const ser::World& world, const Frustum
     if (!spots_without_map(lights_.span(), view, {spot_shadows_, spot_shadow_count_}, without)) {
         return;  // Out of memory for a list of names; the frame goes on.
     }
-    for (const u32 light : without) {
+    name_unshadowed(world, without.span(), false);
+}
+
+void AuthoredFrame::name_unshadowed(const ser::World& world, Span<const u32> lights,
+                                    bool lamps) noexcept {
+    for (const u32 light : lights) {
         const u64 identity = lights_[light].stable_id;
         if (std::ranges::find(unshadowed_spots_, identity, &UnshadowedSpot::identity) !=
             unshadowed_spots_.end()) {
@@ -3847,8 +4143,92 @@ void AuthoredFrame::note_unshadowed_spots(const ser::World& world, const Frustum
         const auto nodes = world.nodes().span();
         const auto node = std::ranges::find(nodes, identity, &ser::WorldNode::identity);
         unshadowed_spots_.push_back(
-            {identity, node == nodes.end() ? std::string() : std::string(world.text(node->name))});
+            {identity, node == nodes.end() ? std::string() : std::string(world.text(node->name)),
+             lamps});
     }
+}
+
+Caster AuthoredFrame::caster_of(const SpatialEntry& entry, u32 slot) const noexcept {
+    Caster caster;
+    caster.key = entry.stable_id;
+    caster.bounds = entry.bounds;
+    caster.content = hash_bytes(&entry.bounds, sizeof(entry.bounds), 1U);
+    if (plants_->owns(entry.gpu_slot)) {
+        caster.restless = true;
+        return caster;
+    }
+    const auto add = [&caster](u64 part) { caster.content = hash_combine(caster.content, part); };
+    const Instance& placed = instances_[entry.gpu_slot];
+    const Mat4& matrix = current_models_[entry.gpu_slot].second;
+    add(hash_bytes(&matrix, sizeof(matrix), 1U));
+    // By what was loaded and not by the row it is in: an import and a sculpted tile are written
+    // over what was there.
+    add(meshes_[placed.mesh]->revision);
+    add(imports_taken_);
+    for (const u32 material : placed.materials) {
+        add(material);
+        const MaterialVariant* variant = variant_of(material);
+        if (variant != nullptr && variant->program) {
+            add(reinterpret_cast<uintptr_t>(variant->program.get()));
+            // Only a graph that moves its vertices has a shadow pipeline of its own.
+            caster.restless = caster.restless || !variant->program->shadow_pipeline.is_null();
+        }
+    }
+    if (const TerrainPatch* patch = patch_at(slot); patch != nullptr) {
+        caster.key = hash_combine(caster.key, patch->first_index);
+        add(patch->index_count);
+        add(patch->revision);
+    }
+    if ((entry.flags & kSpatialSkinned) != 0U) {
+        // Its vertices are this frame's own.
+        add(bindings_.uploads());
+    }
+    return caster;
+}
+
+Status AuthoredFrame::watch_casters() noexcept {
+    lamp_shadows_.begin();
+    const Span<const SpatialEntry> entries = index_.entries();
+    for (u32 slot = 0; slot < entries.size(); ++slot) {
+        if ((entries[slot].flags & kSpatialCastsShadow) == 0U) {
+            continue;
+        }
+        if (Status watched = lamp_shadows_.watch(caster_of(entries[slot], slot)); !watched) {
+            return watched;
+        }
+    }
+    return ok();
+}
+
+ResourceId AuthoredFrame::attach_lamp_shadows(const ser::World& world, AssemblyView& view,
+                                              f32 seconds) noexcept {
+    spot_shadow_count_ = instances_.empty()
+                             ? 0U
+                             : choose_spot_shadows(lights_.span(), view.cull.camera_position,
+                                                   view.cull.frustum, spot_shadows_);
+    if (spot_shadow_count_ == kMaxSpotShadows) {
+        note_unshadowed_spots(world, view.cull.frustum);
+    }
+    ShadowMoment moment;
+    moment.eye = view.cull.camera_position;
+    moment.view = view.cull.frustum;
+    const f32 passed = lamp_clock_.step({view_identity_, moment.eye, seconds});
+    moment.cut = passed >= ExposureClock::kWhole;
+    // A clock that stands still does not leave a shadow half there.
+    moment.seconds = std::max(passed, 1.0F / 60.0F);
+    if (!watch_casters() ||
+        !lamp_shadows_.plan(lights_.span(), {spot_shadows_, spot_shadow_count_}, moment, view)) {
+        // Out of memory for a list: the frame goes on without them.
+        lamp_shadows_.ended(false);
+        spot_shadow_count_ = 0;
+        view.spot_shadow_casters = {};
+        return kInvalidResource;
+    }
+    Array<u32> without(*allocator_);
+    if (lamps_without_map(lights_.span(), moment.view, lamp_shadows_.lamps(), without)) {
+        name_unshadowed(world, without.span(), true);
+    }
+    return lamp_shadows_.declare(graph_, recorder_, {skinned_reads_.data(), skinned_reads_.size()});
 }
 
 bool AuthoredFrame::gi_lights_surfaces() const noexcept {
@@ -3894,6 +4274,9 @@ fog::FogLamps AuthoredFrame::fog_lamps() const noexcept {
         shadow.size = kSpotShadowTile;
     }
     lamps.shadow_count = spot_shadow_count_;
+    if (lamp_shadows_.active()) {
+        lamp_shadows_.light_fog(lamps);
+    }
     lamps.lights = assembly_.lights();
     const ClusterAssignment& clusters = assembly_.clusters();
     lamps.grid = assembly_.cluster_grid();
@@ -3936,7 +4319,9 @@ void AuthoredFrame::apply_lighting(FrameUpload& data, bool editor_lighting,
     }
     if (sun_shadows_) {
         write_sun_shadows(shadow_slot_, sun_light_, sun_fit_, sun_cascade_settings().blend,
-                          sun_atlas_.grown(), data.view);
+                          sun_atlas_.grown(), data.view,
+                          sun_blocks_slot_ != kNoMaterialTexture ? sun_softness_ : 0.0F,
+                          sun_blocks_slot_);
         data.sun_cascades = {sun_clips_, sun_fit_.cascade_count};
     }
     if (fog_.active()) {
@@ -3948,7 +4333,11 @@ void AuthoredFrame::apply_lighting(FrameUpload& data, bool editor_lighting,
         assembly_.set_light_shadow_slot(spot_shadows_[index].light, index);
     }
     data.spot_shadows = {spot_clips_, spot_shadow_count_};
-    write_spot_shadows(spot_shadow_slot_, {spot_shadows_, spot_shadow_count_}, data.view);
+    write_spot_shadows(spot_shadow_slot_, {spot_shadows_, spot_shadow_count_}, data.view,
+                       lamp_blocks_slot_);
+    if (lamp_blocks_slot_ != kNoMaterialTexture) {
+        lamp_shadows_.apply(spot_shadow_slot_, assembly_, data);
+    }
     if (gi_attached) {
         gi_frame_->set_jitter(Vec2{data.view.temporal_jitter[0], data.view.temporal_jitter[1]});
         if (gi_lights_surfaces()) {
@@ -4004,9 +4393,14 @@ Status AuthoredFrame::copy_pixels() noexcept {
 Status AuthoredFrame::execute_capture(AssemblyReport& report) noexcept {
     Readback read{assembly_.resources().output, readback_, width_, height_, 0};
     record_pixel_capture(read);
-    Readback motion{assembly_.resources().velocity, motion_readback_, width_, height_,
-                    motion_row_length_};
+    Readback motion{assembly_.resources().velocity, motion_readback_, assembly_.render_width(),
+                    assembly_.render_height(), motion_row_length_};
     record_motion_capture(motion);
+    if (frame_timer_.created()) {
+        graph_.add_pass("frame timer end", rhi::QueueKind::Graphics)
+            .side_effect()
+            .record(&AuthoredFrame::record_frame_end, this);
+    }
     GraphExecutor executor(*allocator_, *device_);
     Status executed = assembly_.execute(executor, graph_, report);
     if (executed) {
@@ -4017,6 +4411,9 @@ Status AuthoredFrame::execute_capture(AssemblyReport& report) noexcept {
     }
     if (executed && ocean_enabled_) {
         executed = ocean_->recorded;
+    }
+    if (executed) {
+        executed = waters_recorded();
     }
     if (executed) {
         executed = copy_motion_readback(motion);
