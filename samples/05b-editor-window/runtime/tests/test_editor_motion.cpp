@@ -9,6 +9,7 @@
 #include <cy/core/assets/file.h>
 #include <cy/import/primitive.h>
 
+#include <chrono>
 #include <filesystem>
 #include <utility>
 
@@ -33,8 +34,7 @@ public:
     PanelProject()
         : root_(std::filesystem::temp_directory_path() /
                 ("cy-motion-" +
-                 std::to_string(
-                     std::filesystem::file_time_type::clock::now().time_since_epoch().count()))) {
+                 std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()))) {
         std::filesystem::create_directories(root_ / ".cy" / "cooked");
         const std::filesystem::path block(kBlock);
         std::filesystem::create_directories(root_ / block.parent_path());
