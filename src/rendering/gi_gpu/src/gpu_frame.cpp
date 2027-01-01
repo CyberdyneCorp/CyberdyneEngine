@@ -28,9 +28,40 @@ namespace {
     scene.max_window_bricks = std::max(scene.max_window_bricks, bricks);
     scene.max_brick_slots =
         std::max(scene.max_brick_slots, field.levels * bricks * bricks * bricks);
-    // Room for the cards a running world adds: what it holds now, twice over.
-    scene.max_cards = std::max(scene.max_cards, (system.surfaces().page_count() * 2U) + 1024U);
+    scene.max_cards = std::max(scene.max_cards, card_room(system.surfaces().pages().size()));
     return scene;
+}
+
+/// A departed thing threw light about as far as it was large.
+[[nodiscard]] Aabb lit_by(const Aabb& gone) noexcept {
+    const Vec3 size = gone.size();
+    const f32 reach = std::max({size.x, size.y, size.z});
+    const Vec3 grown{reach, reach, reach};
+    return Aabb::from_min_max(gone.min - grown, gone.max + grown);
+}
+
+/// The places the system's last update took light from, in as many boxes as the resolve forgets.
+[[nodiscard]] u32 forgotten(Span<const Aabb> departures,
+                            Aabb (&out)[gi::kScreenHistoryRegions]) noexcept {
+    u32 count = 0;
+    for (const Aabb& gone : departures) {
+        const Aabb box = lit_by(gone);
+        if (count < gi::kScreenHistoryRegions) {
+            out[count++] = box;
+            continue;
+        }
+        // More than it can hold: the one that this one makes the least larger takes it in.
+        const auto growth = [&box](const Aabb& held) {
+            const Vec3 merged = merge(held, box).size();
+            const Vec3 own = held.size();
+            return (merged.x * merged.y * merged.z) - (own.x * own.y * own.z);
+        };
+        Aabb& into = *std::min_element(out, out + count, [&growth](const Aabb& a, const Aabb& b) {
+            return growth(a) < growth(b);
+        });
+        into = merge(into, box);
+    }
+    return count;
 }
 
 }  // namespace
@@ -238,6 +269,10 @@ Status GpuGiFrame::prepare(RenderGraph& graph, const GpuGiFrameView& view, u64 f
     resolve_view.relative_to_view = view.relative_to_view;
     if (Status began = resolve_.begin_frame(resolve_view, frame); !began) {
         return began;
+    }
+    Aabb gone[gi::kScreenHistoryRegions];
+    if (const u32 count = forgotten(system.departures(), gone); count != 0) {
+        resolve_.set_invalidated({gone, count});
     }
     if (hardware_) {
         if (Status declared = structures_->declare(graph); !declared) {

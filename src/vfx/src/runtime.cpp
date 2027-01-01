@@ -749,8 +749,8 @@ namespace {
 }  // namespace
 
 Status publish_sprites(const SimulationWorld& world, const Vec3& camera_position, u32 capacity,
-                       Array<rendering::particles::ParticleInstance>& out,
-                       PublishReport& report) noexcept {
+                       Array<rendering::particles::ParticleInstance>& out, PublishReport& report,
+                       Span<const u64> without) noexcept {
     out.clear();
     report = PublishReport{};
     if (Status reserved = out.reserve(capacity); !reserved) {
@@ -764,7 +764,8 @@ Status publish_sprites(const SimulationWorld& world, const Vec3& camera_position
         const auto importance = static_cast<ImportanceClass>(rank);
         for (const EffectInstance& instance : world.instances()) {
             if (!instance.active || instance.system == nullptr ||
-                instance.importance != importance) {
+                instance.importance != importance ||
+                (instance.owner != 0 && std::ranges::binary_search(without, instance.owner))) {
                 continue;
             }
             const u32 emitters = static_cast<u32>(instance.system->emitters().size());

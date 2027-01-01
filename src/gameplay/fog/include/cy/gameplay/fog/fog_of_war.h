@@ -143,6 +143,9 @@ public:
     [[nodiscard]] CellState cell(TeamId team, u32 x, u32 z) const noexcept;
     /// The state of the cell holding a world position. Off the grid is `Unexplored`.
     [[nodiscard]] CellState at(TeamId team, i64 x_raw, i64 z_raw) const noexcept;
+    /// The teams for whom the cell holding a world position is `Visible`, one bit each from team 1.
+    /// 0 off the grid.
+    [[nodiscard]] u32 seen_by(i64 x_raw, i64 z_raw) const noexcept;
     /// How `observer` sees the unit `id` of the last update. Its own team's units and its allies'
     /// are `Visible`; a unit the last update did not hold is `Ghost` if `observer` remembers it and
     /// `Hidden` otherwise.

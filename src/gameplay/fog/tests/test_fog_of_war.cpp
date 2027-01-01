@@ -163,6 +163,25 @@ CY_TEST_CASE("fog: allies that share vision see what either sees, and nobody els
     CY_CHECK_FALSE(fog.share_vision(kBlue, 33).has_value());
 }
 
+CY_TEST_CASE("fog: the teams that see a place are those for whom it is visible") {
+    FogOfWar fog(allocator());
+    CY_REQUIRE(fog.create(grid(24, 24)).has_value());
+    CY_REQUIRE(fog.share_vision(kBlue, kGreen).has_value());
+    const FogUnit units[] = {unit(1, kBlue, centre(4), centre(4), metres(3)),
+                             unit(2, kRed, centre(6), centre(4), metres(3))};
+    CY_REQUIRE(fog.update(units, 1).has_value());
+    for (i64 x = 0; x < 24; ++x) {
+        u32 expected = 0;
+        for (const TeamId team : {kBlue, kRed, kGreen}) {
+            const bool sees = fog.at(team, centre(x), centre(4)) == CellState::Visible;
+            expected |= sees ? 1U << (team - 1U) : 0U;
+        }
+        CY_CHECK_EQ(fog.seen_by(centre(x), centre(4)), expected);
+    }
+    CY_CHECK_EQ(fog.seen_by(centre(5), centre(4)), 0b111U);
+    CY_CHECK_EQ(fog.seen_by(centre(-1), centre(4)), 0U);
+}
+
 CY_TEST_CASE("fog: another team's unit is seen only inside vision, and a mobile one is forgotten") {
     FogOfWar fog(allocator());
     CY_REQUIRE(fog.create(grid(32, 8)).has_value());

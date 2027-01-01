@@ -626,6 +626,144 @@ CY_TEST_CASE("a health bar is over the hurt whom the player may see, and nobody 
     yard_.game->set_interface(nullptr);
 }
 
+namespace {
+
+/// `siege`, where a mark may be made and each team's sight set.
+struct Marked {
+    Yard yard;
+
+    Marked() : yard(text()) {
+        CY_REQUIRE(yard.start().has_value());
+        yard.run(3);
+        mark_.struct_size = sizeof(mark_);
+        mark_.half_extent[0] = mark_.half_extent[1] = mark_.half_extent[2] = 0.5F;
+        CY_REQUIRE_EQ(table().decal_find_material(&yard.game->host(), "Scorch", &mark_.material),
+                      CY_RESULT_OK);
+    }
+    ~Marked() { yard.game->stop(); }
+    Marked(const Marked&) = delete;
+    Marked& operator=(const Marked&) = delete;
+
+    [[nodiscard]] static const CyInterface& table() {
+        return *cy_get_interface(CY_ABI_MAJOR, CY_ABI_MINOR);
+    }
+    [[nodiscard]] static std::string text() {
+        std::string out = siege();
+        out.insert(out.find("node 0 "),
+                   "type 12 runtime \"Decal\"\n  field 40 bool \"enabled\" \"\"\n");
+        return out + node(9, "Scorch", "0 0 0", "  component 12\n    field 40 false\n");
+    }
+
+    CyDecal mark(f32 along, f32 importance = 0.0F) {
+        mark_.pose.position[0] = along;
+        mark_.pose.position[2] = along;
+        mark_.importance = importance;
+        CyDecal made = CY_DECAL_NULL;
+        CY_REQUIRE_EQ(table().decal_spawn(&yard.game->host(), &mark_, &made), CY_RESULT_OK);
+        return made;
+    }
+    /// Where the marks of the picture are.
+    [[nodiscard]] std::vector<f32> shown() const {
+        cy::game_backend::PlayPicture picture;
+        yard.game->gather_picture(picture);
+        std::vector<f32> places;
+        places.reserve(picture.marks.size());
+        for (const auto& each : picture.marks) {
+            places.push_back(each.placed.center.x);
+        }
+        return places;
+    }
+    /// How far the one at `ordinal` sees, for `team`.
+    void see(u32 ordinal, u32 team, cy::i64 metres, u32 flags = 0) {
+        CyFogVision vision{};
+        vision.struct_size = sizeof(vision);
+        vision.team = team;
+        vision.flags = flags;
+        vision.reveal_radius = metres * (cy::i64{1} << 32);
+        const CyEntity whom =
+            cy::abi::to_abi(yard.session->entity_for(yard.world.nodes()[ordinal].identity));
+        CY_REQUIRE_EQ(table().fog_set_vision(&yard.game->host(), whom, &vision), CY_RESULT_OK);
+    }
+
+private:
+    CyDecalDesc mark_{};
+};
+
+}  // namespace
+
+CY_TEST_CASE("a mark made in the fog shows once its place has been seen, and then stays") {
+    // REGRESSION. A mark was in the picture from the step it was made, wherever that was.
+    Marked play;
+    (void)play.mark(4.0F);
+    (void)play.mark(16.0F);
+    CY_CHECK(play.shown() == std::vector<f32>{4.0F});
+    play.see(1, 1, 30);
+    play.yard.run(1);
+    CY_CHECK(play.shown() == (std::vector<f32>{4.0F, 16.0F}));
+    play.see(1, 1, 6);
+    play.yard.run(1);
+    CY_CHECK(play.shown() == (std::vector<f32>{4.0F, 16.0F}));
+}
+
+CY_TEST_CASE("marks made in the fog take none out of the picture, however many they are") {
+    // REGRESSION. The hidden ones shared the budget of the shown: 256 of them, and what the player
+    // was looking at was gone, which told that somebody fired out of sight.
+    Marked play;
+    (void)play.mark(4.0F, 0.1F);
+    for (u32 index = 0; index < 600U; ++index) {
+        (void)play.mark(16.0F, 0.9F);
+    }
+    CY_CHECK(play.shown() == std::vector<f32>{4.0F});
+    play.yard.run(1);
+    CY_CHECK(play.shown() == std::vector<f32>{4.0F});
+}
+
+CY_TEST_CASE("each team has seen its own marks, whichever is shown") {
+    // REGRESSION. Only the shown team's sight was kept, and only of what was drawn: a picture of
+    // the other side had none of the marks that it had seen, nor one gone on with undrawn.
+    Marked play;
+    play.see(1, 1, 5);
+    play.see(3, 2, 3);
+    play.yard.run(1);
+    (void)play.mark(4.0F);
+    (void)play.mark(16.0F);
+    play.yard.run(1);
+    // Red's far tower goes blind. What it saw it has seen, with no picture taken of it.
+    play.see(5, 2, 1);
+    play.yard.run(2);
+    CY_CHECK(play.shown() == std::vector<f32>{4.0F});
+    CY_REQUIRE_EQ(Marked::table().fog_show(&play.yard.game->host(), 2), CY_RESULT_OK);
+    play.yard.run(1);
+    CY_CHECK(play.shown() == (std::vector<f32>{4.0F, 16.0F}));
+    CY_REQUIRE_EQ(Marked::table().fog_show(&play.yard.game->host(), 1), CY_RESULT_OK);
+    play.yard.run(1);
+    CY_CHECK(play.shown() == std::vector<f32>{4.0F});
+}
+
+CY_TEST_CASE("a building seen once and lost stays in the picture, and so in what lights it") {
+    // `PlayPicture::hidden` is the one list for both.
+    Marked play;
+    const auto hides = [&play](u32 ordinal) {
+        cy::game_backend::PlayPicture picture;
+        play.yard.game->gather_picture(picture);
+        return std::ranges::binary_search(picture.hidden,
+                                          play.yard.world.nodes()[ordinal].identity);
+    };
+    for (const u32 building : {kNear, kFar}) {
+        play.see(building, 2, 2, CY_FOG_LEAVES_GHOST);
+    }
+    play.yard.run(1);
+    CY_CHECK_FALSE(hides(kNear));
+    CY_CHECK(hides(kFar));
+    // Blue goes blind.
+    play.see(1, 1, 1);
+    play.see(2, 1, 1);
+    play.yard.run(1);
+    CY_CHECK_FALSE(hides(kNear));
+    CY_CHECK_FALSE(hides(kNear + 1));  // Its roof.
+    CY_CHECK(hides(kFar));
+}
+
 // --- A play that is gone on with -----------------------------------------------------------------
 
 namespace {

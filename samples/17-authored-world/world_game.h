@@ -6,16 +6,19 @@
 
 #include <cy/servers/input/server.h>
 
+#include <functional>
 #include <optional>
+#include <vector>
 
 #include "authored_ui.h"
+#include "frame_log.h"
 #include "play_host.h"
 #include "world_play.h"
 #include "world_view.h"
 
 namespace sample::authored {
 
-class WorldGame final : public cy::play::PlayGame {
+class WorldGame : public cy::play::PlayGame {
 public:
     /// `view` draws `width` by `height`, or is null in a run with no picture.
     /// `device` is where it is heard, or null. `ui` is what its interface is made of, or null.
@@ -40,6 +43,8 @@ public:
     [[nodiscard]] cy::Status start(const std::string& directory, const std::string& library,
                                    std::string& detail);
     [[nodiscard]] WorldPlay& play() noexcept { return play_; }
+    /// Called with each picture that is kept in the host's memory, and the number of its frame.
+    std::function<cy::Status(cy::u64, cy::Span<const cy::u32>)> on_picture;
 
     [[nodiscard]] cy::input::InputServer& input() noexcept override { return input_; }
     /// For the player's volumes. The adapter is not given: the play host would send a cue that
@@ -54,6 +59,9 @@ public:
     [[nodiscard]] cy::Expected<cy::play::PresentSource, cy::Error> draw() noexcept override;
     [[nodiscard]] bool finished() noexcept override { return play_.finished(); }
     [[nodiscard]] bool starts_over() noexcept override { return play_.starts_over(); }
+    /// What the device spent on the picture, pass by pass, and on whom. It is timed from the first
+    /// frame that is asked about.
+    [[nodiscard]] cy::Span<const cy::play::FrameScope> frame_scopes() noexcept override;
 
 private:
     [[nodiscard]] cy::Status declare_flight() noexcept;
@@ -75,6 +83,8 @@ private:
     cy::u32 width_;
     cy::u32 height_;
     cy::f32 seconds_ = 0.0F;
+    cy::u64 pictures_ = 0;
+    std::vector<cy::play::FrameScope> scopes_;
     cy::input::ActionId move_ = cy::input::kInvalidAction;
     cy::input::ActionId turn_ = cy::input::kInvalidAction;
     cy::input::ActionId mouse_ = cy::input::kInvalidAction;

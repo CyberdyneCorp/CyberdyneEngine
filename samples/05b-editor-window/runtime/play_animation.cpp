@@ -3,6 +3,7 @@
 
 #include "shared_workers.h"
 
+#include <algorithm>
 #include <utility>
 
 namespace cy::sample::editor_window {
@@ -33,23 +34,47 @@ void PlayAnimation::stop() noexcept {
     play_ = nullptr;
 }
 
-Span<const AnimatedNode> PlayAnimation::posed(const scene::serialization::World& world) {
-    posed_.clear();
+void PlayAnimation::gather(const scene::serialization::World& world, Span<const u64> hidden) {
+    rows_.clear();
+    drawn_.clear();
     if (play_ == nullptr || animation_.rigs().empty()) {
-        return {};
+        return;
     }
     for (u32 row = 0; row < world.nodes().size(); ++row) {
         const scene::serialization::WorldNode& node = world.nodes()[row];
+        if (node.shown() && !std::ranges::binary_search(hidden, node.identity)) {
+            rows_.push_back(row);
+            drawn_.push_back(play_->entity_at(row));
+        }
+    }
+}
+
+Span<const AnimatedNode> PlayAnimation::posed_rows(const scene::serialization::World& world) {
+    posed_.clear();
+    for (usize index = 0; index < rows_.size(); ++index) {
         game_backend::AnimatedPose pose;
-        if (!node.shown() || !animation_.pose_of(play_->entity_at(row), pose) ||
-            pose.mesh.is_nil()) {
+        if (!animation_.pose_of(drawn_[index], pose) || pose.mesh.is_nil()) {
             continue;
         }
         char mesh[AssetId::kTextLength + 1] = {};
         (void)pose.mesh.format(mesh);
-        posed_.push_back({node.identity, mesh, pose.matrices});
+        posed_.push_back({world.nodes()[rows_[index]].identity, mesh, pose.matrices});
     }
     return {posed_.data(), posed_.size()};
+}
+
+Span<const AnimatedNode> PlayAnimation::posed(const scene::serialization::World& world) {
+    gather(world, {});
+    return posed_rows(world);
+}
+
+Span<const AnimatedNode> PlayAnimation::posed_for(const scene::serialization::World& world,
+                                                  const game_backend::PoseViewer& viewer,
+                                                  Span<const u64> hidden) {
+    gather(world, hidden);
+    // One that could not be blended is drawn as the last tick posed it.
+    (void)animation_.present(viewer, {drawn_.data(), drawn_.size()});
+    return posed_rows(world);
 }
 
 }  // namespace cy::sample::editor_window

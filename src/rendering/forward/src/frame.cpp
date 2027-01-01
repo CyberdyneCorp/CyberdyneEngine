@@ -279,7 +279,10 @@ PassId declare_shadow(RenderGraph& graph, FrameState& state) noexcept {
         return kInvalidPass;
     }
     PassBuilder builder = graph.add_pass("directional shadow", QueueKind::Graphics);
-    builder.write(description.shadow_color, Access::ColorAttachmentWrite);
+    // One texture where the maps are depth alone.
+    if (description.shadow_color != description.shadow_depth) {
+        builder.write(description.shadow_color, Access::ColorAttachmentWrite);
+    }
     builder.write(description.shadow_depth, Access::DepthStencilAttachmentWrite);
     if (valid(state.resources->draw_instances)) {
         builder.read(state.resources->draw_instances, Access::VertexStorageRead);

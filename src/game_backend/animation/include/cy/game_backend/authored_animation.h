@@ -27,6 +27,7 @@
 #include <cy/core/memory/allocator.h>
 #include <cy/core/values/asset_id.h>
 #include <cy/ecs/world.h>
+#include <cy/game_backend/distant_poses.h>
 
 #include <memory>
 #include <string>
@@ -48,7 +49,7 @@ struct RigProblem {
     std::string reason;
 };
 
-/// An entity's pose, as the last tick left it.
+/// An entity's pose, as the last tick left it or `AuthoredAnimation::present` has it drawn.
 struct AnimatedPose {
     /// The skinned mesh its rig was baked for; nil when it has none.
     AssetId mesh;
@@ -74,6 +75,15 @@ public:
 
     [[nodiscard]] Status tick(f32 seconds) noexcept;
     [[nodiscard]] Status begin_frame() noexcept;
+
+    /// The next picture is seen from there and has `drawn` in it: `pose_of` answers for it, until
+    /// the next tick. Those that are small in it are posed every few ticks and drawn in between
+    /// (`DistantPoses`). A host that never says is given the pose of the last tick for all.
+    [[nodiscard]] Status present(const PoseViewer& viewer, Span<const ecs::Entity> drawn) noexcept;
+    /// Of those, how many are drawn between two poses.
+    [[nodiscard]] u32 distant() const noexcept;
+    /// Poses worked out since the start, for every tick and ahead of it.
+    [[nodiscard]] u64 poses_worked_out() const noexcept;
 
     /// What a host binds as `game.animation`; null while stopped.
     [[nodiscard]] abi::game::AnimationBackend* backend() noexcept;

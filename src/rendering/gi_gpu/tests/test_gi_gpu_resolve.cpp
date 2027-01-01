@@ -703,6 +703,27 @@ struct BudgetedFrame {
 
 }  // namespace
 
+CY_TEST_CASE("a world that asks for the half grid has it whatever its budget leaves the lever at") {
+    // Host only: the divisor is the resolve's own word, set before a device is asked for anything.
+    gi::IlluminationSystem system;
+    cy::rendering::gi_gpu::GpuScreenResolve resolve;
+    const gi::ScreenResolveSettings authored;
+    cy::rendering::gi_gpu::apply_levers(system, authored, resolve);
+    CY_CHECK_EQ(resolve.divisor(), 1U);
+    gi::GiRuntimeSettings settings = system.runtime_settings();
+    CY_CHECK_FALSE(settings.half_resolution);
+    settings.half_resolution = true;
+    CY_REQUIRE(system.set_runtime_settings(settings).has_value());
+    CY_CHECK(system.runtime_settings().half_resolution);
+    cy::rendering::gi_gpu::apply_levers(system, authored, resolve);
+    CY_CHECK_EQ(resolve.divisor(), 2U);
+    // And back, in place.
+    settings.half_resolution = false;
+    CY_REQUIRE(system.set_runtime_settings(settings).has_value());
+    cy::rendering::gi_gpu::apply_levers(system, authored, resolve);
+    CY_CHECK_EQ(resolve.divisor(), 1U);
+}
+
 CY_TEST_CASE(
     "over budget, the GI drops its levers in the declared order, its device cost falls "
     "with them, and it relaxes only with the arbiter's permission") {

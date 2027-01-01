@@ -373,7 +373,19 @@ CY_TEST_CASE("the sky's irradiance is reused while the atmosphere, the eye and t
         CY_CHECK_FALSE(walked.sky_rebuilt);
     }
 
-    // The camera climbs: the eye the sky is integrated from moves, and so does the irradiance.
+    // REGRESSION. The camera zooms out by 20 m: a rebuild of all of it was ten milliseconds of the
+    // frame. The table is built over frames now, and the irradiance comes in the one that takes it.
+    view.cull.camera_position.y += 20.0F;
+    for (u32 step = 1; step <= cy::rendering::sky::kSkyFollowFrames; ++step) {
+        const bool last = step == cy::rendering::sky::kSkyFollowFrames;
+        RenderGraph zooming(allocator());
+        AssemblyReport zoomed;
+        CY_REQUIRE(assembly.assemble(index, view, FrameSinks{}, zooming, zoomed).has_value());
+        CY_CHECK_EQ(zoomed.sky_rebuilt, last);
+        CY_CHECK_EQ(zoomed.sky_irradiance_reused, !last);
+    }
+
+    // The camera is cut to far above: all of it at once.
     view.cull.camera_position.y += 200.0F;
     RenderGraph third(allocator());
     AssemblyReport c;
@@ -625,6 +637,57 @@ CY_TEST_CASE("a cascade of the sun draws what casts into it, out of the frame's 
         CY_CHECK_EQ(assembly.cascade_casts(slot, 1), drawn[slot][1]);
         // The spots' views are not the cascades'.
         CY_CHECK_EQ(assembly.spot_casts(slot, 0), slot == 2U);
+    }
+}
+
+CY_TEST_CASE("the sun's map of the world leaves out what only a cascade's reader sees") {
+    FrameAssembly assembly(allocator());
+    CY_REQUIRE(assembly.initialize(make_description()).has_value());
+    SpatialIndex index(allocator());
+    // In the picture and near, near and behind the camera, and far behind it.
+    const f32 depth[3] = {-6.0F, 6.0F, 38.0F};
+    for (u32 which = 0; which < 3; ++which) {
+        SpatialEntry entry;
+        entry.bounds =
+            cy::Aabb::from_center_extents(Vec3{0.0F, 0.0F, depth[which]}, Vec3{0.5F, 0.5F, 0.5F});
+        entry.stable_id = 100U + which;
+        entry.gpu_slot = which;
+        entry.radius = 0.9F;
+        entry.layer_mask = 1U;
+        CY_REQUIRE(index.insert(entry).has_value());
+    }
+    cy::rendering::ShadowCullView world;
+    world.shadow_frustum = cy::Frustum::from_view_projection(
+        cy::orthographic_reversed_z(-40.0F, 40.0F, -40.0F, 40.0F, -40.0F, 40.0F));
+    world.light_direction = Vec3{0.0F, -1.0F, 0.0F};
+    world.tight = false;
+    const cy::rendering::ShadowCullView cascade = world;
+    const cy::render::LightDescription lights[] = {sun(1)};
+    AssemblyView view = make_view({lights, 1});
+    view.shadow_casters = &world;
+    view.sun_cascade_casters = {&cascade, 1};
+    RenderGraph graph(allocator());
+    AssemblyReport report;
+    CY_REQUIRE(assembly.assemble(index, view, FrameSinks{}, graph, report).has_value());
+    const u32 seen = report.draws;
+    CY_CHECK_EQ(report.unseen_caster_draws, 2U);
+    for (u32 slot = 0; slot < 3U; ++slot) {
+        CY_CHECK(assembly.sun_world_casts(slot));
+    }
+
+    // Now nobody nearer than twenty metres reads the world's map.
+    world.read_beyond = 20.0F;
+    world.floor = -1.0F;
+    graph.reset();
+    CY_REQUIRE(assembly.assemble(index, view, FrameSinks{}, graph, report).has_value());
+    CY_CHECK_EQ(report.draws, seen);
+    // The near one behind the camera is still a draw, once, and the cascade's alone.
+    CY_CHECK_EQ(report.unseen_caster_draws, 2U);
+    CY_CHECK_EQ(assembly.unseen_casters().size(), 2U);
+    const bool far[3] = {false, false, true};
+    for (u32 slot = 0; slot < 3U; ++slot) {
+        CY_CHECK_EQ(assembly.sun_world_casts(slot), far[slot]);
+        CY_CHECK(assembly.cascade_casts(slot, 0));
     }
 }
 

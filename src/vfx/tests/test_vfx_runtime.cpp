@@ -848,6 +848,46 @@ CY_TEST_CASE("the world publishes camera-relative sprite records, and the ring b
                  bounded.dropped);
 }
 
+CY_TEST_CASE("nothing is published of an effect whose owner is left out") {
+    // REGRESSION. The smoke of a unit in the fog of war was drawn where the unit was not.
+    Cooked cooked;
+    CY_REQUIRE(cooked.ok);
+    SimulationWorld both(allocator());
+    SimulationWorld seen(allocator());
+    CY_REQUIRE(both.initialize(small_world()).has_value());
+    CY_REQUIRE(seen.initialize(small_world()).has_value());
+    EffectSpawn mine;
+    mine.position = Vec3{2.0F, 0.0F, -6.0F};
+    mine.owner = 7;
+    EffectSpawn theirs;
+    theirs.position = Vec3{-2.0F, 0.0F, -6.0F};
+    theirs.owner = 9;
+    for (SimulationWorld* world : {&both, &seen}) {
+        CY_REQUIRE(world->play(*cooked, mine).has_value());
+    }
+    CY_REQUIRE(both.play(*cooked, theirs).has_value());
+    StepReport report;
+    for (u32 frame = 0; frame < 40U; ++frame) {
+        CY_REQUIRE(both.step(1.0F / 60.0F, report).has_value());
+        CY_REQUIRE(seen.step(1.0F / 60.0F, report).has_value());
+    }
+    const auto published = [](const SimulationWorld& world, Span<const u64> without) {
+        Array<rendering::particles::ParticleInstance> records(allocator());
+        PublishReport told;
+        CY_REQUIRE(publish_sprites(world, Vec3{}, 4096, records, told, without).has_value());
+        CY_CHECK_EQ(told.particles, records.size());
+        CY_CHECK_EQ(told.dropped, 0U);
+        return told.particles;
+    };
+    const u64 hidden[] = {3, 9};
+    const u32 one = published(seen, {});
+    CY_CHECK_GT(one, 0U);
+    CY_CHECK_EQ(published(both, {}), 2U * one);
+    CY_CHECK_EQ(published(both, {hidden, 2}), one);
+    // An effect that is no node's is nobody's to hide.
+    CY_CHECK_EQ(published(both, {hidden, 1}), 2U * one);
+}
+
 CY_TEST_CASE("mesh particles are published as instance rows with no entity anywhere") {
     // `vfx-system`: mesh particles "SHALL NOT require ECS entities, per-particle CPU submission, or
     // CPU readback". The plume declares no `mesh` attribute, so it publishes no mesh rows — which

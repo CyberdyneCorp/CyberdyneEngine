@@ -493,8 +493,37 @@ Status SkinnedScene::set_pose(SkinnedInstance instance, u32 pose_offset) noexcep
     return ok();
 }
 
+Status SkinnedScene::set_previous_pose(SkinnedInstance instance, u32 pose_offset) noexcept {
+    if (instance_of(instance) == nullptr) {
+        return fail(ErrorCode::NotFound, "skinned scene: this handle names no live instance");
+    }
+    Instance& slot = instances_[instance.index];
+    if (static_cast<u64>(pose_offset) + meshes_[slot.mesh].bone_count > desc_.max_pose_matrices) {
+        return fail(ErrorCode::OutOfRange,
+                    "skinned scene: the instance's last bones run past the end of the pose buffer");
+    }
+    slot.previous_pose_offset = pose_offset;
+    slot.previous_posed = true;
+    return ok();
+}
+
 // --- The pass
 // -------------------------------------------------------------------------------------
+
+Expected<GpuSkinConstants, Error> SkinnedScene::constants_for(const Instance& slot, u32 pose_offset,
+                                                              u32 half) const noexcept {
+    const Mesh& mesh = meshes_[slot.mesh];
+    render::geometry::SkinningDescriptor descriptor;
+    descriptor.vertex_count = mesh.vertex_count;
+    descriptor.bone_count = mesh.bone_count;
+    descriptor.retained_bones = mesh.bone_count;
+    descriptor.pose_offset = pose_offset;
+    descriptor.influences = mesh.influences;
+    descriptor.method = slot.method;
+    descriptor.source = render::geometry::PoseSource::GpuPoseWorld;
+    return render::geometry::make_skin_constants(descriptor, true, mesh.first_vertex,
+                                                 slot.first_output + (half * mesh.vertex_count));
+}
 
 Status SkinnedScene::prepare_dispatches(u64 frame_index) noexcept {
     dispatched_.clear();
@@ -506,22 +535,25 @@ Status SkinnedScene::prepare_dispatches(u64 frame_index) noexcept {
         if (!slot.live || !slot.posed) {
             continue;
         }
-        const Mesh& mesh = meshes_[slot.mesh];
-        render::geometry::SkinningDescriptor descriptor;
-        descriptor.vertex_count = mesh.vertex_count;
-        descriptor.bone_count = mesh.bone_count;
-        descriptor.retained_bones = mesh.bone_count;
-        descriptor.pose_offset = slot.pose_offset;
-        descriptor.influences = mesh.influences;
-        descriptor.method = slot.method;
-        descriptor.source = render::geometry::PoseSource::GpuPoseWorld;
-        Expected<GpuSkinConstants, Error> constants = render::geometry::make_skin_constants(
-            descriptor, true, mesh.first_vertex,
-            slot.first_output + (halves.current * mesh.vertex_count));
+        Expected<GpuSkinConstants, Error> constants =
+            constants_for(slot, slot.pose_offset, halves.current);
         if (!constants.has_value()) {
             return make_unexpected(constants.error());
         }
         slot.constants = *constants;
+        // THE OTHER HALF IS LAST FRAME'S only when the instance was skinned in the frame before
+        // this one; on its first frame, or after a frame it sat out, the other half is stale.
+        slot.has_previous = slot.skinned_once && slot.skinned_frame + 1U == frame_index;
+        slot.skins_previous = !slot.has_previous && slot.previous_posed;
+        slot.previous_posed = false;
+        if (slot.skins_previous) {
+            constants = constants_for(slot, slot.previous_pose_offset, 1U - halves.current);
+            if (!constants.has_value()) {
+                return make_unexpected(constants.error());
+            }
+            slot.previous_constants = *constants;
+            slot.has_previous = true;
+        }
         if (Status pushed = dispatched_.push_back(index); !pushed) {
             return pushed;
         }
@@ -539,12 +571,18 @@ void SkinnedScene::record_skin(const PassContext& context, void* user) noexcept 
     // ONE DISPATCH PER INSTANCE, ONE PASS FOR ALL OF THEM. Each dispatch writes its own window of
     // the output, so no two dispatches of the pass touch the same vertex and none needs a barrier
     // against another.
-    for (const u32 index : self->dispatched_) {
-        const GpuSkinConstants& constants = self->instances_[index].constants;
+    const auto skin = [&](const GpuSkinConstants& constants) noexcept {
         commands.push_constants(
             self->pipeline_.layout, rhi::ShaderStage::Compute, 0,
             Span<const u8>(reinterpret_cast<const u8*>(&constants), sizeof(GpuSkinConstants)));
         commands.dispatch(detail::skin_groups(constants.vertex_count), 1, 1);
+    };
+    for (const u32 index : self->dispatched_) {
+        const Instance& slot = self->instances_[index];
+        skin(slot.constants);
+        if (slot.skins_previous) {
+            skin(slot.previous_constants);
+        }
     }
 }
 
@@ -615,11 +653,9 @@ Status SkinnedScene::declare(RenderGraph& graph, u64 frame_index) noexcept {
     stats_.passes = 1;
     stats_.dispatches = static_cast<u32>(dispatched_.size());
 
-    // THE OTHER HALF IS LAST FRAME'S only when the instance was skinned in the frame before this
-    // one; on its first frame, or after a frame it sat out, the other half is stale.
     for (const u32 index : dispatched_) {
         Instance& slot = instances_[index];
-        slot.has_previous = slot.skinned_once && slot.skinned_frame + 1U == frame_index;
+        stats_.dispatches += slot.skins_previous ? 1U : 0U;
         slot.skinned = true;
         slot.skinned_once = true;
         slot.skinned_frame = frame_index;

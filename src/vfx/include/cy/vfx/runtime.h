@@ -200,10 +200,13 @@ struct PublishReport {
 ///
 /// `capacity` is the renderer's ring capacity; a world with more live particles than that fills the
 /// ring in importance order — `Critical` first — and counts the rest.
+///
+/// Nothing is said of the effects of `without`, owners in ascending order: neither a record nor a
+/// number of the report.
 [[nodiscard]] Status publish_sprites(const SimulationWorld& world, const Vec3& camera_position,
                                      u32 capacity,
                                      Array<rendering::particles::ParticleInstance>& out,
-                                     PublishReport& report) noexcept;
+                                     PublishReport& report, Span<const u64> without = {}) noexcept;
 
 /// One mesh particle, as the renderer's GPU scene consumes it.
 ///

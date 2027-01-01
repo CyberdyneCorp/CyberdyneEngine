@@ -45,6 +45,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <memory>
 #include <numbers>
 #include <string>
@@ -519,6 +520,38 @@ CY_TEST_CASE("(e) the gather lever: bound, each gather lights the frame, and dif
     CY_CHECK_GT(between, 0U);
     write_picture(probes.pixels(), "gi_frame_probes.png");
     write_picture(per_pixel.pixels(), "gi_frame_per_pixel.png");
+    CY_CHECK_EQ(fixture.validation_errors(), 0U);
+}
+
+CY_TEST_CASE(
+    "(i) the half grid, filled in by the prepass's own depths and normals, is the full one") {
+    // Under the screen probes the full grid reads no guidance and the prepass writes none; the half
+    // grid's upsample weighs its four cells by it. Without it the fill has nothing to weigh by.
+    DeviceFixture fixture;
+    if (!fixture.has_gpu()) {
+        fixture.report_skip();
+        return;
+    }
+    GiFrameRun full(fixture, true, true, gi::GiMode::Dynamic, false, gi::GiGather::ScreenProbes);
+    CY_REQUIRE(full.render(6));
+    GiFrameRun half(fixture, true, true, gi::GiMode::Dynamic, false, gi::GiGather::ScreenProbes);
+    CY_REQUIRE(half.resolve().set_divisor(2).has_value());
+    CY_REQUIRE(half.render(6));
+    CY_REQUIRE_EQ(full.pixels().size(), half.pixels().size());
+    u32 far = 0;
+    for (usize pixel = 0; pixel < full.pixels().size(); ++pixel) {
+        for (u32 shift = 0; shift < 24; shift += 8) {
+            const i32 a = static_cast<i32>((full.pixels()[pixel] >> shift) & 0xFFU);
+            const i32 b = static_cast<i32>((half.pixels()[pixel] >> shift) & 0xFFU);
+            if (std::abs(a - b) > 8) {
+                far += 1;
+                break;
+            }
+        }
+    }
+    std::fprintf(stderr, "the half grid: %u of %zu pixels more than 8 levels from the full one\n",
+                 far, full.pixels().size());
+    CY_CHECK_LT(far, static_cast<u32>(full.pixels().size() / 100U));
     CY_CHECK_EQ(fixture.validation_errors(), 0U);
 }
 

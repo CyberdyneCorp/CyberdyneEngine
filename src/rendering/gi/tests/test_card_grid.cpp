@@ -17,7 +17,8 @@ using cy::u32;
 // `CardNeighbourGrid::build` counted the occupied cells by sorting every (cell, card) entry, and
 // every layout change of a surface cache — a cell streamed in, an object moved — paid that sort
 // over the whole cache. It now counts them with a hash set and sorts only within each bucket. Held
-// to the build as it was, written out here, buffer for buffer.
+// to the build as it was, written out here, buffer for buffer. A bucket was in cell order; it is
+// now by its entries' shells first, and the reference with it.
 
 namespace {
 
@@ -25,7 +26,17 @@ struct ReferenceEntry {
     cy::i32 cell[3] = {0, 0, 0};
     u32 handle = 0;
     u32 bucket = 0;
+    /// `CardNeighbourGrid::shells()`: how far the card is from the middle of the cell.
+    u32 shell = 0;
 };
+
+[[nodiscard]] u32 reference_shell(cy::Vec3 p, cy::i32 x, cy::i32 y, cy::i32 z, f32 cell) noexcept {
+    const cy::Vec3 middle = cy::Vec3{static_cast<f32>(x) + 0.5F, static_cast<f32>(y) + 0.5F,
+                                     static_cast<f32>(z) + 0.5F} *
+                            cell;
+    return static_cast<u32>(cy::length(p - middle) *
+                            (gi::CardNeighbourGrid::kShellsPerCell / cell));
+}
 
 [[nodiscard]] f32 reference_gap(f32 value, cy::i32 index, f32 cell) noexcept {
     return std::max({(static_cast<f32>(index) * cell) - value,
@@ -33,7 +44,8 @@ struct ReferenceEntry {
 }
 
 void reference_build(const std::vector<gi::SurfacePage>& pages, f32 radius, u32 max_buckets,
-                     std::vector<u32>& ranges, std::vector<u32>& handles) {
+                     std::vector<u32>& ranges, std::vector<u32>& handles,
+                     std::vector<u32>& shells) {
     const f32 cell = std::max(radius, 1.0e-3F);
     std::vector<ReferenceEntry> entries;
     for (u32 handle = 0; handle < pages.size(); ++handle) {
@@ -55,7 +67,8 @@ void reference_build(const std::vector<gi::SurfacePage>& pages, f32 radius, u32 
                     const f32 dy = reference_gap(p.y, y, cell);
                     const f32 dz = reference_gap(p.z, z, cell);
                     if ((dx * dx) + (dy * dy) + (dz * dz) <= reach) {
-                        entries.push_back(ReferenceEntry{{x, y, z}, handle, 0});
+                        entries.push_back(ReferenceEntry{
+                            {x, y, z}, handle, 0, reference_shell(p, x, y, z, cell)});
                     }
                 }
             }
@@ -95,12 +108,18 @@ void reference_build(const std::vector<gi::SurfacePage>& pages, f32 radius, u32 
         ranges[bucket * 2U] = running;
         running += ranges[(bucket * 2U) + 1U];
     }
+    // Within a bucket by shell, and within a shell in the order the sort above left.
+    std::ranges::stable_sort(entries, [](const ReferenceEntry& a, const ReferenceEntry& b) {
+        return a.shell < b.shell;
+    });
     handles.assign(running, 0U);
+    shells.assign(running, 0U);
     std::vector<u32> cursor(buckets);
     for (std::size_t bucket = 0; bucket < buckets; ++bucket) {
         cursor[bucket] = ranges[bucket * 2U];
     }
     for (const ReferenceEntry& entry : entries) {
+        shells[cursor[entry.bucket]] = entry.shell;
         handles[cursor[entry.bucket]++] = entry.handle;
     }
 }
@@ -125,7 +144,8 @@ CY_TEST_CASE("the card neighbour grid is the grid the full sort built, buffer fo
         CY_REQUIRE(grid.build({cards.data(), cards.size()}, 0.75F, max_buckets).has_value());
         std::vector<u32> ranges;
         std::vector<u32> handles;
-        reference_build(cards, 0.75F, max_buckets, ranges, handles);
+        std::vector<u32> shells;
+        reference_build(cards, 0.75F, max_buckets, ranges, handles, shells);
         CY_REQUIRE_EQ(grid.ranges().size(), ranges.size());
         CY_REQUIRE_EQ(grid.handles().size(), handles.size());
         bool same = true;
@@ -133,7 +153,8 @@ CY_TEST_CASE("the card neighbour grid is the grid the full sort built, buffer fo
             same = same && grid.ranges()[index] == ranges[index];
         }
         for (std::size_t index = 0; index < handles.size(); ++index) {
-            same = same && grid.handles()[index] == handles[index];
+            same = same && grid.handles()[index] == handles[index] &&
+                   u32{grid.shells()[index]} == shells[index];
         }
         CY_CHECK(same);
     }
@@ -191,6 +212,7 @@ CY_TEST_CASE("the card neighbour grid updated for the cards that moved is the gr
         }
         for (std::size_t index = 0; index < built.handles().size(); ++index) {
             same = same && updated.handles()[index] == built.handles()[index] &&
+                   updated.shells()[index] == built.shells()[index] &&
                    updated.positions()[index].x == built.positions()[index].x &&
                    updated.positions()[index].y == built.positions()[index].y &&
                    updated.positions()[index].z == built.positions()[index].z;

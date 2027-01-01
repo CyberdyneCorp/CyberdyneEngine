@@ -55,6 +55,8 @@
 #include <cy/rendering/culling/spatial.h>
 #include <cy/servers/render/types.h>
 
+#include <limits>
+
 namespace cy::jobs {
 class JobSystem;
 }  // namespace cy::jobs
@@ -250,6 +252,22 @@ struct ShadowCullView {
     /// "WHERE a light's shadow is rendered for multiple camera views in one frame, the tighter
     /// culling SHALL be disabled for that light so one shadow map is valid for all of them."
     bool tight = true;
+
+    /// WHO READS THE MAP. Only places farther from `eye` than `read_beyond`, metres: what is nearer
+    /// reads a finer map. A caster whose shadow ends within that distance is left out, and nobody
+    /// can tell. 0, the default, for a map that everything reads.
+    Vec3 eye{0.0F, 0.0F, 0.0F};
+    f32 read_beyond = 0.0F;
+    /// Nothing is lit below this height, so there a shadow ends. A light that does not travel
+    /// downwards has shadows of `sweep_distance`.
+    f32 floor = -std::numeric_limits<f32>::infinity();
+    /// How far beside a shadow a place still reads of it, metres.
+    f32 filter_width = 0.0F;
+    /// WHAT IS TOO SMALL TO SEE A SHADOW OF: a caster that is smaller across than `least_size`
+    /// metres, or than `least_angle` radians from `eye`, from wherever its shadow may lie. 0, the
+    /// default, leaves nothing out.
+    f32 least_size = 0.0F;
+    f32 least_angle = 0.0F;
 };
 
 struct ShadowCullStatistics {
@@ -259,6 +277,10 @@ struct ShadowCullStatistics {
     /// Rejected because, though inside the light's volume, they cannot cast into the camera
     /// frustum. The number that says whether the tighter test is earning its cost.
     u32 rejected_by_sweep = 0;
+    /// Rejected because a finer map has all that can be seen of their shadow.
+    u32 rejected_unread = 0;
+    /// Rejected because their shadow is smaller than a texel or a pixel.
+    u32 rejected_by_size = 0;
     u32 casters = 0;
 };
 
@@ -269,6 +291,12 @@ struct ShadowCullStatistics {
 /// wrong is keep a caster that could have been dropped.
 [[nodiscard]] bool casts_into_view(const Aabb& caster, const Frustum& camera_frustum,
                                    Vec3 light_direction, f32 sweep_distance) noexcept;
+
+/// Whether nobody who reads the map of `view` can be in the shadow of `caster`.
+[[nodiscard]] bool shadow_is_unread(const Aabb& caster, const ShadowCullView& view) noexcept;
+
+/// Whether the shadow of `caster` is too small to be seen, by `least_size` and `least_angle`.
+[[nodiscard]] bool shadow_is_tiny(const Aabb& caster, const ShadowCullView& view) noexcept;
 
 /// Produce one shadow view's caster list.
 [[nodiscard]] Status cull_shadow_casters(const SpatialIndex& index, const ShadowCullView& view,

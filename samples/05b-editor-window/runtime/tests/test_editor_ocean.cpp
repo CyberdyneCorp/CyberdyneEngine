@@ -843,6 +843,29 @@ rhi::Device* open_device(Allocator& alloc) {
 }
 }  // namespace
 
+/// From high over it, what a wave's slope hides from the smoothed normals is still seen from above.
+/// Turned over, it was flat patches greener than any of the sea, with the edges of its triangles.
+void the_far_sea_is_not_turned_over(AuthoredFrame& frame, Allocator& alloc) {
+    ser::World ocean(alloc);
+    read_ocean_only(ocean);
+    cy::sample::first_light::Camera camera = from_the_pier();
+    camera.position[0] = 236.0;
+    camera.position[1] = 60.0;
+    camera.position[2] = 262.0;
+    camera.forward = normalize(Vec3{0.05F, -0.62F, 1.0F});
+    constexpr usize kFar = usize{150} * kWidth;
+    usize green = 0;
+    for (const f32 seconds : {1.0F, 2.0F, 3.0F, 4.0F, 5.0F}) {
+        const auto high = capture(frame, ocean, "high", seconds, camera);
+        for (usize at = 0; at < kFar; ++at) {
+            const auto red = static_cast<i32>(high[at] & 0xffU);
+            green += static_cast<i32>((high[at] >> 8U) & 0xffU) - red > 10 ? 1U : 0U;
+        }
+    }
+    std::printf("from high over the sea %zu pixels are greener than it\n", green);
+    CY_CHECK_LT(green, 5U);
+}
+
 CY_TEST_CASE("the authored editor viewport renders Ocean edits from the world") {
     auto& alloc = system_allocator(MemoryDomain::Gpu);
     auto* device = open_device(alloc);
@@ -861,6 +884,7 @@ CY_TEST_CASE("the authored editor viewport renders Ocean edits from the world") 
         CY_REQUIRE(initialized.has_value());
         ocean_only(frame, alloc);
         compare(frame, alloc);
+        the_far_sea_is_not_turned_over(frame, alloc);
         a_new_wind_comes_up(frame, alloc);
         lakes_are_drawn(frame, alloc);
         lakes_follow_the_wind(frame, alloc);

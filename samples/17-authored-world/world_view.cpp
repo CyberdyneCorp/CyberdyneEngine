@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: MIT
 #include "world_view.h"
 
+#include <cy/terrain/detail.h>
+
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 
@@ -95,16 +98,17 @@ Status WorldView::start(const AuthoredWorld& world, const std::string& directory
     if (window::names_global_illumination(world.world) && frame_.global_illumination_supported()) {
         gi_ = std::make_unique<window::AuthoredGiWorld>(*allocator_, project_);
         gi_->bind(&world.world);
-        // Read and lit here, where a game loads, and not in its first picture.
-        gi_->set_sky_radiance(frame_.ambient_radiance(studio_light_));
-        (void)gi_->lights_frame();
+        // Read here, where a game loads. It is lit with the first picture, which knows what the
+        // player sees of the world.
+        gi_->prepare();
     }
     return cy::ok();
 }
 
-Status WorldView::draw(const Eye& eye, cy::f32 seconds, WorldPresence& presence,
-                       cy::gameplay::PlaySession& play) noexcept {
-    frame_.set_animated_nodes(presence.posed());
+Status WorldView::draw(const Eye& eye, cy::f32 seconds, WorldPresence& presence) noexcept {
+    frame_.set_animated_nodes(
+        presence.posed(eye.position, cy::terrain::pixels_per_radian(frame_.height(), eye.fov_y),
+                       frame_.hidden_nodes()));
     cy::sample::first_light::Camera camera;
     camera.position[0] = static_cast<cy::f64>(eye.position.x);
     camera.position[1] = static_cast<cy::f64>(eye.position.y);
@@ -116,11 +120,16 @@ Status WorldView::draw(const Eye& eye, cy::f32 seconds, WorldPresence& presence,
     // Whatever moves the view of a game, it is the view of the world's camera.
     frame_.see_as(0);
     if (gi_ != nullptr) {
-        // The bodies move their objects in the GI before the frame that shows them moved.
-        (void)gi_->follow_play(play);
+        const auto began = std::chrono::steady_clock::now();
+        // What this picture draws of the world is what lights it.
+        (void)gi_->follow(frame_.hidden_nodes());
+        const auto followed = std::chrono::steady_clock::now();
         if (Status lit = light_by(frame_, gi_.get(), eye.position, studio_light_); !lit) {
             return lit;
         }
+        using Milliseconds = std::chrono::duration<cy::f64, std::milli>;
+        gi_follow_ms_ = Milliseconds(followed - began).count();
+        gi_update_ms_ = Milliseconds(std::chrono::steady_clock::now() - followed).count();
     }
     const Status drawn =
         frame_.render(world_->world, camera, studio_light_, nullptr, seconds, presence.effects());

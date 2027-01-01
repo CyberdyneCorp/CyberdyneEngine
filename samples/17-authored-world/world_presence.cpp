@@ -149,13 +149,25 @@ Status WorldPresence::begin_frame() noexcept {
     return cy::ok();
 }
 
-cy::Span<const window::AnimatedNode> WorldPresence::posed() {
+cy::Span<const window::AnimatedNode> WorldPresence::posed(
+    [[maybe_unused]] cy::Vec3 eye, [[maybe_unused]] cy::f32 pixels_per_radian,
+    [[maybe_unused]] cy::Span<const cy::u64> hidden) {
 #if defined(CY_WORLD_HAS_ANIMATION)
     if (parts_ != nullptr && parts_->animation != nullptr) {
-        return parts_->animation->posed(*parts_->world);
+        const cy::game_backend::PoseViewer viewer{eye, pixels_per_radian};
+        return parts_->animation->posed_for(*parts_->world, viewer, hidden);
     }
 #endif
     return {};
+}
+
+cy::u64 WorldPresence::poses_worked_out() const noexcept {
+#if defined(CY_WORLD_HAS_ANIMATION)
+    if (parts_ != nullptr && parts_->animation != nullptr) {
+        return parts_->animation->animation().poses_worked_out();
+    }
+#endif
+    return 0;
 }
 
 const cy::vfx::SimulationWorld* WorldPresence::effects() const noexcept {

@@ -126,14 +126,6 @@ public float4 fullscreenResolve(FullscreenVertex input) : SV_Target
     return float4(mapped, 1.0);
 }
 
-/// A tile of a shadow atlas with nothing in it: reversed Z's far plane. The rest of the atlas is kept,
-/// so its attachment is loaded and not cleared (`pipeline::LampShadowAtlas`).
-[shader("fragment")]
-public float shadowTileClear(FullscreenVertex input) : SV_Target
-{
-    return 0.0;
-}
-
 /// Temporal resolve in scene-linear space. History is clamped to the current 3x3 neighbourhood
 /// before blending, which bounds stale highlights and turns disocclusion into a local current-frame
 /// reconstruction instead of a trail. `rows[10]` and `rows[11]` are the two temporal float4s at
@@ -173,6 +165,13 @@ public float4 temporalResolve(FullscreenVertex input) : SV_Target
     let inBounds = all(historyUv >= float2(0.0)) && all(historyUv <= float2(1.0));
     let previous = passSet.historyColor.SampleLevel(passSet.linearClamp, historyUv, 0.0).rgb;
     let clampedHistory = clamp(previous, minimum, maximum);
-    let historyWeight = (feedback.x > 0.5 && inBounds && surfaceDepth > 0.0) ? feedback.y : 0.0;
+    // WHAT IS SEEN THROUGH WRITES NO DEPTH AND NO MOTION, so the motion here is that of the surface
+    // behind it, and its own history is elsewhere: smoke that drifted over still ground was a tenth
+    // this frame's and the rest what the ground had shown. A sprite adds what it covers to the
+    // picture's alpha, which an opaque surface leaves at one or less
+    // (`particles::detail::TransparentDraw`), and by that much the pixel is this frame's own.
+    let covered = saturate(current.a - 1.0);
+    let historyWeight =
+        ((feedback.x > 0.5 && inBounds && surfaceDepth > 0.0) ? feedback.y : 0.0) * (1.0 - covered);
     return float4(lerp(current.rgb, clampedHistory, historyWeight), current.a);
 }

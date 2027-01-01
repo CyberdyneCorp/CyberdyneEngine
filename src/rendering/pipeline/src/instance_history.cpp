@@ -20,12 +20,13 @@ namespace {
     // NOLINTEND(bugprone-suspicious-memory-comparison)
 }
 
-/// Whether slot `slot` holds the same instance it held last frame.
-[[nodiscard]] bool same_instance(Span<const u64> kept, Span<const u64> ids, usize slot) noexcept {
-    if (ids.empty() && kept.empty()) {
-        return true;
-    }
-    return !ids.empty() && slot < kept.size() && kept[slot] == ids[slot];
+constexpr u32 kNoSlot = 0xFFFFFFFFU;
+
+/// Whether an instance went no farther than one that moves does.
+[[nodiscard]] bool walked(const InstanceTransform& before, const InstanceTransform& now) noexcept {
+    const Vec3 step{now.row0[3] - before.row0[3], now.row1[3] - before.row1[3],
+                    now.row2[3] - before.row2[3]};
+    return dot(step, step) <= kFarthestInstanceStep * kFarthestInstanceStep;
 }
 
 }  // namespace
@@ -40,7 +41,38 @@ InstanceTransform rebase_previous_row(const InstanceTransform& row, Vec3 camera_
 }
 
 InstanceHistory::InstanceHistory(Allocator& allocator) noexcept
-    : rows_(allocator), ids_(allocator) {}
+    : rows_(allocator), ids_(allocator), slots_(allocator) {}
+
+Status InstanceHistory::index_kept() noexcept {
+    slots_.clear();
+    if (Status room = slots_.reserve(ids_.size()); !room) {
+        return room;
+    }
+    for (u32 slot = 0; slot < ids_.size(); ++slot) {
+        if (auto added = slots_.insert(ids_[slot], slot); !added) {
+            return make_unexpected(added.error());
+        }
+    }
+    indexed_ = true;
+    return ok();
+}
+
+Expected<u32, Error> InstanceHistory::kept_slot(Span<const u64> ids, usize slot) noexcept {
+    if (ids.empty() || ids_.empty()) {
+        return ids.empty() && ids_.empty() && slot < rows_.size() ? static_cast<u32>(slot)
+                                                                  : kNoSlot;
+    }
+    if (slot < ids_.size() && ids_[slot] == ids[slot]) {
+        return static_cast<u32>(slot);
+    }
+    if (!indexed_) {
+        if (Status made = index_kept(); !made) {
+            return make_unexpected(made.error());
+        }
+    }
+    const u32* found = slots_.find(ids[slot]);
+    return found != nullptr ? *found : kNoSlot;
+}
 
 Status InstanceHistory::advance(Span<const InstanceTransform> current, Span<const u64> ids,
                                 Vec3 camera_motion, bool cut, RowSink previous) noexcept {
@@ -54,16 +86,21 @@ Status InstanceHistory::advance(Span<const InstanceTransform> current, Span<cons
     }
     report_ = InstanceHistoryReport{};
     report_.previous_rows = static_cast<u32>(current.size());
-    const Span<const InstanceTransform> kept = rows_.span();
-    const Span<const u64> kept_ids = ids_.span();
+    indexed_ = false;
     for (usize slot = 0; slot < current.size(); ++slot) {
-        const bool known = !cut && slot < kept.size() && same_instance(kept_ids, ids, slot);
-        if (!known) {
+        const Expected<u32, Error> then =
+            cut ? Expected<u32, Error>(kNoSlot) : kept_slot(ids, slot);
+        if (!then) {
+            return make_unexpected(then.error());
+        }
+        InstanceTransform before =
+            *then != kNoSlot ? rebase_previous_row(rows_[*then], camera_motion) : current[slot];
+        if (*then == kNoSlot || (!ids.empty() && !walked(before, current[slot]))) {
             previous.write(slot, current[slot]);
             ++report_.new_rows;
             continue;
         }
-        InstanceTransform before = rebase_previous_row(kept[slot], camera_motion);
+        report_.found += *then != slot ? 1U : 0U;
         // Tint and the unused word travel with the current row: only the placement is history.
         std::memcpy(before.tint, current[slot].tint, sizeof(before.tint));
         previous.write(slot, before);
@@ -93,6 +130,7 @@ Status InstanceHistory::advance(Span<const InstanceTransform> current, Span<cons
 void InstanceHistory::reset() noexcept {
     rows_.clear();
     ids_.clear();
+    slots_.clear();
     report_ = InstanceHistoryReport{};
 }
 

@@ -46,16 +46,18 @@ function(cy_shader_targets_declare_tests)
     else()
         set(expected_targets 2)
     endif()
-    cy_add_test(
-        NAME shader_targets
-        KIND smoke
-        SOURCES "${tests_dir}/test_shader_targets.cpp"
-        DEPENDENCIES cy::shader-targets
-        DEFINITIONS CY_SOURCE_DIR="${CMAKE_SOURCE_DIR}"
-                    CY_SHADER_TARGETS_EXPECTED=${expected_targets})
-    if(TARGET cy_place_dxc)
-        add_dependencies(cy_test_smoke_shader_targets cy_place_dxc)
-    endif()
+    foreach(suite shader_targets shader_targets_rest shader_targets_samples)
+        cy_add_test(
+            NAME ${suite}
+            KIND smoke
+            SOURCES "${tests_dir}/test_${suite}.cpp"
+            DEPENDENCIES cy::shader-targets
+            DEFINITIONS CY_SOURCE_DIR="${CMAKE_SOURCE_DIR}"
+                        CY_SHADER_TARGETS_EXPECTED=${expected_targets})
+        if(TARGET cy_place_dxc)
+            add_dependencies(cy_test_smoke_${suite} cy_place_dxc)
+        endif()
+    endforeach()
 endfunction()
 
 cmake_language(DEFER DIRECTORY "${CMAKE_SOURCE_DIR}" CALL cy_shader_targets_declare_tests)

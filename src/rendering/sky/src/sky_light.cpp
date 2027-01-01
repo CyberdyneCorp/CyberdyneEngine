@@ -6,6 +6,7 @@
 
 #include <cmath>
 #include <numbers>
+#include <utility>
 
 namespace cy::rendering::sky {
 namespace {
@@ -343,6 +344,7 @@ Status SkyViewTable::configure(SkyTableQuality quality) noexcept {
     }
     quality_ = quality;
     built_ = false;
+    next_rows_ = 0;
     radiance_.clear();
     return radiance_.resize(static_cast<usize>(sky_table_width(quality)) *
                             sky_table_height(quality));
@@ -353,6 +355,41 @@ bool same_sky_place(const Atmosphere& atmosphere, Vec3 built_at, Vec3 eye) noexc
     return length_squared(eye - built_at) < tolerance * tolerance;
 }
 
+bool SkyViewTable::same_light(const Atmosphere& atmosphere, Vec3 sun) const noexcept {
+    // "Tables SHALL be regenerated only when the parameters they depend on change." The sun is
+    // compared by ANGLE rather than by equality, because a sun driven from a clock is never twice
+    // the same float and a table rebuilt every frame is not a table.
+    return last_atmosphere_.rayleigh_scale_height == atmosphere.rayleigh_scale_height &&
+           last_atmosphere_.mie_scattering == atmosphere.mie_scattering &&
+           last_atmosphere_.mie_extinction == atmosphere.mie_extinction &&
+           last_atmosphere_.mie_anisotropy == atmosphere.mie_anisotropy &&
+           last_atmosphere_.rayleigh_scattering == atmosphere.rayleigh_scattering &&
+           last_atmosphere_.ozone_absorption == atmosphere.ozone_absorption &&
+           last_atmosphere_.ground_albedo == atmosphere.ground_albedo &&
+           last_atmosphere_.stellar_illuminance == atmosphere.stellar_illuminance &&
+           last_atmosphere_.multiple_scattering_factor == atmosphere.multiple_scattering_factor &&
+           dot(sun, last_sun_) >= std::cos(kSunMovementThreshold);
+}
+
+void SkyViewTable::integrate(Array<Vec3>& table, u32 first, u32 end, const Atmosphere& atmosphere,
+                             Vec3 eye, Vec3 sun, jobs::JobSystem* jobs) const noexcept {
+    const u32 width = sky_table_width(quality_);
+    const u32 height = sky_table_height(quality_);
+    const Span<Vec3> radiance(table.data(), table.size());
+    auto rows = [&](const jobs::TaskContext&, u64 begin, u64 stop) noexcept {
+        for (u64 y = begin; y < stop; ++y) {
+            write_table_row(radiance, width, height, first + static_cast<u32>(y), atmosphere, eye,
+                            sun);
+        }
+    };
+    const u32 count = end - first;
+    const bool parallel =
+        jobs != nullptr && jobs::parallel_for(*jobs, count, 1, rows, "sky view table").has_value();
+    if (!parallel) {
+        rows(jobs::TaskContext{}, 0, count);
+    }
+}
+
 Expected<bool, Error> SkyViewTable::update(const Atmosphere& atmosphere, Vec3 view_position,
                                            Vec3 sun_direction, jobs::JobSystem* jobs) noexcept {
     if (radiance_.empty()) {
@@ -361,48 +398,55 @@ Expected<bool, Error> SkyViewTable::update(const Atmosphere& atmosphere, Vec3 vi
         }
     }
     const Vec3 sun = normalized_or(sun_direction, Vec3{0.0F, 1.0F, 0.0F});
-
-    // "Tables SHALL be regenerated only when the parameters they depend on change." The sun is
-    // compared by ANGLE rather than by equality, because a sun driven from a clock is never twice
-    // the same float and a table rebuilt every frame is not a table.
-    const bool same_atmosphere =
-        last_atmosphere_.rayleigh_scale_height == atmosphere.rayleigh_scale_height &&
-        last_atmosphere_.mie_scattering == atmosphere.mie_scattering &&
-        last_atmosphere_.mie_extinction == atmosphere.mie_extinction &&
-        last_atmosphere_.mie_anisotropy == atmosphere.mie_anisotropy &&
-        last_atmosphere_.rayleigh_scattering == atmosphere.rayleigh_scattering &&
-        last_atmosphere_.ozone_absorption == atmosphere.ozone_absorption &&
-        last_atmosphere_.ground_albedo == atmosphere.ground_albedo &&
-        last_atmosphere_.stellar_illuminance == atmosphere.stellar_illuminance &&
-        last_atmosphere_.multiple_scattering_factor == atmosphere.multiple_scattering_factor;
-    const bool sun_still = dot(sun, last_sun_) >= std::cos(kSunMovementThreshold);
-    const bool same_place = same_sky_place(atmosphere, last_position_, view_position);
-    if (built_ && same_atmosphere && sun_still && same_place) {
+    next_rows_ = 0;
+    if (built_ && same_light(atmosphere, sun) &&
+        same_sky_place(atmosphere, last_position_, view_position)) {
         ++stats_.reuses;
         return false;
     }
-
-    const u32 width = sky_table_width(quality_);
     const u32 height = sky_table_height(quality_);
-    const Span<Vec3> radiance(radiance_.data(), radiance_.size());
-    auto rows = [&](const jobs::TaskContext&, u64 begin, u64 end) noexcept {
-        for (u64 y = begin; y < end; ++y) {
-            write_table_row(radiance, width, height, static_cast<u32>(y), atmosphere, view_position,
-                            sun);
-        }
-    };
-    const bool parallel =
-        jobs != nullptr && jobs::parallel_for(*jobs, height, 1, rows, "sky view table").has_value();
-    if (!parallel) {
-        rows(jobs::TaskContext{}, 0, height);
-    }
-
+    integrate(radiance_, 0, height, atmosphere, view_position, sun, jobs);
     last_sun_ = sun;
     last_position_ = view_position;
     last_atmosphere_ = atmosphere;
     built_ = true;
     ++stats_.full_rebuilds;
-    stats_.directions_integrated += static_cast<u64>(width) * height;
+    stats_.directions_integrated += static_cast<u64>(sky_table_width(quality_)) * height;
+    return true;
+}
+
+Expected<bool, Error> SkyViewTable::follow(const Atmosphere& atmosphere, Vec3 view_position,
+                                           Vec3 sun_direction, jobs::JobSystem* jobs) noexcept {
+    const Vec3 sun = normalized_or(sun_direction, Vec3{0.0F, 1.0F, 0.0F});
+    const f32 leap = atmosphere.rayleigh_scale_height * kSkyLeapFraction;
+    const bool near = length_squared(view_position - last_position_) < leap * leap;
+    const bool still = !following() && same_sky_place(atmosphere, last_position_, view_position);
+    if (!built_ || still || !near || !same_light(atmosphere, sun)) {
+        return update(atmosphere, view_position, sun_direction, jobs);
+    }
+    if (next_.size() != radiance_.size()) {
+        if (Status sized = next_.resize(radiance_.size()); !sized) {
+            return make_unexpected(sized.error());
+        }
+    }
+    if (!following()) {
+        next_position_ = view_position;
+    }
+    const u32 height = sky_table_height(quality_);
+    const u32 rows = (height + kSkyFollowFrames - 1U) / kSkyFollowFrames;
+    const u32 end = math::min(next_rows_ + rows, height);
+    // By the table's own sun, which the frame's is allowed to be a little past.
+    integrate(next_, next_rows_, end, atmosphere, next_position_, last_sun_, jobs);
+    stats_.directions_integrated +=
+        static_cast<u64>(sky_table_width(quality_)) * (end - next_rows_);
+    next_rows_ = end;
+    if (end < height) {
+        return false;
+    }
+    std::swap(radiance_, next_);
+    next_rows_ = 0;
+    last_position_ = next_position_;
+    ++stats_.full_rebuilds;
     return true;
 }
 

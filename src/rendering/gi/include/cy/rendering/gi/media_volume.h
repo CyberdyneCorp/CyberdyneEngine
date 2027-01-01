@@ -18,6 +18,8 @@
 //     ambient light, which may be brighter than the GI's sky or change faster than the caches do. A
 //     point is given the difference by how much of the sky it SEES, which its rays measure and its
 //     brightness does not tell: a closed room with a lamp in it is bright and has none.
+//   * WHAT IS GONE IS GONE AT ONCE. A point near a light or an object that has left the GI
+//     (`IlluminationSystem::departures`) waits for no turn and keeps nothing of its mean.
 //
 // The answers replace the ambient light and are never added to it: they hold the sky, what the
 // surfaces send on and what they emit, and not the lamps or the sun, which a medium is lit by
@@ -99,6 +101,8 @@ private:
     u32 answer(const IlluminationSystem& system, u32 index, bool first) noexcept;
     /// How much of the way to an answer that is `away` from a point's mean the mean goes.
     [[nodiscard]] static f32 step_for(Point& point, Vec3 away) noexcept;
+    /// Answers anew every point in what the system's last update took light from.
+    void forget(const IlluminationSystem& system) noexcept;
     /// The mean of the open points about a solid one.
     void answer_solid(u32 index) noexcept;
 

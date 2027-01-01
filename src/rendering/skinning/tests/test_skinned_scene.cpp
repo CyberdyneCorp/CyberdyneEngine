@@ -412,3 +412,35 @@ CY_TEST_CASE("skinned scene: the pose a frame in flight reads is not written by 
     CY_CHECK(identical(first[3], packed(3.0F)));
     CY_CHECK(identical(second[3], packed(1.0F)));
 }
+
+// A scene made again for more characters holds nobody's last frame. What it is told of it, it
+// skins.
+CY_TEST_CASE("skinned scene: an instance told its last pose has one in its first frame") {
+    NullFixture fixture;
+    CY_REQUIRE(fixture.ok());
+    SkinnedScene scene(allocator());
+    CY_REQUIRE(scene.create(fixture.device(), sized()).has_value());
+    const TestMesh mesh(10, 1);
+    Expected<u32, Error> id = scene.add_mesh(mesh.description(InfluenceCount::Four, 2));
+    CY_REQUIRE(id.has_value());
+    Expected<SkinnedInstance, Error> told = scene.add_instance(*id);
+    Expected<SkinnedInstance, Error> fresh = scene.add_instance(*id);
+    CY_REQUIRE(told.has_value());
+    CY_REQUIRE(fresh.has_value());
+    CY_REQUIRE(scene.set_pose(*told, 0).has_value());
+    CY_REQUIRE(scene.set_pose(*fresh, 2).has_value());
+    CY_REQUIRE(scene.set_previous_pose(*told, 4).has_value());
+    CY_CHECK_FALSE(scene.set_previous_pose(*told, 31).has_value());
+    CY_REQUIRE(run_frame(fixture.device(), scene, 0).has_value());
+    CY_CHECK_EQ(scene.stats().dispatches, 3U);
+    SkinnedOutput output;
+    CY_REQUIRE(scene.output(*told, output));
+    CY_CHECK(output.has_previous);
+    CY_REQUIRE(scene.output(*fresh, output));
+    CY_CHECK_FALSE(output.has_previous);
+
+    // Once: in the next frame the other half is the last frame's by itself.
+    CY_REQUIRE(scene.set_previous_pose(*told, 4).has_value());
+    CY_REQUIRE(run_frame(fixture.device(), scene, 1).has_value());
+    CY_CHECK_EQ(scene.stats().dispatches, 2U);
+}

@@ -80,6 +80,10 @@ public:
     void declare(rendering::assembly::FrameSinks& sinks, f32 stops) noexcept;
 
     [[nodiscard]] const AuthoredUpscaleSettings& settings() const noexcept { return settings_; }
+    /// What the last upscaled frame was rebuilt from; nothing before there was one.
+    [[nodiscard]] rendering::upscale::UpscaleReport report() const noexcept {
+        return pass_ != nullptr ? pass_->report() : rendering::upscale::UpscaleReport{};
+    }
 
 private:
     [[nodiscard]] Status start(rendering::assembly::FrameAssembly& assembly,

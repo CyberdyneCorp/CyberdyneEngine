@@ -52,15 +52,18 @@ public:
     void prefer_upscaling(const cy::sample::effects::UpscaleChoice& choice) noexcept {
         frame_.prefer_upscaling(choice);
     }
-    /// `presence` is what the world's play shows beyond its nodes, and `play` is where its bodies
-    /// are.
-    [[nodiscard]] cy::Status draw(const Eye& eye, cy::f32 seconds, WorldPresence& presence,
-                                  cy::gameplay::PlaySession& play) noexcept;
+    /// `presence` is what the world's play shows beyond its nodes.
+    [[nodiscard]] cy::Status draw(const Eye& eye, cy::f32 seconds,
+                                  WorldPresence& presence) noexcept;
 
     /// Whether `frame().pixels()` holds each picture drawn, as it does by default.
     void keep_pixels(bool kept) noexcept { frame_.keep_pixels(kept); }
     /// See `AuthoredFrame::time_frames`.
     void time_frames(bool timed) noexcept { frame_.time_frames(timed); }
+
+    /// What the last `draw` took to give the GI what it draws, and to bring the GI up to date.
+    [[nodiscard]] cy::f64 gi_follow_ms() const noexcept { return gi_follow_ms_; }
+    [[nodiscard]] cy::f64 gi_update_ms() const noexcept { return gi_update_ms_; }
 
     /// The next `draw` shows what `game` does beyond the world's nodes.
     void show(cy::game_backend::AuthoredPlay& game) { played_.show(game, frame_, true); }
@@ -91,6 +94,8 @@ private:
     const AuthoredWorld* world_ = nullptr;
     std::string project_;
     cy::usize unshadowed_spots_named_ = 0;
+    cy::f64 gi_follow_ms_ = 0.0;
+    cy::f64 gi_update_ms_ = 0.0;
     /// The editor's light, for a world that has none of its own.
     bool studio_light_ = false;
 };

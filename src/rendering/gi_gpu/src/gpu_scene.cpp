@@ -5,6 +5,7 @@
 #include <cy/backends/rhi/validation.h>
 
 #include <algorithm>
+#include <bit>
 #include <cstring>
 
 #include "gi_gpu_msl.h"
@@ -62,6 +63,12 @@ void put(f32* floats, u64 at, Vec3 value, f32 w) noexcept {
     floats[at + 1] = value.y;
     floats[at + 2] = value.z;
     floats[at + 3] = w;
+}
+
+/// A grid entry's fourth word, a card's handle and its shell (`giGridHandle`): the two high bits
+/// make it a float that is neither a denormal a device may flush nor a NaN.
+[[nodiscard]] f32 grid_item(u32 handle, u8 shell) noexcept {
+    return std::bit_cast<f32>(0x40000000U | (static_cast<u32>(shell) << kCardHandleBits) | handle);
 }
 
 /// The most buckets the card lookup grid may use for the most cards the scene holds: room for
@@ -597,12 +604,11 @@ Expected<CardUploadReport, Error> GpuGiScene::upload_cards(Span<const gi::Surfac
         report.grid_built_whole = *updated;
         std::memcpy(mapped(kGridRanges), grid_.ranges().data(), grid_.ranges().size() * 4U);
         // AN ENTRY CARRIES ITS CARD'S POSITION beside its handle: a lookup rejects most of the
-        // entries it reads by distance, in list order. The handle as a float value, exact below
-        // 2^24 (the scene holds `max_cards`), not as bits a device may flush as a denormal.
+        // entries it reads by distance, in list order, and ends by the entry's shell.
         auto* items = static_cast<f32*>(mapped(kGridItems));
         for (usize entry = 0; entry < grid_.handles().size(); ++entry) {
             put(items, static_cast<u64>(entry) * 4U, grid_.positions()[entry],
-                static_cast<f32>(grid_.handles()[entry]));
+                grid_item(grid_.handles()[entry], grid_.shells()[entry]));
         }
         writes_.wrote(kGridRanges, 0, grid_.ranges().size() * 4U);
         writes_.wrote(kGridItems, 0, grid_.handles().size() * kVec4);

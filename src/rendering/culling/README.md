@@ -10,7 +10,7 @@ detail, visibility ranges and HLOD, and shadow caster culling.
 | File | What it holds |
 |---|---|
 | `spatial.h` | the two `DynamicBvh`s, the flat always-visible array, and the dense bounds/flags/mask arrays the broad phase actually reads |
-| `cull.h` | `cull_view()` — layer, then frustum, then distance — its typed result lists, its diagnostics, and the shadow caster cull |
+| `cull.h` | `cull_view()` — layer, then frustum, then distance — its typed result lists, its diagnostics, and the shadow caster cull, which can leave out what nobody reads or sees the shadow of |
 | `lod.h` | screen coverage, level selection with hysteresis, the cross-fade band, visibility ranges and HLOD resolution |
 | `gpu_bridge.h` | M7: the seam to the GPU cull — publish the dispatch's input from the index, fill its view, and turn its payloads back into `CullResults` |
 

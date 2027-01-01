@@ -594,6 +594,7 @@ Status FrameAssembly::append_unseen_casters(const SpatialIndex& index, const Ass
     out.unseen_caster_draws = 0;
     spot_begin_ = static_cast<u32>(draws_.items.size());
     shadow_views_.clear();
+    sun_world_chosen_ = false;
     shadow_view_words_ =
         (kFirstSpotView + static_cast<u32>(view.spot_shadow_casters.size()) + 31U) / 32U;
     if (view.shadow_casters == nullptr && view.spot_shadow_casters.empty()) {
@@ -612,12 +613,19 @@ Status FrameAssembly::append_unseen_casters(const SpatialIndex& index, const Ass
         if (Status culled = cull_shadow_casters(index, shadow, casters_, out.casters); !culled) {
             return culled;
         }
+        sun_world_chosen_ =
+            shadow.read_beyond > 0.0F || shadow.least_size > 0.0F || shadow.least_angle > 0.0F;
+        if (sun_world_chosen_) {
+            if (Status marked = mark_casters(kSunWorldView); !marked) {
+                return marked;
+            }
+        }
         Expected<u32, Error> added = append_caster_draws(sinks);
         if (!added.has_value()) {
             return make_unexpected(added.error());
         }
         out.unseen_caster_draws = *added;
-        if (Status marked = mark_cascade_casters(index, view); !marked) {
+        if (Status marked = mark_cascade_casters(index, view, sinks, out); !marked) {
             return marked;
         }
     }
@@ -672,9 +680,9 @@ Status FrameAssembly::mark_casters(u32 view_bit) noexcept {
     return ok();
 }
 
-Status FrameAssembly::mark_cascade_casters(const SpatialIndex& index,
-                                           const AssemblyView& view) noexcept {
-    constexpr usize kMost = kFirstSpotView;
+Status FrameAssembly::mark_cascade_casters(const SpatialIndex& index, const AssemblyView& view,
+                                           const FrameSinks& sinks, AssemblyReport& out) noexcept {
+    constexpr usize kMost = kSunWorldView;
     const usize count =
         view.sun_cascade_casters.size() < kMost ? view.sun_cascade_casters.size() : kMost;
     for (usize at = 0; at < count; ++at) {
@@ -686,6 +694,14 @@ Status FrameAssembly::mark_cascade_casters(const SpatialIndex& index,
         }
         if (Status marked = mark_casters(static_cast<u32>(at)); !marked) {
             return marked;
+        }
+        // What the world's map left out and the camera does not see is no draw yet.
+        if (sun_world_chosen_) {
+            Expected<u32, Error> added = append_caster_draws(sinks);
+            if (!added.has_value()) {
+                return make_unexpected(added.error());
+            }
+            out.unseen_caster_draws += *added;
         }
     }
     return ok();
@@ -1001,7 +1017,7 @@ Status FrameAssembly::update_sky(const AssemblyView& view, AssemblyReport& out) 
     const Vec3 eye = sky::ground_position(view.atmosphere, view.cull.camera_position.y);
 
     const Expected<bool, Error> rebuilt =
-        sky_.update(view.atmosphere, eye, view.sun_direction, jobs_);
+        sky_.follow(view.atmosphere, eye, view.sun_direction, jobs_);
     if (!rebuilt) {
         return make_unexpected(rebuilt.error());
     }
@@ -1012,8 +1028,9 @@ Status FrameAssembly::update_sky(const AssemblyView& view, AssemblyReport& out) 
     // allowed the few metres the sky's table is (`sky::same_sky_place`), measured from where the
     // irradiance was integrated so that a slow climb cannot drift: compared exactly, a camera
     // following a walker over a hill paid for the integral every half metre.
+    // While the table follows the eye over frames the irradiance waits for it.
     if (sky_irradiance_cached_ && !*rebuilt &&
-        sky::same_sky_place(view.atmosphere, sky_irradiance_eye_, eye) &&
+        (sky_.following() || sky::same_sky_place(view.atmosphere, sky_irradiance_eye_, eye)) &&
         view.sun_direction == sky_irradiance_sun_ &&
         same_atmosphere(view.atmosphere, sky_irradiance_atmosphere_)) {
         out.sky_irradiance_reused = true;

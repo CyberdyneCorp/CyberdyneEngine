@@ -97,3 +97,7 @@ the velocity attachment the temporal resolve and the motion blur stage read. A r
 (first seen, a recycled slot, or a cut this framework reported) carries camera motion alone. With no
 previous rows the arithmetic is the camera-only prepass's, byte for byte; `render.motion_blur` pins
 that and measures the moving case against the geometry.
+
+**What is seen through has no motion vector.** A sprite adds what it covers to the target's alpha,
+which an opaque surface leaves at one or less, and `temporalResolve` takes that much less from its
+history. An upscaled frame has the upscaler's own mask (`AssemblyDescription::reactive_mask`).

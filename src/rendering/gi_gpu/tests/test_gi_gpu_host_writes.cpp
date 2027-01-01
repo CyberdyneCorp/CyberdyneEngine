@@ -10,6 +10,7 @@
 
 #include <cy/backends/rhi/null/null_device.h>
 #include <cy/core/memory/system_allocator.h>
+#include <cy/rendering/gi_gpu/gpu_scene.h>
 #include <cy/rendering/gi_gpu/host_writes.h>
 #include <cy/rendering/graph/executor.h>
 #include <cy/rendering/graph/frame_timestamps.h>
@@ -53,6 +54,17 @@ private:
 };
 
 }  // namespace
+
+CY_TEST_CASE("a running world has room for twice its cards, and never for more than there may be") {
+    // REGRESSION. Above some million cards the room asked for was more than a card's number holds,
+    // and the scene was refused.
+    CY_CHECK_EQ(rendering::gi_gpu::card_room(0), 1024U);
+    CY_CHECK_EQ(rendering::gi_gpu::card_room(1000), 3024U);
+    for (const usize cards : {usize{1048063}, usize{1048064}, usize{1048065}, usize{4000000}}) {
+        CY_CHECK_LE(rendering::gi_gpu::card_room(cards), rendering::gi_gpu::kMaxCards);
+        CY_CHECK_GE(rendering::gi_gpu::card_room(cards), 2097150U);
+    }
+}
 
 CY_TEST_CASE("host writes: in place they are in the buffer at once, and declare nothing") {
     Fixture fixture;

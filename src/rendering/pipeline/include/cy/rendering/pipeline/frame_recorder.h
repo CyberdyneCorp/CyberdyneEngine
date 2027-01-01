@@ -230,6 +230,8 @@ struct RecorderReport {
     /// Draws recorded into the sun's maps: the world's, and the cascades', once for each. Appended.
     u32 sun_shadow_draws = 0;
     u32 sun_cascade_draws = 0;
+    /// Triangles recorded into shadow maps of every kind. Appended.
+    u64 shadow_triangles = 0;
 
     [[nodiscard]] u32 draws() const noexcept { return opaque_draws + transparent_draws; }
 };
@@ -328,8 +330,18 @@ public:
         if (spot_shadow_ != kNoShadowView) {
             return assembly_->spot_casts(gpu_slot, spot_shadow_);
         }
+        if (sun_world_) {
+            return assembly_->sun_world_casts(gpu_slot);
+        }
         return sun_cascade_ == kNoShadowView || assembly_->cascade_casts(gpu_slot, sun_cascade_);
     }
+    /// Which of the shadow maps is being drawn: the sun's of the whole world, or cascade or lamp
+    /// view so-and-so. For a `FrameGeometrySource` that draws less where a map shows less.
+    [[nodiscard]] bool draws_sun_world() const noexcept { return sun_world_; }
+    [[nodiscard]] u32 drawn_sun_cascade() const noexcept { return sun_cascade_; }
+    [[nodiscard]] u32 drawn_lamp_view() const noexcept { return spot_shadow_; }
+    static constexpr u32 kNoShadowView = 0xFFFFFFFFU;
+    void draw_sun_world(bool drawing) noexcept { sun_world_ = drawing; }
     /// The sets the pass being recorded draws with.
     [[nodiscard]] Span<const rhi::DescriptorSetHandle> draw_sets() const noexcept {
         if (spot_shadow_ != kNoShadowView) {
@@ -343,7 +355,6 @@ public:
     }
 
 private:
-    static constexpr u32 kNoShadowView = 0xFFFFFFFFU;
     /// The casters of the shadow view just named, through `sets`. False without any.
     [[nodiscard]] bool draw_shadow_view(const PassContext& context,
                                         Span<const rhi::DescriptorSetHandle> sets,
@@ -368,6 +379,7 @@ private:
     /// The shadow view being drawn; at most one of the two is one.
     u32 spot_shadow_ = kNoShadowView;
     u32 sun_cascade_ = kNoShadowView;
+    bool sun_world_ = false;
     RecorderReport report_;
 };
 

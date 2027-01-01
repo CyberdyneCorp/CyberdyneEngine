@@ -68,6 +68,10 @@ bool PlayFog::covers(Vec3 place) const noexcept {
                gameplay::fog::CellState::Visible;
 }
 
+u32 PlayFog::seen_by(Vec3 place) const noexcept {
+    return in_use() ? adapter_.fog().seen_by(fixed(place.x), fixed(place.z)) : 0U;
+}
+
 void PlayFog::gather(const scene::serialization::World& authored, PlayPicture& out) {
     out.hidden.clear();
     out.fog = nullptr;

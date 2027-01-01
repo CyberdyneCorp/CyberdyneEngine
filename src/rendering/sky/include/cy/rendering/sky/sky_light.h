@@ -169,6 +169,14 @@ inline constexpr f32 kSunMovementThreshold = 0.004F;
 /// metre a step on Earth, so an exact comparison rebuilds on every half metre climbed.
 inline constexpr f32 kSkyMovementFraction = 0.0005F;
 
+/// How far the eye may be from where the table was built for `SkyViewTable::follow` to go there
+/// over several frames: 40 m on Earth, a camera that zooms or climbs. Past it is a cut, built at
+/// once.
+inline constexpr f32 kSkyLeapFraction = 0.005F;
+
+/// The frames that `SkyViewTable::follow` builds a table over.
+inline constexpr u32 kSkyFollowFrames = 8;
+
 /// Whether the sky integrated from `built_at` still serves an eye at `eye`.
 [[nodiscard]] bool same_sky_place(const Atmosphere& atmosphere, Vec3 built_at, Vec3 eye) noexcept;
 
@@ -181,7 +189,7 @@ inline constexpr f32 kSkyMovementFraction = 0.0005F;
 class SkyViewTable {
 public:
     explicit SkyViewTable(Allocator& allocator = current_allocator()) noexcept
-        : radiance_(allocator) {}
+        : radiance_(allocator), next_(allocator) {}
 
     /// Set the resolution. Discards the table, because a table at the old resolution answers
     /// nothing at the new one.
@@ -198,6 +206,16 @@ public:
                                                Vec3 sun_direction,
                                                jobs::JobSystem* jobs = nullptr) noexcept;
 
+    /// `update` for a frame that must not wait. Where only the eye has moved, and no farther than
+    /// `kSkyLeapFraction`, the table for its place is integrated a part a frame, over
+    /// `kSkyFollowFrames`, and the last one serves until it is whole. True in the frame that it is
+    /// taken up. Anything else is `update`.
+    [[nodiscard]] Expected<bool, Error> follow(const Atmosphere& atmosphere, Vec3 view_position,
+                                               Vec3 sun_direction,
+                                               jobs::JobSystem* jobs = nullptr) noexcept;
+    /// Whether a table is being built over frames.
+    [[nodiscard]] bool following() const noexcept { return next_rows_ != 0; }
+
     /// The radiance in a direction, bilinearly sampled. Zero before the first `update`.
     [[nodiscard]] Vec3 sample(Vec3 direction) const noexcept;
 
@@ -206,7 +224,17 @@ public:
     [[nodiscard]] bool built() const noexcept { return built_; }
 
 private:
+    /// Whether the table is of this atmosphere and sun, wherever it was built from.
+    [[nodiscard]] bool same_light(const Atmosphere& atmosphere, Vec3 sun) const noexcept;
+    /// Integrate some rows of a table seen from `eye`.
+    void integrate(Array<Vec3>& table, u32 first, u32 end, const Atmosphere& atmosphere, Vec3 eye,
+                   Vec3 sun, jobs::JobSystem* jobs) const noexcept;
+
     Array<Vec3> radiance_;
+    /// The table that `follow` builds, the rows it has, and where it is seen from.
+    Array<Vec3> next_;
+    u32 next_rows_ = 0;
+    Vec3 next_position_{0.0F, 0.0F, 0.0F};
     SkyTableQuality quality_ = SkyTableQuality::Medium;
     Vec3 last_sun_{0.0F, 1.0F, 0.0F};
     Vec3 last_position_{0.0F, 0.0F, 0.0F};

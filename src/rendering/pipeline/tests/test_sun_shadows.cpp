@@ -7,6 +7,7 @@
 
 #include "frame_msl.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstring>
 
@@ -112,6 +113,84 @@ CY_TEST_CASE("a sun with a size has edges as wide as its finest map can filter, 
     const f32 finest = 0.5F / (fit.cascades[0].scale * static_cast<f32>(kSunCascadeTile));
     CY_CHECK_LE(view.sun_cascade_blend[3], finest * kWidestSoftShadow * 1.0001F);
     CY_CHECK_GT(view.sun_cascade_blend[3], 0.0F);
+}
+
+// The shader's rule for which map a place reads is `select_sun_cascade`; a caster that is left out
+// of a map must be one that no such place asks for.
+CY_TEST_CASE("no place that reads a map is in the shadow of a caster that was left out of it") {
+    constexpr f32 kBlend = 0.15F;
+    SunShadowScene scene;
+    scene.bounds = Aabb{Vec3{-150.0F, -1.0F, -150.0F}, Vec3{150.0F, 20.0F, 150.0F}};
+    scene.body = scene.bounds;
+    scene.farthest_seen = 250.0F;
+    SunCascadeSettings settings = sun_cascade_settings();
+    settings.blend = kBlend;
+    u32 left_out = 0;
+    u32 state = 1;
+    const auto random = [&state](f32 low, f32 high) {
+        state = (state * 1664525U) + 1013904223U;
+        return low + ((high - low) * static_cast<f32>(state >> 8U) / 16777216.0F);
+    };
+    for (const f32 up : {2.0F, 24.0F, 45.0F}) {
+        CascadeCamera camera;
+        camera.position = Vec3{10.0F, up, 5.0F};
+        SunShadowFit fit = fit_sun_shadows(settings, camera, Vec3{-0.5F, -0.7F, 0.2F}, scene);
+        CY_REQUIRE(fit.cascade_count > 1U);
+        for (const f32 strength : {1.0F, 0.4F}) {
+            fit.last_strength = strength;
+            const SunShadowReader reader{camera.position, 0.0F, kBlend, false, scene.bounds.min.y};
+            for (u32 map = 0; map <= fit.cascade_count; ++map) {
+                ShadowCullView view = sun_world_casters(fit, Frustum{});
+                leave_out_unseen(view, fit, map, reader);
+                CY_CHECK_EQ(map == 0U, view.read_beyond == 0.0F);
+                for (u32 one = 0; one < 200U; ++one) {
+                    const Vec3 at =
+                        camera.position +
+                        Vec3{random(-60.0F, 60.0F), random(-20.0F, 10.0F), random(-60.0F, 60.0F)};
+                    const Vec3 half{random(0.1F, 2.0F), random(0.1F, 2.0F), random(0.1F, 2.0F)};
+                    if (!shadow_is_unread(Aabb{at - half, at + half}, view)) {
+                        continue;
+                    }
+                    ++left_out;
+                    // A corner of it, and where its shadow goes until it is under everything.
+                    const Vec3 from = at + Vec3{half.x, half.y, -half.z};
+                    const f32 whole =
+                        std::max(from.y - scene.bounds.min.y, 0.0F) / -fit.direction.y;
+                    for (u32 eighth = 0; eighth <= 8U; ++eighth) {
+                        const f32 part = static_cast<f32>(eighth) * 0.125F;
+                        const Vec3 place = from + (fit.direction * (whole * part));
+                        const CascadeLookup lookup =
+                            select_sun_cascade(settings, fit, length(place - camera.position));
+                        CY_CHECK((lookup.index + (lookup.blend > 0.0F ? 1U : 0U)) < map);
+                    }
+                }
+            }
+        }
+    }
+    CY_CHECK_GT(left_out, 200U);
+}
+
+CY_TEST_CASE("what is smaller than a texel or a pixel throws no shadow, and what is larger does") {
+    const SunShadowFit fit = fitted(300.0F);
+    const SunShadowReader reader{Vec3{0.0F, 30.0F, 0.0F}, 1000.0F, 0.15F, false, 0.0F};
+    ShadowCullView world = sun_world_casters(fit, Frustum{});
+    leave_out_unseen(world, fit, fit.cascade_count, reader);
+    ShadowCullView near = world;
+    leave_out_unseen(near, fit, 0, reader);
+    const auto cube = [](Vec3 at, f32 across) {
+        // Of a box, the diagonal is what is measured.
+        const Vec3 half = Vec3{1.0F, 1.0F, 1.0F} * (across * 0.28867F);
+        return Aabb{at - half, at + half};
+    };
+    const Vec3 ground{0.0F, 0.0F, 0.0F};
+    // Thirty metres away a pixel is three centimetres.
+    CY_CHECK(shadow_is_tiny(cube(ground, 0.02F), near));
+    CY_CHECK(!shadow_is_tiny(cube(ground, 0.05F), near));
+    CY_CHECK(shadow_is_tiny(cube(ground, fit.texel_world_size * 0.9F), world));
+    CY_CHECK(!shadow_is_tiny(cube(ground, fit.texel_world_size * 1.2F), world));
+    // One far up whose shadow passes the camera is measured where it passes.
+    const Vec3 above = reader.eye - (fit.direction * 60.0F);
+    CY_CHECK(!shadow_is_tiny(cube(above, 0.04F), near));
 }
 
 CY_TEST_CASE("the maps of a sun with a size move by whole blocks of them") {

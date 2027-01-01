@@ -214,8 +214,14 @@ cy::Expected<cy::play::PresentSource, cy::Error> WorldGame::draw() noexcept {
         return cy::make_unexpected(marked.error());
     }
     view_->show(play_.game());
-    if (Status drawn = view_->draw(eye_, seconds_, play_.presence(), play_.session()); !drawn) {
+    const cy::u64 picture = pictures_++;
+    if (Status drawn = view_->draw(eye_, seconds_, play_.presence()); !drawn) {
         return cy::make_unexpected(drawn.error());
+    }
+    if (on_picture) {
+        if (Status kept = on_picture(picture, view_->frame().pixels()); !kept) {
+            return cy::make_unexpected(kept.error());
+        }
     }
     cy::play::PresentSource source;
     source.texture = view_->frame().output();
@@ -224,6 +230,29 @@ cy::Expected<cy::play::PresentSource, cy::Error> WorldGame::draw() noexcept {
     source.height = height_;
     source.use = cy::rhi::ImageUse::TransferSource;
     return source;
+}
+
+cy::Span<const cy::play::FrameScope> WorldGame::frame_scopes() noexcept {
+    if (view_ == nullptr) {
+        return {};
+    }
+    if (scopes_.empty()) {
+        view_->time_frames(true);
+    }
+    const cy::sample::editor_window::AuthoredFrame& frame = view_->frame();
+    const cy::rendering::pipeline::RecorderReport& drawn = frame.recorded();
+    scopes_ = {
+        {"device_ms", frame.frame_device_ms()},
+        {"opaque_device_ms", frame.opaque_device_ms()},
+        {"sun_shadow_device_ms", frame.sun_shadow_device_ms()},
+        {"lamp_shadow_device_ms", frame.spot_shadow_device_ms()},
+        {"characters", static_cast<cy::f64>(frame.characters())},
+        {"poses", static_cast<cy::f64>(play_.presence().poses_worked_out())},
+        {"sun_shadow_draws",
+         static_cast<cy::f64>(drawn.sun_shadow_draws + drawn.sun_cascade_draws)},
+        {"lamp_shadow_draws", static_cast<cy::f64>(drawn.spot_shadow_draws)},
+    };
+    return {scopes_.data(), scopes_.size()};
 }
 
 }  // namespace sample::authored

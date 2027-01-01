@@ -55,6 +55,9 @@ struct SpotShadow {
     Mat4 world_to_clip = Mat4::identity();
     /// How wide the lamp itself is, metres: what makes its shadow's edge soft (`soft_shadows.h`).
     f32 size = 0.0F;
+    /// Where the lamp is, and the least angle one of the map's texels covers from there.
+    Vec3 position;
+    f32 texel_angle = 0.0F;
 };
 
 /// Tile `index`'s corner, texels.
@@ -86,6 +89,7 @@ void write_spot_shadows(rhi::BindlessIndex texture_slot, Span<const SpotShadow> 
                         rhi::BindlessIndex blocks_slot = kNoMaterialTexture) noexcept;
 
 /// What a map takes: everything in the cone, whether or not the camera sees it.
+/// What is smaller than a texel of the map casts nothing into it.
 [[nodiscard]] ShadowCullView spot_shadow_casters(const SpotShadow& shadow) noexcept;
 
 class SpotShadowAtlas {
@@ -103,7 +107,8 @@ public:
     /// The atlas as a shader samples it.
     [[nodiscard]] rhi::TextureViewHandle view() const noexcept { return view_; }
 
-    /// Declare the pass that draws `count` maps, and give the atlas to read. Before the frame is
+    /// Declare the pass that draws `count` maps, which are depth alone
+    /// (`PipelineSetup::shadow_depth_only`), and give the atlas to read. Before the frame is
     /// assembled; the recorder draws what the assembled frame holds. `vertex_reads` are the buffers
     /// skinned draws take their vertices from.
     [[nodiscard]] ResourceId declare(RenderGraph& graph, FrameRecorder& recorder, u32 count,
@@ -116,13 +121,11 @@ private:
     void draw(const PassContext& context) const noexcept;
 
     rhi::Device* device_ = nullptr;
-    rhi::TextureHandle color_;
     rhi::TextureHandle depth_;
     rhi::TextureViewHandle view_;
     FrameTimestamps timer_;
     FrameRecorder* recorder_ = nullptr;
-    ResourceId color_target_ = kInvalidResource;
-    ResourceId depth_target_ = kInvalidResource;
+    ResourceId target_ = kInvalidResource;
     u32 count_ = 0;
 };
 

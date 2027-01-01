@@ -236,6 +236,7 @@ Status SceneEffects::load(const ser::World& scene, SimulationWorld& simulation,
         }
         EffectSpawn spawn;
         spawn.position = transform.translation;
+        spawn.owner = node.identity;
         auto effect = simulation.play(**system, spawn);
         if (!effect) {
             clear(simulation);

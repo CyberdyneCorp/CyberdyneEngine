@@ -14,6 +14,8 @@
 //   --play               play it in a window (samples/play): its behaviours' camera, or one that
 //   flies
 //   --module <file>      the project's Swift module; a packaged game has its own
+//   --draw-unseen        with --play: draw every picture and open no window, for --frame-log and
+//                        --capture on a machine that somebody else is using
 //   --state <file>       with --play: write the state the world was left in, and a digest of every
 //   tick
 //   --state-at <n,...>   with --state: write it to <file>.<n> too, as it is after each of those
@@ -21,11 +23,14 @@
 //   --user-data <dir>    with --play: where the game keeps its player's files (`UserData`); without
 //   it, below the player's own directory, and nowhere in a headless or a scripted run
 //
+//   --film <dir>         with --play --headless: draw the game all the same, and write a picture
+//   here
+//   --film-every <n>     every so many frames. With --cost, the last so many frames are timed
+//
 //   --check              start the world without a window, say what it holds and leave, as with
 //   none of
 //                        the others
 
-#include <cy/backends/rhi/vulkan/vulkan_backend.h>
 #include <cy/core/memory/hash.h>
 #include <cy/core/memory/system_allocator.h>
 #include <cy/game_backend/gameplay_input.h>
@@ -44,6 +49,7 @@
 #include <string>
 #include <vector>
 
+#include "film.h"
 #include "game_icon.h"
 #include "golden.h"
 #include "painted_plants.h"
@@ -59,6 +65,10 @@ using cy::Status;
 using cy::u32;
 using sample::authored::AuthoredWorld;
 using sample::authored::Eye;
+using sample::authored::FilmedGame;
+using sample::authored::FrameCost;
+using sample::authored::OffscreenDevice;
+using sample::authored::WorldGame;
 using sample::authored::WorldPlay;
 using sample::authored::WorldPresence;
 using sample::authored::WorldView;
@@ -85,6 +95,8 @@ struct Arguments {
     /// Metres a second, and frames to time.
     cy::Vec3 moving;
     u32 cost = 0;
+    /// The pictures of a game played without a window.
+    sample::authored::Film film;
     bool placed = false;
     Eye eye;
     /// The player's, in place of the world's.
@@ -188,6 +200,10 @@ struct Arguments {
         return read_count(value, out.ticks);
     } else if (is("--cost")) {
         return read_count(value, out.cost);
+    } else if (is("--film")) {
+        out.film.directory = value;
+    } else if (is("--film-every")) {
+        return read_count(value, out.film.every);
     } else if (is("--moving")) {
         return read_vector(value, out.moving);
     } else if (is("--render-scale")) {
@@ -283,61 +299,41 @@ struct Arguments {
     // Reading the picture back is no part of what a frame costs.
     view.keep_pixels(arguments.cost == 0);
     view.time_frames(arguments.cost != 0);
-    std::vector<cy::f64> costs;
-    std::vector<cy::f64> device;
+    FrameCost cost;
     for (u32 frame = 0; frame < frames; ++frame) {
         const cy::f32 before = moves ? static_cast<cy::f32>(frames - 1U - frame) / 60.0F : 0.0F;
         Eye there = eye;
         there.position = eye.position - (arguments.moving * before);
         const auto began = std::chrono::steady_clock::now();
-        if (Status drawn =
-                view.draw(there, arguments.seconds - before, play.presence(), play.session());
-            !drawn) {
+        if (Status drawn = view.draw(there, arguments.seconds - before, play.presence()); !drawn) {
             return drawn;
         }
         if (frame >= kSettle) {
-            costs.push_back(
-                std::chrono::duration<cy::f64, std::milli>(std::chrono::steady_clock::now() - began)
-                    .count());
-            device.push_back(view.frame().frame_device_ms());
+            cost.add(view, std::chrono::duration<cy::f64, std::milli>(
+                               std::chrono::steady_clock::now() - began)
+                               .count());
         }
     }
-    if (!costs.empty()) {
-        const auto say = [](const char* what, std::vector<cy::f64>& of) {
-            std::ranges::sort(of);
-            std::printf(" %s_median_ms=%.3f %s_p99_ms=%.3f", what, of[of.size() / 2], what,
-                        of[of.size() * 99 / 100]);
-        };
-        std::printf("world cost frames=%zu", costs.size());
-        say("device", device);
-        say("frame", costs);
-        std::putchar('\n');
-    }
+    cost.print();
     return cy::ok();
 }
 
 [[nodiscard]] int picture(AuthoredWorld& world, const Arguments& arguments) noexcept {
     cy::Allocator& allocator = cy::system_allocator(cy::MemoryDomain::Gpu);
-    (void)cy::rhi::vulkan::register_vulkan_backend();
-    cy::rhi::DeviceDescription description;
-    description.application_name = kTag;
-    description.enable_validation = arguments.play.options.validation;
-    cy::rhi::BackendSelection selection;
-    const auto device = cy::rhi::create_device(allocator, "vulkan", description, selection);
-    if (!device) {
-        return failed("no Vulkan device on this machine", device.error());
+    const OffscreenDevice device(allocator, kTag, arguments.play.options.validation);
+    if (!device.made()) {
+        return failed("no Vulkan device on this machine", device.made().error());
     }
     std::string detail;
     cy::input::InputServer input(allocator);
     WorldPlay play(allocator, world, input);
     if (Status played = play_to(input, play, arguments, detail); !played) {
-        cy::rhi::destroy_device(allocator, *device);
         return refused(detail, played.error());
     }
     Status drawn = cy::ok();
     cy::u64 errors = 0;
     {
-        const auto view = std::make_unique<WorldView>(allocator, **device);
+        const auto view = std::make_unique<WorldView>(allocator, *device);
         view->prefer_upscaling(arguments.upscaling);
         drawn = view->start(world, arguments.world, arguments.width, arguments.height);
         const Eye eye = arguments.placed ? arguments.eye : view->first_eye();
@@ -356,9 +352,8 @@ struct Arguments {
             "particles=%u\n",
             foliage.placed, foliage.plants, foliage.grass_patches, view->frame().characters(),
             play.presence().effect_count(), particles_drawn(*view));
-        errors = (*device)->statistics().validation_errors;
+        errors = device.validation_errors();
     }
-    cy::rhi::destroy_device(allocator, *device);
     if (!drawn) {
         return failed("the picture was not drawn", drawn.error());
     }
@@ -386,19 +381,6 @@ struct Arguments {
         code |= written(arguments.state + "." + std::to_string(moment), kept->second);
     }
     return code;
-}
-
-/// `--capture`: a frame as the window showed it, the interface included.
-[[nodiscard]] Status keep_frame(const std::string& directory, cy::u64 frame,
-                                cy::Span<const u32> pixels, u32 width, u32 height) {
-    cy::render_test::Image image(cy::system_allocator(cy::MemoryDomain::Engine));
-    image.width = width;
-    image.height = height;
-    char name[32] = {};
-    (void)std::snprintf(name, sizeof(name), "/frame_%05llu.png",
-                        static_cast<unsigned long long>(frame));
-    const Status copied = image.texels.append(pixels);
-    return copied ? cy::render_test::write_png((directory + name).c_str(), image) : copied;
 }
 
 /// Everything a run needs but a window: the bodies, the module, every behaviour and its exports.
@@ -447,6 +429,20 @@ void print_window(const cy::play::PlayHost& host, const cy::play::PlayOptions& o
     std::printf("world window title=\"%s\" icon=%s\n", options.title, icon.c_str());
 }
 
+/// Whether a game nobody sees is drawn.
+[[nodiscard]] bool filmed(const Arguments& arguments) noexcept {
+    return arguments.film.every != 0 || arguments.cost != 0;
+}
+
+[[nodiscard]] sample::authored::Film film_of(const Arguments& arguments) {
+    sample::authored::Film film = arguments.film;
+    const cy::u64 frames = arguments.play.options.frame_limit;
+    if (arguments.cost != 0) {
+        film.timed_from = frames > arguments.cost ? frames - arguments.cost + 1U : 1U;
+    }
+    return film;
+}
+
 [[nodiscard]] int play(AuthoredWorld& world, const Arguments& arguments) {
     cy::Allocator& allocator = cy::system_allocator(cy::MemoryDomain::Engine);
     cy::play::PlayHost host(allocator);
@@ -462,25 +458,57 @@ void print_window(const cy::play::PlayHost& host, const cy::play::PlayOptions& o
     if (!arguments.play.capture_directory.empty()) {
         host.on_capture = [&arguments](cy::u64 frame, cy::Span<const u32> pixels, u32 across,
                                        u32 down) {
-            return keep_frame(arguments.play.capture_directory, frame, pixels, across, down);
+            return sample::authored::keep_frame(arguments.play.capture_directory, frame, pixels,
+                                                across, down);
         };
     }
     const auto width = static_cast<u32>(arguments.play.options.window_width);
     const auto height = static_cast<u32>(arguments.play.options.window_height);
+    // A film draws the game itself; `--draw-unseen` has the host ask for every picture.
+    const bool film =
+        arguments.play.options.headless && !arguments.play.options.draw_unseen && filmed(arguments);
+    std::optional<OffscreenDevice> unseen;
+    cy::rhi::Device* device = host.device();
+    if (film || arguments.play.options.draw_unseen) {
+        unseen.emplace(allocator, kTag, arguments.play.options.validation);
+        if (!unseen->made()) {
+            return failed("no Vulkan device on this machine", unseen->made().error());
+        }
+        device = &**unseen;
+    }
+    const cy::u32 every =
+        arguments.play.options.draw_unseen ? arguments.play.options.capture_every : 0U;
     std::unique_ptr<WorldView> view;
     Status ready = cy::ok();
     Eye eye = arguments.eye;
-    if (host.device() != nullptr) {
-        view = std::make_unique<WorldView>(allocator, *host.device());
+    if (device != nullptr) {
+        view = std::make_unique<WorldView>(allocator, *device);
         view->prefer_upscaling(arguments.upscaling);
         ready = view->start(world, arguments.world, width, height);
-        view->keep_pixels(false);
+        view->keep_pixels(every != 0U);
         eye = arguments.placed ? eye : view->first_eye();
     }
     int code = 0;
     {
-        sample::authored::WorldGame game(allocator, world, view.get(), eye, width, height,
-                                         host.audio_device(), &host.ui());
+        std::unique_ptr<FilmedGame> filmed_game;
+        std::unique_ptr<WorldGame> shown_game;
+        if (film) {
+            filmed_game = std::make_unique<FilmedGame>(film_of(arguments), *view, allocator, world,
+                                                       view.get(), eye, width, height,
+                                                       host.audio_device(), &host.ui());
+        } else {
+            shown_game = std::make_unique<WorldGame>(allocator, world, view.get(), eye, width,
+                                                     height, host.audio_device(), &host.ui());
+        }
+        WorldGame& game = film ? *filmed_game : *shown_game;
+        if (every != 0U) {
+            game.on_picture = [&](cy::u64 frame, cy::Span<const u32> pixels) {
+                return frame % every != 0U
+                           ? cy::ok()
+                           : sample::authored::keep_frame(arguments.play.capture_directory, frame,
+                                                          pixels, width, height);
+            };
+        }
         std::string detail = "the player's files";
         cy::game_backend::UserDataDirectory files(allocator);
         if (ready && !arguments.user_data.empty()) {
@@ -498,6 +526,9 @@ void print_window(const cy::play::PlayHost& host, const cy::play::PlayOptions& o
         } else if (const auto report = host.run(); report) {
             cy::play::print_play_report(*report);
             print_drawn(view.get());
+            if (filmed_game != nullptr) {
+                filmed_game->cost().print();
+            }
             code = arguments.state.empty() ? 0 : write_states(arguments, game.play());
         } else {
             code = failed("--play", report.error());

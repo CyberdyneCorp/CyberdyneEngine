@@ -342,6 +342,7 @@ Status GpuScreenResolve::create_pipeline(u32 which) noexcept {
         CY_GI_RESOLVE_SOURCE("gi probe trace narrow", GiProbeTraceNarrow, "cyGiProbeTraceNarrow",
                              kNarrowGroup, 1),
         CY_GI_RESOLVE_SOURCE("gi probe rank", GiProbeRank, "cyGiProbeRank", kLinearGroup, 1),
+        CY_GI_RESOLVE_SOURCE("gi probe settle", GiProbeSettle, "cyGiProbeSettle", kLinearGroup, 1),
         CY_GI_RESOLVE_SOURCE("gi resolve hardware", GiResolveHardware, "cyGiResolveHardware",
                              kLinearGroup, 1),
         CY_GI_RESOLVE_SOURCE("gi probe trace hardware", GiProbeTraceHardware,
@@ -360,8 +361,9 @@ Status GpuScreenResolve::create_pipeline(u32 which) noexcept {
         resolve_pipeline_layout_,          resolve_pipeline_layout_,
         resolve_pipeline_layout_,          temporal_pipeline_layout_,
         resolve_pipeline_layout_,          resolve_pipeline_layout_,
+        resolve_pipeline_layout_,          resolve_hardware_pipeline_layout_,
         resolve_hardware_pipeline_layout_, resolve_hardware_pipeline_layout_,
-        resolve_hardware_pipeline_layout_, resolve_hardware_pipeline_layout_,
+        resolve_hardware_pipeline_layout_,
     };
     {
         const Source& source = sources[which];
@@ -452,7 +454,8 @@ Status GpuScreenResolve::create_resources() noexcept {
         probe_cells = std::max<u64>(probe_cells, layout.cell_count());
     }
     const u64 probe_bytes = 2U * probe_records * kProbeRecordBytes;
-    const u64 slot_bytes = (kProbeSlotHead + (2U * probe_cells)) * 4U;
+    const u64 slot_bytes =
+        (kProbeSlotHead + (2U * probe_cells) + linear_groups(static_cast<u32>(probe_cells))) * 4U;
     for (rhi::BufferHandle& ring : ring_) {
         rhi::BufferDescription description;
         description.name = "gi resolve constants";
@@ -872,7 +875,10 @@ Status GpuScreenResolve::begin_frame(const GpuResolveView& view, u64 frame) noex
     words_[kWordProbeShape + 3] =
         (settings_.probes.cache_blend ? 1U : 0U) | (probe_history_valid_ ? 2U : 0U);
     words_[kWordInvalid] = 0;
-    words_[kWordFull + 3] = copying() ? 1U : 0U;
+    // The guidance is what the publish upsamples by, and a pixel of the full grid with no cascade
+    // is its own: nothing reads it, and nothing writes it.
+    const bool guided = divisor_ != 1U || filter_passes() != 0U;
+    words_[kWordFull + 3] = (copying() ? 1U : 0U) | (guided ? 2U : 0U);
     words_[kWordFrame + 0] = static_cast<u32>(frame & 0xFFFFFFFFULL);
     const u32 passes = words_[kWordFrame + 1];
     final_in_b_ = (passes & 1U) == 1U;
@@ -1103,16 +1109,18 @@ void GpuScreenResolve::declare_probes(RenderGraph& graph, bool hardware) noexcep
     }
     const gi::ScreenProbeLayout& layout = probe_layout_;
 
-    Step& place = add_step(kProbePlace, 3, std::max(layout.uniform_count(), layout.cell_count()));
+    Step& place =
+        add_step(kProbePlace, kStamps, std::max(layout.uniform_count(), layout.cell_count()));
     graph.add_pass("gi probe place", QueueKind::Graphics)
         .read(constants, Access::ComputeStorageRead)
         .read(surfaces, Access::ComputeStorageRead)
         .write(probes, Access::ComputeStorageReadWrite)
         .write(slots, Access::ComputeStorageReadWrite)
         .record(&record_step, &place);
-    // THE CANDIDATES' SLOTS IN CELL ORDER, one workgroup, untimed: its interval is the trace's.
-    // Taken with an atomic in the placement, which candidates a spent capacity refuses would be
-    // the order the device reached them in, and the frame would differ from run to run.
+    // THE CANDIDATES' SLOTS IN CELL ORDER, in two passes: where each group of cells begins, and
+    // then each cell's. The placement's time is the three's. Taken with an atomic in the placement,
+    // which candidates a spent capacity refuses would be the order the device reached them in, and
+    // the frame would differ from run to run.
     Step& rank = add_step(kProbeRank, kStamps, kRankLanes);
     graph.add_pass("gi probe rank", QueueKind::Graphics)
         .read(constants, Access::ComputeStorageRead)
@@ -1120,6 +1128,13 @@ void GpuScreenResolve::declare_probes(RenderGraph& graph, bool hardware) noexcep
         .write(probes, Access::ComputeStorageReadWrite)
         .write(slots, Access::ComputeStorageReadWrite)
         .record(&record_step, &rank);
+    Step& settle = add_step(kProbeSettle, 3, layout.cell_count());
+    graph.add_pass("gi probe settle", QueueKind::Graphics)
+        .read(constants, Access::ComputeStorageRead)
+        .read(surfaces, Access::ComputeStorageRead)
+        .write(probes, Access::ComputeStorageReadWrite)
+        .write(slots, Access::ComputeStorageReadWrite)
+        .record(&record_step, &settle);
 
     using C = GpuRadianceCache;
     Step& trace = add_step(trace_pipeline(hardware), 4, layout.records());
@@ -1386,6 +1401,7 @@ Expected<rhi::DescriptorSetHandle, Error> GpuScreenResolve::transient_set(
         case kResolveHardware:
         case kProbePlace:
         case kProbeRank:
+        case kProbeSettle:
         case kProbeFilter:
         case kProbeTrace:
         case kProbeTraceNarrow:
@@ -1498,6 +1514,7 @@ void GpuScreenResolve::record_step(const PassContext& context, void* user) noexc
         case kResolveHardware:
         case kProbePlace:
         case kProbeRank:
+        case kProbeSettle:
         case kProbeFilter:
         case kProbeTrace:
         case kProbeTraceNarrow:

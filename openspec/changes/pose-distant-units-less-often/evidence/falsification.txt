@@ -1,0 +1,35 @@
+Each change below was made, the suite built and run, and the source put back. All pass without it.
+The suite is integration.game_backend_animation.
+
+every unit's first interval the same length
+  "a crowd that set off together is not posed in the same tick"
+no blend between two poses
+  "a distant crowd moves in every tick, near where it should be, for less work"
+  "one that the camera comes up to does not jump, and is exact when it is near"
+no return to the exact pose by degrees
+  "one that a lens brings near in one tick is brought to its exact pose by degrees"
+a rate that changes back at the threshold where it changed
+  "a character is posed as often as its size in the picture asks for"
+a cut to another place treated as a camera that moves
+  "one that the camera comes up to does not jump, and is exact when it is near"
+a parameter set before the pose that was put off is worked out
+  "a game that asks for a distant character's pose is given the exact one"
+a character with a rate of its own put off as one that is posed in every tick
+  "one that a game poses at a rate of its own is read and drawn as without a picture"
+  "a distant one whose tier changes keeps the pose that it had until then"
+one that is never posed worked out ahead for the picture
+  the same two
+a change of tier that does not settle the pose first
+  "a distant one whose tier changes keeps the pose that it had until then"
+
+In integration.editor_window_play_animation, "Play poses ahead who is small in the picture, exactly who is near, nobody hidden":
+
+Play that does not say from where the picture is seen
+whom the fog of war hides handed over as one of the picture
+a character taken to be a hundred metres tall
+
+In smoke.playable_world, "drawing the pictures changes nothing in the play, and they are drawn from fewer poses":
+
+a packaged game that does not say from where the picture is seen
+(The slices of an evaluation with nothing to do are held to none by "a distant crowd moves in every tick, near where it should be, for
+less work" in integration.game_backend_animation.)

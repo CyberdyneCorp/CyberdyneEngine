@@ -86,6 +86,7 @@
 #include <cy/servers/render/gizmo.h>
 #include <cy/servers/render/picking.h>
 #include <cy/servers/render/viewport_transport.h>
+#include <cy/terrain/detail.h>
 #include <cy_reflect_generated_scene.h>
 
 #include "../../plants/plant_trunks.h"
@@ -458,6 +459,7 @@ struct Host {
     /// rebuilt under it; gone when Play stops.
     std::unique_ptr<game_backend::IlluminationAdapter> gi_play;
     u64 gi_play_generation = 0;
+    u64 gi_play_roster = 0;
     /// THE WORLD, and the whole of what M7's `EditorSession` used to stand in for. See
     /// `world_view.h`: there is no association here, because the runtime opened the same file the
     /// editor did and a node's identity is derived on both sides from the same two numbers.
@@ -1024,6 +1026,7 @@ void bind_play_illumination(Host& host, const AuthoredGi& gi) noexcept {
     host.gi_play = host.gi_source->bind_play(*host.play);
     host.scripts->bind_illumination(host.gi_play.get());
     host.gi_play_generation = gi.generation;
+    host.gi_play_roster = gi.roster;
 }
 
 /// Play's GI binding, kept over the system the viewport is lit by: made at Play's start, made again
@@ -1042,6 +1045,12 @@ void keep_play_illumination(Host& host, const AuthoredGi* gi) noexcept {
             report("gi", rebound.error());
         }
         host.gi_play_generation = gi->generation;
+        host.gi_play_roster = gi->roster;
+    } else if (host.gi_play_roster != gi->roster) {
+        if (Status named = host.gi_source->name_play(*host.gi_play, *host.play); !named) {
+            report("gi", named.error());
+        }
+        host.gi_play_roster = gi->roster;
     }
     if (host.gi_play != nullptr) {
         host.gi_play->begin_frame(gi->frame);
@@ -1821,9 +1830,16 @@ void report_unshadowed_spots(Host& host) {
         }
 #endif
 #if defined(CY_EDITOR_HAS_ANIMATION)
+        const game_backend::PoseViewer viewer{
+            Vec3{static_cast<f32>(host.camera.position[0]),
+                 static_cast<f32>(host.camera.position[1]),
+                 static_cast<f32>(host.camera.position[2])},
+            terrain::pixels_per_radian(host.authored_frame->height(), host.camera.fov_y_radians)};
         host.authored_frame->set_animated_nodes(
-            host.play_animation != nullptr ? host.play_animation->posed(host.view_world->world())
-                                           : Span<const AnimatedNode>());
+            host.play_animation != nullptr
+                ? host.play_animation->posed_for(host.view_world->world(), viewer,
+                                                 host.authored_frame->hidden_nodes())
+                : Span<const AnimatedNode>());
 #endif
         host.authored_frame->set_playing(host.play != nullptr &&
                                          host.play->state() != gameplay::PlayState::Editing);
@@ -1916,10 +1932,14 @@ void prepare_gi(Host& host) noexcept {
         host.gi_source->set_sky_radiance(
             host.authored_frame->ambient_radiance(host.game_camera == ~u64{0}));
     }
-    if (host.gi_source != nullptr && host.gi_play != nullptr && host.play != nullptr) {
-        // Play's bodies move their GI objects before the GI's frame, so this frame's update
-        // invalidates where they went.
-        (void)host.gi_source->follow_play(*host.play);
+    if (host.gi_source != nullptr && host.play != nullptr &&
+        host.play->state() != gameplay::PlayState::Editing) {
+        // What is drawn of the world that plays is what lights it, in the same frame.
+        (void)host.gi_source->follow(host.authored_frame->hidden_nodes());
+        // And what the game has said of it holds before it is lit.
+        if (AuthoredGi now; host.gi_play != nullptr && host.gi_source->current(now)) {
+            keep_play_illumination(host, &now);
+        }
     }
     AuthoredGi gi;
     bool device = (gi_view || lit) && host.authored_frame->global_illumination_supported() &&

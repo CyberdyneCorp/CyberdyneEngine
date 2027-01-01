@@ -385,6 +385,7 @@ Expected<EffectHandle, Error> SimulationWorld::play(const CompiledSystem& system
     instance.scale = spawn.scale;
     instance.importance = system.importance();
     instance.release_on_completion = spawn.release_on_completion;
+    instance.owner = spawn.owner;
     instance.spawn_seconds = spawn.spawn_seconds > 0.0F ? spawn.spawn_seconds : 0.0F;
     instance.simulation_hz = spawn.simulation_hz > 0.0F
                                  ? spawn.simulation_hz

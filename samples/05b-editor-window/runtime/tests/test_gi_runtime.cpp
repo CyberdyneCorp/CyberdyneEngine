@@ -195,6 +195,8 @@ CY_TEST_CASE("every authored GI word in the world reaches the engine's GI") {
     const gi::GiRuntimeSettings settings = preview->system().runtime_settings();
     CY_CHECK_EQ(settings.quality, gi::GiQuality::High);
     CY_CHECK_EQ(settings.budget_ms, 2.5F);
+    // Not a field of this world: the full grid.
+    CY_CHECK_FALSE(settings.half_resolution);
 
     // The volume: centred on its translation, as large as its scale, halving the diffuse there.
     CY_REQUIRE_EQ(preview->system().volumes().size(), 1U);
@@ -315,6 +317,16 @@ CY_TEST_CASE("a document change to the GI's words is applied in place") {
     runtime.reload(text);
     CY_REQUIRE(runtime.source.preview() != nullptr);
     CY_CHECK_EQ(preview.report(nullptr).world_tier, gi::RadianceSource::SoftwareTrace);
+    CY_CHECK_EQ(preview.rebuilds(), 1U);
+
+    // The half grid asked for, by a world that names it: in place, as the rest.
+    const std::string budget = "  field 24 float \"budget_ms\" \"\"\n";
+    text.replace(text.find(budget), budget.size(),
+                 budget + "  field 25 bool \"half_resolution\" \"\"\n");
+    text.replace(text.find("    field 23 false\n"), 19, "    field 23 false\n    field 25 true\n");
+    runtime.reload(text);
+    CY_REQUIRE(runtime.source.preview() != nullptr);
+    CY_CHECK(preview.system().runtime_settings().half_resolution);
     CY_CHECK_EQ(preview.rebuilds(), 1U);
 }
 

@@ -1,0 +1,15 @@
+Each change below was made, the suites built and run, and the source put back. All pass without it.
+
+an instance looked up by its slot alone
+  smoke.editor_effects: "one that comes or goes does not cost the others their motion"
+a scene that is made again not told the last poses
+  smoke.editor_effects: "characters that arrive do not cost the others their last pose"
+instances' rows dropped when the camera turns fast
+  smoke.editor_effects: "a camera that turns fast still sees what moved"
+no bound on how far an instance goes in a frame
+  smoke.editor_effects: "one that is put elsewhere, or wears another mesh, leaves no streak"
+sprites blended into the picture's alpha and not added to it
+  render.pipeline: "smoke that drifts is drawn where it is, and leaves nothing where it was" (6.66 levels off its own frame,
+  1.16 with the change, of a puff 53.6 levels dark)
+
+With the change the motion vectors in smoke.editor_effects are within 0.041 pixels of the reprojection.

@@ -37,7 +37,8 @@ Neither is visible in a unit test of either module. Both are visible the moment 
 **It is the compositing half of `vfx-system` and nothing else.** It takes a span of
 `ParticleInstance` — a camera-relative position, a size and a linear colour — and issues ONE draw:
 six vertices a particle expanded from the vertex id, no vertex buffer, no index buffer, no
-per-particle call. `src/vfx/` owns emitters, the graph compiler, the attribute layout and the
+per-particle call. It adds what each covers to the target's alpha, by which the temporal resolve knows
+where the picture is not the surface behind (`src/rendering/temporal/README.md`). `src/vfx/` owns emitters, the graph compiler, the attribute layout and the
 scheduler; `ParticleInstance` is the seam between the two.
 
 **It has no atlas and no soft depth fade.** Both are texture work and both are `vfx-system`'s data

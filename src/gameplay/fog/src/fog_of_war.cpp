@@ -351,6 +351,20 @@ CellState FogOfWar::cell(TeamId team, u32 x, u32 z) const noexcept {
     return (explored_[index] & vision) != 0U ? CellState::Explored : CellState::Unexplored;
 }
 
+u32 FogOfWar::seen_by(i64 x_raw, i64 z_raw) const noexcept {
+    u32 x = 0;
+    u32 z = 0;
+    if (!locate(x_raw, z_raw, x, z)) {
+        return 0U;
+    }
+    const u32 looking = visible_[(static_cast<usize>(z) * width_) + x];
+    u32 teams = 0;
+    for (TeamId team = 1; looking != 0U && team <= kMaxFogTeams; ++team) {
+        teams |= (looking & vision_of(team)) != 0U ? bit(team) : 0U;
+    }
+    return teams;
+}
+
 CellState FogOfWar::at(TeamId team, i64 x_raw, i64 z_raw) const noexcept {
     u32 x = 0;
     u32 z = 0;

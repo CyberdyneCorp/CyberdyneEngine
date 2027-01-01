@@ -98,6 +98,10 @@ struct DecalInstance {
     f32 importance = 0.5F;
     f64 spawn_time_seconds = 0.0;
     f32 screen_coverage = 0.0F;
+
+    /// Out of the picture for now: a mark made where nobody who watches could see it. A budget
+    /// keeps as many of these as of the others and never lets the one kind push out the other.
+    bool withheld = false;
 };
 
 /// The score a decal is kept by. HIGHER survives. Every term is a quantity the decal carries, so
@@ -194,7 +198,8 @@ public:
     /// Add a decal. When the set is full, the least worth keeping is evicted first — including,
     /// possibly, the decal being spawned, which is the honest answer when a splatter arrives into a
     /// wall of persistent damage. Returns the assigned id, or zero when the new decal was the one
-    /// evicted.
+    /// evicted. The capacity is that of the decals withheld and that of the others, each: what
+    /// happens unseen may not take a mark out of the picture.
     [[nodiscard]] Expected<u64, Error> spawn(const DecalInstance& decal, f64 now_seconds) noexcept;
 
     /// Remove one by id. Returns whether it was there.
@@ -202,6 +207,10 @@ public:
 
     [[nodiscard]] Span<const DecalInstance> decals() const noexcept { return decals_.span(); }
     [[nodiscard]] usize size() const noexcept { return decals_.size(); }
+
+    /// Withhold a decal, or show it, keeping its id and its age. Where its new kind is full, the
+    /// least worth keeping of it goes, as for a new one. Ignores an unknown id.
+    [[nodiscard]] Status withhold(u64 id, bool withheld, f64 now_seconds) noexcept;
 
     /// Update a decal's measured screen coverage, which the extract stage has and the spawner does
     /// not. Silently ignores an unknown id: a decal evicted between the measurement and the report
@@ -217,7 +226,9 @@ public:
     [[nodiscard]] u32 application_order(Span<u32> out) const noexcept;
 
 private:
-    [[nodiscard]] usize weakest(f64 now_seconds) const noexcept;
+    /// Of those withheld, or of the others.
+    [[nodiscard]] usize weakest(bool withheld, f64 now_seconds) const noexcept;
+    [[nodiscard]] usize count(bool withheld) const noexcept;
     Status record(const DecalInstance& decal, f64 now_seconds, DecalEvictionCause cause) noexcept;
 
     Array<DecalInstance> decals_;

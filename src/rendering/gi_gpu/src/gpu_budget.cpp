@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 #include <cy/rendering/gi_gpu/gpu_budget.h>
 
+#include <algorithm>
 #include <cmath>
 
 namespace cy::rendering::gi_gpu {
@@ -36,7 +37,8 @@ f32 tracing_density(f32 scale) noexcept {
 void apply_levers(const gi::IlluminationSystem& system, gi::ScreenResolveSettings settings,
                   GpuScreenResolve& resolve) noexcept {
     const f32 scale = system.budget().value(gi::GiLever::TracingResolution);
-    (void)resolve.set_divisor(tracing_divisor(scale));
+    const u32 least = system.runtime_settings().half_resolution ? 2U : 1U;
+    (void)resolve.set_divisor(std::max(tracing_divisor(scale), least));
     settings.ray_density = tracing_density(scale);
     resolve.set_settings(settings);
     resolve.set_denoiser(system.denoiser());

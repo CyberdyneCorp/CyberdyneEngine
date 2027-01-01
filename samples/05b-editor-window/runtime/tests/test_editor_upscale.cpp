@@ -94,6 +94,8 @@ CY_TEST_CASE("a world drawn at half its size is close to the whole one, and shar
     const Picture first = studio.draw(upscaled(boxes()), kEye);
     CY_CHECK_EQ(frame.scene_width(), studio.extent().width / 2U);
     CY_CHECK_EQ(frame.scene_height(), studio.extent().height / 2U);
+    // What is seen through has no motion of its own: the upscaler is told where it is.
+    CY_CHECK(frame.effects().upscale().report().reactive);
     const Picture half = settle(studio, upscaled(boxes()), kEye, kSettled, "upscale-half");
     std::printf("upscaled: %.3f levels from the whole picture, %.3f in the first frame\n",
                 apart(half, whole), apart(first, whole));

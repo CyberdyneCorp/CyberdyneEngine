@@ -582,6 +582,11 @@ struct PipelineSetup {
     /// This and not the texture table's own sampler: the frame binds its own over that one. One,
     /// the default, reads what every frame before this did.
     f32 material_anisotropy = 1.0F;
+    /// Shadow maps are depth attachments and nothing beside them: what casts has no fragment stage,
+    /// unless its material cuts holes in it. The lights' maps have to be made for it (`depth_only`
+    /// of the atlases). Off, the default, a fragment stage writes the depth into a colour
+    /// attachment as well, which is the map that is read.
+    bool shadow_depth_only = false;
 };
 
 /// What a see-through surface's colour does to what is behind it.

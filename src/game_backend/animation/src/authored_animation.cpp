@@ -15,6 +15,7 @@
 #include <cy/game_backend/animation_backend.h>
 
 #include <algorithm>
+#include <cmath>
 #include <filesystem>
 #include <system_error>
 
@@ -38,6 +39,17 @@ namespace {
     }
     record.clear();
     return record.append(*payload);
+}
+
+/// The longest side of the box about its joints at rest.
+[[nodiscard]] f32 height_of(const animation::Skeleton& skeleton) noexcept {
+    Aabb box = Aabb::empty();
+    for (const Transform& joint : skeleton.bind_model()) {
+        box = Aabb::from_min_max(cwise_min(box.min, joint.translation),
+                                 cwise_max(box.max, joint.translation));
+    }
+    const Vec3 size = box.max - box.min;
+    return std::max({size.x, size.y, size.z, 0.0F});
 }
 
 }  // namespace
@@ -72,8 +84,14 @@ struct AuthoredAnimation::Loaded {
     std::unique_ptr<animation::AnimationLibrary> library;
     std::unique_ptr<animation::AnimationSystem> system;
     std::unique_ptr<AnimationAdapter> adapter;
-    /// Each rig's mesh, by its `RigId`.
+    /// Each rig's mesh, by its `RigId`, and how tall it stands in its own units.
     std::vector<AssetId> meshes;
+    std::vector<f32> heights;
+    std::unique_ptr<DistantPoses> distant;
+    std::vector<DistantPoses::Drawn> drawn;
+    jobs::JobSystem* pool = nullptr;
+    /// The length of the last tick.
+    f32 tick_seconds = 0.0F;
     ecs::World* world = nullptr;
     ecs::ComponentTypeId animator = ecs::ComponentTypeId{};
     bool async_started = false;
@@ -85,6 +103,8 @@ Status AuthoredAnimation::Loaded::start(Allocator& allocator, jobs::JobSystem& w
         return started;
     }
     async_started = true;
+    pool = &workers;
+    distant = std::make_unique<DistantPoses>(allocator);
     auto memory = make_unique<assets::MemoryMount>(allocator, "baked-rigs");
     if (!memory) {
         return make_unexpected(memory.error());
@@ -223,6 +243,8 @@ Status AuthoredAnimation::load_rig(const std::string& project, const std::string
     }
     loaded_->meshes.resize(usize{*added} + 1U);
     loaded_->meshes[*added] = manifest.mesh;
+    loaded_->heights.resize(loaded_->meshes.size());
+    loaded_->heights[*added] = height_of((*bound)->skeleton());
     const std::string name(manifest.rig.text());
     if (Status registered = loaded_->adapter->add_rig(name.c_str(), *added); !registered) {
         return registered;
@@ -235,7 +257,8 @@ Status AuthoredAnimation::tick(f32 seconds) noexcept {
     if (loaded_ == nullptr) {
         return ok();
     }
-    if (Status ran = loaded_->system->run(1, seconds, nullptr); !ran) {
+    loaded_->tick_seconds = seconds;
+    if (Status ran = loaded_->system->run(1, seconds, loaded_->pool); !ran) {
         return ran;
     }
     if (Status moved = loaded_->adapter->update(seconds); !moved) {
@@ -248,6 +271,41 @@ Status AuthoredAnimation::begin_frame() noexcept {
     return loaded_ != nullptr ? loaded_->adapter->begin_frame() : ok();
 }
 
+Status AuthoredAnimation::present(const PoseViewer& viewer,
+                                  Span<const ecs::Entity> drawn) noexcept {
+    if (loaded_ == nullptr) {
+        return ok();
+    }
+    loaded_->drawn.clear();
+    for (const ecs::Entity entity : drawn) {
+        const auto* animator = loaded_->world->get<animation::Animator>(entity, loaded_->animator);
+        if (animator == nullptr || animator->rig >= loaded_->heights.size() ||
+            !loaded_->system->poses().live(animator->pose)) {
+            continue;
+        }
+        const Transform placed = loaded_->system->placement_of(entity);
+        const f32 scale = std::max(
+            {std::fabs(placed.scale.x), std::fabs(placed.scale.y), std::fabs(placed.scale.z)});
+        loaded_->drawn.push_back(
+            {entity, loaded_->heights[animator->rig] * scale, placed.translation});
+    }
+    return loaded_->distant->update(*loaded_->system, viewer,
+                                    {loaded_->drawn.data(), loaded_->drawn.size()},
+                                    loaded_->tick_seconds, loaded_->pool);
+}
+
+u32 AuthoredAnimation::distant() const noexcept {
+    return loaded_ != nullptr ? loaded_->distant->distant() : 0U;
+}
+
+u64 AuthoredAnimation::poses_worked_out() const noexcept {
+    if (loaded_ == nullptr) {
+        return 0;
+    }
+    const animation::AnimationSystemStats& stats = loaded_->system->stats();
+    return stats.evaluated_total + stats.foreseen_total;
+}
+
 bool AuthoredAnimation::pose_of(ecs::Entity entity, AnimatedPose& out) const noexcept {
     const auto* animator = loaded_ != nullptr
                                ? loaded_->world->get<animation::Animator>(entity, loaded_->animator)
@@ -257,7 +315,10 @@ bool AuthoredAnimation::pose_of(ecs::Entity entity, AnimatedPose& out) const noe
         return false;
     }
     out.mesh = loaded_->meshes[animator->rig];
-    out.matrices = loaded_->system->poses().current(animator->pose);
+    out.matrices = loaded_->distant->pose_of(entity);
+    if (out.matrices.empty()) {
+        out.matrices = loaded_->system->poses().current(animator->pose);
+    }
     return true;
 }
 
